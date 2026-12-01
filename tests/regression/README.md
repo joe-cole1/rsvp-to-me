@@ -452,8 +452,11 @@ legacy vs. v2 secret-verification expectations, the data-preservation rules
 stale-row deletion, and exact restore equality), `--plan-only` on a fixture
 repository, per-probe Redis resets, and network isolation. It also requires the
 Container QC rehearsal steps to run only for manual runs and the Release gate.
-PR and push runs keep their checks, shallow checkout and timeout; tags are
-fetched only for the rehearsal, with no registry login.
+Tags are fetched only for the rehearsal, with no registry login. The same
+suite covers #949: unconditional Docker builds ran on unrelated PRs and
+repeated PR work after merge. It tests the PR merge diff, architecture
+selection, QEMU conditions, and the required summary's failure and skip
+handling.
 
 Issue #879 (`9b502818`): `issue-879-potluck-poll-rsvp.test.ts` and
 `tests/components/PotluckAndOpenPolls.test.tsx` cover read-only pre-RSVP

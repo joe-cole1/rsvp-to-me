@@ -24,7 +24,7 @@ type Job = {
   steps?: Step[];
   permissions?: Record<string, string>;
   "continue-on-error"?: boolean;
-  strategy?: { matrix: { include: { arch: string }[] } };
+  "runs-on"?: string;
 };
 type Workflow = {
   on: Record<string, unknown>;
@@ -61,10 +61,9 @@ describe("#851 release requires exact-commit validation", () => {
     }
     // github.workflow is the caller's name for both reused workflows.
     expect(ci.concurrency?.group).not.toBe(qc.concurrency?.group);
-    expect(qc.jobs.container.strategy?.matrix.include.map((row) => row.arch)).toEqual([
-      "amd64",
-      "arm64",
-    ]);
+    expect(qc.jobs.container["runs-on"]).toContain(
+      "matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04'"
+    );
     const push = release.jobs.docker.steps?.find((step) =>
       step.uses?.startsWith("docker/build-push-action@")
     );

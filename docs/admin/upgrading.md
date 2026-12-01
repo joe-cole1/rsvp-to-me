@@ -664,10 +664,11 @@ an older release does not adopt new workflow code.
 
 Before the owner publishes a release (for example `v2.0.0`):
 
-- [ ] Merge the release-preparation PR and record the resulting `main` SHA.
-- [ ] Require CI, CodeQL, and both native Container QC jobs to pass on that SHA.
-- [ ] Run Container QC manually on that SHA, which includes the
-      [upgrade rehearsal](#upgrade-rehearsal-918), and review its job summary.
+- [ ] Require the main ruleset's checks for the release-preparation PR. Merge
+      it and record the resulting `main` SHA intended for the release.
+- [ ] Run Container QC manually on that SHA. Require both native builds, QEMU
+      checks, and the [upgrade rehearsal](#upgrade-rehearsal-918) to pass before
+      tagging.
 - [ ] Review the prepared notes in `.github/release-notes/vX.Y.Z.md` and confirm
       the comparison with the previous release adds only the migrations and
       variables they list.
@@ -692,14 +693,21 @@ query failure; the application serves those fonts locally at runtime.
 
 ### Container QC before publishing
 
-The Docker Actions batch pins QEMU 4.4.0, Buildx 4.4.1, and Build/Push 7.4.0.
-The separate **Container QC** workflow runs on pull requests, pushes to `main`,
-and manual dispatches. Require both `Container (amd64)` and `Container (arm64)`
-to pass for the commit being reviewed, alongside the existing CI and CodeQL
-checks. These are review gates; repository branch-protection settings are managed
-separately.
+**Container QC** runs on pull requests to `main` and on manual dispatches.
+The Release workflow also calls it before publishing images. The `main`
+ruleset requires the GitHub Actions check named `Container QC`, alongside CI
+and CodeQL. The summary passes only when the plan succeeds and the selected
+builds pass, or when the plan explicitly skips builds.
 
-Each job first validates the production Compose file in a fresh directory with
+PRs limited to `docs/`, `tests/`, `worker/`, or Markdown files report the
+summary without building an image. Other PRs smoke-test the native AMD64 image.
+Changes to the Dockerfile, Docker build context configuration, production
+Compose inputs, root package manifests, Prisma, or container and migration
+tooling also run ARM64. Manual and Release runs always build both architectures,
+exercise QEMU with a small opposite-architecture container, and run the upgrade
+rehearsal on both native images.
+
+Each selected job first validates the production Compose file in a fresh directory with
 only that file and an example `.env`: no source tree or Dockerfile is needed,
 and the app is enabled without development overrides. It then builds the
 unchanged production Dockerfile on a native runner, loads
@@ -710,8 +718,7 @@ UID/GID 10001 storage access, Redis connectivity, and Sharp JPEG/WebP/AVIF
 conversions. After initial startup, the app restarts to create a real startup
 backup of the populated schema. That SQL dump is restored with stop-on-error
 into a separate disposable database; an explicit existing invite fixture and migration history
-must match the source. QEMU is also exercised with a small
-opposite-architecture container. Test data uses an isolated internal network
+must match the source. Test data uses an isolated internal network
 and temporary volumes; no existing deployment data is used.
 
 The workflow has read-only repository permissions, no registry login, and
@@ -742,10 +749,10 @@ against the image Container QC just built, on both architectures, but only:
   push. The GitHub release and tag already exist by then, so run the manual
   check first.
 
-Pull requests and pushes to `main` skip both rehearsal steps. Their Container QC
-runs are unchanged, including the shallow checkout and 35-minute limit. A
-blocking failure fails that run's `Container (amd64)` / `Container (arm64)` job;
-the job summary lists every check. The rehearsal:
+PR jobs use a shallow checkout and a 35-minute limit. Manual and Release jobs
+have up to 60 minutes. A blocking failure fails the native build job and the
+`Container QC` summary. The rehearsal's job summary lists each check. The
+rehearsal:
 
 1. **Seeds the previous release.** By default the baseline is the newest stable
    `vX.Y.Z` tag reachable from the commit, excluding tags on that commit

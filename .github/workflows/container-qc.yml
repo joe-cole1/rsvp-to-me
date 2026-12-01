@@ -3,8 +3,6 @@ name: Container QC
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
   workflow_call:
     inputs:
       rehearsal_from:
@@ -26,25 +24,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    name: Plan container builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.select.outputs.build }}
+      architectures: ${{ steps.select.outputs.architectures }}
+    steps:
+      - name: Checkout the PR test merge and its parents
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Select build architectures
+        id: select
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            bash scripts/container-qc-plan.sh >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' 'build=true' 'architectures=["amd64","arm64"]' >> "$GITHUB_OUTPUT"
+          fi
+
   container:
     name: Container (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    # PR and push runs keep the original limit; the upgrade rehearsal needs more.
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    # The upgrade rehearsal needs more time than PR smoke tests.
     timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'release') && 60 || 35 }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: amd64
-            node-arch: x64
-            runner: ubuntu-24.04
-            emulated: arm64
-            emulated-machine: aarch64
-          - arch: arm64
-            node-arch: arm64
-            runner: ubuntu-24.04-arm
-            emulated: amd64
-            emulated-machine: x86_64
+        arch: ${{ fromJSON(needs.plan.outputs.architectures) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,12 +91,14 @@ jobs:
           NODE
 
       - name: Set up QEMU
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
       - name: Check cross-platform emulation
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         env:
-          EMULATED_ARCH: ${{ matrix.emulated }}
-          EXPECTED_MACHINE: ${{ matrix.emulated-machine }}
+          EMULATED_ARCH: ${{ matrix.arch == 'arm64' && 'amd64' || 'arm64' }}
+          EXPECTED_MACHINE: ${{ matrix.arch == 'arm64' && 'x86_64' || 'aarch64' }}
         run: |
           actual=$(docker run --rm --network none --platform "linux/$EMULATED_ARCH" alpine:3.24 uname -m)
           test "$actual" = "$EXPECTED_MACHINE"
@@ -90,8 +106,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Native runners keep both real release architectures practical to check
-      # on every PR. The image is loaded only into this disposable runner.
+      # Build each selected architecture natively and load it into this runner.
       - name: Build candidate image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -106,11 +121,11 @@ jobs:
       - name: Smoke-test candidate image
         timeout-minutes: 5
         env:
-          EXPECTED_NODE_ARCH: ${{ matrix.node-arch }}
+          EXPECTED_NODE_ARCH: ${{ matrix.arch == 'arm64' && 'arm64' || 'x64' }}
         run: bash scripts/container-smoke.sh rsvp-container-qc:local "$EXPECTED_NODE_ARCH"
 
       # Pre-release upgrade check: only manual runs and the Release gate (a
-      # workflow_call keeps the caller's "release" event). PRs and pushes skip it.
+      # workflow_call keeps the caller's "release" event). PRs skip it.
       # It seeds the previous release through its own code, upgrades that data
       # to this candidate and rehearses the rollback, on an internal network with
       # a capture transport. It pulls only the public baseline image.
@@ -129,3 +144,22 @@ jobs:
         env:
           REHEARSAL_FROM: ${{ inputs.rehearsal_from || 'auto' }}
         run: bash scripts/upgrade-rehearsal.sh --from "$REHEARSAL_FROM" --to-image rsvp-container-qc:local
+
+  summary:
+    name: Container QC
+    needs: [plan, container]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the planned container checks
+        env:
+          PLAN: ${{ needs.plan.result }}
+          BUILD: ${{ needs.plan.outputs.build }}
+          CONTAINER: ${{ needs.container.result }}
+        run: |
+          case "$PLAN:$BUILD:$CONTAINER" in
+            success:false:skipped) echo "No container-relevant paths changed." ;;
+            success:true:success) echo "All selected container checks passed." ;;
+            *) echo "::error::Container QC did not pass (plan=$PLAN, build=$BUILD, container=$CONTAINER)."; exit 1 ;;
+          esac

@@ -76,9 +76,7 @@ function fixture(directory = "/") {
         type: "required_status_checks",
         parameters: {
           strict_required_status_checks_policy: true,
-          required_status_checks: ["ci", "Container (amd64)", "Container (arm64)"].map(
-            (context) => ({ context })
-          ),
+          required_status_checks: ["ci", "Container QC"].map((context) => ({ context })),
         },
       },
       { type: "pull_request" },
@@ -346,12 +344,18 @@ describe("Dependabot auto-merge eligibility", () => {
     expect(ineligibleReason(data)).toBeNull();
   });
 
-  it("requires all three checks and the up-to-date branch rule", () => {
+  it("requires CI, the Container QC summary, and the up-to-date branch rule", () => {
     const data = fixture();
     data.rules[0].parameters!.strict_required_status_checks_policy = false;
     expect(ineligibleReason(data)).not.toBeNull();
     data.rules[0].parameters!.strict_required_status_checks_policy = true;
     data.rules[0].parameters!.required_status_checks = [{ context: "ci" }];
+    expect(ineligibleReason(data)).not.toBeNull();
+    data.rules[0].parameters!.required_status_checks = [
+      { context: "ci" },
+      { context: "Container (amd64)" },
+      { context: "Container (arm64)" },
+    ];
     expect(ineligibleReason(data)).not.toBeNull();
   });
 
