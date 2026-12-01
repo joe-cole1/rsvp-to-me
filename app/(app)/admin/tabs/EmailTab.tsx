@@ -11,6 +11,7 @@ import { InlineAlert } from "@/components/ui/Feedback";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Toggle } from "@/components/ui/Toggle";
 import { EmailTemplatesSection } from "./EmailTemplatesSection";
+import { EmailDiagnostics, SmtpHandshake } from "./EmailDiagnostics";
 
 function CollapsibleSection({
   title,
@@ -874,6 +875,7 @@ function extractRawEmail(fromStr) {
             <div
               style={{
                 display: "flex",
+                flexWrap: "wrap",
                 justifyContent: "flex-end",
                 gap: "12px",
                 marginTop: "10px",
@@ -886,7 +888,7 @@ function extractRawEmail(fromStr) {
                 disabled={isPending || isTestingEmail}
                 onClick={handleTestEmailConfig}
               >
-                {isTestingEmail ? tr("testing") : tr("testConnection")}
+                {isTestingEmail ? tr("testing") : tr("EmailDiagnostics.sendTestEmail")}
               </Button>
 
               <Button
@@ -899,7 +901,19 @@ function extractRawEmail(fromStr) {
               </Button>
             </div>
           </form>
+          {emailProvider === "smtp" && (
+            <div style={{ marginTop: "16px" }}>
+              <SmtpHandshake disabled={isPending || isTestingEmail} />
+            </div>
+          )}
         </div>
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        title={tr("EmailDiagnostics.title")}
+        subtitle={tr("EmailDiagnostics.subtitle")}
+      >
+        <EmailDiagnostics />
       </CollapsibleSection>
 
       <CollapsibleSection title={tr("emailTemplates")} subtitle={tr("EmailTab.templatesSubtitle")}>

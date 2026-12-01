@@ -66,6 +66,10 @@ also excludes generated fixture tests.
 
 ## Index
 
+- [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
+  provider outcomes, Redis failure, required TLS without SMTP submission, and
+  delivery through a custom Worker domain.
+
 Task `42bb7798`, follow-up to #938:
 
 - `dependabot-auto-merge.test.ts`: genuine signed bot commits, per-dependency

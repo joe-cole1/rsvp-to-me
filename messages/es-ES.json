@@ -1724,6 +1724,62 @@
         "sans": "Moderna"
       },
       "registeredOn": "Registrado el {date}",
+      "EmailDiagnostics": {
+        "sendTestEmail": "Enviar correo de prueba",
+        "title": "Diagnóstico de correo",
+        "subtitle": "Hasta 200 intentos con proveedores en las últimas 24 horas",
+        "verify": "Verificar la configuración SMTP guardada",
+        "verifying": "Verificando…",
+        "verifyHint": "Requiere TLS y no envía ningún correo.",
+        "refresh": "Actualizar",
+        "loading": "Cargando el diagnóstico de correo…",
+        "unavailable": "El diagnóstico de correo no está disponible temporalmente.",
+        "empty": "No se registraron intentos de envío en las últimas 24 horas.",
+        "columns": {
+          "time": "Fecha y hora",
+          "provider": "Proveedor",
+          "category": "Categoría",
+          "outcome": "Resultado",
+          "duration": "Duración"
+        },
+        "providers": {
+          "smtp": "SMTP",
+          "cloudflare": "Cloudflare Worker",
+          "cloudflare_api": "API REST de Cloudflare"
+        },
+        "categories": {
+          "account": "Inicio de sesión y cuenta",
+          "verification": "Verificación de contacto",
+          "invitation": "Invitación",
+          "event": "Aviso de evento",
+          "admin_test": "Prueba de administración",
+          "host_test": "Prueba del anfitrión"
+        },
+        "outcomes": {
+          "accepted": "Aceptado por el proveedor",
+          "failed": "Fallido",
+          "uncertain": "Sin confirmar",
+          "partial": "Resultados mixtos"
+        },
+        "reasons": {
+          "rejected": "Rechazado por el proveedor",
+          "unconfirmed": "Aceptación sin confirmar",
+          "authentication": "Autenticación rechazada",
+          "connection": "Error de conexión",
+          "tls": "Error en la negociación TLS",
+          "timeout": "Tiempo de espera agotado"
+        },
+        "handshake": {
+          "verified": "El servidor SMTP verificó la conexión mediante TLS.",
+          "configuration": "Guarda primero un servidor y un puerto SMTP válidos.",
+          "authentication": "El servidor SMTP rechazó las credenciales. Comprueba el usuario y la contraseña guardados.",
+          "connection": "No se pudo conectar al servidor SMTP. Comprueba el servidor, el puerto y la configuración de red.",
+          "tls": "Falló la negociación TLS. Comprueba el puerto, el modo TLS y el certificado del servidor.",
+          "timeout": "Se agotó el tiempo de espera de la conexión SMTP.",
+          "rate_limited": "Demasiadas verificaciones. Inténtalo de nuevo en un minuto.",
+          "error": "No se pudo verificar la configuración SMTP. Inténtalo de nuevo."
+        }
+      },
       "EmailTab": {
         "setupSubtitle": "Activación de notificaciones para invitados, proveedor de envío y prueba de conexión",
         "templatesSubtitle": "Personaliza el texto y los bloques de contenido, previsualiza cada correo con su tema y envíate una prueba"

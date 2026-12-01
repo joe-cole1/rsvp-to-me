@@ -45,6 +45,11 @@ export function isRedisEnabled(): boolean {
   return !!redisClient && !!globalForRedis.redisConnected;
 }
 
+/** Best-effort consumers should skip Redis while it is connecting or unavailable. */
+export function getReadyRedisClient(): RedisClientType | null {
+  return redisClient.isReady ? redisClient : null;
+}
+
 export async function getRedisClient(): Promise<RedisClientType | null> {
   if (!globalForRedis.redisConnected) {
     try {

@@ -467,6 +467,21 @@ export async function testEmailConfigAction(data: {
   return result;
 }
 
+export async function getEmailDiagnosticsAction() {
+  await assertAdmin();
+  const { recentEmailDiagnostics } = await import("@/lib/email-diagnostics");
+  return recentEmailDiagnostics();
+}
+
+export async function verifySavedSmtpAction() {
+  const session = await assertAdmin();
+  const { rateLimit } = await import("@/lib/rateLimit");
+  const limit = await rateLimit(`admin-smtp-handshake:${session.userId}`, 5, 60);
+  if (!limit.success) return "rate_limited" as const;
+  const { verifySavedSmtp } = await import("@/lib/email");
+  return verifySavedSmtp();
+}
+
 // ── Email templates (copy + toggles, previews, test sends) ───────────────────
 
 function parseTemplateId(
@@ -643,7 +658,7 @@ export async function sendEmailTemplateTestAction(id: string, sampleTheme?: stri
   const { html, text } = await renderEmail(element);
   // Send the real subject (no prefix) so the test matches exactly what a
   // recipient would receive; it goes only to the admin's own inbox.
-  await sendRenderedEmail({ to: session.email, subject, html, text });
+  await sendRenderedEmail({ to: session.email, subject, html, text }, "admin_test");
   return { success: true as const, sentTo: session.email };
 }
 

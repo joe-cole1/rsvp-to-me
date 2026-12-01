@@ -1724,6 +1724,62 @@
         "sans": "Modern"
       },
       "registeredOn": "Geregistreerd op {date}",
+      "EmailDiagnostics": {
+        "sendTestEmail": "Testmail verzenden",
+        "title": "E-maildiagnose",
+        "subtitle": "Maximaal 200 pogingen bij providers in de afgelopen 24 uur",
+        "verify": "Opgeslagen SMTP-instellingen controleren",
+        "verifying": "Bezig met controleren…",
+        "verifyHint": "Vereist TLS en verstuurt geen e-mail.",
+        "refresh": "Vernieuwen",
+        "loading": "E-maildiagnose wordt geladen…",
+        "unavailable": "E-maildiagnose is tijdelijk niet beschikbaar.",
+        "empty": "In de afgelopen 24 uur zijn geen e-mailpogingen vastgelegd.",
+        "columns": {
+          "time": "Tijdstip",
+          "provider": "Provider",
+          "category": "Categorie",
+          "outcome": "Resultaat",
+          "duration": "Duur"
+        },
+        "providers": {
+          "smtp": "SMTP",
+          "cloudflare": "Cloudflare Worker",
+          "cloudflare_api": "Cloudflare REST API"
+        },
+        "categories": {
+          "account": "Aanmelden en account",
+          "verification": "Contactverificatie",
+          "invitation": "Uitnodiging",
+          "event": "Evenementmelding",
+          "admin_test": "Beheerderstest",
+          "host_test": "Organisatortest"
+        },
+        "outcomes": {
+          "accepted": "Geaccepteerd door provider",
+          "failed": "Mislukt",
+          "uncertain": "Onbevestigd",
+          "partial": "Gemengde resultaten"
+        },
+        "reasons": {
+          "rejected": "Geweigerd door provider",
+          "unconfirmed": "Acceptatie niet bevestigd",
+          "authentication": "Authenticatie geweigerd",
+          "connection": "Verbinding mislukt",
+          "tls": "TLS-onderhandeling mislukt",
+          "timeout": "Time-out"
+        },
+        "handshake": {
+          "verified": "De SMTP-server heeft de verbinding via TLS geverifieerd.",
+          "configuration": "Sla eerst een geldige SMTP-host en poort op.",
+          "authentication": "De SMTP-server heeft de inloggegevens geweigerd. Controleer de opgeslagen gebruikersnaam en het wachtwoord.",
+          "connection": "Kan geen verbinding maken met de SMTP-server. Controleer de host, poort en netwerkinstellingen.",
+          "tls": "De TLS-handshake is mislukt. Controleer de poort, TLS-modus en het servercertificaat.",
+          "timeout": "De SMTP-handshake duurde te lang.",
+          "rate_limited": "Te veel controles. Probeer het over een minuut opnieuw.",
+          "error": "Kan de SMTP-instellingen niet verifiëren. Probeer het opnieuw."
+        }
+      },
       "EmailTab": {
         "setupSubtitle": "Gastmeldingen in- of uitschakelen, bezorgprovider en verbindingstest",
         "templatesSubtitle": "Pas tekst en inhoudsblokken aan, bekijk e-mails met elk thema en stuur jezelf een testmail"

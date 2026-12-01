@@ -348,6 +348,14 @@ We use Wrangler CLI to compile and push the worker:
    ```
 5. Copy the deployed worker URL (e.g. `https://rsvp-email-worker.yourname.workers.dev`).
 
+You can also use a public HTTPS custom domain for the deployed Worker. Attach
+the hostname to that Worker in Cloudflare under **Settings → Domains & Routes**
+using **Custom Domain**. Use the base URL (for example,
+`https://mail-worker.example.com`) as the Worker URL in **Admin → Email** or
+`CLOUDFLARE_WORKER_EMAIL_URL`. RSVP to Me adds `/send` and uses the same Worker
+API secret. Run **Send test email** to check the configured endpoint.
+See [Cloudflare's Custom Domains guide](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
+
 ---
 
 ### 3. Bind Secrets & Variables in Cloudflare
@@ -418,19 +426,19 @@ If you do not need inbound guest replies forwarded to you, you can call Cloudfla
 
 ## Testing Your Email Configuration
 
-The Admin Panel's **Email** tab is split into two collapsible sections:
+Open **Admin → Email**:
 
-- **Email Setup** — the guest-notifications toggle, provider selector, provider fields, and a **Test Connection** button. The connection test now sends the fully styled test email (not a plain "it works" line) to your admin address, so you can confirm both delivery _and_ rendering.
+- **Email Setup** — choose a provider and click **Send test email** to send a styled message to your administrator address. Check the inbox and spam folder to confirm delivery and rendering.
+- **Verify saved SMTP settings** — with SMTP selected, save the settings first, then run this check. It uses the effective saved SMTP configuration, including environment defaults. It requires implicit TLS or STARTTLS and verifies authentication when configured. The check sends no message and reports connection, TLS, authentication, or timeout failures.
+- **Email diagnostics** — open the section or click **Refresh** to see up to 200 provider attempts from the past 24 hours. Each row shows the time, provider, broad email category, outcome, safe reason when available, and duration. Fallback providers get their own rows. The viewer includes sign-in and verification attempts and labels admin and host test sends.
 - **Email Templates** — see [Editing Template Copy & Content Blocks](#editing-template-copy--content-blocks).
 
-To verify delivery:
+Acceptance means that the provider acknowledged the send. Check the receiving
+mailbox for delivery. Diagnostic rows exclude addresses, message content,
+credentials, and raw provider responses. The history uses shared Redis and can
+have gaps if Redis is unavailable. Email sending continues during those gaps.
 
-1. Log in to the application as an `ADMIN` user.
-2. Go to `/admin` → the **Email** tab → open **Email Setup**.
-3. Configure your provider, then click **Test Connection**.
-4. Check your inbox and spam folder for the styled test email.
-
-If the email does not arrive, inspect your container logs:
+For other operational details, inspect your container logs:
 
 ```bash
 docker compose logs app | grep -i email

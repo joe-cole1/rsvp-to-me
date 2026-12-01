@@ -1724,6 +1724,62 @@
         "sans": "Modern"
       },
       "registeredOn": "Registered {date}",
+      "EmailDiagnostics": {
+        "sendTestEmail": "Send test email",
+        "title": "Email diagnostics",
+        "subtitle": "Up to 200 provider attempts from the last 24 hours",
+        "verify": "Verify saved SMTP settings",
+        "verifying": "Verifying…",
+        "verifyHint": "Requires TLS and does not send an email.",
+        "refresh": "Refresh",
+        "loading": "Loading email diagnostics…",
+        "unavailable": "Email diagnostics are temporarily unavailable.",
+        "empty": "No email attempts recorded in the last 24 hours.",
+        "columns": {
+          "time": "Time",
+          "provider": "Provider",
+          "category": "Category",
+          "outcome": "Outcome",
+          "duration": "Duration"
+        },
+        "providers": {
+          "smtp": "SMTP",
+          "cloudflare": "Cloudflare Worker",
+          "cloudflare_api": "Cloudflare REST API"
+        },
+        "categories": {
+          "account": "Sign-in and account",
+          "verification": "Contact verification",
+          "invitation": "Invitation",
+          "event": "Event notification",
+          "admin_test": "Admin test",
+          "host_test": "Host test"
+        },
+        "outcomes": {
+          "accepted": "Accepted by provider",
+          "failed": "Failed",
+          "uncertain": "Unconfirmed",
+          "partial": "Mixed results"
+        },
+        "reasons": {
+          "rejected": "Rejected by provider",
+          "unconfirmed": "Acceptance not confirmed",
+          "authentication": "Authentication rejected",
+          "connection": "Connection failed",
+          "tls": "TLS negotiation failed",
+          "timeout": "Timed out"
+        },
+        "handshake": {
+          "verified": "The SMTP server verified the connection over TLS.",
+          "configuration": "Save a valid SMTP host and port first.",
+          "authentication": "The SMTP server rejected the credentials. Check the saved username and password.",
+          "connection": "Could not connect to the SMTP server. Check the saved host, port, and network settings.",
+          "tls": "The TLS handshake failed. Check the port, TLS mode, and server certificate.",
+          "timeout": "The SMTP handshake timed out.",
+          "rate_limited": "Too many checks. Try again in a minute.",
+          "error": "Could not verify the SMTP settings. Try again."
+        }
+      },
       "EmailTab": {
         "setupSubtitle": "Guest notifications toggle, delivery provider, and connection test",
         "templatesSubtitle": "Customize copy and content blocks, preview each themed email, and send yourself a test"
