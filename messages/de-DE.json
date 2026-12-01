@@ -1724,6 +1724,62 @@
         "sans": "Modern"
       },
       "registeredOn": "Registriert am {date}",
+      "EmailDiagnostics": {
+        "sendTestEmail": "Test-E-Mail senden",
+        "title": "E-Mail-Diagnose",
+        "subtitle": "Bis zu 200 Anbieterversuche aus den letzten 24 Stunden",
+        "verify": "Gespeicherte SMTP-Einstellungen prüfen",
+        "verifying": "Wird geprüft…",
+        "verifyHint": "Erfordert TLS und sendet keine E-Mail.",
+        "refresh": "Aktualisieren",
+        "loading": "E-Mail-Diagnose wird geladen…",
+        "unavailable": "Die E-Mail-Diagnose ist vorübergehend nicht verfügbar.",
+        "empty": "In den letzten 24 Stunden wurden keine E-Mail-Versuche erfasst.",
+        "columns": {
+          "time": "Zeitpunkt",
+          "provider": "Anbieter",
+          "category": "Kategorie",
+          "outcome": "Ergebnis",
+          "duration": "Dauer"
+        },
+        "providers": {
+          "smtp": "SMTP",
+          "cloudflare": "Cloudflare Worker",
+          "cloudflare_api": "Cloudflare REST API"
+        },
+        "categories": {
+          "account": "Anmeldung und Konto",
+          "verification": "Kontaktbestätigung",
+          "invitation": "Einladung",
+          "event": "Veranstaltungsbenachrichtigung",
+          "admin_test": "Admin-Test",
+          "host_test": "Gastgebertest"
+        },
+        "outcomes": {
+          "accepted": "Vom Anbieter angenommen",
+          "failed": "Fehlgeschlagen",
+          "uncertain": "Unbestätigt",
+          "partial": "Gemischte Ergebnisse"
+        },
+        "reasons": {
+          "rejected": "Vom Anbieter abgelehnt",
+          "unconfirmed": "Annahme nicht bestätigt",
+          "authentication": "Anmeldung abgelehnt",
+          "connection": "Verbindung fehlgeschlagen",
+          "tls": "TLS-Aushandlung fehlgeschlagen",
+          "timeout": "Zeitlimit überschritten"
+        },
+        "handshake": {
+          "verified": "Der SMTP-Server hat die Verbindung über TLS bestätigt.",
+          "configuration": "Speichere zuerst einen gültigen SMTP-Host und Port.",
+          "authentication": "Der SMTP-Server hat die Anmeldedaten abgelehnt. Prüfe den gespeicherten Benutzernamen und das Passwort.",
+          "connection": "Keine Verbindung zum SMTP-Server. Prüfe Host, Port und Netzwerkeinstellungen.",
+          "tls": "Der TLS-Handshake ist fehlgeschlagen. Prüfe Port, TLS-Modus und Serverzertifikat.",
+          "timeout": "Das Zeitlimit für den SMTP-Handshake wurde überschritten.",
+          "rate_limited": "Zu viele Prüfungen. Versuche es in einer Minute erneut.",
+          "error": "Die SMTP-Einstellungen konnten nicht geprüft werden. Versuche es erneut."
+        }
+      },
       "EmailTab": {
         "setupSubtitle": "Gästebenachrichtigungen ein- oder ausschalten, Versandanbieter auswählen und Verbindung testen",
         "templatesSubtitle": "Texte und Inhaltsblöcke anpassen, E-Mails in jedem Design vorab ansehen und dir einen Test senden"

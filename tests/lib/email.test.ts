@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+vi.mock("@/lib/worker-email", async () =>
+  (await import("@/tests/helpers/worker-email-fixture")).mockWorkerEmailTransport()
+);
+
 const mockSendMail = vi.fn().mockImplementation(async (mail) => ({
   messageId: "test-id",
   accepted: mail.bcc ?? [mail.to],

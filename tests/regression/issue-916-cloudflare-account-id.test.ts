@@ -83,6 +83,7 @@ describe("#916 Cloudflare account ID validation", () => {
     expect(new URL(fetchMock.mock.calls[0][0]).pathname).toBe(
       "/client/v4/accounts/0123456789abcdef0123456789abcdef/email/sending/send"
     );
+    expect(fetchMock.mock.calls[0][1]?.redirect).toBe("error");
   });
 
   it("treats a saved path-altering ID as no REST API transport", async () => {

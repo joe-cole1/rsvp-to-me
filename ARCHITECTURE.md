@@ -376,6 +376,16 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   explicitly; background work does not depend on request cookies. Default copy
   is localized before existing administrator overrides are applied. Host-written
   content and administrator overrides remain verbatim.
+- `lib/email-diagnostics.ts` records bounded, best-effort email provider outcomes
+  in shared Redis, including legacy sends, notification batches, and test sends.
+  The admin Email tab reads only typed diagnostic metadata through an admin
+  action. A separate admin action checks saved SMTP settings over TLS without
+  sending a message.
+- `lib/worker-email.ts` is the network boundary for configured Worker email
+  sends and admin test sends. It uses a checked public DNS address for HTTPS
+  while verifying TLS against the configured hostname. Neither the Worker
+  transport nor the separate fixed-origin Cloudflare REST transport follows
+  redirects.
 - `lib/sms.ts` owns Twilio delivery. The webhook boundary is
   `app/api/webhooks/twilio/route.ts`.
 - `worker/worker.ts` is a separately deployed optional Cloudflare worker; keep

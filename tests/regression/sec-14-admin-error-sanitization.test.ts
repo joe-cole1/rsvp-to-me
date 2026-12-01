@@ -7,8 +7,8 @@
 // September 2026 QC: replace the obsolete Twilio SDK mock with a fetch mock
 // and isolate the template-settings database read.
 //
-// Fix: testEmailConfig and testSmsConfig log raw error details to the server console,
-//   but return sanitized, high-level user-friendly error messages to the client.
+// Fix: testEmailConfig and testSmsConfig return sanitized, high-level errors
+//   to the client. The email test now also records only a safe diagnostic reason.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 

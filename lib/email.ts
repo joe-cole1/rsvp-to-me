@@ -3,6 +3,12 @@ import { getTranslator } from "@/i18n/server";
 import { createElement } from "react";
 import nodemailer, { type SMTPTransportOptions } from "nodemailer";
 import { createConnection } from "node:net";
+import { isSafeWorkerUrl, requestWorkerEmail, type WorkerEmailResponse } from "./worker-email";
+import {
+  startEmailDiagnostic,
+  type EmailDiagnosticCategory,
+  type EmailDiagnosticReason,
+} from "./email-diagnostics";
 import { decryptConfig } from "./crypto";
 import { isChannelEnabled, getSystemConfigMap } from "./config";
 import { appShellEmailTheme, resolveEmailTheme, type EmailThemeInput } from "./email-theme";
@@ -72,104 +78,23 @@ export function cloudflareApiSendUrl(accountId: string | undefined): string | nu
   return `${CLOUDFLARE_API_ORIGIN}/client/v4/accounts/${id.toLowerCase()}/email/sending/send`;
 }
 
-export function isSafeWorkerUrl(urlStr: string): boolean {
-  try {
-    const parsed = new URL(urlStr);
-    if (parsed.protocol !== "https:") {
-      return false;
-    }
-    const host = parsed.hostname.toLowerCase();
+export { isSafeWorkerUrl } from "./worker-email";
 
-    // Block localhost and .local domains
-    if (host === "localhost" || host.endsWith(".local")) {
-      return false;
-    }
-
-    // Helper to check if an IPv4 octet list is private/loopback
-    const isPrivateIpv4Octets = (o1: number, o2: number, o3: number, o4: number): boolean => {
-      if (o1 > 255 || o2 > 255 || o3 > 255 || o4 > 255) return true; // Invalid format treated as unsafe
-
-      // 127.0.0.0/8 (Loopback)
-      if (o1 === 127) return true;
-      // 0.0.0.0/8 (Broadcast/Local)
-      if (o1 === 0) return true;
-      // 10.0.0.0/8 (Private Class A)
-      if (o1 === 10) return true;
-      // 172.16.0.0/12 (Private Class B)
-      if (o1 === 172 && o2 >= 16 && o2 <= 31) return true;
-      // 192.168.0.0/16 (Private Class C)
-      if (o1 === 192 && o2 === 168) return true;
-      // 169.254.0.0/16 (Link-local)
-      if (o1 === 169 && o2 === 254) return true;
-      // 100.64.0.0/10 (Carrier-grade NAT)
-      if (o1 === 100 && o2 >= 64 && o2 <= 127) return true;
-      // 198.18.0.0/15 (Benchmark testing)
-      if (o1 === 198 && o2 >= 18 && o2 <= 19) return true;
-
-      return false;
-    };
-
-    const isPrivateIpv4 = (ip: string): boolean => {
-      const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
-      if (!match) return false;
-      const [, o1, o2, o3, o4] = match.map(Number);
-      return isPrivateIpv4Octets(o1, o2, o3, o4);
-    };
-
-    // Check if hostname is raw IPv4
-    if (/^[0-9.]+$/.test(host)) {
-      if (isPrivateIpv4(host)) return false;
-    }
-
-    // Check if hostname is raw IPv6
-    if (host.includes(":")) {
-      // Remove enclosing brackets if present
-      const cleanIpv6 = host.replace(/[\[\]]/g, "");
-
-      // Check for IPv4-mapped IPv6 (e.g. ::ffff:192.168.1.1 or ::ffff:7f00:1)
-      if (cleanIpv6.startsWith("::ffff:")) {
-        const ipv4Part = cleanIpv6.substring(7);
-        if (ipv4Part.includes(".")) {
-          if (isPrivateIpv4(ipv4Part)) return false;
-        } else if (ipv4Part.includes(":")) {
-          const parts = ipv4Part.split(":");
-          if (parts.length === 2) {
-            const part1 = parts[0].padStart(4, "0");
-            const part2 = parts[1].padStart(4, "0");
-            const o1 = parseInt(part1.substring(0, 2), 16);
-            const o2 = parseInt(part1.substring(2, 4), 16);
-            const o3 = parseInt(part2.substring(0, 2), 16);
-            const o4 = parseInt(part2.substring(2, 4), 16);
-            if (isPrivateIpv4Octets(o1, o2, o3, o4)) return false;
-          }
-        }
-      }
-
-      // IPv6 Loopback: ::1
-      if (cleanIpv6 === "::1" || cleanIpv6 === "0:0:0:0:0:0:0:1" || cleanIpv6 === "::") {
-        return false;
-      }
-
-      // Unique Local Addresses (ULA): fc00::/7
-      if (cleanIpv6.startsWith("fc") || cleanIpv6.startsWith("fd")) {
-        return false;
-      }
-
-      // Link-Local Addresses: fe80::/10
-      if (
-        cleanIpv6.startsWith("fe8") ||
-        cleanIpv6.startsWith("fe9") ||
-        cleanIpv6.startsWith("fea") ||
-        cleanIpv6.startsWith("feb")
-      ) {
-        return false;
-      }
-    }
-
-    return true;
-  } catch {
-    return false;
-  }
+function requestCloudflareApiEmail(
+  accountId: string | undefined,
+  token: string,
+  payload: unknown,
+  signal: AbortSignal
+) {
+  const url = cloudflareApiSendUrl(accountId);
+  if (!url) return Promise.resolve(null);
+  return fetch(url, {
+    method: "POST",
+    signal,
+    redirect: "error",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
 }
 
 type MailOpts = {
@@ -240,16 +165,40 @@ async function resolveEmailConfig() {
   };
 }
 
-function getSmtpTransport(
-  smtpConfig: {
-    host?: string;
-    port: number;
-    secure: boolean;
-    user?: string;
-    pass?: string;
-  },
-  signal?: AbortSignal
-) {
+type SmtpConfig = Awaited<ReturnType<typeof resolveEmailConfig>>["smtp"];
+type CloudflareRequest = (signal: AbortSignal) => Promise<WorkerEmailResponse | Response | null>;
+type CloudflareSender = {
+  provider: "cloudflare" | "cloudflare_api";
+  send: (mail: WorkerMailOpts, signal: AbortSignal) => ReturnType<CloudflareRequest>;
+};
+
+function configuredCloudflareSender({
+  provider,
+  cloudflare: { url, secret, accountId, apiToken },
+}: Awaited<ReturnType<typeof resolveEmailConfig>>): CloudflareSender | null {
+  if (provider === "cloudflare" && url && secret && isSafeWorkerUrl(url)) {
+    return {
+      provider,
+      send: (mail: WorkerMailOpts, signal: AbortSignal) =>
+        requestWorkerEmail(url, secret, mail, signal),
+    };
+  }
+  if (provider === "cloudflare_api" && apiToken && cloudflareApiSendUrl(accountId)) {
+    return {
+      provider,
+      send: (mail: WorkerMailOpts, signal: AbortSignal) =>
+        requestCloudflareApiEmail(accountId, apiToken, mail, signal),
+    };
+  }
+  return null;
+}
+
+function httpDiagnosticReason(status: number): EmailDiagnosticReason | undefined {
+  if (status === 401 || status === 403) return "authentication";
+  if (status === 408 || status === 504) return "timeout";
+}
+
+function getSmtpTransport(smtpConfig: SmtpConfig, signal?: AbortSignal, requireTls = false) {
   if (!smtpConfig.host) return null;
   const options: SMTPTransportOptions = {
     host: smtpConfig.host,
@@ -257,6 +206,7 @@ function getSmtpTransport(
     secure: smtpConfig.secure,
     auth: smtpConfig.user ? { user: smtpConfig.user, pass: smtpConfig.pass } : undefined,
   };
+  if (requireTls) options.requireTLS = !smtpConfig.secure;
   if (signal) {
     // Non-pooled Nodemailer.close() does not close an active SMTP connection.
     // Own its underlying socket so abort also stops DATA and TLS upgrades.
@@ -273,6 +223,56 @@ function getSmtpTransport(
   return nodemailer.createTransport(options);
 }
 
+type SmtpFailureReason = "authentication" | "connection" | "tls" | "timeout";
+
+function smtpFailureReason(error: unknown): SmtpFailureReason | undefined {
+  const code = error && typeof error === "object" && "code" in error ? error.code : null;
+  if (code === "EAUTH") return "authentication";
+  if (code === "ETIMEDOUT") return "timeout";
+  if (code === "ETLS" || code === "ESOCKET") {
+    // Nodemailer associates socket errors with CONN or STARTTLS; TLS error
+    // codes may also survive on the original socket error.
+    const command = error && typeof error === "object" && "command" in error ? error.command : null;
+    if (code === "ETLS" || command === "STARTTLS") return "tls";
+  }
+  if (code === "ECONNECTION" || code === "ECONNREFUSED" || code === "EDNS" || code === "ESOCKET") {
+    return "connection";
+  }
+}
+
+function isSmtpRejection(error: unknown): boolean {
+  return (
+    error !== null &&
+    typeof error === "object" &&
+    "responseCode" in error &&
+    typeof error.responseCode === "number" &&
+    error.responseCode >= 400 &&
+    error.responseCode < 600
+  );
+}
+
+export async function verifySavedSmtp() {
+  const { smtp } = await resolveEmailConfig();
+  if (!smtp.host || !Number.isInteger(smtp.port) || smtp.port < 1 || smtp.port > 65_535) {
+    return "configuration" as const;
+  }
+  let transport: ReturnType<typeof getSmtpTransport> = null;
+  return createTransportContext().run<"verified" | SmtpFailureReason>(
+    async (signal) => {
+      try {
+        transport = getSmtpTransport(smtp, signal, true)!;
+        return (await transport.verify()) ? "verified" : "connection";
+      } catch (error) {
+        return smtpFailureReason(error) ?? "connection";
+      } finally {
+        transport?.close();
+      }
+    },
+    () => "timeout" as const,
+    () => transport?.close()
+  );
+}
+
 /** Safe to surface through legacy action error handling: never contains provider data. */
 export class EmailDeliveryError extends Error {
   constructor(public readonly outcome: AttemptOutcome) {
@@ -285,48 +285,53 @@ export class EmailDeliveryError extends Error {
   }
 }
 
-async function send(opts: MailOpts): Promise<AttemptOutcome> {
+async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<AttemptOutcome> {
   const config = await resolveEmailConfig();
   const resolvedTo = opts.to === "FROM" ? config.from : opts.to;
   const mail: WorkerMailOpts = { from: config.from, ...opts, to: resolvedTo };
   const context = createTransportContext();
   let outcome: AttemptOutcome = { status: "failed", reason: "unavailable" };
 
-  if (config.provider === "cloudflare" || config.provider === "cloudflare_api") {
-    const worker = config.provider === "cloudflare";
-    const url = worker
-      ? config.cloudflare.url && config.cloudflare.secret && isSafeWorkerUrl(config.cloudflare.url)
-        ? `${config.cloudflare.url}/send`
-        : null
-      : config.cloudflare.apiToken
-        ? cloudflareApiSendUrl(config.cloudflare.accountId)
-        : null;
-    if (url) {
-      outcome = await context.run(async (signal): Promise<AttemptOutcome> => {
-        const response = await fetch(url, {
-          method: "POST",
-          signal,
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${worker ? config.cloudflare.secret : config.cloudflare.apiToken}`,
-          },
-          body: JSON.stringify(mail),
-        });
-        if (!response.ok) return httpFailure(response.status);
+  const cloudflare = configuredCloudflareSender(config);
+  if (cloudflare) {
+    let finish: ReturnType<typeof startEmailDiagnostic> | undefined = startEmailDiagnostic(
+      category,
+      cloudflare.provider
+    );
+    const worker = cloudflare.provider === "cloudflare";
+    let reason: EmailDiagnosticReason | undefined;
+    outcome = await context.run(
+      async (signal): Promise<AttemptOutcome> => {
+        const response = await cloudflare.send(mail, signal);
+        if (!response) {
+          finish = undefined;
+          return { status: "failed", reason: "unavailable" };
+        }
+        if (!response.ok) {
+          reason = httpDiagnosticReason(response.status);
+          return httpFailure(response.status);
+        }
         const ack: unknown = await response.json();
         return ack &&
           typeof ack === "object" &&
           (worker ? "ok" in ack && ack.ok === true : "success" in ack && ack.success === true)
           ? { status: "accepted" }
           : unconfirmed();
-      }, unconfirmed);
-    }
+      },
+      unconfirmed,
+      () => {
+        reason = "timeout";
+      }
+    );
+    finish?.([outcome], reason);
     if (outcome.status === "accepted") return outcome;
     // Only a definitive rejection or an unavailable primary permits SMTP fallback.
     if (outcome.status === "uncertain") throw new EmailDeliveryError(outcome);
   }
 
   if (config.smtp.host) {
+    const finish = startEmailDiagnostic(category, "smtp");
+    let reason: EmailDiagnosticReason | undefined;
     let transport: ReturnType<typeof getSmtpTransport> = null;
     outcome = await context.run(
       async (signal): Promise<AttemptOutcome> => {
@@ -356,19 +361,17 @@ async function send(opts: MailOpts): Promise<AttemptOutcome> {
             return { status: "failed", reason: "rejected" };
           return unconfirmed();
         } catch (error) {
-          return error &&
-            typeof error === "object" &&
-            "responseCode" in error &&
-            typeof error.responseCode === "number" &&
-            error.responseCode >= 400 &&
-            error.responseCode < 600
-            ? { status: "failed", reason: "rejected" }
-            : unconfirmed();
+          reason = smtpFailureReason(error);
+          return isSmtpRejection(error) ? { status: "failed", reason: "rejected" } : unconfirmed();
         }
       },
       unconfirmed,
-      () => transport?.close()
+      () => {
+        reason = "timeout";
+        transport?.close();
+      }
     );
+    finish([outcome], reason);
     if (outcome.status === "accepted") return outcome;
     throw new EmailDeliveryError(outcome);
   }
@@ -385,13 +388,16 @@ async function send(opts: MailOpts): Promise<AttemptOutcome> {
  * Send an already-rendered email through the configured transport. Used by the
  * admin/host template test-sends, which render via the registry themselves.
  */
-export async function sendRenderedEmail(opts: {
-  to: string;
-  subject: string;
-  html: string;
-  text?: string;
-}) {
-  return send(opts);
+export async function sendRenderedEmail(
+  opts: {
+    to: string;
+    subject: string;
+    html: string;
+    text?: string;
+  },
+  category: "admin_test" | "host_test" = "host_test"
+) {
+  return send(category, opts);
 }
 
 export async function sendMagicLinkEmail(to: string, magicLink: string, locale: Locale, code = "") {
@@ -406,7 +412,7 @@ export async function sendMagicLinkEmail(to: string, magicLink: string, locale: 
     createElement(MagicLinkEmail, { theme: appShellEmailTheme(), body, magicLink, code }),
     locale
   );
-  return send({ to, subject, html, text });
+  return send(code ? "account" : "verification", { to, subject, html, text });
 }
 
 export async function sendWelcomeEmail(to: string, magicLink: string, locale: Locale) {
@@ -419,7 +425,7 @@ export async function sendWelcomeEmail(to: string, magicLink: string, locale: Lo
     createElement(WelcomeEmail, { theme: appShellEmailTheme(), body, magicLink }),
     locale
   );
-  return send({ to, subject, html, text });
+  return send("account", { to, subject, html, text });
 }
 
 export async function sendCoHostInviteEmail(
@@ -454,7 +460,7 @@ export async function sendCoHostInviteEmail(
     }),
     opts.locale
   );
-  return send({ to, subject, html, text, replyTo: opts.replyTo });
+  return send("invitation", { to, subject, html, text, replyTo: opts.replyTo });
 }
 
 export type EventEmailContext = {
@@ -533,7 +539,7 @@ export async function sendEventInviteEmail(
     }),
     opts.locale
   );
-  return send({ to, subject, html, text, replyTo: opts.replyTo });
+  return send("invitation", { to, subject, html, text, replyTo: opts.replyTo });
 }
 
 export async function sendApprovalEmail(
@@ -550,7 +556,7 @@ export async function sendApprovalEmail(
   }
 ) {
   if (!(await isChannelEnabled("email"))) return;
-  return send({ to, ...(await renderApprovalMail(opts)) });
+  return send("event", { to, ...(await renderApprovalMail(opts)) });
 }
 
 async function renderApprovalMail(opts: Parameters<typeof sendApprovalEmail>[1]) {
@@ -616,7 +622,7 @@ async function renderBlastMail(opts: BlastEmailOptions) {
 
 export async function sendBlastEmail(to: string[], opts: BlastEmailOptions) {
   if (!(await isChannelEnabled("email"))) return;
-  return send({ to: "FROM", bcc: to, ...(await renderBlastMail(opts)) });
+  return send("event", { to: "FROM", bcc: to, ...(await renderBlastMail(opts)) });
 }
 
 /** Result-bearing path for unified notifications; legacy send contracts stay intact. */
@@ -624,23 +630,14 @@ export async function createEmailNotificationAdapter(
   options: { hostAlerts?: boolean } = {}
 ): Promise<NotificationAdapter> {
   const config = await resolveEmailConfig();
-  const workerReady =
-    config.provider === "cloudflare" &&
-    !!config.cloudflare.secret &&
-    !!config.cloudflare.url &&
-    isSafeWorkerUrl(config.cloudflare.url);
-  const apiUrl =
-    config.provider === "cloudflare_api" && config.cloudflare.apiToken
-      ? cloudflareApiSendUrl(config.cloudflare.accountId)
-      : null;
-  const apiReady = apiUrl !== null;
+  const cloudflare = configuredCloudflareSender(config);
   const smtpReady = !!config.smtp.host;
   const adapter: NotificationAdapter = {
     channel: "email",
     kinds: ["event_update", "confirmation", "approval", "host_alert", "connection_verification"],
     available:
       (options.hostAlerts || (await isChannelEnabled("email"))) &&
-      (workerReady || apiReady || smtpReady),
+      (cloudflare !== null || smtpReady),
     async deliver(message, targets, context) {
       if (message.kind !== "event_update" && targets.length > 1) {
         return Promise.all(
@@ -658,9 +655,12 @@ export async function createEmailNotificationAdapter(
           : [];
       });
       if (!valid.length) return outcomes;
+      const category = message.kind === "connection_verification" ? "verification" : "event";
       const mail = await renderNotificationMail(message, valid[0]);
       let pending = valid;
-      if (workerReady || apiReady) {
+      if (cloudflare) {
+        let finish: ReturnType<typeof startEmailDiagnostic> | undefined;
+        let reason: EmailDiagnosticReason | undefined;
         const results = await context.run(
           async (signal): Promise<AttemptOutcome[]> => {
             const authorized = await Promise.all(
@@ -676,27 +676,28 @@ export async function createEmailNotificationAdapter(
               bcc: active.map((target) => target.destination),
               ...mail,
             };
-            const url = workerReady ? `${config.cloudflare.url}/send` : apiUrl!;
-            const response = await fetch(url, {
-              method: "POST",
-              signal,
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${workerReady ? config.cloudflare.secret : config.cloudflare.apiToken}`,
-              },
-              body: JSON.stringify(payload),
-            });
-            if (!response.ok)
+            finish = startEmailDiagnostic(category, cloudflare.provider);
+            const response = await cloudflare.send(payload, signal);
+            if (!response) {
+              finish = undefined;
+              return valid.map((_, index) => ({
+                status: authorized[index] ? "failed" : "skipped",
+                reason: "unavailable",
+              }));
+            }
+            if (!response.ok) {
+              reason = httpDiagnosticReason(response.status);
               return valid.map((_, index) =>
                 authorized[index]
                   ? httpFailure(response.status)
                   : { status: "skipped", reason: "unavailable" }
               );
+            }
             const ack: unknown = await response.json();
             const confirmed =
               ack &&
               typeof ack === "object" &&
-              (workerReady
+              (cloudflare.provider === "cloudflare"
                 ? "ok" in ack && ack.ok === true
                 : "success" in ack && ack.success === true);
             return valid.map((_, index) =>
@@ -707,8 +708,12 @@ export async function createEmailNotificationAdapter(
                   : unconfirmed()
             );
           },
-          () => valid.map(unconfirmed)
+          () => valid.map(unconfirmed),
+          () => {
+            reason = "timeout";
+          }
         );
+        finish?.(results, reason);
         valid.forEach((target, index) => {
           outcomes[target.index] = results[index];
         });
@@ -716,6 +721,8 @@ export async function createEmailNotificationAdapter(
         pending = smtpReady ? valid.filter((_, index) => results[index].status === "failed") : [];
       }
       if (pending.length && smtpReady) {
+        let finish: ReturnType<typeof startEmailDiagnostic> | undefined;
+        let reason: EmailDiagnosticReason | undefined;
         let transport: ReturnType<typeof getSmtpTransport> = null;
         const results = await context.run(
           async (signal) => {
@@ -730,6 +737,7 @@ export async function createEmailNotificationAdapter(
               }));
             if (signal.aborted) return pending.map(unconfirmed);
             transport = getSmtpTransport(config.smtp, signal)!;
+            finish = startEmailDiagnostic(category, "smtp");
             try {
               const info: unknown = await transport.sendMail({
                 from: config.from,
@@ -766,13 +774,8 @@ export async function createEmailNotificationAdapter(
                       : unconfirmed()
               );
             } catch (error) {
-              const rejected =
-                error &&
-                typeof error === "object" &&
-                "responseCode" in error &&
-                typeof error.responseCode === "number" &&
-                error.responseCode >= 400 &&
-                error.responseCode < 600;
+              reason = smtpFailureReason(error);
+              const rejected = isSmtpRejection(error);
               return pending.map((_, index) =>
                 !authorized[index]
                   ? { status: "skipped" as const, reason: "unavailable" as const }
@@ -783,8 +786,12 @@ export async function createEmailNotificationAdapter(
             }
           },
           () => pending.map(unconfirmed),
-          () => transport?.close()
+          () => {
+            reason = "timeout";
+            transport?.close();
+          }
         );
+        finish?.(results, reason);
         pending.forEach((target, index) => {
           outcomes[target.index] = results[index];
         });
@@ -810,7 +817,7 @@ export async function sendRsvpConfirmationEmail(
   } & EventEmailContext
 ) {
   if (!(await isChannelEnabled("email"))) return;
-  return send({ to, ...(await renderConfirmationMail(opts)) });
+  return send("event", { to, ...(await renderConfirmationMail(opts)) });
 }
 
 async function renderConfirmationMail(opts: Parameters<typeof sendRsvpConfirmationEmail>[1]) {
@@ -862,7 +869,7 @@ export async function sendHostRsvpAlertEmail(
     theme?: EmailThemeInput | null;
   }
 ) {
-  return send({ to, ...(await renderHostAlertMail(opts)) });
+  return send("event", { to, ...(await renderHostAlertMail(opts)) });
 }
 
 async function renderHostAlertMail(opts: Parameters<typeof sendHostRsvpAlertEmail>[1]) {
@@ -923,98 +930,102 @@ export async function testEmailConfig(
     locale
   );
 
+  const payload = { from: config.from, to: testTo, subject, html, text };
+
+  async function testHttp(
+    provider: "cloudflare" | "cloudflare_api",
+    sendRequest: CloudflareRequest,
+    rejectedMessage: string,
+    connectionMessage: string,
+    unavailableMessage: string
+  ) {
+    let finish: ReturnType<typeof startEmailDiagnostic> | undefined = startEmailDiagnostic(
+      "admin_test",
+      provider
+    );
+    let reason: EmailDiagnosticReason | undefined;
+    const outcome = await createTransportContext().run<AttemptOutcome>(
+      async (signal) => {
+        const response = await sendRequest(signal).catch(() => {
+          if (!signal.aborted) reason = "connection";
+          return null;
+        });
+        if (!response) {
+          if (reason === "connection" || signal.aborted) return unconfirmed();
+          finish = undefined;
+          return { status: "failed", reason: "unavailable" };
+        }
+        if (!response.ok) {
+          reason = httpDiagnosticReason(response.status);
+          return httpFailure(response.status);
+        }
+        const ack: unknown = await response.json();
+        return ack &&
+          typeof ack === "object" &&
+          (provider === "cloudflare"
+            ? "ok" in ack && ack.ok === true
+            : "success" in ack && ack.success === true)
+          ? { status: "accepted" }
+          : unconfirmed();
+      },
+      unconfirmed,
+      () => {
+        reason = "timeout";
+      }
+    );
+    finish?.([outcome], reason);
+    if (outcome.status === "accepted") return { success: true };
+    if (outcome.reason === "unavailable") return { success: false, error: unavailableMessage };
+    return {
+      success: false,
+      error: reason === "connection" || reason === "timeout" ? connectionMessage : rejectedMessage,
+    };
+  }
+
   if (config.provider === "cloudflare_api") {
     if (!config.cloudflare.accountId || !config.cloudflare.apiToken) {
       return { success: false, error: "Cloudflare Account ID and API Token are required." };
     }
-    const url = cloudflareApiSendUrl(config.cloudflare.accountId);
-    if (!url) {
+    const { accountId, apiToken } = config.cloudflare;
+    if (!cloudflareApiSendUrl(accountId)) {
       return {
         success: false,
         error:
           "Invalid Cloudflare Account ID. Use the 32-character hexadecimal ID from your Cloudflare dashboard.",
       };
     }
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${config.cloudflare.apiToken}`,
-        },
-        body: JSON.stringify({
-          from: config.from,
-          to: testTo,
-          subject,
-          html,
-          text,
-        }),
-      });
-      if (!res.ok) {
-        const errorText = await res.text();
-        console.error("[email:config-test] Cloudflare REST API error:", res.status, errorText);
-        return {
-          success: false,
-          error:
-            "Cloudflare REST API request failed. Verify your Account ID, API Token, and sender configuration.",
-        };
-      }
-      return { success: true };
-    } catch (err: unknown) {
-      console.error("[email:config-test] Cloudflare REST API connection failed:", err);
-      return {
-        success: false,
-        error:
-          "Failed to connect to Cloudflare REST API. Check your network connection and API endpoint.",
-      };
-    }
+    return testHttp(
+      "cloudflare_api",
+      (signal) => requestCloudflareApiEmail(accountId, apiToken, payload, signal),
+      "Cloudflare REST API request failed. Verify your Account ID, API Token, and sender configuration.",
+      "Failed to connect to Cloudflare REST API. Check your network connection and API endpoint.",
+      "Invalid Cloudflare Account ID. Use the 32-character hexadecimal ID from your Cloudflare dashboard."
+    );
   }
 
   if (config.provider === "cloudflare") {
-    if (!config.cloudflare.url || !isSafeWorkerUrl(config.cloudflare.url)) {
+    const { url, secret } = config.cloudflare;
+    if (!url || !isSafeWorkerUrl(url)) {
       return {
         success: false,
         error: "Invalid or unsafe Cloudflare Worker URL. Only public HTTPS URLs are allowed.",
       };
     }
-    try {
-      const res = await fetch(`${config.cloudflare.url}/send`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${config.cloudflare.secret ?? ""}`,
-        },
-        body: JSON.stringify({
-          from: config.from,
-          to: testTo,
-          subject,
-          html,
-          text,
-        }),
-      });
-      if (!res.ok) {
-        const errorText = await res.text();
-        console.error("[email:config-test] Cloudflare Worker error:", res.status, errorText);
-        return {
-          success: false,
-          error: "Cloudflare Worker request failed. Verify your Worker URL and Secret.",
-        };
-      }
-      return { success: true };
-    } catch (err: unknown) {
-      console.error("[email:config-test] Cloudflare Worker connection failed:", err);
-      return {
-        success: false,
-        error:
-          "Failed to connect to Cloudflare Worker. Check your network connection and Worker URL.",
-      };
-    }
+    return testHttp(
+      "cloudflare",
+      (signal) => requestWorkerEmail(url, secret ?? "", payload, signal),
+      "Cloudflare Worker request failed. Verify your Worker URL and Secret.",
+      "Failed to connect to Cloudflare Worker. Check your network connection and Worker URL.",
+      "The Cloudflare Worker hostname must resolve only to public addresses."
+    );
   }
 
   if (config.provider === "smtp") {
     if (!config.smtp.host) {
       return { success: false, error: "SMTP Host is not configured." };
     }
+    const finish = startEmailDiagnostic("admin_test", "smtp");
+    let sending = false;
     try {
       const transport = nodemailer.createTransport({
         host: config.smtp.host,
@@ -1022,22 +1033,15 @@ export async function testEmailConfig(
         secure: config.smtp.secure,
         auth: config.smtp.user ? { user: config.smtp.user, pass: config.smtp.pass } : undefined,
       });
-
-      // 1. Verify connection/handshake
       await transport.verify();
-
-      // 2. Send the actual email
-      await transport.sendMail({
-        from: config.from,
-        to: testTo,
-        subject,
-        html,
-        text,
-      });
-
+      sending = true;
+      await transport.sendMail(payload);
+      finish([{ status: "accepted" }]);
       return { success: true };
-    } catch (err: unknown) {
-      console.error("[email:config-test] SMTP connection/send failed:", err);
+    } catch (error) {
+      const reason = smtpFailureReason(error) ?? (sending ? undefined : "connection");
+      const rejected = !sending || reason === "authentication" || isSmtpRejection(error);
+      finish([rejected ? { status: "failed" } : unconfirmed()], reason);
       return {
         success: false,
         error: "SMTP connection failed. Check your host, port, credentials, and network settings.",

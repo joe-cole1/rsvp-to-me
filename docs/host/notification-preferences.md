@@ -122,6 +122,11 @@ merge; different custom-hour times remain separate. Past-due occurrences are not
 replayed during upgrade.
 
 The scheduler attempts each occurrence once. A crash or preparation failure after
-its claim can lose that occurrence. There is no delivery history or automatic
-retry. **Accepted** means accepted for processing, not confirmed inbox/device
-delivery. Event updates and saved RSVP answers remain saved when messaging fails.
+its claim can lose that occurrence. Hosts do not have a delivery history or
+automatic retries. If email stops working, ask your site administrator to check
+recent provider attempts. The diagnostics show broad outcomes and omit recipient
+details. If email stopped after a provider change, ask your administrator to
+verify the site's email settings in the admin dashboard.
+**Accepted** means the provider acknowledged the message. Check the inbox or
+device for delivery. Event updates and saved RSVP answers remain saved when
+messaging fails.
