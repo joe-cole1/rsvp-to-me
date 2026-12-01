@@ -72,7 +72,7 @@ human-edited commits require manual review. Every dependency in a grouped PR is
 checked individually. The enrollment request is bound to the inspected head SHA.
 
 Keep repository auto-merge enabled and retain the `main` ruleset's required
-`ci`, `Container (amd64)`, and `Container (arm64)` checks, CodeQL security gate,
+`ci` and `Container QC` checks, CodeQL security gate,
 and up-to-date branch requirement. The workflow refuses enrollment when those
 protections are missing. It uses the built-in workflow token and no custom
 secrets or administrator bypass. Its privileged job runs trusted base-branch
@@ -219,6 +219,10 @@ resolve to a vulnerable version.
 Other security overrides keep React Email on the application's patched Next.js
 16 release, raise PostCSS to its patched release line, and constrain Prisma's
 development tooling to patched `find-my-way` and Valibot versions.
+
+Prisma's CLI and ESLint both allow the patched `cross-spawn` 7.x release.
+Keep the locked 7.x resolution at 7.1.0 or later for
+[GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
 
 Prisma 7.10.1 pins `effect` 3.20.0 through `@prisma/config`, which loads
 whenever migrations run. A scoped `@prisma/config` override raises it to the

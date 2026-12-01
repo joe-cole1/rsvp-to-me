@@ -6,7 +6,7 @@ const { readFileSync } = require("node:fs");
 const BOT = "dependabot[bot]";
 const AUTOMATION = "github-actions[bot]";
 const UPDATE_TYPES = new Set(["version-update:semver-patch", "version-update:semver-minor"]);
-const REQUIRED_CHECKS = ["ci", "Container (amd64)", "Container (arm64)"];
+const REQUIRED_CHECKS = ["ci", "Container QC"];
 
 function hasMergeGates(rules) {
   if (!Array.isArray(rules)) return false;

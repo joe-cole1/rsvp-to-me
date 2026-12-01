@@ -2,6 +2,7 @@ import { getRequestLocale, getRequestTranslator } from "@/i18n/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import type { Comment } from "@/app/generated/prisma/client";
 import { db } from "@/lib/db";
 import { resolveEventAccess } from "@/lib/eventAccess";
 import { resolveTheme } from "@/lib/theme";
@@ -14,6 +15,18 @@ import { invitedGuestsForViewer, stripHostOnlyEventData } from "@/lib/guestList"
 import { isGuestRowShown, resolveGuestRsvpDisplay } from "@/lib/guestRsvpDisplay";
 import { buildEventSocialMetadata } from "@/lib/event-social";
 import { readPollVoterTokenHash } from "@/lib/poll-voter-token";
+
+function publicCommentFields({
+  id,
+  eventId,
+  guestName,
+  rsvpId,
+  body,
+  parentId,
+  createdAt,
+}: Comment) {
+  return { id, eventId, guestName, rsvpId, body, parentId, createdAt };
+}
 
 const getEventPageData = cache((slug: string) =>
   db.event.findUnique({
@@ -322,11 +335,11 @@ export default async function EventRoute(props: PageProps<"/e/[slug]">) {
   // page — not just what the UI visibly renders. Strip host-only data (co-host/
   // host emails; the guest list when the visibility gate hides it) and server-
   // internal fields (passwordHash, voterTokenHash) before crossing the client boundary.
-  const hasPassword = Boolean(event.passwordHash);
-  const { passwordHash: _passwordHash, ...eventWithoutPasswordHash } = event;
-  const sanitizedComments = event.comments.map(({ voterTokenHash: _vt, replies, ...comment }) => ({
-    ...comment,
-    replies: replies.map(({ voterTokenHash: _rvt, ...reply }) => reply),
+  const { passwordHash, ...eventWithoutPasswordHash } = event;
+  const hasPassword = Boolean(passwordHash);
+  const sanitizedComments = event.comments.map((comment) => ({
+    ...publicCommentFields(comment),
+    replies: comment.replies.map(publicCommentFields),
   }));
   const eventForClient = stripHostOnlyEventData(
     {

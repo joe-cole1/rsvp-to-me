@@ -5,7 +5,10 @@
 // it seeds the previous release through its own code, upgrades to the candidate
 // and rehearses the rollback. These tests guard its planning logic, its data
 // preservation rules, and that Container QC runs it only for manual runs and
-// the Release gate, leaving PR and push runs unchanged.
+// the Release gate.
+// #949: unconditional dual-arch builds duplicated merged PR runs and spent
+// runners on unrelated changes. Build selection must still report one required
+// check that blocks on a failed plan or selected build.
 import { spawnSync } from "node:child_process";
 import {
   cpSync,
@@ -18,7 +21,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 type Row = Record<string, unknown>;
@@ -486,6 +489,7 @@ describe("#918 rehearsal entry point", () => {
 
 describe("#918 the upgrade check runs only before releases", () => {
   type Step = {
+    id?: string;
     name?: string;
     if?: string;
     run?: string;
@@ -495,9 +499,11 @@ describe("#918 the upgrade check runs only before releases", () => {
   };
   type Job = {
     name: string;
+    if?: string;
+    needs?: string | string[];
     "timeout-minutes": string | number;
     steps: Step[];
-    strategy: { matrix: { include: { arch: string }[] } };
+    strategy?: { matrix: { arch: string } };
   };
   const workflow = load(readFileSync(".github/workflows/container-qc.yml", "utf8")) as {
     on: Record<string, unknown>;
@@ -506,6 +512,7 @@ describe("#918 the upgrade check runs only before releases", () => {
   };
   const release = load(readFileSync(".github/workflows/release.yml", "utf8")) as {
     on: Record<string, { types?: string[] }>;
+    jobs: Record<string, { needs?: string[]; uses?: string }>;
   };
   const job = workflow.jobs.container;
   const rehearsalSteps = job.steps.filter(
@@ -518,9 +525,15 @@ describe("#918 the upgrade check runs only before releases", () => {
       .map((part) => part.trim())
       .includes(`github.event_name == '${event}'`);
 
-  it("runs on manual runs and the Release gate, and is skipped for PRs and pushes", () => {
+  it("scopes the rehearsal and QEMU checks to manual and Release runs", () => {
     expect(rehearsalSteps).toHaveLength(2);
-    for (const step of rehearsalSteps) {
+    const emulationSteps = job.steps.filter(
+      (step) =>
+        step.uses?.startsWith("docker/setup-qemu-action@") ||
+        step.run?.includes("docker run --rm --network none --platform")
+    );
+    expect(emulationSteps).toHaveLength(2);
+    for (const step of [...rehearsalSteps, ...emulationSteps]) {
       expect(step.if?.split("||")).toHaveLength(2);
       expect(runsFor(step.if, "workflow_dispatch")).toBe(true);
       expect(runsFor(step.if, "release")).toBe(true);
@@ -528,18 +541,70 @@ describe("#918 the upgrade check runs only before releases", () => {
       expect(runsFor(step.if, "push")).toBe(false);
     }
     expect(release.on.release.types).toEqual(["published"]);
-    expect(workflow.on).toHaveProperty("workflow_dispatch");
+    expect(release.jobs["validate-container"].uses).toBe("./.github/workflows/container-qc.yml");
+    expect(release.jobs.docker.needs).toContain("validate-container");
+    expect(Object.keys(workflow.on).sort()).toEqual([
+      "pull_request",
+      "workflow_call",
+      "workflow_dispatch",
+    ]);
+    expect(workflow.on.pull_request).toEqual({ branches: ["main"] });
   });
 
-  it("keeps PR and push runs as before: same checks, shallow checkout, original timeout", () => {
-    expect(Object.keys(workflow.jobs)).toEqual(["container"]);
+  it("keeps builds native with shallow checkout and the existing time limits", () => {
     expect(job.name).toBe("Container (${{ matrix.arch }})");
-    expect(job.strategy.matrix.include.map((row) => row.arch)).toEqual(["amd64", "arm64"]);
+    expect(job.needs).toBe("plan");
+    expect(job.if).toContain("needs.plan.outputs.build == 'true'");
+    expect(job.strategy?.matrix.arch).toContain("fromJSON(needs.plan.outputs.architectures)");
     const checkout = job.steps.find((step) => step.uses?.startsWith("actions/checkout@"));
     expect(checkout?.with).toEqual({ "persist-credentials": false });
     expect(String(job["timeout-minutes"])).toMatch(/&& 60 \|\| 35 }}$/);
     expect(String(job["timeout-minutes"])).toContain(rehearsalSteps[1].if);
   });
+
+  it.each(["workflow_dispatch", "release"])("selects both architectures for %s", (event) => {
+    const fixture = mkdtempSync(join(tmpdir(), "rsvp-container-manual-"));
+    try {
+      const output = join(fixture, "output");
+      const select = workflow.jobs.plan.steps.find((step) => step.id === "select");
+      expect(select?.run).toBeDefined();
+      const result = spawnSync("bash", ["-ec", select!.run!], {
+        encoding: "utf8",
+        env: { ...process.env, GITHUB_EVENT_NAME: event, GITHUB_OUTPUT: output },
+      });
+      expect(result.status, result.stderr).toBe(0);
+      expect(readFileSync(output, "utf8").trim().split("\n")).toEqual([
+        "build=true",
+        'architectures=["amd64","arm64"]',
+      ]);
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ["success", "false", "skipped", 0],
+    ["success", "true", "success", 0],
+    ["success", "true", "failure", 1],
+    ["success", "true", "cancelled", 1],
+    ["success", "true", "skipped", 1],
+    ["failure", "", "skipped", 1],
+    ["cancelled", "", "skipped", 1],
+    ["success", "", "skipped", 1],
+  ])(
+    "reports the required summary for plan=%s, build=%s, container=%s",
+    (plan, build, container, status) => {
+      const summary = workflow.jobs.summary;
+      expect(summary.name).toBe("Container QC");
+      expect(summary.needs).toEqual(["plan", "container"]);
+      expect(summary.if).toContain("always()");
+      const result = spawnSync("bash", ["-ec", summary.steps[0].run!], {
+        encoding: "utf8",
+        env: { ...process.env, PLAN: plan, BUILD: build, CONTAINER: container },
+      });
+      expect(result.status, result.stderr).toBe(status);
+    }
+  );
 
   it("fetches tags, then rehearses the built image, without registry login", () => {
     const [fetch, rehearsal] = rehearsalSteps;
@@ -554,4 +619,70 @@ describe("#918 the upgrade check runs only before releases", () => {
     expect(workflow.permissions).toEqual({ contents: "read" });
     expect(steps.some((step) => step.uses?.startsWith("docker/login-action"))).toBe(false);
   });
+});
+
+describe("#949 Container QC PR path selection", () => {
+  const selector = readFileSync("scripts/container-qc-plan.sh", "utf8");
+
+  it.each<{ paths: string[]; rename?: string; architectures: string[] }>([
+    {
+      paths: ["docs/guide.md", "tests/a.ts", "worker/package.json", "README.md"],
+      architectures: [],
+    },
+    { paths: ["app/event.tsx", "worker/package-lock.json"], architectures: ["amd64"] },
+    { paths: ["docs/guide.md", "Dockerfile", "src/event.ts"], architectures: ["amd64", "arm64"] },
+    { paths: ["package-lock.json"], architectures: ["amd64", "arm64"] },
+    { paths: ["prisma/migrations/new/migration.sql"], architectures: ["amd64", "arm64"] },
+    { paths: ["scripts/docker-entrypoint.sh"], architectures: ["amd64", "arm64"] },
+    { paths: ["docker-compose.release.yml"], architectures: ["amd64", "arm64"] },
+    { paths: ["app/new\nline.ts"], architectures: ["amd64"] },
+    { paths: [], rename: "docs/Dockerfile-example", architectures: ["amd64", "arm64"] },
+  ])(
+    "builds $architectures for paths $paths and rename $rename",
+    ({ paths, rename, architectures }) => {
+      const fixture = mkdtempSync(join(tmpdir(), "rsvp-container-paths-"));
+      const git = (...args: string[]) => {
+        const result = spawnSync("git", args, { cwd: fixture, encoding: "utf8" });
+        expect(result.status, result.stderr).toBe(0);
+      };
+      try {
+        git("init", "-qb", "main");
+        git("config", "user.email", "qc@example.invalid");
+        git("config", "user.name", "Container QC");
+        writeFileSync(join(fixture, "Dockerfile"), "FROM scratch\n");
+        git("add", "Dockerfile");
+        git("commit", "-qm", "initial tree");
+        const execute = () =>
+          spawnSync("bash", ["-c", selector], { cwd: fixture, encoding: "utf8" });
+        expect(execute().status).not.toBe(0);
+
+        git("switch", "-qc", "pr");
+        for (const path of paths) {
+          const file = join(fixture, path);
+          mkdirSync(dirname(file), { recursive: true });
+          writeFileSync(file, "PR change\n");
+        }
+        if (rename) {
+          mkdirSync(dirname(join(fixture, rename)), { recursive: true });
+          git("mv", "Dockerfile", rename);
+        }
+        if (paths.length) git("add", "--", ...paths);
+        git("commit", "-qm", "pull request");
+        git("switch", "-q", "main");
+        writeFileSync(join(fixture, "package.json"), "{}\n");
+        git("add", "package.json");
+        git("commit", "-qm", "unrelated base change");
+        git("merge", "--no-ff", "-qm", "test merge", "pr");
+
+        const result = execute();
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout.trim().split("\n")).toEqual([
+          `build=${architectures.length > 0}`,
+          `architectures=${JSON.stringify(architectures)}`,
+        ]);
+      } finally {
+        rmSync(fixture, { recursive: true, force: true });
+      }
+    }
+  );
 });
