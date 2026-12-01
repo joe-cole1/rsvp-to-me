@@ -69,6 +69,9 @@ also excludes generated fixture tests.
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and
   delivery through a custom Worker domain.
+- [#349 Worker destination validation](issue-349-worker-destination.test.ts) —
+  checks the resolved address at the outbound request, rejects non-public
+  answers and redirects, and preserves public custom domains.
 
 Task `42bb7798`, follow-up to #938:
 

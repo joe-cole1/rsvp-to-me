@@ -94,6 +94,12 @@ attempts for troubleshooting. Each row carries an allowlisted category,
 provider, timing, and disposition. The viewer has no recipient identifiers and
 cannot reconstruct a message's delivery history.
 
+The Worker email transport checks every resolved address against a public
+unicast policy and connects to a checked address directly. The configured
+hostname remains the HTTP Host and TLS certificate identity. Redirects are
+disabled for Worker and Cloudflare REST sends. The REST API endpoint is built
+separately from a fixed origin and a validated account ID.
+
 Manual email/SMS blast actions also omit guest opt-out fields. Their follow-on
 tracker is [#789](https://github.com/joe-cole1/rsvp-to-me/issues/789); this PR does
 not change their recipient policy.

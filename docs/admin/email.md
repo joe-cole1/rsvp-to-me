@@ -356,6 +356,12 @@ using **Custom Domain**. Use the base URL (for example,
 API secret. Run **Send test email** to check the configured endpoint.
 See [Cloudflare's Custom Domains guide](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
 
+Use standard HTTPS (port 443). The hostname must resolve only to public IP
+addresses, and its TLS certificate must cover the configured hostname. The app
+rejects URLs with embedded credentials, query strings, or fragments. It does
+not follow redirects, so use the Worker hostname that serves the endpoint
+directly.
+
 ---
 
 ### 3. Bind Secrets & Variables in Cloudflare

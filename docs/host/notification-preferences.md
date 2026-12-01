@@ -125,6 +125,8 @@ The scheduler attempts each occurrence once. A crash or preparation failure afte
 its claim can lose that occurrence. Hosts do not have a delivery history or
 automatic retries. If email stops working, ask your site administrator to check
 recent provider attempts. The diagnostics show broad outcomes and omit recipient
-details. **Accepted** means the provider acknowledged the message. Check the
-inbox or device for delivery. Event updates and saved RSVP answers remain saved
-when messaging fails.
+details. If email stopped after a provider change, ask your administrator to
+verify the site's email settings in the admin dashboard.
+**Accepted** means the provider acknowledged the message. Check the inbox or
+device for delivery. Event updates and saved RSVP answers remain saved when
+messaging fails.

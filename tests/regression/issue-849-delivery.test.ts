@@ -13,6 +13,9 @@ vi.mock("@/lib/config", () => ({
 vi.mock("nodemailer", () => ({
   default: { createTransport: () => ({ sendMail: m.send, close: vi.fn() }) },
 }));
+vi.mock("@/lib/worker-email", async () =>
+  (await import("@/tests/helpers/worker-email-fixture")).mockWorkerEmailTransport()
+);
 import { sendRenderedEmail } from "@/lib/email";
 import { encryptConfig } from "@/lib/crypto";
 const mail = { to: "guest@example.test", subject: "Private", html: "private-token" };
@@ -66,6 +69,12 @@ describe("#849 email acknowledgement", () => {
     m.fetch.mockResolvedValue({ ok: false, status: 401 });
     await expect(sendRenderedEmail(mail)).resolves.toEqual({ status: "accepted" });
     expect(m.send).toHaveBeenCalledTimes(1);
+  });
+  it("permits SMTP fallback when the Worker destination is blocked before submission", async () => {
+    m.config.smtp_host = "smtp.example.test";
+    m.fetch.mockResolvedValue(null);
+    await expect(sendRenderedEmail(mail)).resolves.toEqual({ status: "accepted" });
+    expect(m.send).toHaveBeenCalledOnce();
   });
   it.each([408, 500, 502])("never repeats uncertain HTTP %s through SMTP", async (status) => {
     m.config.smtp_host = "smtp.example.test";

@@ -15,6 +15,9 @@ const { config, redis, getReadyRedisClient } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/config", () => ({ getSystemConfigMap: async () => config }));
 vi.mock("@/lib/redis", () => ({ getReadyRedisClient }));
+vi.mock("@/lib/worker-email", async () =>
+  (await import("@/tests/helpers/worker-email-fixture")).mockWorkerEmailTransport()
+);
 
 afterEach(() => {
   vi.restoreAllMocks();
