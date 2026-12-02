@@ -37,7 +37,7 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `CONTRIBUTING.md` | Contributor setup, issue reporting, validation, and contribution licensing.                                                    |
 | `app/`            | Next.js layouts, pages, route handlers, Server Actions, and generated Prisma client output.                                    |
-| `proxy.ts`        | Request-time document boundary: generates the CSP nonce and forwards the matching policy into Next.js rendering.               |
+| `proxy.ts`        | Request-time document boundary: generates the CSP nonce and request ID and forwards them into Next.js rendering.               |
 | `app/(app)/`      | Shared authenticated application shell for dashboard, profile, help, and admin pages.                                          |
 | `app/e/[slug]/`   | Public event, RSVP, guest-list, calendar, CSV, and host-settings routes.                                                       |
 | `app/actions/`    | Primary mutation/query boundary for auth, profiles, administration, and event management.                                      |
@@ -85,6 +85,15 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   client-supplied nonce or CSP request headers, and forwards one matching CSP
   policy to Next.js and the browser. API and `_next` namespaces use the
   fallback policy from `next.config.ts`.
+- Request IDs (#342): `lib/request-id.ts` keeps a valid upstream `x-request-id`
+  or makes a UUID. `proxy.ts` assigns it to documents and server actions;
+  API routes, which Proxy doesn't match, get it from `withRequestLogging` in
+  `lib/request-logging.ts`. Every route handler under `app/api/` is exported
+  through that wrapper, which writes one `http.request` line (route pattern,
+  status, duration) and echoes the ID. `instrumentation.ts#onRequestError`
+  logs page, action, route and Proxy failures through `logRequestError`.
+  Request logs never contain the URL path, query, error message or body.
+  `lib/logger.ts` lifts a `requestId` meta field to the top level.
 - `lib/csp.ts` is the shared CSP policy source of truth for the request-time
   nonce policy and the no-nonce fallback. It keeps the existing theme-safe
   inline styles and Cloudflare Turnstile source in both policies.
@@ -194,7 +203,12 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
    `revokeUserSessions` removes database sessions and their known cache entries.
    See [ADR 0004](docs/engineering/decisions/0004-account-proof-and-participation.md).
 3. `lib/session-user.ts` wraps the current-user lookup in `React.cache()` for
-   Server Component reuse.
+   Server Component reuse. `lib/account-deletion.ts` owns account deletion;
+   `lib/account-export.ts` owns the self-service data export (#346), served
+   only for the session's own account by `app/api/account/export/route.ts`.
+   The export selects explicit fields; a new user-linked model or column that
+   belongs to the account must be added there, and credentials, other people's
+   data and internal row IDs stay out.
 4. Host and administrator mutations must use guards from `lib/auth-guards.ts`.
 5. Public event visibility/password/token decisions belong in
    `lib/eventAccess.ts`.
@@ -419,6 +433,9 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   the admin UI; download/delete routes do not accept their nested identifiers.
 - `instrumentation.ts` starts the in-process scheduler only in the Node runtime,
   stops cron on termination signals, and leaves request draining and exit to Next.js.
+  Its `onRequestError` export is the server-error logging hook (see Request IDs).
+- Backups stay on the app server; offsite copies are operator-managed (see
+  `docs/admin/admin.md#keeping-copies-off-the-server`).
 - `lib/cron-scheduler.ts` coordinates reminders, account deletion, rate-limit
   cleanup, and scheduled backups with Redis or database locks.
 - `data/uploads/` and `data/backups/` are runtime data, not source files.

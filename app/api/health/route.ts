@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { db } from "@/lib/db";
+import { withRequestLogging } from "@/lib/request-logging";
 
 /**
  * SEC-31: anonymous callers get a minimal liveness signal only (200/503 with a
@@ -19,7 +20,7 @@ function isInternalCaller(request: Request): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export async function GET(request: Request) {
+async function handleGet(request: Request) {
   let migrations: "ok" | "pending" | "unreachable" = "ok";
   try {
     const pending = await db.$queryRaw<{ count: bigint }[]>`
@@ -48,3 +49,5 @@ export async function GET(request: Request) {
     { status }
   );
 }
+
+export const GET = withRequestLogging("/api/health", handleGet, { quiet: true });

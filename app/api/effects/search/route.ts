@@ -10,6 +10,7 @@ import {
   type EffectSearchErrorResponse,
 } from "@/lib/effect-catalog-shared";
 import { logger } from "@/lib/logger";
+import { withRequestLogging } from "@/lib/request-logging";
 
 // #825: read-only, same-origin search over the local effect icon library for
 // the host's Effects editor. No CAPTCHA (nothing is written), but the caller
@@ -29,7 +30,7 @@ function fail(status: number, error: EffectSearchErrorCode, retryAfter?: number)
   });
 }
 
-export async function GET(request: NextRequest) {
+async function handleGet(request: NextRequest) {
   try {
     const session = await getSession();
     if (!session) return fail(401, "unauthorized");
@@ -77,3 +78,5 @@ export async function GET(request: NextRequest) {
     return fail(500, "search_failed");
   }
 }
+
+export const GET = withRequestLogging("/api/effects/search", handleGet);

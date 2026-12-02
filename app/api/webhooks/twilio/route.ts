@@ -7,6 +7,7 @@ import crypto from "crypto";
 import { normalizePhone, smsPhoneVariants, matchesSmsPhone } from "@/lib/phone";
 import { updateGuestRsvp } from "@/lib/rsvp-service";
 import { revalidatePath } from "next/cache";
+import { withRequestLogging } from "@/lib/request-logging";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -59,7 +60,7 @@ const STATUS_MAP: Record<string, "GOING" | "MAYBE" | "NO"> = {
   MAYBE: "MAYBE",
 };
 
-export async function POST(req: NextRequest): Promise<NextResponse> {
+async function handlePost(req: NextRequest): Promise<NextResponse> {
   const body = await req.text();
 
   if (!(await validateTwilioSignature(req, body))) {
@@ -168,3 +169,5 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     t("Sms.webhook.confirmed", { status: statusLabel, eventTitle: p.eventTitle, editUrl })
   );
 }
+
+export const POST = withRequestLogging("/api/webhooks/twilio", handlePost);

@@ -138,6 +138,15 @@ Manage your profile at `/profile`:
 - **Details:** edit your display name and upload a profile picture.
 - **Contact info:** changing your email sends a verification link to the new address; changing your phone sends a verification code to the new number.
 - **Notification preferences:** turn email or SMS notifications on or off, and (when both are available) choose whether you'd like to be reached by **Email**, **SMS**, or **Both**.
+- **Your data:** download a copy of your account data (see below).
+
+### Downloading your data
+
+Under **Your data** on your profile page, select **Download my data** to save a
+JSON file with your profile, RSVPs and answers, poll votes, potluck claims,
+comments, co-host roles and the details of events you host. It doesn't include
+your guests' names, contact details or answers. You can download it up to five
+times an hour. If you plan to delete your account, download it first.
 
 ### Deleting your account
 

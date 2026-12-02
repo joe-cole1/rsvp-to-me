@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { readFile } from "fs/promises";
 import path from "path";
+import { withRequestLogging } from "@/lib/request-logging";
 
 const UPLOAD_DIR = path.join(process.cwd(), "data", "uploads");
 
@@ -13,7 +14,7 @@ const MIME: Record<string, string> = {
   ".avif": "image/avif",
 };
 
-export async function GET(
+async function handleGet(
   _request: NextRequest,
   { params }: { params: Promise<{ filename: string }> }
 ) {
@@ -34,3 +35,5 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 }
+
+export const GET = withRequestLogging("/api/uploads/[filename]", handleGet);

@@ -18,6 +18,7 @@ import { Field, Input } from "@/components/ui/Field";
 import { InlineAlert, Toast, type ToastMessage } from "@/components/ui/Feedback";
 import { NotificationPreferences } from "@/components/notifications/NotificationPreferences";
 import { Dialog } from "@/components/ui/Dialog";
+import { Section } from "@/components/event/settings-page/ui";
 import { compressImage } from "@/lib/client-image";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { CAPTCHA_RESPONSE_FIELD } from "@/lib/captcha-types";
@@ -70,6 +71,36 @@ export default function ProfileClient({
     { id: string; title: string; slug: string }[] | null
   >(null);
   const [isDeletingEvent, setIsDeletingEvent] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+
+  // #346: fetch first so a refusal shows a message instead of a broken download.
+  const handleExport = async () => {
+    setIsExporting(true);
+    try {
+      const res = await fetch("/api/account/export", { cache: "no-store" });
+      if (!res.ok) {
+        setFeedback({
+          tone: "error",
+          message: res.status === 429 ? t("exportRateLimited") : t("exportFailed"),
+        });
+        return;
+      }
+      const blob = await res.blob();
+      const match = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "");
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = match?.[1] ?? "rsvp-to-me-account.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setFeedback({ tone: "error", message: t("exportFailed") });
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   useEffect(() => {
     if (feedback) {
@@ -374,6 +405,21 @@ export default function ProfileClient({
         </form>
 
         <NotificationPreferences scope={{ kind: "profile" }} />
+
+        <Section title={t("yourData")} t={T}>
+          <p style={{ color: T.textSecondary, fontSize: "14px", margin: "0 0 16px" }}>
+            {t("exportHint")}
+          </p>
+          <Button
+            theme={T}
+            variant="secondary"
+            type="button"
+            disabled={isExporting}
+            onClick={handleExport}
+          >
+            {isExporting ? t("exporting") : t("exportData")}
+          </Button>
+        </Section>
 
         {/* Danger Zone */}
         <div

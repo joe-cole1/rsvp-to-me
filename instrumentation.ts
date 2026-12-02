@@ -1,3 +1,12 @@
+import type { Instrumentation } from "next";
+
+// #342: server errors from pages, actions, routes and Proxy, tagged with the
+// request ID Proxy or the API wrapper assigned.
+export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {
+  const { logRequestError } = await import("./lib/request-logging");
+  logRequestError(err, request, context);
+};
+
 export async function register() {
   if (
     process.env.NEXT_RUNTIME === "nodejs" &&

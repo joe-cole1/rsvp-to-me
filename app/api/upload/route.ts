@@ -4,6 +4,7 @@ import { storeUpload, UploadQuotaError } from "@/lib/uploads";
 import { getSession } from "@/lib/session";
 import { assertCaptcha, CaptchaVerificationError } from "@/lib/captcha";
 import { CAPTCHA_RESPONSE_FIELD } from "@/lib/captcha-types";
+import { withRequestLogging } from "@/lib/request-logging";
 
 const MAX_SIZE = 8 * 1024 * 1024; // 8MB
 
@@ -59,7 +60,7 @@ function detectImageBuffer(buffer: Buffer): { ext: string; mime: string } | null
   return null;
 }
 
-export async function POST(request: NextRequest) {
+async function handlePost(request: NextRequest) {
   const session = await getSession();
   if (!session || (session.role !== "HOST" && session.role !== "ADMIN")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -104,3 +105,5 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({ url: `/api/uploads/${filename}` });
 }
+
+export const POST = withRequestLogging("/api/upload", handlePost);

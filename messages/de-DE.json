@@ -89,7 +89,13 @@
       "eventDeleteFailed": "„{title}“ konnte nicht gelöscht werden.",
       "user": "Benutzer",
       "metadataTitle": "Profil",
-      "uploadQuotaExceeded": "Der Bildspeicher ist voll (100 MiB pro Konto). Entferne ein nicht mehr benötigtes Titel- oder Profilbild und versuche es erneut."
+      "uploadQuotaExceeded": "Der Bildspeicher ist voll (100 MiB pro Konto). Entferne ein nicht mehr benötigtes Titel- oder Profilbild und versuche es erneut.",
+      "yourData": "Deine Daten",
+      "exportHint": "Lade eine Kopie deines Profils, deiner Rückmeldungen, Abstimmungen, Kommentare und der von dir veranstalteten Events als JSON-Datei herunter. Angaben anderer Gäste sind nicht enthalten.",
+      "exportData": "Meine Daten herunterladen",
+      "exporting": "Download wird vorbereitet…",
+      "exportFailed": "Deine Daten konnten nicht vorbereitet werden. Bitte versuche es erneut.",
+      "exportRateLimited": "Du hast deine Daten in letzter Zeit mehrmals heruntergeladen. Bitte versuche es in einer Stunde erneut."
     },
     "Errors": {
       "Auth": {
