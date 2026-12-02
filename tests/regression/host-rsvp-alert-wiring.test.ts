@@ -84,6 +84,7 @@ vi.mock("@/lib/rateLimit", () => ({
 }));
 
 import { addRSVP } from "@/app/actions/event";
+import { daysFromNow } from "../helpers/dates";
 
 const EVENT_ID = "event-1";
 const THEME = {
@@ -108,7 +109,7 @@ function eventRow(overrides = {}) {
     approvalRequired: false,
     rsvpDeadline: null,
     capacity: null,
-    startAt: new Date("2026-12-01T20:00:00Z"),
+    startAt: daysFromNow(30),
     endAt: null,
     timezone: "America/New_York",
     locationType: "PHYSICAL",

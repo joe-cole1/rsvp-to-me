@@ -271,6 +271,7 @@ import {
   inviteFriendAsGuest,
   getActiveThemePresets,
 } from "@/app/actions/event";
+import { daysFromNow } from "../helpers/dates";
 
 // ── Shared fixtures ───────────────────────────────────────────────────────────
 
@@ -310,7 +311,7 @@ const BASE_EVENT = {
   approvalRequired: false,
   rsvpDeadline: null,
   capacity: null,
-  startAt: new Date("2026-12-01T20:00:00Z"),
+  startAt: daysFromNow(30),
   locationName: "My House",
   host: { name: "Joe" },
   coHosts: [],
@@ -1111,7 +1112,7 @@ describe("saveEventDates", () => {
     // assertHost → first findUnique; saveEventDates body → second findUnique
     mockEventFindUnique.mockResolvedValueOnce(hostEventRow()).mockResolvedValueOnce({
       timezone: "America/New_York",
-      startAt: new Date("2026-11-01T00:00:00Z"),
+      startAt: daysFromNow(30),
     });
     mockEventUpdate.mockResolvedValue({});
   });

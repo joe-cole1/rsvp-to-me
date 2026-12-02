@@ -81,6 +81,7 @@ vi.mock("@/lib/sms", () => ({
 
 import { addRSVP, updateRSVP } from "@/app/actions/event/rsvp";
 import { AddRsvpSchema } from "@/lib/schemas";
+import { daysFromNow } from "../helpers/dates";
 
 const EVENT = {
   status: "PUBLISHED",
@@ -94,7 +95,7 @@ const EVENT = {
   approvalRequired: false,
   rsvpDeadline: null,
   capacity: null,
-  startAt: new Date("2026-12-01T20:00:00Z"),
+  startAt: daysFromNow(30),
   host: { name: "Joe", email: "joe@example.com" },
   rsvpFields: [{ id: "field-own" }],
 };

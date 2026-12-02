@@ -57,6 +57,7 @@ import { randomUUID } from "node:crypto";
 import { hashToken } from "@/lib/hash";
 import { AddRsvpSchema } from "@/lib/schemas";
 import { rsvpContacts } from "@/lib/rsvp-contact-proof";
+import { daysFromNow } from "../../helpers/dates";
 
 // Existing DB behavior cases submit already-proved contacts. #792's regression
 // suite exercises actual issuance, guessing, verification, and missing proof.
@@ -94,7 +95,7 @@ async function seedEvent(hostId: string, overrides: Record<string, unknown> = {}
       slug: `int-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
       status: "PUBLISHED",
       visibility: "PUBLIC",
-      startAt: new Date("2030-12-01T20:00:00Z"),
+      startAt: daysFromNow(30),
       timezone: "America/New_York",
       locationType: "PHYSICAL",
       hostId,
