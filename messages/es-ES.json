@@ -89,7 +89,13 @@
       "eventDeleteFailed": "No se ha podido eliminar \"{title}\".",
       "user": "Usuario",
       "metadataTitle": "Perfil",
-      "uploadQuotaExceeded": "El almacenamiento de imágenes está lleno (100 MiB por cuenta). Elimina una imagen de portada o perfil que no uses e inténtalo de nuevo."
+      "uploadQuotaExceeded": "El almacenamiento de imágenes está lleno (100 MiB por cuenta). Elimina una imagen de portada o perfil que no uses e inténtalo de nuevo.",
+      "yourData": "Tus datos",
+      "exportHint": "Descarga una copia de tu perfil, tus respuestas, votos, comentarios y los eventos que organizas en un archivo JSON. No incluye los datos de otros invitados.",
+      "exportData": "Descargar mis datos",
+      "exporting": "Preparando la descarga…",
+      "exportFailed": "No se pudieron preparar tus datos. Inténtalo de nuevo.",
+      "exportRateLimited": "Has descargado tus datos varias veces recientemente. Inténtalo de nuevo dentro de una hora."
     },
     "Errors": {
       "Auth": {

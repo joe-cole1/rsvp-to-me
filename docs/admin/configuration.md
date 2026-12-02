@@ -443,6 +443,41 @@ on demand during account deletion. No baseline-seeding flag is needed.
 
 At `"debug"`, the app also surfaces errors from non-critical background work (activity logging, best-effort notification sends, cleanup jobs) that are intentionally swallowed at higher levels so they never break the main request.
 
+#### Request IDs and request logs
+
+Every request gets an ID, returned to the client in the `X-Request-ID` response
+header. If your reverse proxy already sends an `X-Request-ID` made only of
+letters, digits and `.` `_` `:` `-` (8–128 characters), the app keeps it, so
+one ID appears in both the proxy's log and the app's. Any other value is
+replaced. The ID only links log lines together; it grants no access.
+
+Log lines are JSON written to stdout. Lines tied to a request carry a top-level
+`requestId` field:
+
+- **API routes** (`/api/...`) write one `http.request` line per call with
+  `method`, `route` (the route pattern, such as `/api/uploads/[filename]`),
+  `status` and `durationMs` (time until the response started). Server errors
+  (5xx) are logged at `error` and other responses at `info`. Successful
+  `/api/health` checks are logged only at `debug`.
+- **Pages and form actions** are logged only when they fail, as
+  `http.request.error` with the route pattern, `routeType` (`render`, `action`,
+  `route` or `proxy`) and the error `digest` that Next.js also prints. Next.js
+  doesn't report their status or duration, so use your reverse proxy's access
+  log for those and match lines by request ID.
+
+Request logs never include the URL path, query string, error messages or
+request bodies, because these can contain tokens or personal details.
+
+```json
+{
+  "timestamp": "2026-12-02T10:15:04.211Z",
+  "level": "info",
+  "message": "http.request",
+  "requestId": "6f1c2a7e-9a0d-4a8b-8f53-1a2b3c4d5e6f",
+  "meta": { "method": "GET", "route": "/api/upload", "status": 200, "durationMs": 12.4 }
+}
+```
+
 ---
 
 ## Email Configuration
@@ -638,6 +673,13 @@ startup keeps seven schema snapshots and seven secret-recovery snapshots in
 See [Database Backups](admin.md#database-backups) for recovery and visibility.
 
 _Note: This setting can also be configured and updated dynamically at runtime via the **Backups** tab in the Admin Panel._
+
+### Offsite copies
+
+The app keeps backups on the same server as the database. It doesn't upload
+them anywhere else. To survive a lost disk or server, copy them elsewhere with
+a backup tool you already run. See
+[Keeping copies off the server](admin.md#keeping-copies-off-the-server).
 
 ---
 

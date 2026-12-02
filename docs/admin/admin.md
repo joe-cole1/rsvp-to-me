@@ -141,6 +141,25 @@ You can delete and manage users from the **User management** tab.
 - **Anonymization Details**: When deletion becomes final (or is done immediately), the user's PII is permanently anonymized: their name is changed to "Deleted User", email and phone are set to `null`, and any custom avatar is removed. The role is reset to `GUEST`. Their guest RSVPs on other events, co-host slots, magic tokens, and active sessions are fully deleted.
 - **Event Reassignment**: Events created by the deleted user are not deleted. Instead, they are reassigned to the `"system"` tombstone user account so that guests can still access them and view details.
 
+### Data export requests
+
+Signed-in users download their own data from **Profile → Your data → Download my
+data**. Point anyone who asks for a copy of their data there, ideally before they
+delete their account. Admins can't download another user's export.
+
+The JSON file contains the user's profile, notification choices and verified
+contacts, their RSVPs (answers, plus-one names, check-in time), questionnaire
+answers, poll votes, potluck claims, comments posted through their RSVPs,
+co-host roles, the details of events they host (with a response count, not the
+guest list), and the names and sizes of their uploads. It leaves out other
+guests' details, sign-in sessions and links, RSVP edit links, verification
+codes and event passwords. Comments written without an RSVP aren't linked to an
+account, so they aren't included.
+
+Each account can download its data five times an hour. Guests without an
+account can see their RSVP on its edit link but can't download a file. Each
+download writes an `account.export` log line with the user ID.
+
 ### Filtering Users
 
 The **Users** list can be filtered using the **Role** and **Status** selectors next to the search box:
@@ -240,6 +259,32 @@ Pick a schedule from the preset dropdown: **Disabled**, **Every hour**, **Every 
 - **Create Backup Now:** trigger an immediate `pg_dump` snapshot.
 - **Download:** stream an ordinary backup archive to your browser via a secure, admin-authenticated route.
 - **Delete:** permanently remove a backup file from disk.
+
+### Keeping copies off the server
+
+Backups stay in `data/backups/` on the server that runs the app. The app doesn't
+send them to cloud storage. To recover from a lost disk or server, copy them
+somewhere else on a schedule with a tool you already use, such as
+[restic](https://restic.net/), [rclone](https://rclone.org/) or your host's
+snapshot service:
+
+- Copy both `data/backups/` and `data/uploads/`. A database backup doesn't
+  contain uploaded covers or avatars.
+- Run the copy after the scheduled backup finishes, so it picks up the newest
+  file.
+- Backups contain guests' names, emails, phone numbers and answers. Keep the
+  copies encrypted and limit who can read them.
+- Keep `SESSION_SECRET` and `ENCRYPTION_KEY` with your server records but
+  separate from the backup copies. Saved email and SMS credentials can't be
+  read after a restore without the same `ENCRYPTION_KEY`.
+- Test a restore occasionally into a spare database (`psql "<database URL>" -f backup_<time>.sql`).
+
+For example, with restic and a repository you've already set up:
+
+```bash
+restic backup /path/to/rsvp-to-me/data/backups /path/to/rsvp-to-me/data/uploads
+restic forget --keep-daily 14 --keep-weekly 8 --prune
+```
 
 ### Migration snapshots
 

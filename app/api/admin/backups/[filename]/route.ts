@@ -2,8 +2,9 @@ import fs from "fs";
 import path from "path";
 import { NextResponse } from "next/server";
 import { assertAdmin } from "@/lib/auth-guards";
+import { withRequestLogging } from "@/lib/request-logging";
 
-export async function GET(request: Request, props: { params: Promise<{ filename: string }> }) {
+async function handleGet(request: Request, props: { params: Promise<{ filename: string }> }) {
   try {
     await assertAdmin();
   } catch {
@@ -46,3 +47,5 @@ export async function GET(request: Request, props: { params: Promise<{ filename:
     },
   });
 }
+
+export const GET = withRequestLogging("/api/admin/backups/[filename]", handleGet);

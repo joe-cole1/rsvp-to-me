@@ -46,7 +46,15 @@ function log(level: LogLevel, message: string, meta?: unknown) {
   };
 
   if (meta !== undefined && meta !== null) {
-    logObject.meta = maskPII(meta);
+    // #342: a request ID sits at the top level so every line for one request
+    // can be filtered by the same field.
+    if (typeof meta === "object" && !Array.isArray(meta) && "requestId" in meta) {
+      const { requestId, ...rest } = meta as Record<string, unknown>;
+      if (typeof requestId === "string") logObject.requestId = requestId;
+      if (Object.keys(rest).length > 0) logObject.meta = maskPII(rest);
+    } else {
+      logObject.meta = maskPII(meta);
+    }
   }
 
   if (level === "error") {

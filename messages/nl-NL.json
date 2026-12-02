@@ -89,7 +89,13 @@
       "eventDeleteFailed": "\"{title}\" kon niet worden verwijderd.",
       "user": "Gebruiker",
       "metadataTitle": "Profiel",
-      "uploadQuotaExceeded": "De opslag voor afbeeldingen is vol (100 MiB per account). Verwijder een ongebruikte omslag- of profielafbeelding en probeer het opnieuw."
+      "uploadQuotaExceeded": "De opslag voor afbeeldingen is vol (100 MiB per account). Verwijder een ongebruikte omslag- of profielafbeelding en probeer het opnieuw.",
+      "yourData": "Je gegevens",
+      "exportHint": "Download een kopie van je profiel, reacties, stemmen, opmerkingen en de evenementen die je organiseert als JSON-bestand. Gegevens van andere gasten zijn niet inbegrepen.",
+      "exportData": "Mijn gegevens downloaden",
+      "exporting": "Download wordt voorbereid…",
+      "exportFailed": "Je gegevens konden niet worden voorbereid. Probeer het opnieuw.",
+      "exportRateLimited": "Je hebt je gegevens onlangs meerdere keren gedownload. Probeer het over een uur opnieuw."
     },
     "Errors": {
       "Auth": {

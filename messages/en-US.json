@@ -89,7 +89,13 @@
       "eventDeleteFailed": "Failed to delete \"{title}\".",
       "user": "User",
       "metadataTitle": "Profile",
-      "uploadQuotaExceeded": "Upload storage is full (100 MiB per account). Remove an unused cover or profile image, then try again."
+      "uploadQuotaExceeded": "Upload storage is full (100 MiB per account). Remove an unused cover or profile image, then try again.",
+      "yourData": "Your data",
+      "exportHint": "Download a copy of your profile, RSVPs, votes, comments and the events you host as a JSON file. Other guests' details are not included.",
+      "exportData": "Download my data",
+      "exporting": "Preparing download…",
+      "exportFailed": "Couldn't prepare your data. Please try again.",
+      "exportRateLimited": "You've downloaded your data several times recently. Please try again in an hour."
     },
     "Errors": {
       "Auth": {
