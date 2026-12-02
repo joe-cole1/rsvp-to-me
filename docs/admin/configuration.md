@@ -458,15 +458,19 @@ Log lines are JSON written to stdout. Lines tied to a request carry a top-level
   `method`, `route` (the route pattern, such as `/api/uploads/[filename]`),
   `status` and `durationMs` (time until the response started). Server errors
   (5xx) are logged at `error` and other responses at `info`. Successful
-  `/api/health` checks are logged only at `debug`.
+  `/api/health` checks are logged only at `debug`. If a route fails
+  unexpectedly, it answers with an empty 500 that still carries the request ID,
+  and the error's stack trace is printed after the ID in brackets, as Next.js
+  does for any unhandled error.
 - **Pages and form actions** are logged only when they fail, as
   `http.request.error` with the route pattern, `routeType` (`render`, `action`,
   `route` or `proxy`) and the error `digest` that Next.js also prints. Next.js
   doesn't report their status or duration, so use your reverse proxy's access
   log for those and match lines by request ID.
 
-Request logs never include the URL path, query string, error messages or
-request bodies, because these can contain tokens or personal details.
+The JSON request lines never include the URL path, query string, error
+messages or request bodies, because these can contain tokens or personal
+details. Unhandled-error stack traces can, so treat logs as private.
 
 ```json
 {
