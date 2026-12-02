@@ -72,6 +72,11 @@ also excludes generated fixture tests.
 - [#349 Worker destination validation](issue-349-worker-destination.test.ts) —
   checks the resolved address at the outbound request, rejects non-public
   answers and redirects, and preserves public custom domains.
+- [Expired RSVP fixture dates](expired-rsvp-fixture-dates.test.ts) (`f3ab6680`) —
+  RSVP action fixtures used a fixed 2026-12-01 start, so 23 unit tests failed
+  once that time passed. Fixtures now use `tests/helpers/dates.ts#daysFromNow`;
+  the guard rejects fixed start or deadline dates between 2025 and 2089 in tests
+  that call `addRSVP` or `updateRSVP`.
 
 Task `42bb7798`, follow-up to #938:
 
