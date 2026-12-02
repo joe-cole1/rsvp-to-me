@@ -148,7 +148,7 @@ data**. Point anyone who asks for a copy of their data there, ideally before the
 delete their account. Admins can't download another user's export.
 
 The JSON file contains the user's profile, notification choices and verified
-contacts, their RSVPs (answers, plus-one names, check-in time), questionnaire
+contacts (account-wide and for each RSVP), their RSVPs (answers, plus-one names, check-in time), questionnaire
 answers, poll votes, potluck claims, comments posted through their RSVPs,
 co-host roles, the details of events they host (with a response count, not the
 guest list), and the names and sizes of their uploads. It leaves out other

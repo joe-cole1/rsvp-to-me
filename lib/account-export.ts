@@ -19,6 +19,9 @@ export const ACCOUNT_EXPORT_VERSION = 1;
 
 const EVENT_REF = { select: { title: true, slug: true, startAt: true } } as const;
 const FIELD_LABEL = { select: { label: true } } as const;
+const BINDING = {
+  select: { channel: true, destination: true, verifiedAt: true, revokedAt: true },
+} as const;
 
 export async function buildAccountExport(userId: string) {
   const account = await db.user.findUnique({
@@ -60,6 +63,7 @@ export async function buildAccountExport(userId: string) {
       answers: { select: { value: true, rsvpField: FIELD_LABEL } },
       plusOneGuests: { orderBy: { order: "asc" }, select: { name: true } },
       checkIn: { select: { checkedInAt: true } },
+      notificationBindings: BINDING,
     },
   });
   const rsvpIds = rsvps.map((rsvp) => rsvp.id);
@@ -76,13 +80,16 @@ export async function buildAccountExport(userId: string) {
     hostedEvents,
     uploads,
   ] = await Promise.all([
+    // Per-RSVP choices are stored with userId null and owned through the RSVP.
     db.notificationSettings.findMany({
-      where: { userId },
+      where: mine,
       select: {
         channels: true,
         blockedChannels: true,
         event: { select: { title: true, slug: true } },
+        rsvp: { select: { event: { select: { title: true, slug: true } } } },
         categories: { select: { category: true, channels: true } },
+        bindings: BINDING,
       },
     }),
     db.notificationConnection.findMany({
@@ -166,10 +173,11 @@ export async function buildAccountExport(userId: string) {
     exportedAt: new Date().toISOString(),
     account,
     notifications: {
-      settings: notificationSettings.map(({ event, categories, ...settings }) => ({
-        scope: event ? { event } : "account",
+      settings: notificationSettings.map(({ event, rsvp, categories, bindings, ...settings }) => ({
+        scope: rsvp ? { rsvpFor: rsvp.event } : event ? { event } : "account",
         ...settings,
         categories,
+        contacts: bindings,
       })),
       connections: notificationConnections,
     },
@@ -190,6 +198,7 @@ export async function buildAccountExport(userId: string) {
         value: answer.value,
       })),
       checkedInAt: rsvp.checkIn?.checkedInAt ?? null,
+      notificationContacts: rsvp.notificationBindings,
       createdAt: rsvp.createdAt,
       updatedAt: rsvp.updatedAt,
     })),

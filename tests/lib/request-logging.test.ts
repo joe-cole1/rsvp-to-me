@@ -13,13 +13,22 @@ import { proxy } from "../../proxy";
 
 type Line = Record<string, unknown>;
 
+/** Structured log lines; other console output (a printed stack) goes to `raw`. */
 function captureLogs() {
   const lines: Line[] = [];
-  const record = (value: unknown) => lines.push(JSON.parse(String(value)) as Line);
+  const raw: unknown[][] = [];
+  const record = (...args: unknown[]) => {
+    try {
+      lines.push(JSON.parse(String(args[0])) as Line);
+    } catch {
+      raw.push(args);
+    }
+  };
   vi.spyOn(console, "log").mockImplementation(record);
   vi.spyOn(console, "warn").mockImplementation(record);
   vi.spyOn(console, "error").mockImplementation(record);
-  return lines;
+  // Non-enumerable so `expect(lines).toEqual([...])` compares only the lines.
+  return Object.defineProperty(lines, "raw", { value: raw }) as Line[] & { raw: unknown[][] };
 }
 
 function request(path: string, headers?: Record<string, string>) {
@@ -132,19 +141,40 @@ describe("withRequestLogging", () => {
     expect(lines).toHaveLength(0);
   });
 
-  it("logs a thrown handler error as a 500 without its message and rethrows it", async () => {
+  // Review of #960: rethrowing left Next.js's 500 without the ID and let
+  // onRequestError log the same failure under a different generated ID.
+  it("answers a thrown handler error with a 500 that keeps the request ID", async () => {
     const lines = captureLogs();
+    const error = new TypeError("guest@example.com is broken");
     const GET = withRequestLogging("/api/x", () => {
-      throw new TypeError("guest@example.com is broken");
+      throw error;
     });
 
-    await expect(GET(request("/api/x"))).rejects.toThrow(TypeError);
+    const res = await GET(request("/api/x"));
+    expect(res.status).toBe(500);
+    expect(await res.text()).toBe("");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    const id = res.headers.get(REQUEST_ID_HEADER);
+    expect(isValidRequestId(id)).toBe(true);
+
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({
       level: "error",
+      requestId: id,
       meta: { status: 500, error: "TypeError", route: "/api/x" },
     });
     expect(JSON.stringify(lines[0])).not.toContain("guest@example.com");
+    // The stack trace Next.js would have printed is kept, tagged with the same ID.
+    expect(lines.raw).toEqual([[`[${id}]`, error]]);
+  });
+
+  it("keeps an upstream ID on a thrown handler error", async () => {
+    captureLogs();
+    const GET = withRequestLogging("/api/x", async () => {
+      throw new Error("boom");
+    });
+    const res = await GET(request("/api/x", { [REQUEST_ID_HEADER]: "upstream-1234" }));
+    expect(res.headers.get(REQUEST_ID_HEADER)).toBe("upstream-1234");
   });
 
   it("adds the ID to responses whose headers are immutable", async () => {
