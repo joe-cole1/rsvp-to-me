@@ -122,6 +122,40 @@ async function fixture() {
     },
   });
 
+  // Per-RSVP choices are owned through the RSVP (userId and eventId null; the
+  // migration's NotificationSettings_scope_check), as lib/notifications/manage.ts
+  // stores them.
+  await db.notificationSettings.create({
+    data: {
+      id: "rsvp-settings-owner",
+      rsvpId: rsvp.id,
+      channels: ["sms"],
+      categories: { create: { category: "reminder", channels: ["sms"] } },
+    },
+  });
+  await db.notificationBinding.create({
+    data: {
+      rsvpId: rsvp.id,
+      channel: "sms",
+      destination: "+15550001111",
+      verifiedAt: new Date(),
+    },
+  });
+  await db.notificationSettings.create({
+    data: {
+      id: "rsvp-settings-other",
+      rsvpId: otherRsvp.id,
+      channels: ["email"],
+    },
+  });
+  await db.notificationBinding.create({
+    data: {
+      rsvpId: otherRsvp.id,
+      channel: "email",
+      destination: "other-guest-alerts@example.com",
+      verifiedAt: new Date(),
+    },
+  });
   await db.notificationConnection.create({
     data: {
       userId: user.id,
@@ -195,6 +229,17 @@ describe("buildAccountExport with PostgreSQL", () => {
     expect(data.notifications.connections).toEqual([
       expect.objectContaining({ channel: "email", destination: "owner@example.com" }),
     ]);
+    // Review of #960: per-RSVP choices were left out because they have no userId.
+    expect(data.notifications.settings).toEqual([
+      expect.objectContaining({
+        scope: { rsvpFor: { title: "Garden party", slug: "garden-party" } },
+        channels: ["sms"],
+        categories: [{ category: "reminder", channels: ["sms"] }],
+      }),
+    ]);
+    expect(data.rsvps[0].notificationContacts).toEqual([
+      expect.objectContaining({ channel: "sms", destination: "+15550001111" }),
+    ]);
     expect(data.uploads).toEqual([expect.objectContaining({ filename: "avatar-owner.webp" })]);
   });
 
@@ -211,6 +256,7 @@ describe("buildAccountExport with PostgreSQL", () => {
       "session-secret-token",
       "magic-secret-token",
       "other-guest@example.com",
+      "other-guest-alerts@example.com",
       "Peanut allergy",
       "Other Guest",
       "Sunday",

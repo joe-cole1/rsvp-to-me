@@ -72,6 +72,10 @@ also excludes generated fixture tests.
 - [#349 Worker destination validation](issue-349-worker-destination.test.ts) —
   checks the resolved address at the outbound request, rejects non-public
   answers and redirects, and preserves public custom domains.
+- [#960 review fixes](issue-960-request-id-and-rsvp-export.test.ts) (`58198a6b`) —
+  a throwing API handler now answers with a 500 that keeps the request ID logged
+  for it, and the account export includes notification choices owned through
+  the account's RSVPs (stored with `userId` null).
 - [Expired RSVP fixture dates](expired-rsvp-fixture-dates.test.ts) (`f3ab6680`) —
   RSVP action fixtures used a fixed 2026-12-01 start, so 23 unit tests failed
   once that time passed. Fixtures now use `tests/helpers/dates.ts#daysFromNow`;

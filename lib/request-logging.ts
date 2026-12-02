@@ -4,7 +4,8 @@ import { REQUEST_ID_HEADER, requestIdFrom, resolveRequestId } from "./request-id
 /**
  * #342: request logging. API route handlers are wrapped so each call writes one
  * `http.request` line with its request ID, method, route pattern, status and
- * duration. Pages and server actions get their ID from Proxy and are logged
+ * duration; a handler that throws is answered with an empty 500 carrying the
+ * same ID. Pages and server actions get their ID from Proxy and are logged
  * only when they fail (`logRequestError`, called from `onRequestError`):
  * Next.js reports neither their status nor their duration.
  *
@@ -47,13 +48,21 @@ export function withRequestLogging<Req extends Request, Args extends unknown[]>(
     try {
       response = await handler(request, ...args);
     } catch (error) {
+      // Answer here instead of rethrowing: a rethrown error reaches Next.js's
+      // own 500 (no request ID header) and onRequestError, which can't see this
+      // ID and would log the failure under a different one.
       logger.error("http.request", {
         ...base,
         status: 500,
         durationMs: elapsedMs(start),
         error: error instanceof Error ? error.name : typeof error,
       });
-      throw error;
+      // Keep the stack trace Next.js would have printed, tagged with the ID.
+      console.error(`[${requestId}]`, error);
+      return new Response(null, {
+        status: 500,
+        headers: { [REQUEST_ID_HEADER]: requestId, "Cache-Control": "private, no-store" },
+      });
     }
 
     const status = response.status;
