@@ -291,11 +291,22 @@ Dialogs use the dark chrome theme and wrap buttons at phone widths. Failures sta
 inline beside the editor and preserve the confirmed state and draft.
 
 **First-administrator setup.** `/setup` uses one app-shell card, a page heading,
-name and email fields, and one primary Send setup link and code action. Missing
+name and email fields, a Site language menu (see Language choice), and one
+primary Send setup link and code action. Missing
 server configuration replaces the form with concise instructions. Confirmation
 and the shared sign-in challenge stay in the same card, with a Change email
 link. The configured address is never rendered. Email delivery and other service
 settings remain on their existing configuration surfaces.
+
+**Language choice** (#962). One labeled `Select` per language setting, listing each
+language by its native name in the registry's menu order (`menuLocales`), each option
+marked with its own `lang`. A setting that can follow a broader default starts with that
+default as its first option, named with the language it currently gives ("Site default
+(Español)"); it is stored as no value, so it keeps following later changes. The hint names
+the language people will actually get and says that anyone who chose a language keeps it.
+Choices save on change (principle 4): Admin → Defaults confirms in its own status line; event
+Settings → Language uses the settings header status. Never offer a language the site can't
+show.
 
 **Sign-in challenge.** Sign-in and registration keep the confirmation and code entry in the
 same `AppCard`. `app/auth/SignInCodeForm.tsx` owns one labeled 6-digit `Input` (numeric
@@ -520,6 +531,10 @@ waiver`), a per-question `Going guests only` toggle, an optional helper blurb, a
   read-only terms box, optional `http(s)` external link, and agreement checkbox). Going-only
   questions hide Step 2 when guests choose Maybe or No, and collected phone numbers stay
   separate from SMS notifications and verification.
+- **Site and event languages** (#962, 2026-12-04): **Admin → Defaults** sets the
+  installation default language (also offered once in first-administrator setup), and
+  **Settings → Language** sets an event's language for guests who haven't chosen one. Event
+  pages use the event's language under the site-language header; see ADR 0006.
 - **No hero background scrim** (2026-11-27): removed `HeroScrim` / `heroScrim` so BOLD hero
   content (title, byline, cover, and date) sits directly on the host's chosen background with
   no added dark shade. Light gradients continue using dark stone ink; dark and mid-tone

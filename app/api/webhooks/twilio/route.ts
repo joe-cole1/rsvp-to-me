@@ -1,5 +1,6 @@
 import { resolveLocale } from "@/i18n/config";
 import { getInstallationLocale } from "@/i18n/installation";
+import { getEventFallbackLocale } from "@/i18n/event-locale";
 import { getTranslator } from "@/i18n/server";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
@@ -74,9 +75,8 @@ async function handlePost(req: NextRequest): Promise<NextResponse> {
 
   const phone = normalizePhone(from);
   const user = await db.user.findUnique({ where: { phone }, select: { preferredLocale: true } });
-  const t = await getTranslator(
-    resolveLocale(user?.preferredLocale, await getInstallationLocale())
-  );
+  // Replies that aren't about one event use the saved language, then the site default.
+  let t = await getTranslator(resolveLocale(user?.preferredLocale, await getInstallationLocale()));
   const newStatus = STATUS_MAP[rawBody];
   if (!newStatus) {
     return twiml(t("Sms.webhook.invalid"));
@@ -127,6 +127,7 @@ async function handlePost(req: NextRequest): Promise<NextResponse> {
       seen.add(inv.rsvpId);
       pending.push({
         invitationId: inv.id,
+        eventId: inv.eventId,
         editToken: rsvp.editToken,
         eventTitle: inv.event.title,
         eventSlug: inv.event.slug,
@@ -146,6 +147,10 @@ async function handlePost(req: NextRequest): Promise<NextResponse> {
   }
 
   const p = pending[0];
+  // A reply about one event uses that event's language below a saved language (#962).
+  t = await getTranslator(
+    resolveLocale(user?.preferredLocale, await getEventFallbackLocale(p.eventId))
+  );
 
   const result = await updateGuestRsvp(
     p.editToken,

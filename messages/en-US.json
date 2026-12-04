@@ -344,7 +344,9 @@
         "viewHostsManageCoHostProfile": "View hosts and manage your co-host profile",
         "displayOptionsInfoOnly": "Event visibility, URL, password, and comments",
         "rsvpOptionsInfoOnly": "RSVPs are turned off (info-only event)",
-        "questionnaireInfoOnly": "Ask custom questions directly on the event page"
+        "questionnaireInfoOnly": "Ask custom questions directly on the event page",
+        "language": "Language",
+        "languageDescription": "Choose the language guests see this event in"
       },
       "RsvpOptionsPanel": {
         "rsvpOptions": "RSVP options",
@@ -793,7 +795,8 @@
         "changesSaved": "Changes saved",
         "errorSavingChanges": "Error saving changes",
         "errorAddingCoHost": "Error adding co-host",
-        "unexpectedErrorOccurred": "An unexpected error occurred."
+        "unexpectedErrorOccurred": "An unexpected error occurred.",
+        "language": "Language"
       },
       "PasswordGate": {
         "privateEvent": "Private Event",
@@ -1252,6 +1255,12 @@
         "invalidPhoneError": "Enter a valid phone number.",
         "addressIncompleteError": "Enter street address, city, and postal code.",
         "termsRequiredError": "Agree to the terms to continue."
+      },
+      "LanguagePanel": {
+        "language": "Language",
+        "eventLanguage": "Event language",
+        "eventLanguageHint": "Guests who haven't chosen a language see this event's pages, emails and texts in {language}. Guests who chose a language keep it, and event details stay as written.",
+        "siteDefault": "Site default ({language})"
       }
     },
     "Rsvp": {

@@ -134,6 +134,15 @@ Info sections show short, scannable details — parking, dress code, links — a
 - **Links:** only regular web links (`http://` or `https://`) are accepted; a bare link like `example.com/page` gets `https://` added for you.
 - **Ordering:** drag and drop chips to reorder them.
 
+## Event Language
+
+Choose the language guests see your event in under **Event Settings → Language**. It applies to guests who haven't picked a language themselves (anyone who has keeps their own choice):
+
+- **Pages:** the event page, RSVP and guest list, guest notification settings, and the preview image shown when your link is shared.
+- **Messages:** invitations, RSVP confirmations, approvals, reminders, updates, host alerts and co-host invitations to people without a saved language.
+
+**Site default** follows the language your administrator set for the site, including later changes. New events start in your own saved language, so set your language from the language button first if you want events to start in it. The site header and menus keep the site language. Your event's title, description, questions and messages stay exactly as you wrote them; changing the language affects messages sent afterwards.
+
 ## Preset effects and occasions
 
 Occasions includes Birthday, Graduation, Wedding, Baby Shower, Anniversary, Retirement,

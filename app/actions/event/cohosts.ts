@@ -3,7 +3,7 @@
 import { eventActionMessage } from "./localization";
 
 import { resolveRecipientGroups } from "@/emails/recipients";
-import { getInstallationLocale } from "@/i18n/installation";
+import { getEventFallbackLocale } from "@/i18n/event-locale";
 import { getTranslator } from "@/i18n/server";
 
 import { revalidatePath } from "next/cache";
@@ -89,7 +89,7 @@ export async function addCoHost(eventId: string, email: string, captchaToken?: s
   const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const inviteUrl = `${APP_URL}/auth/verify-cohost?token=${token}`;
 
-  const fallbackLocale = await getInstallationLocale();
+  const fallbackLocale = await getEventFallbackLocale(eventId);
   const groups = await resolveRecipientGroups([normalizedEmail], "email", fallbackLocale);
   const locale = groups.keys().next().value ?? fallbackLocale;
   const t = await getTranslator(locale);

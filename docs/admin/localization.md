@@ -12,11 +12,11 @@ order: 45
 
 Use the language button (a 文A icon with the current language code, such as EN) in the upper-right header, immediately beside your profile, on any page, including sign-in and event access screens. A selection keeps the current URL and entered form values.
 
-When signed in, the setting is saved to your account and this browser. When signed out, it is saved only in this browser's cookie. The browser preference lasts one year. A saved account preference takes priority over the browser preference. Without either, pages use the [site default language](#site-default-language). After a successful sign-in, an account without a saved preference adopts the browser's explicit choice. Requesting a sign-in link or submitting a guest RSVP never changes another account's language.
+When signed in, the setting is saved to your account and this browser. When signed out, it is saved only in this browser's cookie. The browser preference lasts one year. A saved account preference takes priority over the browser preference. Without either, an event's pages use the [event's language](#event-language) and other pages use the [site default language](#site-default-language). After a successful sign-in, an account without a saved preference adopts the browser's explicit choice. Requesting a sign-in link or submitting a guest RSVP never changes another account's language.
 
 English is the built-in default. German is available as **Deutsch**, Spanish as **Español**, and Dutch as **Nederlands** in the language menu, which lists English first and the other languages alphabetically by native name. A long menu scrolls and opens at the current language. Unsupported or removed language selections fall back to the site default language, then English. There is no automatic selection from browser language headers. Event titles, descriptions, questions, guest names, notes, and other user-written content stay exactly as written. Dates use the viewer's language and the event's timezone.
 
-Event-update notification counts and the processing, acceptance, and uncertainty feedback use the host's selected interface language, including Dutch.
+Event-update notification counts and the processing, acceptance, and uncertainty feedback use the host's current interface language, including Dutch.
 
 ## Site Default Language
 
@@ -26,14 +26,23 @@ The language for a page is chosen in this order:
 
 1. The signed-in account's saved language.
 2. The browser's selected language.
-3. The site default language.
-4. English.
+3. On an event's pages, the [event's language](#event-language), if it has one.
+4. The site default language.
+5. English.
 
-The site default also applies to emails and texts for recipients without a saved language. Changing it never changes anyone's saved or browser choice, and accounts without a saved language follow later changes. If the stored value is missing or no longer supported, English is used. The setting is stored as the `default_locale` row of `SystemConfig`, so database backups include it; it has no environment variable.
+The site default also applies to emails and texts for recipients without a saved language, unless the message is about an event that has its own language. Changing it never changes anyone's saved or browser choice, and accounts without a saved language follow later changes. If the stored value is missing or no longer supported, English is used. The setting is stored as the `default_locale` row of `SystemConfig`, so database backups include it; it has no environment variable.
+
+## Event Language
+
+Hosts and co-hosts choose an event's language in **Event Settings → Language**. The first option, **Site default**, names the current site default language and keeps following it if an administrator changes it. A new event starts in the creating host's saved account language, or on Site default if the host has none. Events created before this setting existed use Site default.
+
+For visitors who have not chosen a language, the event's language is used on the event's pages: the event page, RSVP and guest-list pages, the guest notification settings page, event settings, and social preview images. It is also used for every email and text about the event — invitations, RSVP confirmations and approvals, reminders, updates, host alerts, co-host invitations, contact verification for the event's guests, and text-message RSVP replies about that one event — for recipients without a saved language. A guest's RSVP confirmation still uses the language of the browser the guest submitted from, if the guest chose one there.
+
+The site header and menus stay in the site default language (or the visitor's choice) on event pages, so leaving an event never leaves its language behind. Changing an event's language applies to messages sent afterwards. The address of a cancelled or nonexistent event always shows the site default language, so its setting is never revealed. The setting is stored in the event's `uiLocale` column (empty means Site default) and is included in account data exports.
 
 ## Email and SMS Languages
 
-Default system emails and text messages use the recipient's saved account language. Recipients without a saved language receive the [site default language](#site-default-language), which is English unless an administrator chose another. A sign-in message can use the requesting browser's selected language if the recipient has no saved language; it does not save that choice before verified sign-in. A guest's RSVP confirmation can likewise use the language of the browser the guest submitted from, without saving it. Replies sent by text message have no browser, so they use the saved language or the site default. Profile contact-verification messages use the signed-in user's current language: saved, then browser, then site default. Administrator previews and test messages use the administrator's selected language.
+Default system emails and text messages use the recipient's saved account language. Recipients without a saved language receive the [event's language](#event-language) for messages about an event that has one, and otherwise the [site default language](#site-default-language), which is English unless an administrator chose another. A sign-in message can use the requesting browser's selected language if the recipient has no saved language; it does not save that choice before verified sign-in. A guest's RSVP confirmation can likewise use the language of the browser the guest submitted from, without saving it. Replies sent by text message have no browser, so they use the saved language, then the event's language when the reply is about one event, then the site default. Profile contact-verification messages use the signed-in user's current language: saved, then browser, then site default. Administrator previews and test messages use the administrator's selected language.
 
 Host-written messages and administrator email template overrides stay verbatim in every language. Existing placeholder substitution still applies to custom templates. Incoming SMS commands remain `YES`, `NO`, and `MAYBE` in every language.
 

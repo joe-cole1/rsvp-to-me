@@ -160,4 +160,21 @@ describe("#962 invitation language", () => {
       expect.objectContaining({ locale: "nl-NL" })
     );
   });
+
+  it("uses the event's language before the site default", async () => {
+    const { guest, event } = await fixture();
+    await db.systemConfig.create({ data: { key: "default_locale", value: "es-ES" } });
+    await db.event.update({ where: { id: event.id }, data: { uiLocale: "de-DE" } });
+    expect((await invite(event.id, "event962@example.com")).success).toBe(true);
+    expect(mocks.email).toHaveBeenCalledWith(
+      "event962@example.com",
+      expect.objectContaining({ locale: "de-DE" })
+    );
+    await db.user.update({ where: { id: guest.id }, data: { preferredLocale: "nl-NL" } });
+    expect((await invite(event.id, guest.email!)).success).toBe(true);
+    expect(mocks.email).toHaveBeenLastCalledWith(
+      guest.email,
+      expect.objectContaining({ locale: "nl-NL" })
+    );
+  });
 });

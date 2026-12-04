@@ -344,7 +344,9 @@
         "viewHostsManageCoHostProfile": "Veranstalter ansehen und dein Mitveranstalterprofil verwalten",
         "displayOptionsInfoOnly": "Sichtbarkeit, URL, Passwort und Kommentare",
         "rsvpOptionsInfoOnly": "Zusagen sind deaktiviert (Info-Event)",
-        "questionnaireInfoOnly": "Eigene Fragen direkt auf der Event-Seite stellen"
+        "questionnaireInfoOnly": "Eigene Fragen direkt auf der Event-Seite stellen",
+        "language": "Sprache",
+        "languageDescription": "Wähle die Sprache, in der Gäste diese Veranstaltung sehen"
       },
       "RsvpOptionsPanel": {
         "rsvpOptions": "Rückmeldeoptionen",
@@ -793,7 +795,8 @@
         "changesSaved": "Änderungen gespeichert",
         "errorSavingChanges": "Fehler beim Speichern der Änderungen",
         "errorAddingCoHost": "Fehler beim Hinzufügen des Mitveranstalters",
-        "unexpectedErrorOccurred": "Ein unerwarteter Fehler ist aufgetreten."
+        "unexpectedErrorOccurred": "Ein unerwarteter Fehler ist aufgetreten.",
+        "language": "Sprache"
       },
       "PasswordGate": {
         "privateEvent": "Private Veranstaltung",
@@ -1252,6 +1255,12 @@
         "invalidPhoneError": "Gib eine gültige Telefonnummer ein.",
         "addressIncompleteError": "Gib Straße, Stadt und Postleitzahl ein.",
         "termsRequiredError": "Stimme den Bedingungen zu, um fortzufahren."
+      },
+      "LanguagePanel": {
+        "language": "Sprache",
+        "eventLanguage": "Sprache der Veranstaltung",
+        "eventLanguageHint": "Gäste, die keine Sprache gewählt haben, erhalten die Seiten, E-Mails und SMS dieser Veranstaltung in dieser Sprache: {language}. Wer eine Sprache gewählt hat, behält sie, und Veranstaltungsdetails bleiben so, wie sie geschrieben wurden.",
+        "siteDefault": "Standard der Website ({language})"
       }
     },
     "Rsvp": {

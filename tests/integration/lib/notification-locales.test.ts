@@ -1,6 +1,6 @@
-// #962: notifications to recipients without a saved language use the
-// administrator's installation default (then English). A responding guest's
-// own browser choice sits between their saved language and that default.
+// #962: notifications to recipients without a saved language use the event's
+// language, then the administrator's installation default (then English). A
+// responding guest's own browser choice sits just below their saved language.
 import "@/tests/helpers/english-request-locale";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, truncateAll } from "../helpers/db";
@@ -53,7 +53,7 @@ async function fixture() {
       recipients.map((r) => [rsvps.find((row) => row.id === r.id)!.guestName, r.locale])
     );
   };
-  return { event, rsvps, localeOf };
+  return { event, rsvps, rows, localeOf };
 }
 
 beforeEach(async () => {
@@ -105,5 +105,70 @@ describe("#962 notification languages", () => {
     expect(m.dispatch.mock.calls[0][1][0].locale).toBe("nl-NL");
     await notifyRsvp(anonymous.id, message);
     expect(m.dispatch.mock.calls[1][1][0].locale).toBe("es-ES");
+  });
+
+  describe("event language", () => {
+    const setEventLanguage = (id: string, uiLocale: string | null) =>
+      db.event.update({ where: { id }, data: { uiLocale } });
+
+    it("uses the event's language before the site default", async () => {
+      const { event, localeOf } = await fixture();
+      await setSiteLanguage("es-ES");
+      await setEventLanguage(event.id, "de-DE");
+      expect(await localeOf()).toEqual({ Dutch: "nl-NL", Retired: "de-DE", Anonymous: "de-DE" });
+    });
+
+    it("keeps a saved language and the responding browser's choice ahead of the event's", async () => {
+      const { event, rsvps, localeOf } = await fixture();
+      await setEventLanguage(event.id, "de-DE");
+      expect((await localeOf()).Dutch).toBe("nl-NL");
+      const anonymous = rsvps[2];
+      const message = { kind: "confirmation", id: anonymous.id, options: {} } as never;
+      await notifyRsvp(anonymous.id, message, "es-ES");
+      expect(m.dispatch.mock.calls[0][1][0].locale).toBe("es-ES");
+      await notifyRsvp(anonymous.id, message);
+      expect(m.dispatch.mock.calls[1][1][0].locale).toBe("de-DE");
+    });
+
+    it("follows the site default for an event without a supported language", async () => {
+      const { event, localeOf } = await fixture();
+      await setSiteLanguage("es-ES");
+      await setEventLanguage(event.id, "fr-FR");
+      expect((await localeOf()).Anonymous).toBe("es-ES");
+      await setEventLanguage(event.id, null);
+      expect((await localeOf()).Anonymous).toBe("es-ES");
+    });
+
+    it("uses each event's own language in one batch", async () => {
+      const { event, rows } = await fixture();
+      await setEventLanguage(event.id, "de-DE");
+      const other = await db.event.create({
+        data: {
+          title: "Other",
+          slug: "locale-other",
+          hostId: event.hostId,
+          startAt: new Date("2099-01-01"),
+          uiLocale: "nl-NL",
+        },
+      });
+      const otherRow = await db.rSVP.create({
+        data: {
+          eventId: other.id,
+          guestName: "Other",
+          guestEmail: "other@example.com",
+          status: "GOING",
+        },
+        select: recipientSelect,
+      });
+      const recipients = await resolveRecipients("updates", [rows[2], otherRow], undefined, false);
+      expect(recipients.map((recipient) => recipient.locale)).toEqual(["de-DE", "nl-NL"]);
+    });
+
+    it("alerts an organizer without a saved language in the event's language", async () => {
+      const { event } = await fixture();
+      await setSiteLanguage("es-ES");
+      await setEventLanguage(event.id, "nl-NL");
+      expect((await resolveHostRecipients(event.id, false))[0].locale).toBe("nl-NL");
+    });
   });
 });

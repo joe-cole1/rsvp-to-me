@@ -3,7 +3,7 @@
 import { eventActionMessage } from "./localization";
 
 import { resolveLocale, type Locale } from "@/i18n/config";
-import { getInstallationLocale } from "@/i18n/installation";
+import { getEventFallbackLocale } from "@/i18n/event-locale";
 import { getTranslator, getRequestTranslator } from "@/i18n/server";
 
 import { revalidatePath } from "next/cache";
@@ -144,8 +144,8 @@ async function prepareLockedInvitation(
   reviewed?: ReviewedInvitationRecipient
 ) {
   const unnamedGuest = await unnamedGuestLabel();
-  // Recipients without a saved language get the site default.
-  const fallbackLocale = await getInstallationLocale();
+  // Recipients without a saved language get the event's language, then the site default.
+  const fallbackLocale = await getEventFallbackLocale(eventId);
   return db.$transaction(async (client) => {
     // Transaction-scoped locks are shared by reviewed host sends and guest sends.
     // Parameterized values cannot become SQL, and distinct contacts can proceed independently.

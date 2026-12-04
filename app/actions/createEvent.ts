@@ -6,6 +6,7 @@ import { getSession, destroySession } from "@/lib/session";
 import { getSessionUser } from "@/lib/session-user";
 import { generateUniqueSlug } from "@/lib/slug";
 import { tzLocalToUtc } from "@/lib/utils";
+import { isLocale } from "@/i18n/config";
 import { CreateEventSchema } from "@/lib/schemas";
 import { assertCaptcha } from "@/lib/captcha";
 import { CAPTCHA_RESPONSE_FIELD } from "@/lib/captcha-types";
@@ -60,6 +61,9 @@ export async function createEvent(formData: FormData) {
           visibility: parsed.visibility,
           rsvpEnabled: parsed.rsvpEnabled,
           hostId: sessionUser.id,
+          // New events start in the host's own language; without one they
+          // follow the site default. Hosts change it under Settings → Language.
+          uiLocale: isLocale(sessionUser.preferredLocale) ? sessionUser.preferredLocale : null,
           status: "PUBLISHED",
           ...(parsed.rsvpEnabled
             ? {

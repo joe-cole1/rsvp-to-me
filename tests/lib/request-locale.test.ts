@@ -1,17 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-const { getSessionUser, get, getInstallationLocale } = vi.hoisted(() => ({
+const { getSessionUser, get, getInstallationLocale, getRequestEventLocale } = vi.hoisted(() => ({
   getSessionUser: vi.fn(),
   get: vi.fn(),
   getInstallationLocale: vi.fn(),
+  getRequestEventLocale: vi.fn(),
 }));
 vi.mock("@/lib/session-user", () => ({ getSessionUser }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get }) }));
 vi.mock("@/i18n/installation", () => ({ getInstallationLocale }));
-import { getBrowserLocale, getRequestLocale } from "@/i18n/server";
+vi.mock("@/i18n/event-locale", () => ({ getRequestEventLocale }));
+import { getBrowserLocale, getRequestLocale, getSiteRequestLocale } from "@/i18n/server";
 describe("request locale precedence", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getInstallationLocale.mockResolvedValue("en-US");
+    getRequestEventLocale.mockResolvedValue(null);
   });
   it("uses account preference before conflicting cookie", async () => {
     getSessionUser.mockResolvedValue({ preferredLocale: "nl-NL" });
@@ -56,6 +59,39 @@ describe("request locale precedence", () => {
       expect(await getBrowserLocale()).toBeNull();
       get.mockReturnValue(undefined);
       expect(await getBrowserLocale()).toBeNull();
+    });
+  });
+  describe("event language (#962)", () => {
+    beforeEach(() => {
+      getInstallationLocale.mockResolvedValue("es-ES");
+      getRequestEventLocale.mockResolvedValue("de-DE");
+    });
+    it("uses the event's language before the site default", async () => {
+      getSessionUser.mockResolvedValue(null);
+      get.mockReturnValue(undefined);
+      expect(await getRequestLocale()).toBe("de-DE");
+    });
+    it("keeps the visitor's account and browser choices ahead of the event's", async () => {
+      getSessionUser.mockResolvedValue({ preferredLocale: "nl-NL" });
+      get.mockReturnValue({ value: "en-US" });
+      expect(await getRequestLocale()).toBe("nl-NL");
+      getSessionUser.mockResolvedValue(null);
+      expect(await getRequestLocale()).toBe("en-US");
+      expect(getRequestEventLocale).not.toHaveBeenCalled();
+    });
+    it("falls back to the site default when the event has no language", async () => {
+      getSessionUser.mockResolvedValue(null);
+      get.mockReturnValue(undefined);
+      getRequestEventLocale.mockResolvedValue(null);
+      expect(await getRequestLocale()).toBe("es-ES");
+    });
+    it("keeps shared site chrome on the site language, ignoring the event", async () => {
+      getSessionUser.mockResolvedValue(null);
+      get.mockReturnValue(undefined);
+      expect(await getSiteRequestLocale()).toBe("es-ES");
+      get.mockReturnValue({ value: "nl-NL" });
+      expect(await getSiteRequestLocale()).toBe("nl-NL");
+      expect(getRequestEventLocale).not.toHaveBeenCalled();
     });
   });
 });

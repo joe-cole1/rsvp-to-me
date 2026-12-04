@@ -83,6 +83,8 @@ export type EventInput = Partial<GuestRsvpDisplayFields> & {
   slug: string;
   slugRandomCode?: string | null;
   title: string;
+  /** #962: the event's own language, or null to follow the site default. */
+  uiLocale?: string | null;
   hostId: string;
   host: { id: string; name: string | null; email: string };
   rsvpEnabled?: boolean;
@@ -157,6 +159,8 @@ export interface SettingsOverrides extends Partial<GuestRsvpDisplayFields> {
   hostDisplayName?: string | null;
   hostAlertEmail?: boolean;
   hostAlertSms?: boolean;
+  /** A supported language, or null to follow the site default. */
+  uiLocale?: string | null;
 }
 
 export type ThemeSnapObj = {
@@ -208,4 +212,5 @@ export type SettingsSection =
   | "reminders"
   | "polls"
   | "potluck"
-  | "emails";
+  | "emails"
+  | "language";

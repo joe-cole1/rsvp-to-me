@@ -47,6 +47,11 @@ export function SettingsMenu({
               : translate("rsvpOptionsInfoOnly"),
           },
           { id: "theme", title: translate("theme"), desc: translate("changeBaseThemeAccentColor") },
+          {
+            id: "language" as const,
+            title: translate("language"),
+            desc: translate("languageDescription"),
+          },
           ...(rsvpEnabled
             ? [
                 {

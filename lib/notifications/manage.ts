@@ -10,6 +10,7 @@ import { hashToken } from "@/lib/hash";
 import { AddRsvpSchema } from "@/lib/schemas";
 import { resolveLocale } from "@/i18n/config";
 import { getInstallationLocale } from "@/i18n/installation";
+import { getEventFallbackLocale } from "@/i18n/event-locale";
 import { deliver, describeOrganizerRoutes, offeredChannels, organizerEligibility } from "./service";
 import { describeRsvpRoutes, type RouteStates } from "./resolve";
 import {
@@ -350,7 +351,13 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
       },
     });
   });
-  const locale = resolveLocale(context.user?.preferredLocale, await getInstallationLocale());
+  // An event's guest without a saved language gets the event's language.
+  const locale = resolveLocale(
+    context.user?.preferredLocale,
+    context.rsvp
+      ? await getEventFallbackLocale(context.rsvp.event.id)
+      : await getInstallationLocale()
+  );
   const report = await deliver({ kind: "connection_verification", id: row.id, code }, [
     {
       id: row.id,

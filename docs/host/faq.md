@@ -107,6 +107,10 @@ Each guest's edit link is unique and arrives in their confirmation email. If the
 - The guest may have turned that channel off in their own notification preferences.
 - For SMS specifically, trial messaging accounts can only reach pre-verified numbers — check with your administrator.
 
+## Guests see my event, or get its messages, in another language
+
+Guests who chose a language keep it. Everyone else gets the event's language from **Event Settings → Language**, or the site default if the event is set to **Site default**. Text you wrote isn't translated. See [Event Language](customizing-your-page.md#event-language).
+
 ## "The event is full"
 
 You've hit the **capacity** limit for Going guests. Raise the capacity in the event's Settings to let more people in. See [Managing RSVPs](managing-rsvps.md).

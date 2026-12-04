@@ -247,6 +247,7 @@ export async function saveEventSettings(
     hostDisplayName?: string | null;
     hostAlertEmail?: boolean;
     hostAlertSms?: boolean;
+    uiLocale?: string | null;
   },
   captchaToken?: string | null
 ): Promise<{ success: boolean; error?: string }> {

@@ -344,7 +344,9 @@
         "viewHostsManageCoHostProfile": "Ver los anfitriones y gestionar tu perfil de coanfitrión",
         "displayOptionsInfoOnly": "Visibilidad, URL, contraseña y comentarios",
         "rsvpOptionsInfoOnly": "Las confirmaciones están desactivadas (solo información)",
-        "questionnaireInfoOnly": "Haz preguntas personalizadas directamente en la página del evento"
+        "questionnaireInfoOnly": "Haz preguntas personalizadas directamente en la página del evento",
+        "language": "Idioma",
+        "languageDescription": "Elige el idioma en el que los invitados ven este evento"
       },
       "RsvpOptionsPanel": {
         "rsvpOptions": "Opciones de confirmación",
@@ -793,7 +795,8 @@
         "changesSaved": "Cambios guardados",
         "errorSavingChanges": "Error al guardar los cambios",
         "errorAddingCoHost": "Error al añadir al coanfitrión",
-        "unexpectedErrorOccurred": "Se ha producido un error inesperado."
+        "unexpectedErrorOccurred": "Se ha producido un error inesperado.",
+        "language": "Idioma"
       },
       "PasswordGate": {
         "privateEvent": "Evento privado",
@@ -1252,6 +1255,12 @@
         "invalidPhoneError": "Introduce un número de teléfono válido.",
         "addressIncompleteError": "Introduce calle, ciudad y código postal.",
         "termsRequiredError": "Acepta los términos para continuar."
+      },
+      "LanguagePanel": {
+        "language": "Idioma",
+        "eventLanguage": "Idioma del evento",
+        "eventLanguageHint": "Los invitados que no han elegido un idioma ven las páginas, correos y SMS de este evento en {language}. Quien eligió un idioma lo conserva, y los detalles del evento se mantienen tal como se escribieron.",
+        "siteDefault": "Predeterminado del sitio ({language})"
       }
     },
     "Rsvp": {

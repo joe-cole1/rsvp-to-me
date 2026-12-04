@@ -197,7 +197,7 @@ Search for events by title, slug, or the host's email, and filter by status.
 
 Go to `/admin` > **Defaults** for site-wide defaults that apply to people who have not set their own.
 
-- **Default language:** the language for pages, emails and texts when someone has no saved account language and no language selected in their browser. It saves as soon as you pick a language and confirms with a status line; if saving fails, the previous language stays selected and in effect. People who chose a language keep it, and event details such as titles and descriptions stay as written. See [Languages and Translation Contributions](localization.md#site-default-language) for the full order.
+- **Default language:** the language for pages, emails and texts when someone has no saved account language and no language selected in their browser. It saves as soon as you pick a language and confirms with a status line; if saving fails, the previous language stays selected and in effect. People who chose a language keep it, and event details such as titles and descriptions stay as written. Hosts can give an event its own language in **Event Settings → Language**, which applies to that event before this default; see [Event Language](localization.md#event-language). See [Languages and Translation Contributions](localization.md#site-default-language) for the full order.
 
 ---
 
