@@ -1260,7 +1260,8 @@
         "language": "Sprache",
         "eventLanguage": "Sprache der Veranstaltung",
         "eventLanguageHint": "Gäste, die keine Sprache gewählt haben, erhalten die Seiten, E-Mails und SMS dieser Veranstaltung in dieser Sprache: {language}. Wer eine Sprache gewählt hat, behält sie, und Veranstaltungsdetails bleiben so, wie sie geschrieben wurden.",
-        "siteDefault": "Standard der Website ({language})"
+        "siteDefault": "Standard der Website ({language})",
+        "saveFailed": "Die Sprache der Veranstaltung konnte nicht gespeichert werden. Es gilt weiterhin: {language}."
       }
     },
     "Rsvp": {

@@ -26,6 +26,11 @@ import { hasRealAdmin, matchesInitialAdminEmail } from "@/lib/admin-promotion";
 /**
  * A sign-in message uses the recipient's saved language. Without one, it uses
  * the requesting browser's choice (never saved here), then the site default.
+ *
+ * Any saved value, even one this build no longer supports, skips the browser on
+ * purpose: the request comes from whoever typed the address, so its browser may
+ * not be the account owner's. The site default stands in instead (#962 review,
+ * 6985fd04).
  */
 async function signInMessageLocale(saved: string | null | undefined): Promise<Locale> {
   const fallback = await getInstallationLocale();

@@ -1260,7 +1260,8 @@
         "language": "Language",
         "eventLanguage": "Event language",
         "eventLanguageHint": "Guests who haven't chosen a language see this event's pages, emails and texts in {language}. Guests who chose a language keep it, and event details stay as written.",
-        "siteDefault": "Site default ({language})"
+        "siteDefault": "Site default ({language})",
+        "saveFailed": "We couldn't save the event language. It is still {language}."
       }
     },
     "Rsvp": {

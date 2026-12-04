@@ -1260,7 +1260,8 @@
         "language": "Taal",
         "eventLanguage": "Taal van het evenement",
         "eventLanguageHint": "Gasten die geen taal hebben gekozen, krijgen de pagina's, e-mails en sms'jes van dit evenement in deze taal: {language}. Wie een taal heeft gekozen, houdt die, en evenementdetails blijven zoals ze zijn geschreven.",
-        "siteDefault": "Standaard van de site ({language})"
+        "siteDefault": "Standaard van de site ({language})",
+        "saveFailed": "De taal van het evenement kon niet worden opgeslagen. Die is nog steeds: {language}."
       }
     },
     "Rsvp": {
