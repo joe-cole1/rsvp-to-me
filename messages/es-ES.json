@@ -1260,7 +1260,8 @@
         "language": "Idioma",
         "eventLanguage": "Idioma del evento",
         "eventLanguageHint": "Los invitados que no han elegido un idioma ven las páginas, correos y SMS de este evento en {language}. Quien eligió un idioma lo conserva, y los detalles del evento se mantienen tal como se escribieron.",
-        "siteDefault": "Predeterminado del sitio ({language})"
+        "siteDefault": "Predeterminado del sitio ({language})",
+        "saveFailed": "No se ha podido guardar el idioma del evento. Sigue siendo: {language}."
       }
     },
     "Rsvp": {

@@ -148,6 +148,10 @@ export function SettingsPage({
   // ── RSVP Options State ──
   const [rsvpEnabled, setRsvpEnabled] = useState(event.rsvpEnabled !== false);
   const [uiLocale, setUiLocale] = useState<string | null>(event.uiLocale ?? null);
+  // The last event language the server accepted; a failed save restores it.
+  const confirmedUiLocale = useRef<string | null>(event.uiLocale ?? null);
+  // Set after a failed save: the language still in effect (null = site default).
+  const [uiLocaleFailure, setUiLocaleFailure] = useState<{ confirmed: string | null } | null>(null);
   const [plusOneAllowed, setPlusOneAllowed] = useState(event.plusOneAllowed);
   const [plusOneMax, setPlusOneMax] = useState(event.plusOneMax);
   const [plusOneNamesRequired, setPlusOneNamesRequired] = useState(event.plusOneNamesRequired);
@@ -402,9 +406,22 @@ export function SettingsPage({
   };
 
   // ── Settings Auto-Save ──
-  const triggerSaveSettings = (overrides: SettingsOverrides) => {
+  /**
+   * Save a settings patch. `onSaved` runs once the server accepts it; with
+   * `onFailed`, the caller restores and reports its own field instead of the
+   * page-level error.
+   */
+  const triggerSaveSettings = (
+    overrides: SettingsOverrides,
+    outcome: { onSaved?: () => void; onFailed?: () => void } = {}
+  ) => {
     setSaveStatus("SAVING");
     setErr(null);
+    const fail = (message: string) => {
+      setSaveStatus("ERROR");
+      if (outcome.onFailed) outcome.onFailed();
+      else setErr(message);
+    };
     // #853: another tab may have newer values for every field outside this patch.
     const data = { ...overrides };
     startTransition(async () => {
@@ -413,8 +430,7 @@ export function SettingsPage({
           saveEventSettings(event.id, data, token)
         );
         if (res && !res.success) {
-          setSaveStatus("ERROR");
-          setErr(res.error ?? translate("failedSaveSettings"));
+          fail(res.error ?? translate("failedSaveSettings"));
         } else {
           // Keep the confirmed password state until the server accepts the change.
           if (data.password !== undefined) {
@@ -422,11 +438,11 @@ export function SettingsPage({
             setPassword("");
             setPasswordDirty(false);
           }
+          outcome.onSaved?.();
           setSaveStatus("SAVED");
         }
       } catch {
-        setSaveStatus("ERROR");
-        setErr(translate("failedSaveSettings"));
+        fail(translate("failedSaveSettings"));
       }
     });
   };
@@ -1316,9 +1332,25 @@ export function SettingsPage({
           <LanguagePanel
             uiLocale={uiLocale}
             siteLocale={siteLocale}
+            failure={uiLocaleFailure}
             onChange={(next) => {
+              const previous = confirmedUiLocale.current;
               setUiLocale(next);
-              triggerSaveSettings({ uiLocale: next });
+              setUiLocaleFailure(null);
+              triggerSaveSettings(
+                { uiLocale: next },
+                {
+                  onSaved: () => {
+                    confirmedUiLocale.current = next;
+                  },
+                  // Show what is still in effect, so the picker never claims an
+                  // unsaved language and choosing it again retries the save.
+                  onFailed: () => {
+                    setUiLocale(previous);
+                    setUiLocaleFailure({ confirmed: previous });
+                  },
+                }
+              );
             }}
             isPending={isPending}
             t={t}
