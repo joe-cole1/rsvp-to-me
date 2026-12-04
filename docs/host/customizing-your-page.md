@@ -143,6 +143,8 @@ Choose the language guests see your event in under **Event Settings → Language
 
 **Site default** follows the language your administrator set for the site, including later changes. New events start in your own saved language, so set your language from the language button first if you want events to start in it. The site header and menus keep the site language. Your event's title, description, questions and messages stay exactly as you wrote them; changing the language affects messages sent afterwards.
 
+Your choice saves as soon as you pick it. If it can't be saved, the picker goes back to the language still in effect and a message beside it names that language; pick your choice again to retry.
+
 ## Preset effects and occasions
 
 Occasions includes Birthday, Graduation, Wedding, Baby Shower, Anniversary, Retirement,
