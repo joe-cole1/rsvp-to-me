@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import type { Prisma, User } from "@/app/generated/prisma/client";
+import { saveInstallationLocale } from "@/i18n/installation";
 
 const realAdminWhere = { role: "ADMIN", id: { not: "system" } } as const;
 
@@ -27,10 +28,14 @@ export async function promoteInitialAdmin(userId: string, email?: string | null)
   });
 }
 
-/** Apply setup intent only after its paired LOGIN challenge has been consumed. */
+/**
+ * Apply setup intent only after its paired LOGIN challenge has been consumed.
+ * The chosen site language is saved only by the call that makes the first admin.
+ */
 export async function completeVerifiedAdminSetup(
   userId: string,
-  name: string
+  name: string,
+  siteLocale?: unknown
 ): Promise<User | null> {
   return db.$transaction(async (tx) => {
     await lockBootstrap(tx);
@@ -39,9 +44,11 @@ export async function completeVerifiedAdminSetup(
     // Another successful proof for this same account may have completed setup.
     if (user.role === "ADMIN") return user;
     if ((await tx.user.count({ where: realAdminWhere })) > 0) return null;
-    return tx.user.update({
+    const admin = await tx.user.update({
       where: { id: userId },
       data: { role: "ADMIN", ...(user.role === "GUEST" ? { name } : {}) },
     });
+    await saveInstallationLocale(siteLocale, tx);
+    return admin;
   });
 }

@@ -155,7 +155,8 @@
         "aUserWithThisEmailAlreadyExists": "Er bestaat al een gebruiker met dit e-mailadres.",
         "aUserWithThisPhoneNumberAlreadyExists": "Er bestaat al een gebruiker met dit telefoonnummer.",
         "manualBackupFailed": "Handmatige databaseback-up mislukt.",
-        "deleteBackupFileFailed": "Back-upbestand verwijderen mislukt."
+        "deleteBackupFileFailed": "Back-upbestand verwijderen mislukt.",
+        "unsupportedDefaultLanguage": "Kies een ondersteunde taal."
       },
       "Captcha": {
         "humanVerification": "We konden niet verifiëren dat je een mens bent. Probeer het opnieuw.",
@@ -1824,7 +1825,13 @@
       "nextPage": "Volgende",
       "loadingList": "Laden…",
       "listPage": "Pagina {page}",
-      "infoOnly": "Alleen info"
+      "infoOnly": "Alleen info",
+      "defaults": "Standaardinstellingen",
+      "defaultsDescription": "Kies standaardinstellingen voor de hele site voor mensen die zelf niets hebben ingesteld.",
+      "defaultLanguage": "Standaardtaal",
+      "defaultLanguageHint": "Gebruikt voor pagina's, e-mails en sms'jes als iemand geen taal heeft gekozen. Wie een taal heeft gekozen, houdt die, en evenementdetails blijven zoals ze zijn geschreven.",
+      "defaultLanguageSaved": "De standaardtaal is nu {language}.",
+      "defaultLanguageSaveFailed": "De standaardtaal kon niet worden opgeslagen. Die is nog steeds {language}."
     },
     "Dashboard": {
       "eventDetails": "Evenementgegevens",
@@ -1975,7 +1982,9 @@
       "setupSend": "Installatielink en code verzenden",
       "setupCheckEmail": "Als dit adres in aanmerking komt, ontvang je binnenkort een inloglink en code. Je account wordt pas na verificatie beheerder.",
       "setupChangeEmail": "Een ander e-mailadres gebruiken",
-      "setupDeliveryFailed": "De installatie-e-mail kon niet worden verzonden. Controleer de e-mailinstellingen van de server en probeer het opnieuw."
+      "setupDeliveryFailed": "De installatie-e-mail kon niet worden verzonden. Controleer de e-mailinstellingen van de server en probeer het opnieuw.",
+      "setupSiteLanguage": "Taal van de site",
+      "setupSiteLanguageHint": "Gebruikt voor pagina's, e-mails en sms'jes als iemand geen taal heeft gekozen. Wordt opgeslagen nadat je je e-mailadres hebt geverifieerd, en je kunt het later wijzigen onder Beheerpaneel → Standaardinstellingen."
     },
     "Home": {
       "rsvpToMe": "RSVP to Me",

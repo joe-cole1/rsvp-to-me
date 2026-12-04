@@ -253,7 +253,7 @@ docker compose -f docker-compose.dev.yml up --build -d
 
 1. Configure SMTP or the optional email worker using the [Email Setup Guide](email.md), and set `INITIAL_ADMIN_EMAIL` to your email address before starting the app. Production images never print login links or codes in logs.
 2. Open the configured site URL. With no real administrator, it opens `/setup`.
-3. Enter your name and the configured email address, then select **Send setup link and code**. No invite code, open registration, or sample data is required.
+3. Enter your name and the configured email address, choose the **Site language** for people who have not picked one (it starts at the page's language), then select **Send setup link and code**. No invite code, open registration, or sample data is required. The site language is saved only after verification; change it later in **Admin Panel → Defaults**.
 4. Open the emailed link or enter the paired 6-digit code. Both expire after 15 minutes and using one invalidates both. Your role becomes ADMIN only after verification, and the Admin Panel opens.
 5. Create host invite codes in **Admin Panel → Host settings** if registration will remain closed. `HOST_INVITE_CODE` is retired; existing database codes are preserved.
 

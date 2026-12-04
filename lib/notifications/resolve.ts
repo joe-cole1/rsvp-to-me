@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { resolveLocale } from "@/i18n/config";
+import { resolveLocale, type Locale } from "@/i18n/config";
+import { getInstallationLocale } from "@/i18n/installation";
 import {
   CHANNELS,
   legacySettings,
@@ -155,14 +156,19 @@ export async function resolveRecipients(
   category: Category,
   rows: RecipientRow[],
   ceiling?: string[],
-  recheck = true
+  recheck = true,
+  // The responding guest's browser choice, used only below a saved account language.
+  browserLocale?: Locale | null
 ): Promise<NotificationRecipient[]> {
-  const context = await loadRecipientContext(rows);
+  const [context, defaultLocale] = await Promise.all([
+    loadRecipientContext(rows),
+    getInstallationLocale(),
+  ]);
   return rows.map((row) => {
     const { policy, states } = routeFor(category, row, context, ceiling);
     return {
       id: row.id,
-      locale: resolveLocale(row.user?.preferredLocale),
+      locale: resolveLocale(row.user?.preferredLocale, browserLocale ?? defaultLocale),
       ...readyRoutes(states),
       policy,
       ...(recheck

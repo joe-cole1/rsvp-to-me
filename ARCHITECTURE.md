@@ -75,9 +75,18 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   order is not significant. `messages/en-US.json` defines catalog keys. `i18n/` owns safe English fallback, request resolution, and explicit-locale
   translators for background work. Only UI messages cross the client boundary.
 - `User.preferredLocale` stores an optional account preference. Request resolution
-  uses account, then validated browser cookie, then English. Preference writes
-  use the authenticated user's identity. Only successful LOGIN verification can
-  conditionally adopt an explicit browser choice for an account with no setting.
+  uses account, then validated browser cookie, then the installation default,
+  then English. Preference writes use the authenticated user's identity. Only
+  successful LOGIN verification can conditionally adopt an explicit browser
+  choice for an account with no setting.
+- `i18n/installation.ts` owns the installation default language (`SystemConfig`
+  key `default_locale`): reads fall back to English when it is missing,
+  unsupported or unreadable, and writes accept only registered locales. Admins
+  set it in **Admin → Defaults** (`updateSystemConfig` validates it); first-admin
+  setup carries a choice in its LOGIN intent and saves it only on promotion.
+  Recipient-language fallbacks pass it to `resolveLocale(value, fallback)`; a
+  guest's own RSVP submission may pass its browser choice below a saved account
+  language for the confirmation only, never persisting it.
 - `app/layout.tsx` waits for `connection()` so every document that passes
   through `proxy.ts` is rendered per request and can receive that request's
   CSP nonce.

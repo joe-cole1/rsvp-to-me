@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { truncateAll, db } from "../helpers/db";
 
@@ -58,6 +58,7 @@ import { hashToken } from "@/lib/hash";
 import { AddRsvpSchema } from "@/lib/schemas";
 import { rsvpContacts } from "@/lib/rsvp-contact-proof";
 import { daysFromNow } from "../../helpers/dates";
+import { cookies } from "next/headers";
 
 // Existing DB behavior cases submit already-proved contacts. #792's regression
 // suite exercises actual issuance, guessing, verification, and missing proof.
@@ -339,5 +340,73 @@ describe("updateRSVP — an invited guest's first response, real DB", () => {
     expect((await db.rSVP.findUnique({ where: { id: rsvp.id } }))?.responded).toBe(true);
     expect(notifyRsvp).toHaveBeenCalledTimes(1);
     expect(firstResponseLogs()).toHaveLength(1);
+  });
+});
+
+describe("guest confirmation language (#962)", () => {
+  const browser = (value?: string) =>
+    vi.mocked(cookies).mockResolvedValue({
+      get: (name: string) => (name === "rsvp-locale" && value ? { value } : undefined),
+      set: vi.fn(),
+      delete: vi.fn(),
+    } as never);
+
+  beforeEach(() => vi.mocked(notifyRsvp).mockClear());
+  afterEach(() => browser());
+
+  it("passes the guest's own browser choice to a new RSVP's confirmation", async () => {
+    browser("nl-NL");
+    const host = await seedHost();
+    const event = await seedEvent(host.id);
+    const result = await addRSVP({ eventId: event.id, guestName: "Alice", status: "GOING" });
+    expect(result).toMatchObject({ success: true });
+    await vi.waitFor(() =>
+      expect(notifyRsvp).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ kind: "confirmation" }),
+        "nl-NL"
+      )
+    );
+    // Rendering only: no account language is saved from a guest submission.
+    expect(await db.user.count({ where: { preferredLocale: { not: null } } })).toBe(0);
+  });
+
+  it("passes the browser choice for an invited guest's first answer", async () => {
+    browser("de-DE");
+    const host = await seedHost();
+    const event = await seedEvent(host.id);
+    const rsvp = await db.rSVP.create({
+      data: {
+        eventId: event.id,
+        guestName: "Alice",
+        guestEmail: "alice@example.com",
+        status: "INVITED",
+        responded: false,
+      },
+    });
+    expect(
+      await updateRSVP(rsvp.editToken, { status: "GOING", plusOneCount: 0, guestName: "Alice" })
+    ).toMatchObject({ success: true });
+    await vi.waitFor(() =>
+      expect(notifyRsvp).toHaveBeenCalledWith(
+        rsvp.id,
+        expect.objectContaining({ kind: "confirmation" }),
+        "de-DE"
+      )
+    );
+  });
+
+  it("passes no browser choice when the cookie is missing or unsupported", async () => {
+    browser("fr-FR");
+    const host = await seedHost();
+    const event = await seedEvent(host.id);
+    await addRSVP({ eventId: event.id, guestName: "Alice", status: "GOING" });
+    await vi.waitFor(() =>
+      expect(notifyRsvp).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ kind: "confirmation" }),
+        null
+      )
+    );
   });
 });

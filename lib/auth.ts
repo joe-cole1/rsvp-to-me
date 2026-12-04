@@ -159,7 +159,12 @@ async function applyVerifiedRegistration(
   metadata: string | null
 ): Promise<User | null> {
   if (!metadata) return user;
-  let intent: { registrationName?: unknown; inviteId?: unknown; initialAdminSetup?: unknown };
+  let intent: {
+    registrationName?: unknown;
+    inviteId?: unknown;
+    initialAdminSetup?: unknown;
+    siteLocale?: unknown;
+  };
   try {
     intent = JSON.parse(metadata);
   } catch {
@@ -167,7 +172,8 @@ async function applyVerifiedRegistration(
   }
   if (typeof intent.registrationName !== "string") return user;
   const name = RegisterHostSchema.shape.name.parse(intent.registrationName);
-  if (intent.initialAdminSetup === true) return completeVerifiedAdminSetup(user.id, name);
+  if (intent.initialAdminSetup === true)
+    return completeVerifiedAdminSetup(user.id, name, intent.siteLocale);
   if (user.role !== "GUEST") return user;
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;

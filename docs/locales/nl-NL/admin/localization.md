@@ -12,13 +12,26 @@ order: 45
 
 Gebruik op elke pagina de taalknop (een 文A-pictogram met de code van de huidige taal, zoals NL) rechtsboven, direct naast je profiel. De knop staat ook op de inlogpagina en op toegangsschermen voor evenementen. Je keuze behoudt de huidige URL en ingevulde formuliervelden.
 
-Als je bent ingelogd, wordt de keuze in je account en deze browser opgeslagen. Als je bent uitgelogd, wordt de keuze alleen in de cookie van deze browser bewaard. De browservoorkeur blijft een jaar geldig. Een opgeslagen accountvoorkeur heeft voorrang op de browservoorkeur. Na een geslaagde aanmelding neemt een account zonder opgeslagen voorkeur de uitdrukkelijke browserkeuze over. Een inloglink aanvragen of een aanmelding als gast versturen verandert nooit de taal van een ander account.
+Als je bent ingelogd, wordt de keuze in je account en deze browser opgeslagen. Als je bent uitgelogd, wordt de keuze alleen in de cookie van deze browser bewaard. De browservoorkeur blijft een jaar geldig. Een opgeslagen accountvoorkeur heeft voorrang op de browservoorkeur. Zonder beide gebruiken pagina's de [standaardtaal van de site](#site-default-language). Na een geslaagde aanmelding neemt een account zonder opgeslagen voorkeur de uitdrukkelijke browserkeuze over. Een inloglink aanvragen of een aanmelding als gast versturen verandert nooit de taal van een ander account.
 
-Engels is de standaard. Niet-ondersteunde of verwijderde talen vallen terug op Engels. De taalheaders van de browser bepalen de keuze niet automatisch. Titels, beschrijvingen, vragen, namen van gasten, notities en andere zelfgeschreven inhoud blijven ongewijzigd. Datums gebruiken de taal van de bezoeker en de tijdzone van het evenement.
+Engels is de ingebouwde standaard. Niet-ondersteunde of verwijderde talen vallen terug op de standaardtaal van de site en daarna op Engels. De taalheaders van de browser bepalen de keuze niet automatisch. Titels, beschrijvingen, vragen, namen van gasten, notities en andere zelfgeschreven inhoud blijven ongewijzigd. Datums gebruiken de taal van de bezoeker en de tijdzone van het evenement.
+
+## Standaardtaal van de site {#site-default-language}
+
+Beheerders kiezen de taal voor mensen die zelf geen taal hebben gekozen via **Beheerpaneel → Standaardinstellingen → Standaardtaal**. De lijst bevat dezelfde talen als het menu in de kopbalk en wordt opgeslagen zodra je een taal kiest. De eerste beheerder kan de taal ook als **Taal van de site** kiezen op de pagina `/setup`; die keuze wordt pas opgeslagen nadat de installatie-e-mail is geverifieerd en het account de eerste beheerder is geworden.
+
+De taal van een pagina wordt in deze volgorde gekozen:
+
+1. De opgeslagen taal van het ingelogde account.
+2. De in de browser gekozen taal.
+3. De standaardtaal van de site.
+4. Engels.
+
+De standaardtaal geldt ook voor e-mails en sms-berichten aan ontvangers zonder opgeslagen taal. Een wijziging verandert nooit de opgeslagen of in de browser gekozen taal van iemand, en accounts zonder opgeslagen taal volgen latere wijzigingen. Ontbreekt de opgeslagen waarde of wordt die niet meer ondersteund, dan wordt Engels gebruikt. De instelling wordt opgeslagen als de rij `default_locale` in `SystemConfig` en zit daardoor in databaseback-ups; er is geen omgevingsvariabele voor.
 
 ## Talen van e-mail en sms {#email-and-sms-languages}
 
-Standaard systeeme-mails en sms-berichten gebruiken de opgeslagen accounttaal van de ontvanger. Onbekende ontvangers krijgen Engels. Een inlogbericht kan de gekozen taal van de aanvragende browser gebruiken als de ontvanger nog geen taal heeft opgeslagen. Die keuze wordt pas na een geverifieerde aanmelding opgeslagen. Berichten voor het verifiëren van profielcontactgegevens gebruiken de taal van de ingelogde gebruiker. Voorbeelden en testberichten gebruiken de gekozen taal van de beheerder.
+Standaard systeeme-mails en sms-berichten gebruiken de opgeslagen accounttaal van de ontvanger. Ontvangers zonder opgeslagen taal krijgen de [standaardtaal van de site](#site-default-language), Engels tenzij een beheerder een andere taal heeft gekozen. Een inlogbericht kan de gekozen taal van de aanvragende browser gebruiken als de ontvanger nog geen taal heeft opgeslagen. Die keuze wordt pas na een geverifieerde aanmelding opgeslagen. De bevestiging van een gastaanmelding kan ook de taal gebruiken van de browser waarmee de gast heeft gereageerd, zonder die op te slaan. Antwoorden per sms hebben geen browser en gebruiken dus de opgeslagen taal of de standaardtaal van de site. Berichten voor het verifiëren van profielcontactgegevens gebruiken de huidige taal van de ingelogde gebruiker: opgeslagen, dan browser, dan de standaardtaal van de site. Voorbeelden en testberichten gebruiken de gekozen taal van de beheerder.
 
 Zelfgeschreven berichten van organisatoren en aangepaste e-mailsjablonen van beheerders blijven in elke taal letterlijk behouden. Bestaande vervanging van tijdelijke aanduidingen blijft op aangepaste sjablonen van toepassing. Inkomende sms-opdrachten blijven in elke taal `YES`, `NO` en `MAYBE`.
 

@@ -9,6 +9,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { hashToken } from "@/lib/hash";
 import { AddRsvpSchema } from "@/lib/schemas";
 import { resolveLocale } from "@/i18n/config";
+import { getInstallationLocale } from "@/i18n/installation";
 import { deliver, describeOrganizerRoutes, offeredChannels, organizerEligibility } from "./service";
 import { describeRsvpRoutes, type RouteStates } from "./resolve";
 import {
@@ -349,7 +350,7 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
       },
     });
   });
-  const locale = resolveLocale(context.user?.preferredLocale);
+  const locale = resolveLocale(context.user?.preferredLocale, await getInstallationLocale());
   const report = await deliver({ kind: "connection_verification", id: row.id, code }, [
     {
       id: row.id,

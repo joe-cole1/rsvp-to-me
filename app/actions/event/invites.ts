@@ -3,6 +3,7 @@
 import { eventActionMessage } from "./localization";
 
 import { resolveLocale, type Locale } from "@/i18n/config";
+import { getInstallationLocale } from "@/i18n/installation";
 import { getTranslator, getRequestTranslator } from "@/i18n/server";
 
 import { revalidatePath } from "next/cache";
@@ -63,7 +64,8 @@ async function prepareInvitationRsvpInTransaction(
   recipient: InvitationRecipient,
   resolved: ResolvedInvitationRecipient,
   approved: boolean,
-  client: Pick<Prisma.TransactionClient, "rSVP" | "invitation" | "user">
+  client: Pick<Prisma.TransactionClient, "rSVP" | "invitation" | "user">,
+  fallbackLocale: Locale
 ) {
   if (resolved.preview.disposition === "conflict") {
     throw new InvitationStateError("invitationConflict");
@@ -87,7 +89,7 @@ async function prepareInvitationRsvpInTransaction(
     ) {
       throw new InvitationStateError("invitationReviewChanged");
     }
-    locale = resolveLocale(rsvp.user?.preferredLocale);
+    locale = resolveLocale(rsvp.user?.preferredLocale, fallbackLocale);
   } else {
     let user = await client.user.findFirst({
       where: isEmail
@@ -102,7 +104,7 @@ async function prepareInvitationRsvpInTransaction(
           : { phone: recipient.contact, role: "GUEST" },
       });
     }
-    locale = resolveLocale(user.preferredLocale);
+    locale = resolveLocale(user.preferredLocale, fallbackLocale);
     rsvp = await client.rSVP.create({
       data: {
         eventId,
@@ -142,6 +144,8 @@ async function prepareLockedInvitation(
   reviewed?: ReviewedInvitationRecipient
 ) {
   const unnamedGuest = await unnamedGuestLabel();
+  // Recipients without a saved language get the site default.
+  const fallbackLocale = await getInstallationLocale();
   return db.$transaction(async (client) => {
     // Transaction-scoped locks are shared by reviewed host sends and guest sends.
     // Parameterized values cannot become SQL, and distinct contacts can proceed independently.
@@ -161,7 +165,14 @@ async function prepareLockedInvitation(
     ) {
       throw new InvitationStateError("invitationReviewChanged");
     }
-    return prepareInvitationRsvpInTransaction(eventId, recipient, resolved, approved, client);
+    return prepareInvitationRsvpInTransaction(
+      eventId,
+      recipient,
+      resolved,
+      approved,
+      client,
+      fallbackLocale
+    );
   });
 }
 

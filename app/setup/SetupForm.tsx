@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { startAdminSetupAction } from "@/app/actions/auth";
 import SignInCodeForm from "@/app/auth/SignInCodeForm";
 import { AppShell } from "@/components/ui/AppShell";
 import { AppCard } from "@/components/ui/AppPrimitives";
 import { APP_SHELL_THEME as T } from "@/lib/theme";
 import { Button, buttonProps } from "@/components/ui/Button";
-import { Field, Input } from "@/components/ui/Field";
+import { Field, Input, Select } from "@/components/ui/Field";
+import { locales, menuLocales, resolveLocale, type Locale } from "@/i18n/config";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 
@@ -17,6 +18,8 @@ export default function SetupForm({ configured }: { configured: boolean }) {
   const { runWithCaptcha } = useCaptcha();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  // Starts at the language this page is shown in; saved only after verified setup.
+  const [siteLocale, setSiteLocale] = useState<Locale>(resolveLocale(useLocale()));
   const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +36,7 @@ export default function SetupForm({ configured }: { configured: boolean }) {
     setError(null);
     try {
       const result = await runWithCaptcha("register", (token) =>
-        startAdminSetupAction(email, name, token)
+        startAdminSetupAction(email, name, token, siteLocale)
       );
       if (result.success) setSubmitted(true);
       else setError(result.error ?? t("somethingWentWrong"));
@@ -105,6 +108,21 @@ export default function SetupForm({ configured }: { configured: boolean }) {
                     onChange={(e) => setEmail(e.target.value)}
                     disabled={pending}
                   />
+                </Field>
+                <Field theme={T} label={t("setupSiteLanguage")} hint={t("setupSiteLanguageHint")}>
+                  <Select
+                    theme={T}
+                    value={siteLocale}
+                    onChange={(e) => setSiteLocale(resolveLocale(e.target.value, siteLocale))}
+                    disabled={pending}
+                    style={{ width: "100%" }}
+                  >
+                    {menuLocales.map((locale) => (
+                      <option key={locale} value={locale} lang={locale}>
+                        {locales[locale].nativeName}
+                      </option>
+                    ))}
+                  </Select>
                 </Field>
                 {error && (
                   <div ref={feedback} tabIndex={-1}>

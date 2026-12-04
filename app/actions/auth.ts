@@ -2,7 +2,8 @@
 
 import { db } from "@/lib/db";
 import { cookies } from "next/headers";
-import { resolveLocale, LOCALE_COOKIE } from "@/i18n/config";
+import { isLocale, resolveLocale, LOCALE_COOKIE, type Locale } from "@/i18n/config";
+import { getInstallationLocale } from "@/i18n/installation";
 import { getRequestTranslator } from "@/i18n/server";
 import {
   createLoginChallenge,
@@ -22,6 +23,16 @@ import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 import { assertCaptcha } from "@/lib/captcha";
 import { hasRealAdmin, matchesInitialAdminEmail } from "@/lib/admin-promotion";
 
+/**
+ * A sign-in message uses the recipient's saved language. Without one, it uses
+ * the requesting browser's choice (never saved here), then the site default.
+ */
+async function signInMessageLocale(saved: string | null | undefined): Promise<Locale> {
+  const fallback = await getInstallationLocale();
+  if (saved != null) return resolveLocale(saved, fallback);
+  return resolveLocale((await cookies()).get(LOCALE_COOKIE)?.value, fallback);
+}
+
 async function registrationRateLimited(email: string): Promise<boolean> {
   const keys = [`id:${hashToken(email)}:register`];
   if (isTrustedIpConfigured()) keys.unshift(`ip:${await getClientIp()}:register`);
@@ -34,11 +45,14 @@ async function registrationRateLimited(email: string): Promise<boolean> {
 export async function startAdminSetupAction(
   rawEmail: string,
   rawName: string,
-  captchaToken?: string | null
+  captchaToken?: string | null,
+  rawSiteLocale?: unknown
 ): Promise<{ success: boolean; error?: string }> {
   const t = await getRequestTranslator();
   const parsed = RegisterHostSchema.safeParse({ email: rawEmail, name: rawName, inviteCode: "" });
-  if (!parsed.success) return { success: false, error: t("Ui.Errors.Auth.invalidRegistration") };
+  if (!parsed.success || (rawSiteLocale !== undefined && !isLocale(rawSiteLocale))) {
+    return { success: false, error: t("Ui.Errors.Auth.invalidRegistration") };
+  }
   const { email, name } = parsed.data;
   await assertCaptcha("register", captchaToken);
   if (await registrationRateLimited(email)) {
@@ -50,16 +64,19 @@ export async function startAdminSetupAction(
   const challenge = await createLoginChallenge(
     email,
     "/admin",
-    JSON.stringify({ registrationName: name, initialAdminSetup: true })
+    // The site language rides with the setup intent and is applied only after proof.
+    JSON.stringify({
+      registrationName: name,
+      initialAdminSetup: true,
+      ...(rawSiteLocale !== undefined ? { siteLocale: rawSiteLocale } : {}),
+    })
   );
   if (!challenge) return { success: true };
   const recipient = await db.user.findUnique({
     where: { email },
     select: { preferredLocale: true },
   });
-  const locale = resolveLocale(
-    recipient?.preferredLocale ?? (await cookies()).get(LOCALE_COOKIE)?.value
-  );
+  const locale = await signInMessageLocale(recipient?.preferredLocale);
   try {
     await sendMagicLinkEmail(email, challenge.link, locale, challenge.code);
   } catch {
@@ -125,10 +142,7 @@ export async function sendMagicLinkAction(
     where: loginIdentifierWhere(identifier),
     select: { preferredLocale: true },
   });
-  const recipientLocale =
-    recipient?.preferredLocale != null
-      ? resolveLocale(recipient.preferredLocale)
-      : resolveLocale((await cookies()).get(LOCALE_COOKIE)?.value);
+  const recipientLocale = await signInMessageLocale(recipient?.preferredLocale);
   try {
     if (isPhone) {
       await sendMagicLinkSms(identifier, challenge.link, recipientLocale, challenge.code);
@@ -181,10 +195,7 @@ export async function registerHostAction(
         where: loginIdentifierWhere(email),
         select: { preferredLocale: true },
       });
-      const locale =
-        recipient?.preferredLocale != null
-          ? resolveLocale(recipient.preferredLocale)
-          : resolveLocale((await cookies()).get(LOCALE_COOKIE)?.value);
+      const locale = await signInMessageLocale(recipient?.preferredLocale);
       await sendMagicLinkEmail(email, challenge.link, locale, challenge.code);
     }
   }

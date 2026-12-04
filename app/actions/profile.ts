@@ -3,8 +3,7 @@
 import { ProfileSettingsSchema } from "@/lib/schemas";
 import { logger } from "@/lib/logger";
 import { rateLimit } from "@/lib/rateLimit";
-import { resolveLocale } from "@/i18n/config";
-import { getRequestTranslator } from "@/i18n/server";
+import { getRequestLocale, getRequestTranslator } from "@/i18n/server";
 import { db } from "@/lib/db";
 import { withUploadLock, assertUploadExists, releaseUpload } from "@/lib/uploads";
 import { getSession, destroySession } from "@/lib/session";
@@ -92,11 +91,10 @@ export async function updateProfileSettings(
         });
 
         const verifyUrl = `${appUrl}/auth/verify-change?token=${token}`;
-        await sendMagicLinkEmail(newEmail, verifyUrl, resolveLocale(user.preferredLocale)).catch(
-          () => {
-            logger.warn("Profile email verification delivery failed.");
-          }
-        );
+        // The signed-in requester: account language, then browser choice, then site default.
+        await sendMagicLinkEmail(newEmail, verifyUrl, await getRequestLocale()).catch(() => {
+          logger.warn("Profile email verification delivery failed.");
+        });
         messages.push(t("Ui.Errors.Profile.emailSent"));
       }
     }
@@ -135,11 +133,9 @@ export async function updateProfileSettings(
         });
 
         const verifyUrl = `${appUrl}/auth/verify-change?token=${token}`;
-        await sendMagicLinkSms(newPhone, verifyUrl, resolveLocale(user.preferredLocale)).catch(
-          () => {
-            logger.warn("Profile phone verification delivery failed.");
-          }
-        );
+        await sendMagicLinkSms(newPhone, verifyUrl, await getRequestLocale()).catch(() => {
+          logger.warn("Profile phone verification delivery failed.");
+        });
         messages.push(t("Ui.Errors.Profile.phoneSent"));
       }
     }

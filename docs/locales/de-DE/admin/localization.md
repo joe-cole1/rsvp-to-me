@@ -12,13 +12,26 @@ order: 45
 
 Nutze auf jeder Seite die Sprachschaltfläche (ein 文A-Symbol mit dem aktuellen Sprachkürzel, z. B. DE) oben rechts direkt neben deinem Profil, auch beim Anmelden und auf den Zugangsseiten für Veranstaltungen. Deine Auswahl erhält die aktuelle URL und bereits ausgefüllte Formularfelder.
 
-Wenn du angemeldet bist, wird die Einstellung in deinem Konto und diesem Browser gespeichert. Wenn du abgemeldet bist, wird sie nur im Cookie dieses Browsers gespeichert. Die Browserpräferenz gilt ein Jahr. Eine gespeicherte Kontopräferenz hat Vorrang vor der Browserpräferenz. Nach erfolgreichem Anmelden übernimmt ein Konto ohne gespeicherte Präferenz die ausdrücklich gewählte Browsersprache. Das Anfordern eines Anmeldelinks oder das Absenden einer Gastzusage ändert niemals die Sprache eines anderen Kontos.
+Wenn du angemeldet bist, wird die Einstellung in deinem Konto und diesem Browser gespeichert. Wenn du abgemeldet bist, wird sie nur im Cookie dieses Browsers gespeichert. Die Browserpräferenz gilt ein Jahr. Eine gespeicherte Kontopräferenz hat Vorrang vor der Browserpräferenz. Ohne beides verwenden Seiten die [Standardsprache der Website](#site-default-language). Nach erfolgreichem Anmelden übernimmt ein Konto ohne gespeicherte Präferenz die ausdrücklich gewählte Browsersprache. Das Anfordern eines Anmeldelinks oder das Absenden einer Gastzusage ändert niemals die Sprache eines anderen Kontos.
 
-Englisch ist die Standardsprache. Deutsch ist im Sprachmenü als **Deutsch** verfügbar. Nicht unterstützte oder entfernte Sprachen fallen auf Englisch zurück. Die Sprache wird nicht automatisch anhand der Sprachheader des Browsers gewählt. Veranstaltungstitel, Beschreibungen, Fragen, Gästenamen, Notizen und andere selbst verfasste Inhalte bleiben unverändert. Datumsangaben verwenden die Sprache der betrachtenden Person und die Zeitzone der Veranstaltung.
+Englisch ist die eingebaute Standardsprache. Deutsch ist im Sprachmenü als **Deutsch** verfügbar. Nicht unterstützte oder entfernte Sprachen fallen auf die Standardsprache der Website und danach auf Englisch zurück. Die Sprache wird nicht automatisch anhand der Sprachheader des Browsers gewählt. Veranstaltungstitel, Beschreibungen, Fragen, Gästenamen, Notizen und andere selbst verfasste Inhalte bleiben unverändert. Datumsangaben verwenden die Sprache der betrachtenden Person und die Zeitzone der Veranstaltung.
+
+## Standardsprache der Website {#site-default-language}
+
+Administratoren legen die Sprache für Personen, die keine gewählt haben, unter **Administrationsbereich → Standardwerte → Standardsprache** fest. Die Liste enthält dieselben Sprachen wie das Menü in der Kopfzeile, und die Auswahl wird sofort gespeichert. Der erste Administrator kann sie auch auf der Seite `/setup` als **Sprache der Website** wählen. Diese Wahl wird erst gespeichert, nachdem die Einrichtungs-E-Mail bestätigt wurde und das Konto zum ersten Administrator geworden ist.
+
+Die Sprache einer Seite wird in dieser Reihenfolge bestimmt:
+
+1. Die gespeicherte Sprache des angemeldeten Kontos.
+2. Die im Browser gewählte Sprache.
+3. Die Standardsprache der Website.
+4. Englisch.
+
+Die Standardsprache gilt auch für E-Mails und SMS an Empfänger ohne gespeicherte Sprache. Eine Änderung ändert nie die gespeicherte oder im Browser gewählte Sprache einer Person, und Konten ohne gespeicherte Sprache folgen späteren Änderungen. Fehlt der gespeicherte Wert oder wird er nicht mehr unterstützt, wird Englisch verwendet. Die Einstellung wird als Zeile `default_locale` in `SystemConfig` gespeichert und ist daher in Datenbanksicherungen enthalten. Es gibt keine Umgebungsvariable dafür.
 
 ## Sprachen für E-Mail und SMS {#email-and-sms-languages}
 
-Standardmäßige System-E-Mails und SMS verwenden die gespeicherte Kontosprache des Empfängers. Unbekannte Empfänger erhalten Englisch. Hat der Empfänger keine Sprache gespeichert, kann eine Anmeldenachricht die gewählte Sprache des anfragenden Browsers verwenden. Diese Auswahl wird erst nach dem verifizierten Anmelden gespeichert. Nachrichten zur Bestätigung von Kontaktdaten im Profil verwenden die Sprache des angemeldeten Nutzers. Vorschauen und Testnachrichten für Administratoren verwenden deren gewählte Sprache.
+Standardmäßige System-E-Mails und SMS verwenden die gespeicherte Kontosprache des Empfängers. Empfänger ohne gespeicherte Sprache erhalten die [Standardsprache der Website](#site-default-language), also Englisch, sofern ein Administrator keine andere gewählt hat. Hat der Empfänger keine Sprache gespeichert, kann eine Anmeldenachricht die gewählte Sprache des anfragenden Browsers verwenden. Diese Auswahl wird erst nach dem verifizierten Anmelden gespeichert. Die Bestätigung einer Gastzusage kann ebenso die Sprache des Browsers verwenden, aus dem der Gast geantwortet hat, ohne sie zu speichern. Antworten per SMS haben keinen Browser und verwenden daher die gespeicherte Sprache oder die Standardsprache der Website. Nachrichten zur Bestätigung von Kontaktdaten im Profil verwenden die aktuelle Sprache des angemeldeten Nutzers: gespeichert, dann Browser, dann Standardsprache der Website. Vorschauen und Testnachrichten für Administratoren verwenden deren gewählte Sprache.
 
 Nachrichten von Veranstaltern und angepasste E-Mail-Vorlagen von Administratoren bleiben in jeder Sprache wortgetreu erhalten. Die bestehende Ersetzung von Platzhaltern gilt weiterhin für angepasste Vorlagen. Eingehende SMS-Befehle bleiben in jeder Sprache `YES`, `NO` und `MAYBE`.
 

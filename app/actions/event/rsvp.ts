@@ -15,6 +15,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 import { createGuestRsvp, updateGuestRsvp, type RsvpFailure } from "@/lib/rsvp-service";
 import { normalizePhone } from "@/lib/phone";
+import { getBrowserLocale } from "@/i18n/server";
 import bcrypt from "bcryptjs";
 import { getSession } from "@/lib/session";
 import { assertHostOrCohost } from "./shared";
@@ -141,7 +142,10 @@ export async function addRSVP(
     }
   }
 
-  const result = await createGuestRsvp(data, contactProofs);
+  // A guest's own submission may use their browser language for its confirmation.
+  const result = await createGuestRsvp(data, contactProofs, {
+    browserLocale: await getBrowserLocale(),
+  });
   if (!result.success)
     return {
       success: false as const,
@@ -195,7 +199,9 @@ export async function updateRSVP(
   if (!parsed.success)
     return { success: false as const, error: await rsvpValidationError(parsed.error.issues) };
   await assertCaptcha("rsvp_edit", captchaToken);
-  const result = await updateGuestRsvp(editToken, parsed.data);
+  const result = await updateGuestRsvp(editToken, parsed.data, undefined, {
+    browserLocale: await getBrowserLocale(),
+  });
   if (!result.success)
     return { success: false as const, error: await rsvpFailureMessage(result.reason) };
   revalidatePath(`/e/${result.slug}/guests`);
