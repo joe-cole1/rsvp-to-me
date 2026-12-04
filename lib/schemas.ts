@@ -2,6 +2,7 @@ import { safeUploadPath } from "@/lib/upload-path";
 import { MIN_CARD_OPACITY } from "@/lib/theme";
 import { z } from "zod";
 import { maxCodeUnits, minCodeUnits } from "@/lib/string-length";
+import { isLocale } from "@/i18n/config";
 
 // SEC-36: host-supplied URLs (event virtual link, info-section links) are
 // rendered into guest-facing <a href>, so a javascript:/data: URI would execute
@@ -138,6 +139,12 @@ export const SaveEventSettingsSchema = z.object({
   hostDisplayName: z.string().trim().check(maxCodeUnits(100)).nullable().optional(),
   hostAlertEmail: z.boolean().optional(),
   hostAlertSms: z.boolean().optional(),
+  // #962: a supported language, or null to follow the site default.
+  uiLocale: z
+    .string()
+    .nullable()
+    .optional()
+    .refine((value) => value == null || isLocale(value), "Unsupported language"),
 });
 
 export const UpdateRsvpSchema = z.object({

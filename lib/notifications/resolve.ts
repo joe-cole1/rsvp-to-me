@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { resolveLocale } from "@/i18n/config";
+import { resolveLocale, type Locale } from "@/i18n/config";
+import { eventFallbackLocales } from "@/i18n/event-locale";
 import {
   CHANNELS,
   legacySettings,
@@ -14,6 +15,8 @@ import type { NotificationRecipient } from "./types";
 
 export type RecipientRow = {
   id: string;
+  /** The RSVP's event, whose language applies below the guest's own choice. */
+  eventId?: string;
   guestEmail: string | null;
   guestPhone: string | null;
   userId: string | null;
@@ -27,6 +30,7 @@ export type RecipientRow = {
 
 export const recipientSelect = {
   id: true,
+  eventId: true,
   guestEmail: true,
   guestPhone: true,
   userId: true,
@@ -155,14 +159,23 @@ export async function resolveRecipients(
   category: Category,
   rows: RecipientRow[],
   ceiling?: string[],
-  recheck = true
+  recheck = true,
+  // The responding guest's browser choice, used only below a saved account language.
+  browserLocale?: Locale | null
 ): Promise<NotificationRecipient[]> {
-  const context = await loadRecipientContext(rows);
+  const [context, fallbackLocale] = await Promise.all([
+    loadRecipientContext(rows),
+    eventFallbackLocales(rows.map((row) => row.eventId)),
+  ]);
   return rows.map((row) => {
     const { policy, states } = routeFor(category, row, context, ceiling);
     return {
       id: row.id,
-      locale: resolveLocale(row.user?.preferredLocale),
+      // Account language, then the responding browser's, then the event's, then the site's.
+      locale: resolveLocale(
+        row.user?.preferredLocale,
+        browserLocale ?? fallbackLocale(row.eventId)
+      ),
       ...readyRoutes(states),
       policy,
       ...(recheck

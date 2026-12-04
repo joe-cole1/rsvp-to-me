@@ -122,3 +122,59 @@ describe("#749 invitations — PostgreSQL serialization", () => {
     );
   });
 });
+
+describe("#962 invitation language", () => {
+  async function invite(eventId: string, contact: string) {
+    const recipient = { contact, name: "Guest" };
+    const preview = (await previewGuestInvitations(eventId, [recipient])).recipients[0];
+    return sendGuestInvitations(eventId, [
+      {
+        ...recipient,
+        expectedDisposition: preview.disposition,
+        expectedGuestName: preview.guestName,
+      },
+    ]);
+  }
+
+  it("invites a recipient without a saved language in the site default", async () => {
+    const { event } = await fixture();
+    await db.systemConfig.create({ data: { key: "default_locale", value: "es-ES" } });
+    expect((await invite(event.id, "new962@example.com")).success).toBe(true);
+    expect(mocks.email).toHaveBeenCalledWith(
+      "new962@example.com",
+      expect.objectContaining({ locale: "es-ES" })
+    );
+    // The default is not copied into the new account, so it follows later changes.
+    expect(
+      (await db.user.findUniqueOrThrow({ where: { email: "new962@example.com" } })).preferredLocale
+    ).toBeNull();
+  });
+
+  it("keeps a recipient's saved language ahead of the site default", async () => {
+    const { guest, event } = await fixture();
+    await db.user.update({ where: { id: guest.id }, data: { preferredLocale: "nl-NL" } });
+    await db.systemConfig.create({ data: { key: "default_locale", value: "es-ES" } });
+    expect((await invite(event.id, guest.email!)).success).toBe(true);
+    expect(mocks.email).toHaveBeenCalledWith(
+      guest.email,
+      expect.objectContaining({ locale: "nl-NL" })
+    );
+  });
+
+  it("uses the event's language before the site default", async () => {
+    const { guest, event } = await fixture();
+    await db.systemConfig.create({ data: { key: "default_locale", value: "es-ES" } });
+    await db.event.update({ where: { id: event.id }, data: { uiLocale: "de-DE" } });
+    expect((await invite(event.id, "event962@example.com")).success).toBe(true);
+    expect(mocks.email).toHaveBeenCalledWith(
+      "event962@example.com",
+      expect.objectContaining({ locale: "de-DE" })
+    );
+    await db.user.update({ where: { id: guest.id }, data: { preferredLocale: "nl-NL" } });
+    expect((await invite(event.id, guest.email!)).success).toBe(true);
+    expect(mocks.email).toHaveBeenLastCalledWith(
+      guest.email,
+      expect.objectContaining({ locale: "nl-NL" })
+    );
+  });
+});

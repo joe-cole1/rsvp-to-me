@@ -1,5 +1,5 @@
 import { NextIntlClientProvider } from "next-intl";
-import { getRequestLocale, getRequestTranslator } from "@/i18n/server";
+import { getSiteRequestLocale, getTranslator } from "@/i18n/server";
 import { loadMessages } from "@/i18n/catalogs";
 import { locales } from "@/i18n/config";
 import { getSessionUser } from "@/lib/session-user";
@@ -31,7 +31,7 @@ const baseMetadata: Metadata = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getRequestTranslator();
+  const t = await getTranslator(await getSiteRequestLocale());
   return { ...baseMetadata, description: t("Ui.Common.siteDescription") };
 }
 
@@ -41,10 +41,12 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   await connection();
-  const locale = await getRequestLocale();
+  // The root layout survives client-side navigation, so it follows the site
+  // language; event pages apply their own language in app/e/[slug]/layout.tsx.
+  const locale = await getSiteRequestLocale();
   const messages = await loadMessages(locale);
   const user = await getSessionUser();
-  const translate = await getRequestTranslator();
+  const translate = await getTranslator(locale);
 
   return (
     <html

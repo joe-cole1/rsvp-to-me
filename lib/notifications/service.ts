@@ -1,7 +1,8 @@
 import { db } from "@/lib/db";
 import { createEmailNotificationAdapter } from "@/lib/email";
 import { createSmsNotificationAdapter } from "@/lib/sms";
-import { resolveLocale } from "@/i18n/config";
+import { resolveLocale, type Locale } from "@/i18n/config";
+import { getEventFallbackLocale } from "@/i18n/event-locale";
 import { dispatchNotification } from "./dispatch";
 import {
   CHANNELS,
@@ -46,10 +47,17 @@ export async function offeredChannels(options: { hostAlerts?: boolean } = {}): P
   );
 }
 
-export async function notifyRsvp(rsvpId: string, message: ConfirmationMessage | ApprovalMessage) {
+export async function notifyRsvp(
+  rsvpId: string,
+  message: ConfirmationMessage | ApprovalMessage,
+  browserLocale?: Locale | null
+) {
   const row = await db.rSVP.findUnique({ where: { id: rsvpId }, select: recipientSelect });
   if (!row) return;
-  return deliver(message, await resolveRecipients("confirmations", [row]));
+  return deliver(
+    message,
+    await resolveRecipients("confirmations", [row], undefined, true, browserLocale)
+  );
 }
 
 /** The event's old alert switches are eligibility for account contacts, never a route. */
@@ -141,11 +149,12 @@ export async function resolveHostRecipients(
 ): Promise<NotificationRecipient[]> {
   const context = await loadOrganizerContext(eventId);
   if (!context) return [];
+  const fallbackLocale = await getEventFallbackLocale(eventId);
   return context.users.map((user): NotificationRecipient => {
     const { policy, states } = organizerRoute(context, user);
     return {
       id: user.id,
-      locale: resolveLocale(user.preferredLocale),
+      locale: resolveLocale(user.preferredLocale, fallbackLocale),
       ...readyRoutes(states),
       policy,
       ...(recheck

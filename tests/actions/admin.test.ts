@@ -227,6 +227,10 @@ describe("app/actions/admin.ts", () => {
     it("throws error if user is not an admin", async () => {
       mockGetSession.mockResolvedValue({ userId: "user-1", email: "u@example.com", role: "HOST" });
       await expect(getAdminStats()).rejects.toThrow("Forbidden: Admin access required");
+      await expect(updateSystemConfig("default_locale", "es-ES")).rejects.toThrow(
+        "Forbidden: Admin access required"
+      );
+      expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
     });
   });
 
@@ -408,6 +412,41 @@ describe("app/actions/admin.ts", () => {
           create: { key: "open_registration", value: "true" },
         })
       );
+    });
+
+    it("saves a supported installation default language (#962)", async () => {
+      mockSystemConfigUpsert.mockClear();
+      const res = await updateSystemConfig("default_locale", "es-ES");
+      expect(res.success).toBe(true);
+      expect(mockSystemConfigUpsert).toHaveBeenCalledWith({
+        where: { key: "default_locale" },
+        update: { value: "es-ES" },
+        create: { key: "default_locale", value: "es-ES" },
+      });
+    });
+
+    it("rejects an unsupported installation default language without saving (#962)", async () => {
+      mockSystemConfigUpsert.mockClear();
+      for (const value of ["fr-FR", "constructor", ""])
+        await expect(updateSystemConfig("default_locale", value)).rejects.toThrow(
+          "Choose a supported language."
+        );
+      expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
+    });
+
+    it("reports the effective installation default language (#962)", async () => {
+      const { db } = await import("@/lib/db");
+      mockSystemConfigFindMany.mockResolvedValue([]);
+      vi.mocked(db.systemConfig.findUnique).mockResolvedValueOnce({
+        key: "default_locale",
+        value: "nl-NL",
+      });
+      expect((await getSystemConfig()).default_locale).toBe("nl-NL");
+      vi.mocked(db.systemConfig.findUnique).mockResolvedValueOnce({
+        key: "default_locale",
+        value: "retired",
+      });
+      expect((await getSystemConfig()).default_locale).toBe("en-US");
     });
 
     it("skips updating sensitive config setting if the value is the mask placeholder", async () => {

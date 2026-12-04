@@ -23,6 +23,7 @@ export function AdminSidebar({
           { id: "overview", label: tr("overview2") },
           { id: "users", label: tr("userManagement") },
           { id: "events", label: tr("eventModeration") },
+          { id: "defaults", label: tr("defaults") },
           { id: "invites", label: tr("hostSettings") },
           { id: "email", label: tr("emailSettings") },
           { id: "sms", label: tr("smsSettings") },

@@ -155,7 +155,8 @@
         "aUserWithThisEmailAlreadyExists": "Ya existe un usuario con este correo electrónico.",
         "aUserWithThisPhoneNumberAlreadyExists": "Ya existe un usuario con este número de teléfono.",
         "manualBackupFailed": "Ha fallado la copia de seguridad manual de la base de datos.",
-        "deleteBackupFileFailed": "No se ha podido eliminar el archivo de copia de seguridad."
+        "deleteBackupFileFailed": "No se ha podido eliminar el archivo de copia de seguridad.",
+        "unsupportedDefaultLanguage": "Elige un idioma compatible."
       },
       "Captcha": {
         "humanVerification": "No hemos podido verificar que eres una persona. Inténtalo de nuevo.",
@@ -343,7 +344,9 @@
         "viewHostsManageCoHostProfile": "Ver los anfitriones y gestionar tu perfil de coanfitrión",
         "displayOptionsInfoOnly": "Visibilidad, URL, contraseña y comentarios",
         "rsvpOptionsInfoOnly": "Las confirmaciones están desactivadas (solo información)",
-        "questionnaireInfoOnly": "Haz preguntas personalizadas directamente en la página del evento"
+        "questionnaireInfoOnly": "Haz preguntas personalizadas directamente en la página del evento",
+        "language": "Idioma",
+        "languageDescription": "Elige el idioma en el que los invitados ven este evento"
       },
       "RsvpOptionsPanel": {
         "rsvpOptions": "Opciones de confirmación",
@@ -792,7 +795,8 @@
         "changesSaved": "Cambios guardados",
         "errorSavingChanges": "Error al guardar los cambios",
         "errorAddingCoHost": "Error al añadir al coanfitrión",
-        "unexpectedErrorOccurred": "Se ha producido un error inesperado."
+        "unexpectedErrorOccurred": "Se ha producido un error inesperado.",
+        "language": "Idioma"
       },
       "PasswordGate": {
         "privateEvent": "Evento privado",
@@ -1251,6 +1255,12 @@
         "invalidPhoneError": "Introduce un número de teléfono válido.",
         "addressIncompleteError": "Introduce calle, ciudad y código postal.",
         "termsRequiredError": "Acepta los términos para continuar."
+      },
+      "LanguagePanel": {
+        "language": "Idioma",
+        "eventLanguage": "Idioma del evento",
+        "eventLanguageHint": "Los invitados que no han elegido un idioma ven las páginas, correos y SMS de este evento en {language}. Quien eligió un idioma lo conserva, y los detalles del evento se mantienen tal como se escribieron.",
+        "siteDefault": "Predeterminado del sitio ({language})"
       }
     },
     "Rsvp": {
@@ -1824,7 +1834,13 @@
       "nextPage": "Siguiente",
       "loadingList": "Cargando…",
       "listPage": "Página {page}",
-      "infoOnly": "Solo información"
+      "infoOnly": "Solo información",
+      "defaults": "Valores predeterminados",
+      "defaultsDescription": "Elige los valores predeterminados del sitio para quienes no han configurado los suyos.",
+      "defaultLanguage": "Idioma predeterminado",
+      "defaultLanguageHint": "Se usa en páginas, correos y SMS cuando alguien no ha elegido un idioma. Quien eligió un idioma lo conserva, y los detalles de los eventos se mantienen tal como se escribieron.",
+      "defaultLanguageSaved": "El idioma predeterminado ahora es {language}.",
+      "defaultLanguageSaveFailed": "No se ha podido guardar el idioma predeterminado. Sigue siendo {language}."
     },
     "Dashboard": {
       "eventDetails": "Detalles del evento",
@@ -1975,7 +1991,9 @@
       "setupSend": "Enviar enlace y código de configuración",
       "setupCheckEmail": "Si esta dirección puede realizar la configuración, recibirás pronto un enlace y código de acceso. Tu cuenta solo será administradora después de la verificación.",
       "setupChangeEmail": "Usar otro correo",
-      "setupDeliveryFailed": "No pudimos enviar el correo de configuración. Revisa la configuración de correo del servidor e inténtalo de nuevo."
+      "setupDeliveryFailed": "No pudimos enviar el correo de configuración. Revisa la configuración de correo del servidor e inténtalo de nuevo.",
+      "setupSiteLanguage": "Idioma del sitio",
+      "setupSiteLanguageHint": "Se usa en páginas, correos y SMS cuando alguien no ha elegido un idioma. Se guarda después de verificar tu correo y puedes cambiarlo más tarde en Panel de administración → Valores predeterminados."
     },
     "Home": {
       "rsvpToMe": "RSVP to Me",

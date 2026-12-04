@@ -26,6 +26,10 @@ issue a LOGIN challenge without a host invite but cannot grant a role. Setup int
 survives resends and is rechecked under the shared PostgreSQL bootstrap lock after
 proof, before changing name/role. Existing hosts retain their profile names.
 A stale setup claim cannot bypass another administrator or changed configuration.
+The setup form's site language (#962, task `f770eeb1`) is validated against the
+locale registry, carried in the same intent, and written to the installation
+default only by the transaction that makes the first administrator; ineligible,
+stale or repeated proofs change nothing.
 Normal LOGIN bootstrap uses the same lock and excludes SYSTEM. No setup marker or
 seed establishes administrator authority.
 

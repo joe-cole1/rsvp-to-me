@@ -104,6 +104,20 @@ describe("createEvent", () => {
     expect(mocks.mockGenerateUniqueSlug).toHaveBeenCalledWith("Wine Night", "UNLISTED");
   });
 
+  // #962: a new event starts in its host's language; without one it follows the site default.
+  it.each([
+    ["nl-NL", "nl-NL"],
+    [null, null],
+    ["retired", null],
+  ])("starts a host with saved language %s on event language %s", async (saved, expected) => {
+    mocks.mockGetSession.mockResolvedValue({ userId: "host-1", role: "HOST" });
+    mocks.mockUserFindUnique.mockResolvedValue({ id: "host-1", preferredLocale: saved });
+    mocks.mockEventCreate.mockResolvedValue({ slug: "my-party" });
+
+    await expect(createEvent(makeFormData(validInput))).rejects.toThrow("REDIRECT:/e/my-party");
+    expect(mocks.mockEventCreate.mock.calls[0][0].data.uiLocale).toBe(expected);
+  });
+
   it("retries a racing unique insert without accepting a predictable fallback", async () => {
     mocks.mockGetSession.mockResolvedValue({ userId: "host-1", role: "HOST" });
     mocks.mockUserFindUnique.mockResolvedValue({ id: "host-1" });

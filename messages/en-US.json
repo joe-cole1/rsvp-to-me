@@ -155,7 +155,8 @@
         "aUserWithThisEmailAlreadyExists": "A user with this email already exists.",
         "aUserWithThisPhoneNumberAlreadyExists": "A user with this phone number already exists.",
         "manualBackupFailed": "Manual database backup failed.",
-        "deleteBackupFileFailed": "Failed to delete backup file."
+        "deleteBackupFileFailed": "Failed to delete backup file.",
+        "unsupportedDefaultLanguage": "Choose a supported language."
       },
       "Captcha": {
         "humanVerification": "We couldn't verify that you're human. Please try again.",
@@ -343,7 +344,9 @@
         "viewHostsManageCoHostProfile": "View hosts and manage your co-host profile",
         "displayOptionsInfoOnly": "Event visibility, URL, password, and comments",
         "rsvpOptionsInfoOnly": "RSVPs are turned off (info-only event)",
-        "questionnaireInfoOnly": "Ask custom questions directly on the event page"
+        "questionnaireInfoOnly": "Ask custom questions directly on the event page",
+        "language": "Language",
+        "languageDescription": "Choose the language guests see this event in"
       },
       "RsvpOptionsPanel": {
         "rsvpOptions": "RSVP options",
@@ -792,7 +795,8 @@
         "changesSaved": "Changes saved",
         "errorSavingChanges": "Error saving changes",
         "errorAddingCoHost": "Error adding co-host",
-        "unexpectedErrorOccurred": "An unexpected error occurred."
+        "unexpectedErrorOccurred": "An unexpected error occurred.",
+        "language": "Language"
       },
       "PasswordGate": {
         "privateEvent": "Private Event",
@@ -1251,6 +1255,12 @@
         "invalidPhoneError": "Enter a valid phone number.",
         "addressIncompleteError": "Enter street address, city, and postal code.",
         "termsRequiredError": "Agree to the terms to continue."
+      },
+      "LanguagePanel": {
+        "language": "Language",
+        "eventLanguage": "Event language",
+        "eventLanguageHint": "Guests who haven't chosen a language see this event's pages, emails and texts in {language}. Guests who chose a language keep it, and event details stay as written.",
+        "siteDefault": "Site default ({language})"
       }
     },
     "Rsvp": {
@@ -1824,7 +1834,13 @@
       "nextPage": "Next",
       "loadingList": "Loading…",
       "listPage": "Page {page}",
-      "infoOnly": "Info only"
+      "infoOnly": "Info only",
+      "defaults": "Defaults",
+      "defaultsDescription": "Choose site-wide defaults for people who haven't set their own.",
+      "defaultLanguage": "Default language",
+      "defaultLanguageHint": "Used for pages, emails and texts when someone hasn't chosen a language. People who chose a language keep it, and event details stay as written.",
+      "defaultLanguageSaved": "The default language is now {language}.",
+      "defaultLanguageSaveFailed": "We couldn't save the default language. It is still {language}."
     },
     "Dashboard": {
       "eventDetails": "Event Details",
@@ -1975,7 +1991,9 @@
       "setupSend": "Send setup link and code",
       "setupCheckEmail": "If this address is eligible for setup, a sign-in link and code will arrive shortly. Your account becomes an administrator only after verification.",
       "setupChangeEmail": "Use a different email",
-      "setupDeliveryFailed": "We could not send the setup email. Check the server email configuration and try again."
+      "setupDeliveryFailed": "We could not send the setup email. Check the server email configuration and try again.",
+      "setupSiteLanguage": "Site language",
+      "setupSiteLanguageHint": "Used for pages, emails and texts when someone hasn't chosen a language. It's saved after you verify your email, and you can change it later in Admin Panel → Defaults."
     },
     "Home": {
       "rsvpToMe": "RSVP to Me",

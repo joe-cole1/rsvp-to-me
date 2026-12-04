@@ -67,6 +67,8 @@ import type { SaveReport } from "@/components/notifications/NotificationPreferen
 import { PollsPanel } from "./settings-page/PollsPanel";
 import { PotluckPanel } from "./settings-page/PotluckPanel";
 import { EmailsPanel } from "./settings-page/EmailsPanel";
+import { LanguagePanel } from "./settings-page/LanguagePanel";
+import type { Locale } from "@/i18n/config";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { guestRsvpDisplayFields } from "@/lib/guestRsvpDisplay";
 import { eventPagePath } from "@/lib/admin-moderation";
@@ -89,6 +91,7 @@ export function SettingsPage({
   sessionUser = null,
   channelConfig = { email: true, sms: true },
   initialLibraryIcons = [],
+  siteLocale = "en-US",
 }: {
   event: EventInput;
   isOwner: boolean;
@@ -99,6 +102,8 @@ export function SettingsPage({
   channelConfig?: { email: boolean; sms: boolean };
   /** Server-resolved summaries of the stored custom effect's icons (#825) */
   initialLibraryIcons?: LibraryIconSummary[];
+  /** The installation default, which an event without its own language follows (#962). */
+  siteLocale?: Locale;
 }) {
   const translate = useTranslations("Ui.Event.SettingsPage");
   const questionnaireText = useTranslations("Ui.Event.QuestionnairePanel");
@@ -142,6 +147,7 @@ export function SettingsPage({
 
   // ── RSVP Options State ──
   const [rsvpEnabled, setRsvpEnabled] = useState(event.rsvpEnabled !== false);
+  const [uiLocale, setUiLocale] = useState<string | null>(event.uiLocale ?? null);
   const [plusOneAllowed, setPlusOneAllowed] = useState(event.plusOneAllowed);
   const [plusOneMax, setPlusOneMax] = useState(event.plusOneMax);
   const [plusOneNamesRequired, setPlusOneNamesRequired] = useState(event.plusOneNamesRequired);
@@ -261,6 +267,7 @@ export function SettingsPage({
         "reminders",
         "polls",
         "potluck",
+        "language",
       ];
       if (validSections.includes(section || "")) {
         return section as SettingsSection;
@@ -1053,6 +1060,7 @@ export function SettingsPage({
                 {visibleSection === "privacy" && translate("displayOptions")}
                 {visibleSection === "reminders" && translate("autoReminders")}
                 {visibleSection === "emails" && translate("emails")}
+                {visibleSection === "language" && translate("language")}
               </span>
             </div>
           ) : (
@@ -1302,6 +1310,20 @@ export function SettingsPage({
 
         {/* ── Emails ── */}
         {visibleSection === "emails" && <EmailsPanel eventId={event.id} t={t} />}
+
+        {/* ── Language ── */}
+        {visibleSection === "language" && (
+          <LanguagePanel
+            uiLocale={uiLocale}
+            siteLocale={siteLocale}
+            onChange={(next) => {
+              setUiLocale(next);
+              triggerSaveSettings({ uiLocale: next });
+            }}
+            isPending={isPending}
+            t={t}
+          />
+        )}
 
         {/* ── Polls Sub-page ── */}
         {visibleSection === "polls" && (
