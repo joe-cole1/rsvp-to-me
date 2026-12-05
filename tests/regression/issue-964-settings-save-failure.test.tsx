@@ -201,6 +201,32 @@ describe("#964: Hosts", () => {
     expect(name).toHaveAccessibleDescription(`That name is too long. ${KEPT}`);
   });
 
+  it("keeps a name typed after a save started when that save fails (PR #972 review)", async () => {
+    open(/^Hosts/);
+    const name = await screen.findByLabelText(/^display name override$/i);
+    const first = deferred();
+    m.save.mockReturnValueOnce(first.promise);
+
+    fireEvent.change(name, { target: { value: "First" } });
+    await act(async () => {
+      fireEvent.blur(name);
+    });
+    await waitFor(() => expect(m.save).toHaveBeenCalledTimes(1));
+    // Typing again before the first save answers.
+    fireEvent.change(name, { target: { value: "Second draft" } });
+
+    await act(async () => first.resolve({ success: false, error: "Try later." }));
+
+    expect(inlineError()).toHaveTextContent(`Try later. ${KEPT}`);
+    expect(name).toHaveValue("Second draft");
+    // Leaving the field saves the draft as usual.
+    await act(async () => {
+      fireEvent.blur(name);
+    });
+    await waitFor(() => expect(m.save).toHaveBeenCalledTimes(2));
+    expect(m.save.mock.calls[1][1]).toEqual({ hostDisplayName: "Second draft" });
+  });
+
   it("restores a co-host's display name after a failed save", async () => {
     open(/^Hosts/);
     const name = await screen.findByLabelText(/^co-host display name override$/i);

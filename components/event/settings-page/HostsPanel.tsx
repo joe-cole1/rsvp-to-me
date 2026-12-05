@@ -63,7 +63,7 @@ export function HostsPanel({
   sessionUser: SessionUser | null;
 }) {
   const translate = useTranslations("Ui.Event.HostsPanel");
-  const { save, failureFor } = useSettingSave(triggerSaveSettings);
+  const { save, edit, failureFor } = useSettingSave(triggerSaveSettings);
   // Display names save when the field is left (#964), not on every keystroke; a
   // failed save restores the saved name. Co-host names are drafts until saved.
   const openedHostName = useRef(hostDisplayName);
@@ -146,6 +146,7 @@ export function HostsPanel({
                 value={hostDisplayName}
                 onChange={(e) => {
                   hostNameDirty.current = true;
+                  edit("hostDisplayName");
                   setHostDisplayName(e.target.value);
                 }}
                 onBlur={saveHostName}
@@ -222,7 +223,10 @@ export function HostsPanel({
                       : translate("overrideDisplayNameCoHost")
                   }
                   value={cohostDrafts[ch.id] ?? ch.displayName ?? ""}
-                  onChange={(e) => setCohostDraft(ch.id, e.target.value)}
+                  onChange={(e) => {
+                    edit(`cohost:${ch.id}`);
+                    setCohostDraft(ch.id, e.target.value);
+                  }}
                   onBlur={() => saveCohostName(ch.id)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {

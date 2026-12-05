@@ -92,7 +92,7 @@ export function RsvpOptionsPanel({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletedCount, setDeletedCount] = useState<number | null>(null);
-  const { save, failureFor } = useSettingSave(triggerSaveSettings);
+  const { save, edit, failureFor } = useSettingSave(triggerSaveSettings);
   // Typed fields show the draft while editing; a failed save restores these.
   const opened = useRef({ capacity, rsvpDeadline });
   const saveCapacity = () => {
@@ -368,7 +368,10 @@ export function RsvpOptionsPanel({
               type="number"
               placeholder={translate("noLimit")}
               value={capacity}
-              onChange={(e) => setCapacity(e.target.value)}
+              onChange={(e) => {
+                edit("capacity");
+                setCapacity(e.target.value);
+              }}
               onBlur={saveCapacity}
               onKeyDown={(e) => {
                 if (e.key === "Enter") e.currentTarget.blur();
@@ -384,7 +387,10 @@ export function RsvpOptionsPanel({
               theme={t}
               type="datetime-local"
               value={rsvpDeadline}
-              onChange={(e) => setRsvpDeadline(e.target.value)}
+              onChange={(e) => {
+                edit("rsvpDeadline");
+                setRsvpDeadline(e.target.value);
+              }}
               onBlur={saveDeadline}
               onKeyDown={(e) => {
                 if (e.key === "Enter") e.currentTarget.blur();

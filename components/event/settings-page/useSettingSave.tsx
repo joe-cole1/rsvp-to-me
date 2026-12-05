@@ -19,6 +19,8 @@ type ControlState = {
   confirmedVersion: number;
   restoreConfirmed: () => void;
   latestFailed: boolean;
+  /** The newest save when a text field was last edited: a draft newer than it. */
+  editedAfter: number;
 };
 
 /**
@@ -29,6 +31,9 @@ type ControlState = {
  *
  * Each control keeps a version: only the newest save's failure restores it, and a
  * save that succeeds after a newer one failed shows what the server now holds.
+ * Text fields call `edit(control)` as people type: a draft typed after a save
+ * started is never replaced when that save fails or lands late (the failure is
+ * still reported, and the draft saves when the field is left).
  *
  * `save(control, patch, change)` saves a settings patch; pass a function instead
  * of a patch to run another save with the same outcome callbacks.
@@ -52,6 +57,7 @@ export function useSettingSave(triggerSaveSettings: TriggerSaveSettings) {
         confirmedVersion: 0,
         restoreConfirmed: change.revert,
         latestFailed: false,
+        editedAfter: 0,
       };
       controls.current.set(control, state);
     }
@@ -60,6 +66,7 @@ export function useSettingSave(triggerSaveSettings: TriggerSaveSettings) {
     change.apply();
     setFailure((current) => (current?.control === control ? null : current));
 
+    const hasNewerDraft = (s: ControlState) => s.editedAfter === s.latest;
     const outcome: SaveOutcome = {
       onSaved: () => {
         const s = controls.current.get(control);
@@ -67,13 +74,13 @@ export function useSettingSave(triggerSaveSettings: TriggerSaveSettings) {
         s.confirmedVersion = version;
         s.restoreConfirmed = change.apply;
         // An older save landed after the newest one failed: show what is saved.
-        if (s.latestFailed) change.apply();
+        if (s.latestFailed && !hasNewerDraft(s)) change.apply();
       },
       onFailed: (message) => {
         const s = controls.current.get(control);
         if (!s || s.latest !== version) return;
         s.latestFailed = true;
-        s.restoreConfirmed();
+        if (!hasNewerDraft(s)) s.restoreConfirmed();
         setFailure({ control, message });
       },
     };
@@ -92,7 +99,13 @@ export function useSettingSave(triggerSaveSettings: TriggerSaveSettings) {
       ? `${failure.message} ${translate("previousSettingKept")}`
       : null;
 
-  return { save, failureFor };
+  /** A text field's value changed: keep this draft if an earlier save fails. */
+  const edit = (control: string) => {
+    const state = controls.current.get(control);
+    if (state) state.editedAfter = state.latest;
+  };
+
+  return { save, edit, failureFor };
 }
 
 /** A failed save's message, shown directly under the switch or choice it belongs to. */
