@@ -47,10 +47,11 @@ import type {
   PollEntry,
   PotluckItemEntry,
   RsvpFieldEntry,
+  SaveOutcome,
   SessionUser,
-  SettingsOverrides,
   SettingsSection,
   ThemeExtrasOverrides,
+  TriggerSaveSettings,
 } from "./settings-page/types";
 import { formatOptionsForTextarea, serializeOptionsForDb } from "./settings-page/helpers";
 import { buildStyles } from "./settings-page/styles";
@@ -411,15 +412,12 @@ export function SettingsPage({
    * `onFailed`, the caller restores and reports its own field instead of the
    * page-level error.
    */
-  const triggerSaveSettings = (
-    overrides: SettingsOverrides,
-    outcome: { onSaved?: () => void; onFailed?: () => void } = {}
-  ) => {
+  const triggerSaveSettings: TriggerSaveSettings = (overrides, outcome = {}) => {
     setSaveStatus("SAVING");
     setErr(null);
     const fail = (message: string) => {
       setSaveStatus("ERROR");
-      if (outcome.onFailed) outcome.onFailed();
+      if (outcome.onFailed) outcome.onFailed(message);
       else setErr(message);
     };
     // #853: another tab may have newer values for every field outside this patch.
@@ -503,7 +501,11 @@ export function SettingsPage({
     });
   };
 
-  const handleUpdateCohostDisplayName = (cohostRecordId: string, displayName: string | null) => {
+  const handleUpdateCohostDisplayName = (
+    cohostRecordId: string,
+    displayName: string | null,
+    outcome: SaveOutcome = {}
+  ) => {
     setSaveStatus("SAVING");
     startTransition(async () => {
       try {
@@ -513,8 +515,10 @@ export function SettingsPage({
         setCoHosts((prev) =>
           prev.map((c) => (c.id === cohostRecordId ? { ...c, displayName } : c))
         );
+        outcome.onSaved?.();
         setSaveStatus("SAVED");
       } catch {
+        outcome.onFailed?.(translate("failedSaveSettings"));
         setSaveStatus("ERROR");
       }
     });
@@ -1303,10 +1307,7 @@ export function SettingsPage({
             guestListVis={guestListVis}
             setGuestListVis={setGuestListVis}
             guestRsvpDisplay={guestRsvpDisplay}
-            onGuestRsvpDisplayChange={(update) => {
-              setGuestRsvpDisplay((previous) => ({ ...previous, ...update }));
-              triggerSaveSettings(update);
-            }}
+            setGuestRsvpDisplay={setGuestRsvpDisplay}
             visibility={visibility}
             setVisibility={setVisibility}
             guestsCanInvite={guestsCanInvite}

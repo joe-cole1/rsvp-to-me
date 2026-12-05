@@ -277,7 +277,8 @@ describe("Issue #843: Info-only events UI", () => {
 
     const { rerender } = renderWithProviders(<Wrapper count={0} />);
     fireEvent.click(screen.getByRole("switch", { name: /Collect RSVPs/i }));
-    expect(triggerSaveSettings).toHaveBeenCalledWith({ rsvpEnabled: false });
+    // #964: the panel passes outcome callbacks so a failed save can restore the switch.
+    expect(triggerSaveSettings).toHaveBeenCalledWith({ rsvpEnabled: false }, expect.any(Object));
 
     triggerSaveSettings.mockClear();
     rerender(
@@ -291,7 +292,7 @@ describe("Issue #843: Info-only events UI", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Turn off RSVPs" }));
     await waitFor(() => {
-      expect(triggerSaveSettings).toHaveBeenCalledWith({ rsvpEnabled: false });
+      expect(triggerSaveSettings).toHaveBeenCalledWith({ rsvpEnabled: false }, expect.any(Object));
     });
   });
 
@@ -347,7 +348,7 @@ describe("Issue #843: Info-only events UI", () => {
           guestListVis="ALL"
           setGuestListVis={() => {}}
           guestRsvpDisplay={guestRsvpDisplayFields()}
-          onGuestRsvpDisplayChange={() => {}}
+          setGuestRsvpDisplay={() => {}}
           visibility="PRIVATE"
           setVisibility={() => {}}
           guestsCanInvite={false}

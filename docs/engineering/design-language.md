@@ -308,6 +308,15 @@ Choices save on change (principle 4): Admin → Defaults confirms in its own sta
 Settings → Language uses the settings header status. Never offer a language the site can't
 show.
 
+**Failed immediate save** (#964). Event Settings controls that save on change go through
+`useSettingSave` (`components/event/settings-page/useSettingSave.tsx`). A failed save puts
+the control back to the value the server last accepted and says why directly under it: the
+reason, then "The previous setting is still in effect." Switches and choices show it in an
+error `InlineAlert` (`SettingSaveError`); text fields pass it to `Field`'s `error`, which
+marks the input invalid and links the message. Changing the control again clears it and
+retries. Typed values (names, capacity, deadline) save when the field is left or on Enter,
+never on each keystroke.
+
 **Sign-in challenge.** Sign-in and registration keep the confirmation and code entry in the
 same `AppCard`. `app/auth/SignInCodeForm.tsx` owns one labeled 6-digit `Input` (numeric
 keyboard, one-time-code autofill), an explicit primary **Sign in** button, `InlineAlert`

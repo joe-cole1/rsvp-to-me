@@ -166,6 +166,15 @@ export interface SettingsOverrides extends Partial<GuestRsvpDisplayFields> {
   uiLocale?: string | null;
 }
 
+/**
+ * How an immediately saved control learns the outcome: `onSaved` once the server
+ * accepts it; with `onFailed`, the control restores and reports itself (#964)
+ * instead of the page-level error.
+ */
+export type SaveOutcome = { onSaved?: () => void; onFailed?: (message: string) => void };
+
+export type TriggerSaveSettings = (overrides: SettingsOverrides, outcome?: SaveOutcome) => void;
+
 export type ThemeSnapObj = {
   name: string;
   emoji: string;

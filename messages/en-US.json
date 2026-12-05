@@ -789,6 +789,7 @@
       "SettingsPage": {
         "failedSaveThemeSettings": "Failed to save theme settings.",
         "failedSaveSettings": "Failed to save settings.",
+        "previousSettingKept": "The previous setting is still in effect.",
         "failedSaveReminders": "Failed to save reminders.",
         "settings": "Settings",
         "theme": "Theme",

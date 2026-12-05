@@ -1,14 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { deleteDormantRsvps } from "@/app/actions/event";
 import type { ResolvedTheme } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/Feedback";
-import type { SettingsOverrides } from "./types";
+import type { TriggerSaveSettings } from "./types";
 import { Section } from "./ui";
+import { SettingSaveError, useSettingSave } from "./useSettingSave";
 import { Field, Input, Label, Select } from "@/components/ui/Field";
 import { Toggle } from "@/components/ui/Toggle";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -78,7 +79,7 @@ export function RsvpOptionsPanel({
   hostAlertSms: boolean;
   setHostAlertSms: React.Dispatch<React.SetStateAction<boolean>>;
   channelConfig: { email: boolean; sms: boolean };
-  triggerSaveSettings: (overrides: SettingsOverrides) => void;
+  triggerSaveSettings: TriggerSaveSettings;
   eventId: string;
   onNotificationStatus: SaveReport;
   /** An ADMIN who doesn't host the event: no organizer alerts of their own. */
@@ -91,6 +92,28 @@ export function RsvpOptionsPanel({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletedCount, setDeletedCount] = useState<number | null>(null);
+  const { save, failureFor } = useSettingSave(triggerSaveSettings);
+  // Typed fields show the draft while editing; a failed save restores these.
+  const opened = useRef({ capacity, rsvpDeadline });
+  const saveCapacity = () => {
+    const raw = capacity;
+    save(
+      "capacity",
+      { capacity: raw.trim() ? Number(raw) : null },
+      { apply: () => setCapacity(raw), revert: () => setCapacity(opened.current.capacity) }
+    );
+  };
+  const saveDeadline = () => {
+    const raw = rsvpDeadline;
+    save(
+      "rsvpDeadline",
+      { rsvpDeadline: raw || null },
+      {
+        apply: () => setRsvpDeadline(raw),
+        revert: () => setRsvpDeadline(opened.current.rsvpDeadline),
+      }
+    );
+  };
 
   // #954: erase the RSVPs an info-only event no longer shows, behind a confirm.
   const handleDeleteDormant = async () => {
@@ -142,12 +165,16 @@ export function RsvpOptionsPanel({
               });
               if (!ok) return;
             }
-            setRsvpEnabled(val);
-            triggerSaveSettings({ rsvpEnabled: val });
+            save(
+              "rsvpEnabled",
+              { rsvpEnabled: val },
+              { apply: () => setRsvpEnabled(val), revert: () => setRsvpEnabled(!val) }
+            );
           }}
           theme={t}
         />
       )}
+      <SettingSaveError message={failureFor("rsvpEnabled")} t={t} />
 
       {!rsvpEnabled ? (
         <>
@@ -190,9 +217,21 @@ export function RsvpOptionsPanel({
               onChange={(e) => {
                 const val = parseInt(e.target.value, 10);
                 const allowed = val > 0;
-                setPlusOneAllowed(allowed);
-                setPlusOneMax(allowed ? val : 0);
-                triggerSaveSettings({ plusOneAllowed: allowed, plusOneMax: allowed ? val : 0 });
+                const previous = { allowed: plusOneAllowed, max: plusOneMax };
+                save(
+                  "plusOnes",
+                  { plusOneAllowed: allowed, plusOneMax: allowed ? val : 0 },
+                  {
+                    apply: () => {
+                      setPlusOneAllowed(allowed);
+                      setPlusOneMax(allowed ? val : 0);
+                    },
+                    revert: () => {
+                      setPlusOneAllowed(previous.allowed);
+                      setPlusOneMax(previous.max);
+                    },
+                  }
+                );
               }}
             >
               <option value={0}>{translate("no1s")}</option>
@@ -203,17 +242,27 @@ export function RsvpOptionsPanel({
               ))}
             </Select>
           </Field>
+          <SettingSaveError message={failureFor("plusOnes")} t={t} />
 
           {plusOneAllowed && (
-            <Toggle
-              label={translate("requirePlusOneNames")}
-              value={plusOneNamesRequired}
-              onChange={(val) => {
-                setPlusOneNamesRequired(val);
-                triggerSaveSettings({ plusOneNamesRequired: val });
-              }}
-              theme={t}
-            />
+            <>
+              <Toggle
+                label={translate("requirePlusOneNames")}
+                value={plusOneNamesRequired}
+                onChange={(val) =>
+                  save(
+                    "plusOneNamesRequired",
+                    { plusOneNamesRequired: val },
+                    {
+                      apply: () => setPlusOneNamesRequired(val),
+                      revert: () => setPlusOneNamesRequired(!val),
+                    }
+                  )
+                }
+                theme={t}
+              />
+              <SettingSaveError message={failureFor("plusOneNamesRequired")} t={t} />
+            </>
           )}
 
           <div style={group}>
@@ -223,21 +272,29 @@ export function RsvpOptionsPanel({
             <Toggle
               label={translate("requireHostApprovalEachRsvp")}
               value={approvalRequired}
-              onChange={(val) => {
-                setApprovalRequired(val);
-                triggerSaveSettings({ approvalRequired: val });
-              }}
+              onChange={(val) =>
+                save(
+                  "approvalRequired",
+                  { approvalRequired: val },
+                  { apply: () => setApprovalRequired(val), revert: () => setApprovalRequired(!val) }
+                )
+              }
               theme={t}
             />
+            <SettingSaveError message={failureFor("approvalRequired")} t={t} />
             <Toggle
               label={translate("guestsCanRsvpMaybe")}
               value={maybeEnabled}
-              onChange={(val) => {
-                setMaybeEnabled(val);
-                triggerSaveSettings({ maybeEnabled: val });
-              }}
+              onChange={(val) =>
+                save(
+                  "maybeEnabled",
+                  { maybeEnabled: val },
+                  { apply: () => setMaybeEnabled(val), revert: () => setMaybeEnabled(!val) }
+                )
+              }
               theme={t}
             />
+            <SettingSaveError message={failureFor("maybeEnabled")} t={t} />
           </div>
           <div style={group}>
             <Label theme={t} style={{ marginBottom: "12px" }}>
@@ -249,14 +306,25 @@ export function RsvpOptionsPanel({
               value={hostAlertEmail || hostAlertSms}
               onChange={(val) => {
                 // The event decides whether alerts exist; each organizer chooses how to get them.
-                setHostAlertEmail(val);
-                if (!val) setHostAlertSms(false);
-                triggerSaveSettings(
-                  val ? { hostAlertEmail: true } : { hostAlertEmail: false, hostAlertSms: false }
+                const previous = { email: hostAlertEmail, sms: hostAlertSms };
+                save(
+                  "hostAlerts",
+                  val ? { hostAlertEmail: true } : { hostAlertEmail: false, hostAlertSms: false },
+                  {
+                    apply: () => {
+                      setHostAlertEmail(val);
+                      if (!val) setHostAlertSms(false);
+                    },
+                    revert: () => {
+                      setHostAlertEmail(previous.email);
+                      setHostAlertSms(previous.sms);
+                    },
+                  }
                 );
               }}
               theme={t}
             />
+            <SettingSaveError message={failureFor("hostAlerts")} t={t} />
             {/* The viewer's own alert channels, so only for the event's organizers: a
             moderating admin has none to choose. */}
             {!adminModerating && (
@@ -278,47 +346,48 @@ export function RsvpOptionsPanel({
           <Toggle
             label={translate("showRsvpTimestamps")}
             value={showTimestamps}
-            onChange={(val) => {
-              setShowTimestamps(val);
-              triggerSaveSettings({ showTimestamps: val });
-            }}
+            onChange={(val) =>
+              save(
+                "showTimestamps",
+                { showTimestamps: val },
+                { apply: () => setShowTimestamps(val), revert: () => setShowTimestamps(!val) }
+              )
+            }
             theme={t}
           />
+          <SettingSaveError message={failureFor("showTimestamps")} t={t} />
 
-          <Field theme={t} label={translate("capacityLimitOptional")} style={{ marginTop: "16px" }}>
+          <Field
+            theme={t}
+            label={translate("capacityLimitOptional")}
+            error={failureFor("capacity")}
+            style={{ marginTop: "16px" }}
+          >
             <Input
               theme={t}
               type="number"
               placeholder={translate("noLimit")}
               value={capacity}
               onChange={(e) => setCapacity(e.target.value)}
-              onBlur={() => {
-                const val = capacity.trim() ? Number(capacity) : null;
-                triggerSaveSettings({ capacity: val });
-              }}
+              onBlur={saveCapacity}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  const val = capacity.trim() ? Number(capacity) : null;
-                  triggerSaveSettings({ capacity: val });
-                  e.currentTarget.blur();
-                }
+                if (e.key === "Enter") e.currentTarget.blur();
               }}
             />
           </Field>
-          <Field theme={t} label={translate("rsvpDeadlineOptional")}>
+          <Field
+            theme={t}
+            label={translate("rsvpDeadlineOptional")}
+            error={failureFor("rsvpDeadline")}
+          >
             <Input
               theme={t}
               type="datetime-local"
               value={rsvpDeadline}
               onChange={(e) => setRsvpDeadline(e.target.value)}
-              onBlur={() => {
-                triggerSaveSettings({ rsvpDeadline: rsvpDeadline || null });
-              }}
+              onBlur={saveDeadline}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  triggerSaveSettings({ rsvpDeadline: rsvpDeadline || null });
-                  e.currentTarget.blur();
-                }
+                if (e.key === "Enter") e.currentTarget.blur();
               }}
             />
           </Field>
@@ -326,13 +395,20 @@ export function RsvpOptionsPanel({
             <Toggle
               label={translate("allowEditingRsvpsAfterDeadline")}
               value={allowEditAfterDeadline}
-              onChange={(val) => {
-                setAllowEditAfterDeadline(val);
-                triggerSaveSettings({ allowEditAfterDeadline: val });
-              }}
+              onChange={(val) =>
+                save(
+                  "allowEditAfterDeadline",
+                  { allowEditAfterDeadline: val },
+                  {
+                    apply: () => setAllowEditAfterDeadline(val),
+                    revert: () => setAllowEditAfterDeadline(!val),
+                  }
+                )
+              }
               theme={t}
             />
           )}
+          <SettingSaveError message={failureFor("allowEditAfterDeadline")} t={t} />
         </>
       )}
     </Section>

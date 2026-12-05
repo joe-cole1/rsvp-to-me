@@ -789,6 +789,7 @@
       "SettingsPage": {
         "failedSaveThemeSettings": "Opslaan van de thema-instellingen is mislukt.",
         "failedSaveSettings": "Instellingen opslaan is mislukt",
+        "previousSettingKept": "De vorige instelling blijft van kracht.",
         "failedSaveReminders": "Opslaan van de herinneringen is mislukt.",
         "settings": "Instellingen",
         "theme": "Thema",
