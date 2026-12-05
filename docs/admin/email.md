@@ -434,7 +434,7 @@ If you do not need inbound guest replies forwarded to you, you can call Cloudfla
 
 Open **Admin → Email**:
 
-- **Email Setup** — choose a provider and click **Send test email** to send a styled message to your administrator address. Check the inbox and spam folder to confirm delivery and rendering.
+- **Email Setup** — choose a provider and click **Send test email** to send a styled message to your administrator address. Check the inbox and spam folder to confirm delivery and rendering. Like every other send, the test stops after 30 seconds if the provider or SMTP server does not answer, and reports a connection failure.
 - **Verify saved SMTP settings** — with SMTP selected, save the settings first, then run this check. It uses the effective saved SMTP configuration, including environment defaults. It requires implicit TLS or STARTTLS and verifies authentication when configured. The check sends no message and reports connection, TLS, authentication, or timeout failures.
 - **Email diagnostics** — open the section or click **Refresh** to see up to 200 provider attempts from the past 24 hours. Each row shows the time, provider, broad email category, outcome, safe reason when available, and duration. Fallback providers get their own rows. The viewer includes sign-in and verification attempts and labels admin and host test sends.
 - **Email Templates** — see [Editing Template Copy & Content Blocks](#editing-template-copy--content-blocks).

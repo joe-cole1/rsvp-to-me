@@ -221,6 +221,8 @@ type DiagnosticAttempt = {
  * records its diagnostic row (`timeout` when the limit cut it off). Only an
  * attempt that called `start()` is recorded, and not when it ended `unavailable`
  * because no request could be made. `cancel` also runs when the limit is hit.
+ * Cancelling makes the operation fail late; that failure must not replace the
+ * `timeout` reason (#973).
  */
 async function runDiagnosed<T extends AttemptOutcome | AttemptOutcome[]>(
   context: TransportContext,
@@ -232,18 +234,20 @@ async function runDiagnosed<T extends AttemptOutcome | AttemptOutcome[]>(
 ): Promise<{ outcome: T; reason?: EmailDiagnosticReason }> {
   let finish: ReturnType<typeof startEmailDiagnostic> | undefined;
   let reason: EmailDiagnosticReason | undefined;
+  let timedOut = false;
   const attempt: DiagnosticAttempt = {
     start: () => {
       finish ??= startEmailDiagnostic(category, provider);
     },
     fail: (failure) => {
-      reason = failure;
+      if (!timedOut) reason = failure;
     },
   };
   const outcome = await context.run(
     (signal) => operation(signal, attempt),
     uncertain,
     () => {
+      timedOut = true;
       reason = "timeout";
       cancel?.();
     }
@@ -1052,29 +1056,38 @@ export async function testEmailConfig(
     if (!config.smtp.host) {
       return { success: false, error: "SMTP Host is not configured." };
     }
-    const finish = startEmailDiagnostic("admin_test", "smtp");
-    let sending = false;
-    try {
-      const transport = nodemailer.createTransport({
-        host: config.smtp.host,
-        port: config.smtp.port,
-        secure: config.smtp.secure,
-        auth: config.smtp.user ? { user: config.smtp.user, pass: config.smtp.pass } : undefined,
-      });
-      await transport.verify();
-      sending = true;
-      await transport.sendMail(payload);
-      finish([{ status: "accepted" }]);
-      return { success: true };
-    } catch (error) {
-      const reason = smtpFailureReason(error) ?? (sending ? undefined : "connection");
-      const rejected = !sending || reason === "authentication" || isSmtpRejection(error);
-      finish([rejected ? { status: "failed" } : unconfirmed()], reason);
-      return {
-        success: false,
-        error: "SMTP connection failed. Check your host, port, credentials, and network settings.",
-      };
-    }
+    // Same time-limited, cancellable transport as every other send (#973).
+    let transport: ReturnType<typeof getSmtpTransport> = null;
+    const { outcome } = await runDiagnosed(
+      createTransportContext(),
+      "admin_test",
+      "smtp",
+      async (signal, attempt): Promise<AttemptOutcome> => {
+        attempt.start();
+        const { host, port, secure, user, pass } = config.smtp;
+        transport = getSmtpTransport({ host, port, secure, user, pass }, signal)!;
+        let sending = false;
+        try {
+          await transport.verify();
+          sending = true;
+          await transport.sendMail(payload);
+          return { status: "accepted" };
+        } catch (error) {
+          const reason = smtpFailureReason(error) ?? (sending ? undefined : "connection");
+          attempt.fail(reason);
+          return !sending || reason === "authentication" || isSmtpRejection(error)
+            ? { status: "failed", reason: "rejected" }
+            : unconfirmed();
+        }
+      },
+      unconfirmed,
+      () => transport?.close()
+    );
+    if (outcome.status === "accepted") return { success: true };
+    return {
+      success: false,
+      error: "SMTP connection failed. Check your host, port, credentials, and network settings.",
+    };
   }
 
   // console provider fallback
