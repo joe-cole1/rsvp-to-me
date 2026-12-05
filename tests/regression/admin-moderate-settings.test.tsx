@@ -113,6 +113,7 @@ const gateEvent = {
   id: "event-1",
   visibility: "PUBLIC",
   passwordHash: null,
+  rsvpEnabled: true,
   hostId: OWNER,
   coHosts: [{ userId: COHOST }],
 };

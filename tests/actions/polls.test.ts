@@ -17,10 +17,14 @@ const {
   mockPollVoteDeleteMany,
   mockPollVoteUpsert,
   mockRsvpFindFirst,
+  mockRsvpFindMany,
   mockGetSession,
   mockUserFindUnique,
   mockActivityEventCreate,
+  mockCookieGet,
 } = vi.hoisted(() => ({
+  mockRsvpFindMany: vi.fn(),
+  mockCookieGet: vi.fn(),
   mockEventFindUnique: vi.fn(),
   mockPollCreate: vi.fn(),
   mockPollFindUnique: vi.fn(),
@@ -62,6 +66,7 @@ vi.mock("@/lib/db", () => {
     },
     rSVP: {
       findFirst: mockRsvpFindFirst,
+      findMany: mockRsvpFindMany,
     },
     user: {
       findUnique: mockUserFindUnique,
@@ -80,6 +85,11 @@ vi.mock("@/lib/db", () => {
 
 vi.mock("@/lib/session", () => ({ getSession: mockGetSession }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// #979: guest votes and write-ins on every poll pass the event page's gate,
+// which reads the password-unlock cookie.
+vi.mock("next/headers", () => ({
+  cookies: vi.fn().mockResolvedValue({ get: mockCookieGet, set: vi.fn() }),
+}));
 vi.mock("@/lib/email", () => ({
   sendRsvpConfirmationEmail: vi.fn(),
   sendBlastEmail: vi.fn(),
@@ -136,6 +146,8 @@ function hostEventRow(overrides = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockCookieGet.mockReturnValue(undefined);
+  mockRsvpFindMany.mockResolvedValue([]);
 });
 
 // ── createPoll ─────────────────────────────────────────────────────────────────
@@ -387,6 +399,76 @@ describe("castVote", () => {
     const result = await castVote("poll-1", "option-1", "Host Person", true);
     expect(result.success).toBe(true);
   });
+
+  // #979: RSVP-required polls now pass the same publication and access gate as
+  // open polls before a guest adds a vote.
+  const aliceRsvp = { id: "rsvp-1", guestName: "Alice", status: "GOING", responded: true };
+
+  it.each(["CANCELLED", "DRAFT"])("rejects a guest vote on a %s event (#979)", async (status) => {
+    mockGetSession.mockResolvedValue(null);
+    mockRsvpFindFirst.mockResolvedValue(aliceRsvp);
+    mockPollFindUnique.mockResolvedValue({
+      id: "poll-1",
+      eventId: EVENT_ID,
+      requireRsvp: true,
+      event: { ...pollEventRow(), status },
+    });
+    await expect(castVote("poll-1", "option-1", "Alice", true, "tok-alice")).rejects.toThrow(
+      "Forbidden"
+    );
+    expect(mockPollVoteUpsert).not.toHaveBeenCalled();
+  });
+
+  it("rejects a token-holder's vote on a password-protected event they have not unlocked (#979)", async () => {
+    mockGetSession.mockResolvedValue(null);
+    mockRsvpFindFirst.mockResolvedValue(aliceRsvp);
+    mockPollFindUnique.mockResolvedValue({
+      id: "poll-1",
+      eventId: EVENT_ID,
+      requireRsvp: true,
+      event: { ...pollEventRow(), passwordHash: "hash" },
+    });
+    await expect(castVote("poll-1", "option-1", "Alice", true, "tok-alice")).rejects.toThrow(
+      "Forbidden"
+    );
+    expect(mockPollVoteUpsert).not.toHaveBeenCalled();
+  });
+
+  it("lets a guest retract their own RSVP vote after the event is cancelled (#979 cleanup)", async () => {
+    mockGetSession.mockResolvedValue(null);
+    // Owner proof is the edit token alone: an unapproved, NO RSVP still owns its votes.
+    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp-1" });
+    mockPollFindUnique.mockResolvedValue({
+      id: "poll-1",
+      eventId: EVENT_ID,
+      requireRsvp: true,
+      event: { ...pollEventRow(), status: "CANCELLED" },
+    });
+    const result = await castVote("poll-1", "option-1", "Alice", false, "tok-alice");
+    expect(result.success).toBe(true);
+    expect(mockRsvpFindFirst).toHaveBeenCalledWith({
+      where: { editToken: "tok-alice", eventId: EVENT_ID },
+      select: { id: true },
+    });
+    expect(mockPollVoteDeleteMany).toHaveBeenCalledWith({
+      where: { pollId: "poll-1", pollOptionId: "option-1", OR: [{ rsvpId: { in: ["rsvp-1"] } }] },
+    });
+  });
+
+  it("refuses a guest retraction on a DELETED event (#979 cleanup)", async () => {
+    mockGetSession.mockResolvedValue(null);
+    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp-1" });
+    mockPollFindUnique.mockResolvedValue({
+      id: "poll-1",
+      eventId: EVENT_ID,
+      requireRsvp: true,
+      event: { ...pollEventRow(), status: "DELETED" },
+    });
+    await expect(castVote("poll-1", "option-1", "Alice", false, "tok-alice")).rejects.toThrow(
+      "Forbidden"
+    );
+    expect(mockPollVoteDeleteMany).not.toHaveBeenCalled();
+  });
 });
 
 // ── addPollOption ──────────────────────────────────────────────────────────────
@@ -510,6 +592,27 @@ describe("addPollOption", () => {
     mockActivityEventCreate.mockRejectedValueOnce(new Error("Activity log failed"));
     const result = await addPollOption("poll-1", "Fancy Cocktails", "Host Person");
     expect(result.success).toBe(true);
+  });
+
+  it("rejects a guest write-in on a cancelled event (#979)", async () => {
+    mockGetSession.mockResolvedValue(null);
+    mockRsvpFindFirst.mockResolvedValue({
+      id: "rsvp-1",
+      guestName: "Alice",
+      status: "GOING",
+      responded: true,
+    });
+    mockPollFindUnique.mockResolvedValue({
+      id: "poll-1",
+      eventId: EVENT_ID,
+      allowGuestsToAdd: true,
+      requireRsvp: true,
+      event: { ...pollEventRow(), status: "CANCELLED" },
+    });
+    await expect(addPollOption("poll-1", "Gin & Tonic", "Alice", "tok-alice")).rejects.toThrow(
+      "Forbidden"
+    );
+    expect(mockPollOptionCreate).not.toHaveBeenCalled();
   });
 });
 

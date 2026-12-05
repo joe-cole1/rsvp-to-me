@@ -6,7 +6,8 @@ import { resolveEventAccess } from "@/lib/eventAccess";
 // The ICS export discloses the full event details (description, address,
 // virtual meeting URL, exact timings), so it must enforce the same
 // visibility/password gate as the event page. Recipients reach it via the
-// signed unlock cookie, a valid RSVP token, or an authenticated host session —
+// signed unlock cookie, an active RSVP token, a logged-in guest's active RSVP,
+// or an authenticated host/co-host session —
 // never as an anonymous scrape of a PRIVATE or password-protected event.
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -27,12 +28,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
       status: true,
       visibility: true,
       passwordHash: true,
+      rsvpEnabled: true,
       hostId: true,
       coHosts: { select: { userId: true } },
     },
   });
 
-  if (!event || event.status === "DELETED") {
+  // #979: match the event page, which returns 404 for cancelled events even to
+  // hosts. `rsvpEnabled` lets `resolveEventAccess` ignore dormant RSVP tokens
+  // and accounts on info-only events.
+  if (!event || event.status === "DELETED" || event.status === "CANCELLED") {
     return new NextResponse("Not found", { status: 404 });
   }
 

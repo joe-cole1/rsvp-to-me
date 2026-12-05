@@ -29,9 +29,20 @@ hosts retain access, and guests retain their own vote name. Vote totals and
 options remain visible. Poll voting, vote retraction, and write-in activity are
 withheld from viewers who cannot see the guest list.
 
-Open polls require a published event and access through its privacy/password
-gate, even for visitors with an RSVP. When **Collect RSVPs** is off, old RSVP
-links cannot grant poll access or bypass the protections for open responses.
+Every poll, open or RSVP-only, requires a published event and access through
+its privacy/password gate before a guest votes or suggests an option, even for
+guests with an RSVP. When **Collect RSVPs** is off, old RSVP links cannot grant
+poll access or bypass the protections for open responses. The same rule covers
+potluck claims and comments.
+
+### Removing your own votes and claims
+
+A guest can always take back their own vote or release their own potluck claim,
+even after you cancel the event, change its password or privacy, or turn off
+**Collect RSVPs**. They only need to show the vote or claim is theirs: their
+RSVP link, the account their RSVP is linked to, or (for open polls) the browser
+they voted from. Nobody can remove someone else's vote or claim this way, and
+nothing can be removed from a deleted event. Locked polls stay locked.
 
 Open polls and anonymous comments/questionnaires on info-only events rely on
 the installation's Turnstile CAPTCHA and trusted client-IP rate limits for abuse

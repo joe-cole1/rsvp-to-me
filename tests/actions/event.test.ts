@@ -1436,6 +1436,71 @@ describe("removePotluckItem", () => {
   });
 });
 
+// ── addComment: shared participation gate (#979) ──────────────────────────────
+
+describe("addComment participation gate (#979)", () => {
+  const commentEvent = (overrides: Record<string, unknown>) => ({
+    id: EVENT_ID,
+    slug: EVENT_SLUG,
+    status: "PUBLISHED",
+    visibility: "PUBLIC",
+    passwordHash: null,
+    rsvpEnabled: true,
+    commentsEnabled: true,
+    hostId: HOST_ID,
+    coHosts: [],
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCookiesGet.mockReturnValue(undefined);
+    mockCommentCreate.mockResolvedValue({ id: "comment-1" });
+  });
+
+  it("keeps refusing comments on a cancelled event, even from the host", async () => {
+    mockGetSession.mockResolvedValue({ userId: HOST_ID, email: "host@example.com", role: "HOST" });
+    mockEventFindUnique.mockResolvedValue(commentEvent({ status: "CANCELLED" }));
+    const result = await addComment({ eventId: EVENT_ID, guestName: "Host", body: "Hi" });
+    expect(result).toEqual({ success: false, error: "Forbidden" });
+    expect(mockCommentCreate).not.toHaveBeenCalled();
+  });
+
+  it("refuses a dormant RSVP token on a PRIVATE info-only event", async () => {
+    mockGetSession.mockResolvedValue(null);
+    mockEventFindUnique.mockResolvedValue(
+      commentEvent({ visibility: "PRIVATE", rsvpEnabled: false })
+    );
+    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp-1", guestName: "Alice" });
+    const result = await addComment({
+      eventId: EVENT_ID,
+      guestName: "Alice",
+      body: "Still here?",
+      guestEditToken: "tok-alice",
+    });
+    expect(result).toEqual({ success: false, error: "Forbidden" });
+    expect(mockCommentCreate).not.toHaveBeenCalled();
+  });
+
+  it("lets an approved token holder comment on a PRIVATE event", async () => {
+    mockGetSession.mockResolvedValue(null);
+    mockEventFindUnique.mockResolvedValue(commentEvent({ visibility: "PRIVATE" }));
+    mockRsvpFindFirst.mockResolvedValue({
+      id: "rsvp-1",
+      guestName: "Alice",
+      status: "GOING",
+      responded: true,
+    });
+    const result = await addComment({
+      eventId: EVENT_ID,
+      guestName: "Spoofed",
+      body: "See you!",
+      guestEditToken: "tok-alice",
+    });
+    expect(result).toEqual({ success: true, id: "comment-1" });
+  });
+});
+
 // ── claimPotluckItem ──────────────────────────────────────────────────────────
 
 describe("claimPotluckItem", () => {
@@ -1503,6 +1568,59 @@ describe("claimPotluckItem", () => {
   it("revalidates the event page", async () => {
     await claimPotluckItem(ITEM_ID, "Alice");
     expect(revalidatePath).toHaveBeenCalledWith(`/e/${EVENT_SLUG}`);
+  });
+
+  // #979: a guest claim passes the event page's publication and access gate.
+  const guestItem = (event: Record<string, unknown>) => ({
+    id: ITEM_ID,
+    eventId: EVENT_ID,
+    label: "Soda",
+    quantity: 10,
+    claims: [],
+    event: {
+      id: EVENT_ID,
+      slug: EVENT_SLUG,
+      status: "PUBLISHED",
+      visibility: "PUBLIC",
+      passwordHash: null,
+      rsvpEnabled: true,
+      hostId: HOST_ID,
+      coHosts: [],
+      ...event,
+    },
+  });
+
+  it.each([
+    ["a cancelled event", { status: "CANCELLED" }],
+    ["a password-protected event the guest has not unlocked", { passwordHash: "hash" }],
+  ])("rejects a Going guest's claim on %s (#979)", async (_label, event) => {
+    mockGetSession.mockResolvedValue(null);
+    mockPotluckItemFindUnique.mockResolvedValue(guestItem(event));
+    mockRsvpFindFirst.mockResolvedValue({
+      id: "rsvp-1",
+      guestName: "Alice",
+      status: "GOING",
+      responded: true,
+    });
+    const result = await claimPotluckItem(ITEM_ID, "Alice", 1, "tok-alice");
+    expect(result).toEqual({ success: false, error: "Forbidden" });
+    expect(mockPotluckClaimCreate).not.toHaveBeenCalled();
+  });
+
+  it("lets a Going guest with an active token claim on a PRIVATE event", async () => {
+    mockGetSession.mockResolvedValue(null);
+    mockPotluckItemFindUnique.mockResolvedValue(guestItem({ visibility: "PRIVATE" }));
+    mockRsvpFindFirst.mockResolvedValue({
+      id: "rsvp-1",
+      guestName: "Alice",
+      status: "GOING",
+      responded: true,
+    });
+    const result = await claimPotluckItem(ITEM_ID, "Spoofed", 1, "tok-alice");
+    expect(result).toMatchObject({ success: true });
+    expect(mockPotluckClaimCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ rsvpId: "rsvp-1" }) })
+    );
   });
 });
 
@@ -1579,6 +1697,58 @@ describe("unclaimPotluckItem", () => {
   it("revalidates the event page", async () => {
     await unclaimPotluckItem(ITEM_ID, "claim-1");
     expect(revalidatePath).toHaveBeenCalledWith(`/e/${EVENT_SLUG}`);
+  });
+
+  // #979 owner cleanup: releasing your own claim needs only ownership proof.
+  const guestClaimItem = (status: string) => ({
+    id: ITEM_ID,
+    eventId: EVENT_ID,
+    label: "Soda",
+    quantity: 10,
+    claims: [{ id: "claim-1", guestName: "Alice", quantity: 2, rsvpId: "rsvp-1", userId: null }],
+    event: { hostId: HOST_ID, slug: EVENT_SLUG, status, coHosts: [] },
+  });
+
+  it("lets a guest release their own claim on a cancelled event by edit token", async () => {
+    mockGetSession.mockResolvedValue(null);
+    mockPotluckItemFindUnique.mockResolvedValue(guestClaimItem("CANCELLED"));
+    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp-1" });
+    const result = await unclaimPotluckItem(ITEM_ID, "claim-1", "tok-alice");
+    expect(result).toMatchObject({ success: true });
+    expect(mockRsvpFindFirst).toHaveBeenCalledWith({
+      where: { editToken: "tok-alice", eventId: EVENT_ID },
+      select: { id: true },
+    });
+    expect(mockPotluckClaimDelete).toHaveBeenCalledWith({ where: { id: "claim-1" } });
+  });
+
+  it("lets a signed-in guest release a claim of the RSVP linked to their account", async () => {
+    mockGetSession.mockResolvedValue({ userId: "guest-user", email: "g@example.com" });
+    mockPotluckItemFindUnique.mockResolvedValue(guestClaimItem("PUBLISHED"));
+    mockRsvpFindMany.mockResolvedValueOnce([{ id: "rsvp-1" }]);
+    const result = await unclaimPotluckItem(ITEM_ID, "claim-1");
+    expect(result).toMatchObject({ success: true });
+  });
+
+  it("refuses a guest who does not own the claim", async () => {
+    mockGetSession.mockResolvedValue(null);
+    mockPotluckItemFindUnique.mockResolvedValue(guestClaimItem("PUBLISHED"));
+    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp-other" });
+    const result = await unclaimPotluckItem(ITEM_ID, "claim-1", "tok-other");
+    expect(result).toEqual({
+      success: false,
+      error: "A valid approved RSVP is required to unclaim items.",
+    });
+    expect(mockPotluckClaimDelete).not.toHaveBeenCalled();
+  });
+
+  it("refuses a guest release on a DELETED event", async () => {
+    mockGetSession.mockResolvedValue(null);
+    mockPotluckItemFindUnique.mockResolvedValue(guestClaimItem("DELETED"));
+    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp-1" });
+    const result = await unclaimPotluckItem(ITEM_ID, "claim-1", "tok-alice");
+    expect(result).toEqual({ success: false, error: "Forbidden" });
+    expect(mockPotluckClaimDelete).not.toHaveBeenCalled();
   });
 });
 

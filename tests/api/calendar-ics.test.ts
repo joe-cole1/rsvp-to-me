@@ -36,6 +36,7 @@ const event = {
   // SEC-34 gate fields:
   visibility: "PUBLIC",
   passwordHash: null,
+  rsvpEnabled: true,
   hostId: "host_1",
   coHosts: [] as { userId: string }[],
 };
@@ -97,5 +98,54 @@ describe("GET /e/[slug]/calendar.ics", () => {
     const res = await req("wine-night", "?token=tok-123");
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("BEGIN:VCALENDAR");
+  });
+
+  // #979: the download follows the event page's lifecycle and dormant-RSVP rules.
+  it("selects rsvpEnabled so the access gate can recognise info-only events", async () => {
+    mockEventFindUnique.mockResolvedValue(event);
+    await req();
+    expect(mockEventFindUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ select: expect.objectContaining({ rsvpEnabled: true }) })
+    );
+  });
+
+  it("returns 404 for a cancelled event, even to its host", async () => {
+    mockEventFindUnique.mockResolvedValue({ ...event, status: "CANCELLED" });
+    expect((await req()).status).toBe(404);
+    mockGetSessionUser.mockResolvedValue({ id: "host_1", role: "HOST" });
+    expect((await req()).status).toBe(404);
+  });
+
+  it("returns 404 to a dormant RSVP token on a PRIVATE info-only event", async () => {
+    mockEventFindUnique.mockResolvedValue({ ...event, visibility: "PRIVATE", rsvpEnabled: false });
+    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp_1" });
+    const res = await req("wine-night", "?token=tok-123");
+    expect(res.status).toBe(404);
+  });
+
+  it("serves a logged-in guest with an active RSVP on a PRIVATE event", async () => {
+    mockEventFindUnique.mockResolvedValue({ ...event, visibility: "PRIVATE" });
+    mockGetSessionUser.mockResolvedValue({ id: "guest_1", role: "GUEST" });
+    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp_1" });
+    expect((await req()).status).toBe(200);
+  });
+
+  it("returns 404 to a logged-in guest whose RSVP is dormant on a PRIVATE info-only event", async () => {
+    mockEventFindUnique.mockResolvedValue({ ...event, visibility: "PRIVATE", rsvpEnabled: false });
+    mockGetSessionUser.mockResolvedValue({ id: "guest_1", role: "GUEST" });
+    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp_1" });
+    expect((await req()).status).toBe(404);
+  });
+
+  it("serves hosts and co-hosts of a PRIVATE event", async () => {
+    mockEventFindUnique.mockResolvedValue({
+      ...event,
+      visibility: "PRIVATE",
+      coHosts: [{ userId: "cohost_1" }],
+    });
+    mockGetSessionUser.mockResolvedValue({ id: "host_1", role: "HOST" });
+    expect((await req()).status).toBe(200);
+    mockGetSessionUser.mockResolvedValue({ id: "cohost_1", role: "HOST" });
+    expect((await req()).status).toBe(200);
   });
 });

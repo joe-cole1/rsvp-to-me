@@ -75,6 +75,7 @@ const event = {
   status: "PUBLISHED",
   visibility: "PUBLIC",
   passwordHash: null as string | null,
+  rsvpEnabled: true,
   coHosts: [],
   commentsEnabled: true,
   startAt: new Date("2099-01-01"),

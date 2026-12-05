@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
-import { resolveEventAccess } from "@/lib/eventAccess";
+import { canGuestParticipate } from "@/lib/eventAccess";
 import { AddCommentSchema, PollVoterNameSchema } from "@/lib/schemas";
 import { findApprovedGuestByToken, isHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
@@ -59,11 +59,10 @@ export async function addComment(rawInput: unknown, captchaToken?: string | null
   if (!event?.commentsEnabled)
     return { success: false, error: await eventActionMessage("commentsDisabled") };
 
-  if (
-    event.status !== "PUBLISHED" ||
-    (await resolveEventAccess(event, event.slug, { token: data.guestEditToken ?? undefined }))
-      .decision !== "granted"
-  ) {
+  // #979: the shared guest-participation rule (published + the page's access
+  // gate). Unlike votes and claims, this runs before the host check, as it
+  // always has, so nobody comments on a cancelled event.
+  if (!(await canGuestParticipate(event, { token: data.guestEditToken ?? undefined }))) {
     return { success: false, error: await eventActionMessage("forbidden") };
   }
 

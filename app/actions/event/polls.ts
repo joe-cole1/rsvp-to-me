@@ -13,45 +13,75 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
-import { assertHostOrCohost, findApprovedGuestByToken, isHostOrCohost } from "./shared";
+import {
+  assertHostOrCohost,
+  findApprovedGuestByToken,
+  findOwnedRsvpIds,
+  isHostOrCohost,
+} from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
-import { resolveEventAccess, type GateEvent } from "@/lib/eventAccess";
+import { canGuestParticipate, type ParticipationEvent } from "@/lib/eventAccess";
 import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 import { getOrCreatePollVoterTokenHash, readPollVoterTokenHash } from "@/lib/poll-voter-token";
 
-async function enforceOpenPollAccess(
-  event: GateEvent & { slug: string; status: string },
-  guestEditToken?: string
-) {
-  if (event.status !== "PUBLISHED") {
-    throw new Error(await eventActionMessage("forbidden"));
-  }
-  const access = await resolveEventAccess(event, event.slug, { token: guestEditToken });
-  if (access.decision !== "granted") {
-    throw new Error(await eventActionMessage("forbidden"));
-  }
-}
+type GuestPoll = {
+  eventId: string;
+  requireRsvp: boolean;
+  event: ParticipationEvent;
+};
 
 /**
- * A non-host's standing on a poll: whether it needs an RSVP, and the approved RSVP
- * that the guest's secret edit token proves (SEC-24), if any. An open poll checks
- * the event's publication and access gate first, because an RSVP identity never
+ * A non-host's standing on a poll before adding a vote or write-in: whether it
+ * needs an RSVP, and the approved RSVP that the guest's secret edit token proves
+ * (SEC-24), if any. Every poll, open or RSVP-required, checks the event's
+ * publication and access gate first (#979), because an RSVP identity never
  * replaces it. Info-only events ignore the credentials of dormant RSVPs.
  */
-async function guestPollAccess(
-  poll: {
-    eventId: string;
-    requireRsvp: boolean;
-    event: GateEvent & { slug: string; status: string; rsvpEnabled: boolean };
-  },
-  guestEditToken?: string
-) {
+async function guestPollAccess(poll: GuestPoll, guestEditToken?: string) {
   const requireRsvp = poll.event.rsvpEnabled && poll.requireRsvp;
   const activeGuestToken = poll.event.rsvpEnabled ? guestEditToken : undefined;
-  if (!requireRsvp) await enforceOpenPollAccess(poll.event, activeGuestToken);
+  if (!(await canGuestParticipate(poll.event, { token: activeGuestToken }))) {
+    throw new Error(await eventActionMessage("forbidden"));
+  }
   const rsvp = await findApprovedGuestByToken(activeGuestToken, poll.eventId);
   return { requireRsvp, rsvp };
+}
+
+type PollVoteIdentity =
+  | { rsvpId: { in: string[] } }
+  | { userId: string; rsvpId: null }
+  | { voterTokenHash: string; rsvpId: null; userId: null };
+
+/**
+ * #979 owner cleanup: the vote identities a guest proves when retracting. Any
+ * RSVP they own (edit token or linked account), their own account votes, and
+ * their voter cookie each count; publication and the access gate do not, so a
+ * guest can still remove their vote after the host cancels the event, withdraws
+ * access or switches it to info-only. DELETED events refuse. Without an edit
+ * token the open-poll CAPTCHA and rate limit still apply, as for voting.
+ */
+async function ownedVoteIdentities(
+  poll: GuestPoll,
+  guestEditToken: string | undefined,
+  sessionUserId: string | null,
+  captchaToken?: string | null
+): Promise<PollVoteIdentity[]> {
+  if (poll.event.status === "DELETED") throw new Error(await eventActionMessage("forbidden"));
+  const { provenByToken, rsvpIds } = await findOwnedRsvpIds(poll.eventId, {
+    editToken: guestEditToken,
+    userId: sessionUserId,
+  });
+  if (!provenByToken) {
+    await assertCaptcha("poll_vote", captchaToken);
+    await enforcePollVoteRateLimit(poll.eventId);
+  }
+  const voterTokenHash = await readPollVoterTokenHash();
+  return [
+    ...(rsvpIds.length > 0 ? [{ rsvpId: { in: rsvpIds } }] : []),
+    ...(sessionUserId ? [{ userId: sessionUserId, rsvpId: null }] : []),
+    ...(voterTokenHash ? [{ voterTokenHash, rsvpId: null, userId: null }] : []),
+  ];
 }
 
 async function enforcePollVoteRateLimit(eventId: string) {
@@ -189,6 +219,8 @@ export async function castVote(
   let rsvpId: string | null = null;
   let userId: string | null = null;
   let voterTokenHash: string | null = null;
+  // Set only for a guest retraction: every identity the guest proves they own.
+  let ownedIdentities: PollVoteIdentity[] | null = null;
 
   if (isHost) {
     const user = await db.user.findUnique({
@@ -197,6 +229,14 @@ export async function castVote(
     });
     voterName = user?.name || "Host";
     userId = session!.userId;
+  } else if (!isVoted) {
+    ownedIdentities = await ownedVoteIdentities(
+      poll,
+      guestEditToken,
+      session?.userId ?? null,
+      captchaToken
+    );
+    if (ownedIdentities.length === 0) return { success: true };
   } else {
     // SEC-24: the voter name is the RSVP's, never the client-supplied one (both
     // rsvpId and guestName are public).
@@ -234,16 +274,13 @@ export async function castVote(
         }
         voterName = parsedName.data;
         userId = session.userId;
-      } else if (isVoted) {
+      } else {
         const parsedName = PollVoterNameSchema.safeParse(voterName);
         if (!parsedName.success) {
           throw new Error(await eventActionMessage("voterNameRequired"));
         }
         voterName = parsedName.data;
         voterTokenHash = await getOrCreatePollVoterTokenHash();
-      } else {
-        voterTokenHash = await readPollVoterTokenHash();
-        if (!voterTokenHash) return { success: true };
       }
     }
   }
@@ -253,6 +290,9 @@ export async function castVote(
     : userId
       ? { userId, rsvpId: null }
       : { voterTokenHash: voterTokenHash!, rsvpId: null, userId: null };
+  const retractWhere = ownedIdentities
+    ? { pollId, pollOptionId, OR: ownedIdentities }
+    : { pollId, pollOptionId, ...identity };
 
   const option = await db.pollOption.findUnique({
     where: { id: pollOptionId, pollId },
@@ -275,7 +315,7 @@ export async function castVote(
         data: { pollId, pollOptionId, voterName, rsvpId, userId, voterTokenHash },
       });
     } else {
-      await tx.pollVote.deleteMany({ where: { pollId, pollOptionId, ...identity } });
+      await tx.pollVote.deleteMany({ where: retractWhere });
     }
   });
 

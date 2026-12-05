@@ -104,6 +104,15 @@ also excludes generated fixture tests.
   last accepted value, including when saves finish out of order, and shows the
   reason under the control. Covers a switch in Display options and RSVP options
   and both display names in Hosts. Task `c42f9118`.
+- [#979 event access consistency](issue-979-event-access-consistency.test.ts) —
+  each guest entry point kept its own copy of the event-page gate. The calendar
+  file did not select `rsvpEnabled` (dormant RSVPs on a Private info-only event
+  still downloaded it) and served cancelled events; RSVP-required votes,
+  write-ins and potluck claims skipped publication and the gate. One
+  `canGuestParticipate` rule now covers them, checked across private,
+  password-protected, cancelled and info-only events for token holders, signed-in
+  guests, ordinary guests, hosts and co-hosts. Removing your own vote or claim
+  needs only ownership proof on any non-deleted event. Task `32b5bc8b`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and

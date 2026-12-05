@@ -84,7 +84,14 @@ vi.mock("next/headers", () => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/session", () => ({ getSession: mockGetSession }));
-vi.mock("@/lib/eventAccess", () => ({ resolveEventAccess: mockResolveEventAccess }));
+vi.mock("@/lib/eventAccess", () => ({
+  resolveEventAccess: mockResolveEventAccess,
+  // The real helper over the mocked gate (issue-979-event-access-consistency
+  // covers the helper itself with the real gate).
+  canGuestParticipate: async (event: { status: string; slug: string }, opts: { token?: string }) =>
+    event.status === "PUBLISHED" &&
+    (await mockResolveEventAccess(event, event.slug, opts)).decision === "granted",
+}));
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: mockAssertCaptcha }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: mockRateLimit }));
 vi.mock("@/lib/rsvp-service", () => ({
@@ -356,7 +363,16 @@ describe("claimPotluckItem & unclaimPotluckItem (#879)", () => {
     label: "Pasta Salad",
     quantity: 3,
     claims: [],
-    event: { slug: EVENT_SLUG, hostId: HOST_ID, coHosts: [] },
+    event: {
+      id: EVENT_ID,
+      slug: EVENT_SLUG,
+      status: "PUBLISHED",
+      visibility: "PUBLIC",
+      passwordHash: null,
+      rsvpEnabled: true,
+      hostId: HOST_ID,
+      coHosts: [],
+    },
   };
 
   beforeEach(() => {
@@ -629,13 +645,12 @@ describe("polls requireRsvp, open-poll voting, and addRSVP vote linking (#879)",
 
       const res = await castVote("poll-1", "opt-1", "Sam", false, undefined, "turnstile-token");
       expect(res).toEqual({ success: true });
+      // #979: retraction deletes by every proven identity; here only the cookie.
       expect(mockPollVoteDeleteMany).toHaveBeenCalledWith({
         where: {
           pollId: "poll-1",
           pollOptionId: "opt-1",
-          voterTokenHash: expectedHash,
-          rsvpId: null,
-          userId: null,
+          OR: [{ voterTokenHash: expectedHash, rsvpId: null, userId: null }],
         },
       });
     });

@@ -290,9 +290,17 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   ownership ids. Historical rows are preserved without guessed RSVP ownership.
 - Potluck items are visible read-only before RSVP, with non-mine claimer names redacted in `lib/guestList.ts#stripHostOnlyEventData` whenever `guestListVis` hides the guest list, and claiming strictly requires an approved `GOING` RSVP (hidden/disabled when `Event.rsvpEnabled === false`).
 - Polls enforce `effectiveRequireRsvp = event.rsvpEnabled && poll.requireRsvp` (`Poll.requireRsvp` defaults to `true`, requiring an approved `GOING` or `MAYBE` RSVP); when open (`requireRsvp === false` or info-only `Event.rsvpEnabled === false`), un-RSVP'd viewers who pass `resolveEventAccess` and Turnstile CAPTCHA receive an `HttpOnly` browser voter cookie (`lib/poll-voter-token.ts`) hashed into `PollVote.voterTokenHash` (linked to their `RSVP` if they later respond).
-  Open-poll guest mutations always check publication and `resolveEventAccess`,
-  including guests with active RSVPs; info-only events ignore dormant RSVP
-  credentials and use the open-response CAPTCHA/rate-limit path. Write-ins do
+  Every guest action that adds participation (votes and write-ins on open and
+  RSVP-required polls, potluck claims, comments) passes
+  `lib/eventAccess.ts#canGuestParticipate`: a published event and a granted
+  `resolveEventAccess`, including for guests with active RSVPs; hosts and
+  co-hosts skip it for votes, write-ins and claims (#979). `GateEvent.rsvpEnabled`
+  is required, so every gate caller (including `/e/[slug]/calendar.ics`, which
+  also 404s cancelled events) lets info-only events ignore dormant RSVP
+  credentials; those use the open-response CAPTCHA/rate-limit path. Removing your
+  own vote or claim is the exception: `app/actions/event/shared.ts#findOwnedRsvpIds`
+  (edit token or linked account), the account itself or the voter cookie proves
+  ownership, with no publication or gate check, on any non-DELETED event. Write-ins do
   not create a voter cookie. `lib/guestList.ts#stripHostOnlyEventData` redacts
   non-mine voter names and all creator names when `hideVoters` is set or the
   viewer cannot see the guest list; poll vote/retraction/write-in activity uses

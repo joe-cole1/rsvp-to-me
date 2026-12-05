@@ -45,6 +45,7 @@ function ev(overrides: Partial<Parameters<typeof resolveEventAccess>[0]> = {}) {
     id: "event-1",
     visibility: "PRIVATE",
     passwordHash: null,
+    rsvpEnabled: true,
     hostId: HOST_ID,
     coHosts: [{ userId: COHOST_ID }],
     ...overrides,
