@@ -666,7 +666,8 @@ describe("polls requireRsvp, open-poll voting, and addRSVP vote linking (#879)",
           creatorName: "Sam",
         },
       });
-      expect(mockCookieSet).toHaveBeenCalledTimes(1);
+      // #952: a write-in has no browser voting identity to persist.
+      expect(mockCookieSet).not.toHaveBeenCalled();
     });
   });
 

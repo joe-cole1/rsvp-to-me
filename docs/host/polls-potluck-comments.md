@@ -23,6 +23,24 @@ Gather input from guests — vote on a date, the menu, the playlist:
 - **Identity:** guests with the same display name have separate votes.
 - **Require RSVP to respond:** enabled by default so approved _Going_ and _Maybe_ guests can vote and suggest options. Hosts can turn this off per poll (such as a date-picking poll) so visitors can enter their name and vote before RSVPing, with their votes staying linked to their browser and automatically attaching if they RSVP later. On info-only events where **Collect RSVPs** is off, all polls are automatically open to visitors who have access to the event page.
 
+Hidden voter names and write-in creator names are withheld from other guests in
+the poll data sent to their browser. Poll names also follow guest-list privacy;
+hosts retain access, and guests retain their own vote name. Vote totals and
+options remain visible. Poll voting, vote retraction, and write-in activity are
+withheld from viewers who cannot see the guest list.
+
+Open polls require a published event and access through its privacy/password
+gate, even for visitors with an RSVP. When **Collect RSVPs** is off, old RSVP
+links cannot grant poll access or bypass the protections for open responses.
+
+Open polls and anonymous comments/questionnaires on info-only events rely on
+the installation's Turnstile CAPTCHA and trusted client-IP rate limits for abuse
+resistance. Ask your administrator to configure both. Browser identity is not
+proof of a unique person: clearing cookies or using another browser can create
+a new anonymous identity. These responses are not tamper-proof, especially
+without those protections. For stricter one-vote-per-guest integrity, keep
+**Collect RSVPs** and **Require RSVP to respond** enabled.
+
 ---
 
 ## Potluck

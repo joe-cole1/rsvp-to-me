@@ -86,6 +86,13 @@ type StrippableEvent = {
   invitedCount?: number;
   activityEvents?: { type: string }[];
   potluckItems?: { claims: { guestName: string; isMine?: boolean }[] }[];
+  polls?: {
+    hideVoters: boolean;
+    options: {
+      creatorName: string | null;
+      votes: { voterName: string; isMine?: boolean }[];
+    }[];
+  }[];
 };
 
 /** The only fields an Invited guest ever exposes to other guests. */
@@ -121,6 +128,9 @@ const RSVP_IDENTITY_ACTIVITY_TYPES = new Set([
   "guest_invite",
   "potluck_claim",
   "potluck_unclaim",
+  "poll_vote",
+  "poll_vote_retracted",
+  "poll_option_add",
 ]);
 
 const ATTENDANCE_ACTIVITY_TYPES = new Set(["check_in", "check_in_undo", "walk_in"]);
@@ -151,6 +161,8 @@ export function canViewActivity(
  *   - empty the Invited names and count under the same gate;
  *   - remove RSVP identity activity whenever the same viewer cannot see the
  *     guest list, and always remove host-only attendance activity.
+ *   - redact poll voter/creator names when voters are hidden or the viewer
+ *     cannot see the guest list, retaining the viewer's own vote name.
  * Hosts get the object unchanged.
  */
 export function stripHostOnlyEventData<E extends StrippableEvent>(
@@ -181,6 +193,25 @@ export function stripHostOnlyEventData<E extends StrippableEvent>(
               guestName: claim.isMine ? claim.guestName : "",
             })),
           })),
+        }
+      : {}),
+    ...(event.polls
+      ? {
+          polls: event.polls.map((poll) =>
+            poll.hideVoters || !canSeeGuestNames
+              ? {
+                  ...poll,
+                  options: poll.options.map((option) => ({
+                    ...option,
+                    creatorName: null,
+                    votes: option.votes.map((vote) => ({
+                      ...vote,
+                      voterName: vote.isMine ? vote.voterName : "",
+                    })),
+                  })),
+                }
+              : poll
+          ),
         }
       : {}),
     ...(event.activityEvents
