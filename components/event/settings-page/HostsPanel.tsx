@@ -1,15 +1,23 @@
 "use client";
 
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { X } from "lucide-react";
 import type { ResolvedTheme } from "@/lib/theme";
-import type { CoHostEntry, EventInput, SettingsOverrides, SessionUser } from "./types";
+import type {
+  CoHostEntry,
+  EventInput,
+  SaveOutcome,
+  SessionUser,
+  TriggerSaveSettings,
+} from "./types";
 import type { SettingsPageStyles } from "./styles";
 import { Section } from "./ui";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { InlineAlert } from "@/components/ui/Feedback";
+import { useSettingSave } from "./useSettingSave";
 
 export function HostsPanel({
   event,
@@ -40,8 +48,12 @@ export function HostsPanel({
   handleRemoveCohost: (cohostRecordId: string) => void;
   hostDisplayName: string;
   setHostDisplayName: React.Dispatch<React.SetStateAction<string>>;
-  triggerSaveSettings: (overrides: SettingsOverrides) => void;
-  handleUpdateCohostDisplayName: (cohostRecordId: string, displayName: string | null) => void;
+  triggerSaveSettings: TriggerSaveSettings;
+  handleUpdateCohostDisplayName: (
+    cohostRecordId: string,
+    displayName: string | null,
+    outcome?: SaveOutcome
+  ) => void;
   isPending: boolean;
   t: ResolvedTheme;
   S: SettingsPageStyles;
@@ -51,6 +63,40 @@ export function HostsPanel({
   sessionUser: SessionUser | null;
 }) {
   const translate = useTranslations("Ui.Event.HostsPanel");
+  const { save, edit, failureFor } = useSettingSave(triggerSaveSettings);
+  // Display names save when the field is left (#964), not on every keystroke; a
+  // failed save restores the saved name. Co-host names are drafts until saved.
+  const openedHostName = useRef(hostDisplayName);
+  const hostNameDirty = useRef(false);
+  const [cohostDrafts, setCohostDrafts] = useState<Record<string, string>>({});
+  const setCohostDraft = (id: string, value: string | undefined) =>
+    setCohostDrafts((drafts) => {
+      const next = { ...drafts };
+      if (value === undefined) delete next[id];
+      else next[id] = value;
+      return next;
+    });
+  const saveHostName = () => {
+    if (!hostNameDirty.current) return;
+    hostNameDirty.current = false;
+    const value = hostDisplayName;
+    save(
+      "hostDisplayName",
+      { hostDisplayName: value || null },
+      {
+        apply: () => setHostDisplayName(value),
+        revert: () => setHostDisplayName(openedHostName.current),
+      }
+    );
+  };
+  const saveCohostName = (id: string) => {
+    const value = cohostDrafts[id];
+    if (value === undefined) return;
+    save(`cohost:${id}`, (outcome) => handleUpdateCohostDisplayName(id, value || null, outcome), {
+      apply: () => setCohostDraft(id, value),
+      revert: () => setCohostDraft(id, undefined),
+    });
+  };
 
   return (
     <Section title={translate("hosts")} t={t}>
@@ -88,14 +134,24 @@ export function HostsPanel({
             </div>
           </div>
           {isOwner && (
-            <Field theme={t} label={translate("displayNameOverride")} style={{ marginBottom: 0 }}>
+            <Field
+              theme={t}
+              label={translate("displayNameOverride")}
+              error={failureFor("hostDisplayName")}
+              style={{ marginBottom: 0 }}
+            >
               <Input
                 theme={t}
                 placeholder={translate("overrideDisplayNameEvent")}
                 value={hostDisplayName}
                 onChange={(e) => {
+                  hostNameDirty.current = true;
+                  edit("hostDisplayName");
                   setHostDisplayName(e.target.value);
-                  triggerSaveSettings({ hostDisplayName: e.target.value || null });
+                }}
+                onBlur={saveHostName}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
                 }}
               />
             </Field>
@@ -156,6 +212,7 @@ export function HostsPanel({
                     ? translate("displayNameOverride2")
                     : translate("coHostDisplayNameOverride")
                 }
+                error={failureFor(`cohost:${ch.id}`)}
                 style={{ marginBottom: 0 }}
               >
                 <Input
@@ -165,10 +222,12 @@ export function HostsPanel({
                       ? translate("overrideDisplayName")
                       : translate("overrideDisplayNameCoHost")
                   }
-                  defaultValue={ch.displayName || ""}
-                  onBlur={(e) => {
-                    handleUpdateCohostDisplayName(ch.id, e.target.value || null);
+                  value={cohostDrafts[ch.id] ?? ch.displayName ?? ""}
+                  onChange={(e) => {
+                    edit(`cohost:${ch.id}`);
+                    setCohostDraft(ch.id, e.target.value);
                   }}
+                  onBlur={() => saveCohostName(ch.id)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.currentTarget.blur();

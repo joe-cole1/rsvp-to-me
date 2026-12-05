@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 
 import type { ResolvedTheme } from "@/lib/theme";
-import type { EventInput, SettingsOverrides } from "./types";
+import type { EventInput, TriggerSaveSettings } from "./types";
 import { Section } from "./ui";
 import { GuestRsvpDisplaySettings } from "./GuestRsvpDisplaySettings";
 import type { GuestRsvpDisplayFields } from "@/lib/guestRsvpDisplay";
@@ -13,6 +13,7 @@ import { InlineAlert, StatusChip } from "@/components/ui/Feedback";
 import { Toggle } from "@/components/ui/Toggle";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { EventUrlSettings } from "./EventUrlSettings";
+import { SettingSaveError, useSettingSave } from "./useSettingSave";
 
 export function DisplayOptionsPanel({
   rsvpEnabled = true,
@@ -26,7 +27,7 @@ export function DisplayOptionsPanel({
   guestListVis,
   setGuestListVis,
   guestRsvpDisplay,
-  onGuestRsvpDisplayChange,
+  setGuestRsvpDisplay,
   visibility,
   setVisibility,
   guestsCanInvite,
@@ -51,7 +52,7 @@ export function DisplayOptionsPanel({
   guestListVis: EventInput["guestListVis"];
   setGuestListVis: React.Dispatch<React.SetStateAction<EventInput["guestListVis"]>>;
   guestRsvpDisplay: GuestRsvpDisplayFields;
-  onGuestRsvpDisplayChange: (update: Partial<GuestRsvpDisplayFields>) => void;
+  setGuestRsvpDisplay: React.Dispatch<React.SetStateAction<GuestRsvpDisplayFields>>;
   visibility: EventInput["visibility"];
   setVisibility: React.Dispatch<React.SetStateAction<EventInput["visibility"]>>;
   guestsCanInvite: boolean;
@@ -62,11 +63,12 @@ export function DisplayOptionsPanel({
   setPasswordDirty: React.Dispatch<React.SetStateAction<boolean>>;
   hasPassword: boolean;
   isPending: boolean;
-  triggerSaveSettings: (overrides: SettingsOverrides) => void;
+  triggerSaveSettings: TriggerSaveSettings;
   t: ResolvedTheme;
 }) {
   const translate = useTranslations("Ui.Event.DisplayOptionsPanel");
   const { confirm, dialog } = useConfirm(t);
+  const { save, failureFor } = useSettingSave(triggerSaveSettings);
   const hint = { fontSize: "13px", lineHeight: "19px", color: t.textSecondary, marginTop: "6px" };
 
   return (
@@ -85,12 +87,18 @@ export function DisplayOptionsPanel({
         <Toggle
           label={translate("allowGuestsInviteFriends")}
           value={guestsCanInvite}
-          onChange={(val) => {
-            setGuestsCanInvite(val);
-            triggerSaveSettings({ guestsCanInvite: val });
-          }}
+          onChange={(val) =>
+            save(
+              "guestsCanInvite",
+              { guestsCanInvite: val },
+              { apply: () => setGuestsCanInvite(val), revert: () => setGuestsCanInvite(!val) }
+            )
+          }
           theme={t}
         />
+      )}
+      {rsvpEnabled && visibility === "PRIVATE" && (
+        <SettingSaveError message={failureFor("guestsCanInvite")} t={t} />
       )}
       {(visibility === "PRIVATE" || hasPassword) && (
         <div style={{ marginBottom: "24px" }}>
@@ -211,22 +219,33 @@ export function DisplayOptionsPanel({
       <Toggle
         label={translate("allowGuestComments")}
         value={commentsEnabled}
-        onChange={(val) => {
-          setCommentsEnabled(val);
-          triggerSaveSettings({ commentsEnabled: val });
-        }}
+        onChange={(val) =>
+          save(
+            "commentsEnabled",
+            { commentsEnabled: val },
+            { apply: () => setCommentsEnabled(val), revert: () => setCommentsEnabled(!val) }
+          )
+        }
         theme={t}
       />
+      <SettingSaveError message={failureFor("commentsEnabled")} t={t} />
 
       <Toggle
         label={translate("allowGuestSharingCopyLinkQr")}
         value={guestSharingEnabled}
-        onChange={(val) => {
-          setGuestSharingEnabled(val);
-          triggerSaveSettings({ guestSharingEnabled: val });
-        }}
+        onChange={(val) =>
+          save(
+            "guestSharingEnabled",
+            { guestSharingEnabled: val },
+            {
+              apply: () => setGuestSharingEnabled(val),
+              revert: () => setGuestSharingEnabled(!val),
+            }
+          )
+        }
         theme={t}
       />
+      <SettingSaveError message={failureFor("guestSharingEnabled")} t={t} />
 
       {rsvpEnabled && (
         <>
@@ -256,21 +275,41 @@ export function DisplayOptionsPanel({
                     type="radio"
                     checked={guestListVis === val}
                     onChange={() => {
-                      setGuestListVis(val);
-                      triggerSaveSettings({ guestListVis: val });
+                      const previous = guestListVis;
+                      save(
+                        "guestListVis",
+                        { guestListVis: val },
+                        {
+                          apply: () => setGuestListVis(val),
+                          revert: () => setGuestListVis(previous),
+                        }
+                      );
                     }}
                   />
                   <span style={{ fontSize: "14px", color: t.textSecondary }}>{label}</span>
                 </label>
               ))}
             </div>
+            <SettingSaveError
+              message={failureFor("guestListVis")}
+              t={t}
+              style={{ marginTop: "8px", marginBottom: 0 }}
+            />
           </div>
           <GuestRsvpDisplaySettings
             value={guestRsvpDisplay}
-            onChange={onGuestRsvpDisplayChange}
+            onChange={(update) => {
+              const keys = Object.keys(update) as (keyof GuestRsvpDisplayFields)[];
+              const previous = Object.fromEntries(keys.map((key) => [key, guestRsvpDisplay[key]]));
+              save(`guestRsvpDisplay:${keys.join(",")}`, update, {
+                apply: () => setGuestRsvpDisplay((current) => ({ ...current, ...update })),
+                revert: () => setGuestRsvpDisplay((current) => ({ ...current, ...previous })),
+              });
+            }}
             guestListVis={guestListVis}
             t={t}
           />
+          <SettingSaveError message={failureFor("guestRsvpDisplay")} t={t} />
         </>
       )}
     </Section>

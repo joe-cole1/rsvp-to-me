@@ -155,6 +155,14 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
+// #969: account deletion removes guest RSVPs with their linked votes and claims.
+const { mockDeleteRsvpsWithLinkedRows } = vi.hoisted(() => ({
+  mockDeleteRsvpsWithLinkedRows: vi.fn().mockResolvedValue(0),
+}));
+vi.mock("@/lib/rsvp-deletion", () => ({
+  deleteRsvpsWithLinkedRows: mockDeleteRsvpsWithLinkedRows,
+}));
+
 vi.mock("@/lib/session", () => ({
   getSession: mockGetSession,
   invalidateUserSessions: vi.fn(),
@@ -994,10 +1002,23 @@ describe("app/actions/admin.ts", () => {
         });
         mockUserFindUnique.mockResolvedValue({ id: "u-1", name: "Joe", email: "joe@example.com" });
         mockUserUpdate.mockResolvedValue({});
+        const tx = {
+          pollVote: { deleteMany: vi.fn() },
+          potluckClaim: { deleteMany: vi.fn() },
+        };
+        // account deletion runs an interactive transaction rather than a batch.
+        mockTransaction.mockImplementationOnce(
+          async (run: (client: typeof tx) => Promise<unknown>) => {
+            await run(tx);
+            return [];
+          }
+        );
 
         const res = await deleteUserAccountImmediately("u-1");
         expect(res.success).toBe(true);
-        expect(mockRsvpDeleteMany).toHaveBeenCalledWith({ where: { userId: "u-1" } });
+        expect(mockDeleteRsvpsWithLinkedRows).toHaveBeenCalledWith(tx, { userId: "u-1" });
+        expect(tx.pollVote.deleteMany).toHaveBeenCalledWith({ where: { userId: "u-1" } });
+        expect(tx.potluckClaim.deleteMany).toHaveBeenCalledWith({ where: { userId: "u-1" } });
         expect(mockCoHostDeleteMany).toHaveBeenCalledWith({ where: { userId: "u-1" } });
         expect(mockMagicTokenDeleteMany).toHaveBeenCalledWith({ where: { userId: "u-1" } });
         expect((await import("@/lib/session")).revokeUserSessions).toHaveBeenCalledWith("u-1");

@@ -18,6 +18,11 @@ Display options and RSVP settings save only the fields you change. If another ho
 setting in another tab, your next save keeps their change. If both edit the same setting,
 the last completed save wins; reload to see the latest values.
 
+Switches and choices save as soon as you change them; typed settings (capacity, RSVP
+deadline, display names) save when you leave the field or press Enter. If a save fails,
+the setting goes back to the value that is still in effect and a message under it says
+why. Change it again to retry.
+
 ## Inline Editing
 
 When you view your own event, you can click directly on certain details to edit them in place — changes save automatically. You can edit these inline:

@@ -789,6 +789,7 @@
       "SettingsPage": {
         "failedSaveThemeSettings": "No se ha podido guardar la configuración del tema.",
         "failedSaveSettings": "No se ha podido guardar la configuración.",
+        "previousSettingKept": "La configuración anterior sigue vigente.",
         "failedSaveReminders": "No se han podido guardar los recordatorios.",
         "settings": "Configuración",
         "theme": "Tema",

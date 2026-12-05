@@ -3,12 +3,20 @@ vi.mock("@/lib/uploads", () => ({
   releaseAccountUploads: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/redis", () => ({ redisDel: vi.fn() }));
+// #969: guest RSVPs go with their linked poll votes and potluck claims.
+const { mockDeleteRsvpsWithLinkedRows } = vi.hoisted(() => ({
+  mockDeleteRsvpsWithLinkedRows: vi.fn().mockResolvedValue(0),
+}));
+vi.mock("@/lib/rsvp-deletion", () => ({
+  deleteRsvpsWithLinkedRows: mockDeleteRsvpsWithLinkedRows,
+}));
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const {
   mockUserUpdate,
   mockUserFindUnique,
-  mockRsvpDeleteMany,
+  mockPollVoteDeleteMany,
+  mockPotluckClaimDeleteMany,
   mockCoHostDeleteMany,
   mockMagicTokenDeleteMany,
   mockSessionDeleteMany,
@@ -16,7 +24,8 @@ const {
 } = vi.hoisted(() => ({
   mockUserUpdate: vi.fn(),
   mockUserFindUnique: vi.fn(),
-  mockRsvpDeleteMany: vi.fn(),
+  mockPollVoteDeleteMany: vi.fn(),
+  mockPotluckClaimDeleteMany: vi.fn(),
   mockCoHostDeleteMany: vi.fn(),
   mockMagicTokenDeleteMany: vi.fn(),
   mockSessionDeleteMany: vi.fn(),
@@ -34,9 +43,11 @@ vi.mock("@/lib/db", () => ({
       update: mockUserUpdate,
       findUnique: mockUserFindUnique,
     },
-    rSVP: {
-      deleteMany: mockRsvpDeleteMany,
+    async $transaction(action: (client: unknown) => Promise<unknown>) {
+      return action(this);
     },
+    pollVote: { deleteMany: mockPollVoteDeleteMany },
+    potluckClaim: { deleteMany: mockPotluckClaimDeleteMany },
     questionnaireSubmission: {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
@@ -86,7 +97,11 @@ describe("lib/account-deletion.ts", () => {
 
       await performImmediateUserDeletion("user-123");
 
-      expect(mockRsvpDeleteMany).toHaveBeenCalledWith({ where: { userId: "user-123" } });
+      expect(mockDeleteRsvpsWithLinkedRows).toHaveBeenCalledWith(expect.anything(), {
+        userId: "user-123",
+      });
+      expect(mockPollVoteDeleteMany).toHaveBeenCalledWith({ where: { userId: "user-123" } });
+      expect(mockPotluckClaimDeleteMany).toHaveBeenCalledWith({ where: { userId: "user-123" } });
       expect(mockCoHostDeleteMany).toHaveBeenCalledWith({ where: { userId: "user-123" } });
       expect(mockMagicTokenDeleteMany).toHaveBeenCalledWith({ where: { userId: "user-123" } });
       expect(mockSessionDeleteMany).toHaveBeenCalledWith({ where: { userId: "user-123" } });

@@ -789,6 +789,7 @@
       "SettingsPage": {
         "failedSaveThemeSettings": "Designeinstellungen konnten nicht gespeichert werden.",
         "failedSaveSettings": "Einstellungen konnten nicht gespeichert werden.",
+        "previousSettingKept": "Die bisherige Einstellung gilt weiterhin.",
         "failedSaveReminders": "Erinnerungen konnten nicht gespeichert werden.",
         "settings": "Einstellungen",
         "theme": "Design",

@@ -23,6 +23,7 @@ import { assertCaptcha } from "@/lib/captcha";
 import { requestRsvpContactProof, verifyRsvpContactProof } from "@/lib/rsvp-contact-proof";
 import { readPollVoterTokenHash } from "@/lib/poll-voter-token";
 import { linkAnonymousPollVotes } from "@/lib/poll-vote-linking";
+import { deleteRsvps } from "@/lib/rsvp-deletion";
 import { isFieldVisibleForRsvpStatus, validateRsvpFieldAnswer } from "@/lib/rsvp-fields";
 
 export async function requestRsvpVerification(input: unknown, captchaToken?: string | null) {
@@ -324,8 +325,9 @@ export async function deleteRsvpAsHost(rsvpId: string) {
   if (!rsvp) throw new Error(await eventActionMessage("forbidden"));
   await assertHostOrCohost(rsvp.event.id);
   // Hosts may erase a guest's RSVP whether or not the event collects RSVPs, so
-  // an info-only event never traps guest data (#954 L5).
-  await db.rSVP.delete({ where: { id: rsvpId } });
+  // an info-only event never traps guest data (#954 L5). Its poll votes and
+  // potluck claims go with it (#969).
+  await deleteRsvps({ id: rsvpId });
   logActivity(rsvp.event.id, "rsvp_delete", `${rsvp.guestName}'s RSVP was removed`).catch(
     logSafe("deleteRsvpAsHost")
   );
@@ -347,17 +349,7 @@ export async function deleteDormantRsvps(eventId: string) {
   if (event.rsvpEnabled !== false) {
     return { success: false as const, error: await eventActionMessage("dormantRsvpsRsvpsOn") };
   }
-  const count = await db.$transaction(async (tx) => {
-    const rsvps = await tx.rSVP.findMany({ where: { eventId: event.id }, select: { id: true } });
-    const ids = rsvps.map((r) => r.id);
-    if (ids.length === 0) return 0;
-    await tx.pollVote.deleteMany({ where: { rsvpId: { in: ids }, poll: { eventId: event.id } } });
-    await tx.potluckClaim.deleteMany({
-      where: { rsvpId: { in: ids }, potluckItem: { eventId: event.id } },
-    });
-    const deleted = await tx.rSVP.deleteMany({ where: { id: { in: ids }, eventId: event.id } });
-    return deleted.count;
-  });
+  const count = await deleteRsvps({ eventId: event.id });
   if (count > 0) {
     logActivity(
       event.id,
@@ -458,7 +450,8 @@ export async function declineRsvp(rsvpId: string, message?: string, captchaToken
     },
   }).catch(logSafe("declineRsvp"));
 
-  await db.rSVP.delete({ where: { id: rsvpId } });
+  // Declining removes the pending RSVP with its poll votes and potluck claims (#969).
+  await deleteRsvps({ id: rsvpId });
   revalidatePath(`/e/${rsvp.event.slug}`);
   return { success: true };
 }

@@ -154,6 +154,6 @@ times an hour. If you plan to delete your account, download it first.
 
 ### Deleting your account
 
-You can request account deletion from your profile settings. You'll be asked to deal with any upcoming published events first. Past events are preserved (your guests' RSVP and comment history stays intact), and your personal details are removed.
+You can request account deletion from your profile settings. You'll be asked to deal with any upcoming published events first. Past events are preserved (your guests' RSVP and comment history stays intact), and your personal details are removed. Your RSVPs to other people's events are deleted, together with every poll vote and potluck claim you made, so your name no longer appears on them and those potluck items become available again.
 
 Once requested, your account is scheduled for deletion in 30 days and you will be signed out. If you log back in within this 30-day window, you can cancel the deletion request directly from your profile settings page.
