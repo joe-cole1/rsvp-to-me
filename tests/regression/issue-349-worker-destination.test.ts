@@ -22,7 +22,7 @@ const send = (url = base, abortSignal = signal()) =>
   requestWorkerEmail(url, "fixture-secret", { subject: "test" }, abortSignal);
 
 function respond(status: number, chunks = [Buffer.from('{"ok":true}')]) {
-  const requestBody = vi.fn((_body: string) => {});
+  const requestBody = vi.fn<(body: string) => void>();
   request.mockImplementation((_options, onResponse) => {
     const req = Object.assign(new EventEmitter(), {
       end(body: string) {

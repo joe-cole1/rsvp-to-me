@@ -158,7 +158,7 @@ async function saveAnswers(
       });
     }
   }
-  if (idsToDelete.length > 0 && typeof tx.rSVPAnswer.deleteMany === "function") {
+  if (idsToDelete.length > 0) {
     await tx.rSVPAnswer.deleteMany({
       where: { rsvpId, rsvpFieldId: { in: idsToDelete } },
     });

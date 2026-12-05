@@ -13,7 +13,7 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
-import { assertHostOrCohost, findApprovedGuestByToken } from "./shared";
+import { assertHostOrCohost, findApprovedGuestByToken, isHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
 import { resolveEventAccess, type GateEvent } from "@/lib/eventAccess";
 import { rateLimit } from "@/lib/rateLimit";
@@ -67,11 +67,7 @@ export async function createPoll(
   const event = await assertHostOrCohost(eventId);
   await assertCaptcha("poll_manage", captchaToken);
   if (!question.trim()) throw new Error(await eventActionMessage("questionEmpty"));
-  const eventRecord = await db.event.findUnique({
-    where: { id: eventId },
-    select: { rsvpEnabled: true },
-  });
-  const effectiveRequireRsvp = eventRecord?.rsvpEnabled === false ? false : requireRsvp;
+  const effectiveRequireRsvp = event.rsvpEnabled && requireRsvp;
 
   const cleanOptions = options.map((o) => o.trim()).filter((o) => o.length > 0);
 
@@ -167,9 +163,7 @@ export async function castVote(
 
   // Auth verification
   const session = await getSession();
-  const isOwner = session?.userId === poll.event.hostId || session?.role === "ADMIN";
-  const isCohost = poll.event.coHosts.some((ch) => ch.userId === session?.userId);
-  const isHost = isOwner || isCohost;
+  const isHost = isHostOrCohost(session, poll.event);
 
   const requireRsvp = poll.event.rsvpEnabled !== false && poll.requireRsvp !== false;
   let rsvpId: string | null = null;
@@ -193,10 +187,7 @@ export async function castVote(
     const rsvp = await findApprovedGuestByToken(activeGuestToken, poll.eventId);
     if (rsvp) {
       if (requireRsvp) {
-        if (
-          rsvp.responded === false ||
-          (rsvp.status !== undefined && rsvp.status !== "GOING" && rsvp.status !== "MAYBE")
-        ) {
+        if (!rsvp.responded || (rsvp.status !== "GOING" && rsvp.status !== "MAYBE")) {
           throw new Error(await eventActionMessage("voteRsvpRequired"));
         }
         voterName = rsvp.guestName;
@@ -320,9 +311,7 @@ export async function addPollOption(
   if (poll.locked) throw new Error(await eventActionMessage("pollLocked"));
 
   const session = await getSession();
-  const isOwner = session?.userId === poll.event.hostId || session?.role === "ADMIN";
-  const isCohost = poll.event.coHosts.some((ch) => ch.userId === session?.userId);
-  const isHost = isOwner || isCohost;
+  const isHost = isHostOrCohost(session, poll.event);
 
   if (!isHost) {
     if (!poll.allowGuestsToAdd) throw new Error(await eventActionMessage("guestOptionsDisabled"));
@@ -332,11 +321,7 @@ export async function addPollOption(
     // SEC-24: authorize by secret editToken; the creator name is the RSVP's.
     const rsvp = await findApprovedGuestByToken(activeGuestToken, poll.eventId);
     if (requireRsvp) {
-      if (
-        !rsvp ||
-        rsvp.responded === false ||
-        (rsvp.status !== undefined && rsvp.status !== "GOING" && rsvp.status !== "MAYBE")
-      ) {
+      if (!rsvp || !rsvp.responded || (rsvp.status !== "GOING" && rsvp.status !== "MAYBE")) {
         throw new Error(await eventActionMessage("approvedRsvpRequired"));
       }
       creatorName = rsvp.guestName;

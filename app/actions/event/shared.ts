@@ -7,8 +7,23 @@
 // the ./index barrel, preserving the pre-split public API.
 import { db } from "@/lib/db";
 import { assertHost, assertHostOrCohost } from "@/lib/auth-guards";
+import type { SessionData } from "@/lib/session";
 
 export { assertHost, assertHostOrCohost };
+
+// Non-throwing counterpart of assertHostOrCohost for guest actions that hosts may
+// also perform: true for the owner, a co-host or an administrator.
+export function isHostOrCohost(
+  session: SessionData | null,
+  event: { hostId: string; coHosts: { userId: string }[] }
+): boolean {
+  if (!session) return false;
+  return (
+    session.role === "ADMIN" ||
+    event.hostId === session.userId ||
+    event.coHosts.some((coHost) => coHost.userId === session.userId)
+  );
+}
 
 // SEC-24: authorize an unauthenticated guest action by the secret per-RSVP
 // editToken (which only the guest holds), not a public rsvpId + client-supplied

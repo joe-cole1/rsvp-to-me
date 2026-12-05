@@ -117,7 +117,7 @@ function asGuest() {
 }
 
 function hostEventRow(overrides = {}) {
-  return { hostId: HOST_ID, slug: EVENT_SLUG, coHosts: [], ...overrides };
+  return { hostId: HOST_ID, slug: EVENT_SLUG, rsvpEnabled: true, coHosts: [], ...overrides };
 }
 
 beforeEach(() => {
@@ -246,7 +246,12 @@ describe("castVote", () => {
 
   it("allows an approved guest to vote using their editToken (SEC-24)", async () => {
     mockGetSession.mockResolvedValue(null); // Guest is not logged in as host
-    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp-1", guestName: "Alice", approved: true });
+    mockRsvpFindFirst.mockResolvedValue({
+      id: "rsvp-1",
+      guestName: "Alice",
+      status: "GOING",
+      responded: true,
+    });
 
     const result = await castVote("poll-1", "option-1", "Alice", true, "tok-alice");
     expect(result.success).toBe(true);
@@ -277,7 +282,12 @@ describe("castVote", () => {
     // The token belongs to Alice's RSVP; the client claims to be "Bob". The
     // vote must be recorded as Alice — the client name is never trusted.
     mockGetSession.mockResolvedValue(null);
-    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp-1", guestName: "Alice", approved: true });
+    mockRsvpFindFirst.mockResolvedValue({
+      id: "rsvp-1",
+      guestName: "Alice",
+      status: "GOING",
+      responded: true,
+    });
 
     const result = await castVote("poll-1", "option-1", "Bob", true, "tok-alice");
     expect(result.success).toBe(true);
@@ -410,7 +420,12 @@ describe("addPollOption", () => {
 
   it("allows an approved guest to suggest an option using their editToken (SEC-24)", async () => {
     mockGetSession.mockResolvedValue(null);
-    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp-1", guestName: "Alice", approved: true });
+    mockRsvpFindFirst.mockResolvedValue({
+      id: "rsvp-1",
+      guestName: "Alice",
+      status: "GOING",
+      responded: true,
+    });
 
     const result = await addPollOption("poll-1", "Gin & Tonic", "Alice", "tok-alice");
     expect(result.success).toBe(true);
@@ -432,7 +447,12 @@ describe("addPollOption", () => {
 
   it("records the option under the RSVP-derived creator name, ignoring the client name (SEC-24)", async () => {
     mockGetSession.mockResolvedValue(null);
-    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp-1", guestName: "Alice", approved: true });
+    mockRsvpFindFirst.mockResolvedValue({
+      id: "rsvp-1",
+      guestName: "Alice",
+      status: "GOING",
+      responded: true,
+    });
     // Client claims to be "Bob" but presents Alice's token → stored as Alice.
     const result = await addPollOption("poll-1", "Gin & Tonic", "Bob", "tok-alice");
     expect(result.success).toBe(true);

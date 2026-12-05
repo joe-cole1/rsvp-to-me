@@ -296,6 +296,7 @@ function hostEventRow(overrides = {}) {
     passwordHash: null,
     hostId: HOST_ID,
     slug: EVENT_SLUG,
+    rsvpEnabled: true,
     coHosts: [],
     ...overrides,
   };
@@ -1598,6 +1599,7 @@ describe("sendGuestInvitations", () => {
       id: EVENT_ID,
       hostId: HOST_ID,
       slug: EVENT_SLUG,
+      rsvpEnabled: true,
       coHosts: [],
     });
     mockUserFindFirst.mockResolvedValue(null);

@@ -154,7 +154,7 @@ describe("#847: registration and RSVP limits", () => {
 describe("#847: invitations, password attempts and destination proofs", () => {
   it.each([false, true])("preserves host+event limits (trusted proxy: %s)", async (trusted) => {
     if (trusted) proxy();
-    m.event.mockResolvedValue({ hostId: "host", slug: "party", coHosts: [] });
+    m.event.mockResolvedValue({ hostId: "host", slug: "party", rsvpEnabled: true, coHosts: [] });
     m.rate.mockImplementation(async (key: string) => ({
       success: key.startsWith("host-invite:ip:"),
     }));

@@ -120,6 +120,7 @@ const event = {
   id: EVENT,
   hostId: "host",
   slug: "party",
+  rsvpEnabled: true,
   coHosts: [],
   title: "Party",
   host: { name: "Host", email: "host@example.com" },
