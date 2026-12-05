@@ -92,3 +92,43 @@ describe("#962 message fallback language", () => {
     ]);
   });
 });
+
+// #981: a failed lookup falls back without writing the raw error, whose message
+// can carry personal data, to the logs.
+describe("#981 language lookup failures", () => {
+  const SECRET = "guest@example.com +15555550123 tok_live_abc123";
+
+  function captureConsole() {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    return { error, warn };
+  }
+
+  it.each([
+    ["event", "findUnique", () => (requestFor("party"), getRequestEventLocale())],
+    ["events", "findMany", () => eventFallbackLocales(["event-1"]).then((f) => f("event-1"))],
+  ] as const)("logs a %s fallback with frames but no message", async (source, method, run) => {
+    const { error, warn } = captureConsole();
+    const lookup = vi
+      .spyOn(db.event, method)
+      .mockRejectedValueOnce(new Error(`lookup failed for ${SECRET}`));
+    const result = await run();
+    expect(result === null || result === "en-US").toBe(true);
+    expect(error).not.toHaveBeenCalled();
+    const lines = warn.mock.calls.map((call) => JSON.parse(String(call[0])));
+    expect(lines).toEqual([
+      expect.objectContaining({
+        level: "warn",
+        message: "i18n.locale_fallback",
+        meta: expect.objectContaining({ source, error: "Error" }),
+      }),
+    ]);
+    expect(lines[0].meta.frames.length).toBeGreaterThan(0);
+    for (const fragment of SECRET.split(" ")) {
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(fragment);
+    }
+    lookup.mockRestore();
+    error.mockRestore();
+    warn.mockRestore();
+  });
+});

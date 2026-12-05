@@ -123,6 +123,14 @@ also excludes generated fixture tests.
   dashboard, and checks the serialized feeds for mixed polls, both toggle
   directions, legacy and deleted-poll rows, empty and spoofed retractions.
   Task `32b5bc8b`.
+- [#981 raw error logs](issue-981-raw-error-logs.test.ts) — a failing API route
+  printed its raw error after the request ID to keep the stack, and the site and
+  event language lookups printed theirs on fallback, so error messages holding
+  an email address, a phone number or a token reached the logs despite the
+  v2.2.0 promise. `safeErrorFields` now keeps only the name, the digest and up
+  to 10 stack frames, never the message or the stack's first line, for request
+  lines, `logSafe` and the language fallbacks. Captures every console channel
+  and checks that request ID, route, status and frames remain. Task `32b5bc8b`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and

@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
+import { logger, safeErrorFields } from "@/lib/logger";
 import { isLocale, type Locale } from "./config";
 import { getInstallationLocale } from "./installation";
 import { decodeEventSlugHeader, EVENT_SLUG_HEADER } from "./event-slug-header";
@@ -30,7 +31,8 @@ export const getRequestEventLocale = cache(async (): Promise<Locale | null> => {
     });
     return event && event.status !== "CANCELLED" ? eventLocale(event) : null;
   } catch (error) {
-    console.error("[i18n] Could not read the event language; using the site default:", error);
+    // Using the site default. The raw error can hold personal data (#981).
+    logger.warn("i18n.locale_fallback", { source: "event", ...safeErrorFields(error) });
     return null;
   }
 });
@@ -43,7 +45,7 @@ async function loadEventLocales(ids: string[]) {
       select: { id: true, uiLocale: true },
     });
   } catch (error) {
-    console.error("[i18n] Could not read event languages; using the site default:", error);
+    logger.warn("i18n.locale_fallback", { source: "events", ...safeErrorFields(error) });
     return [];
   }
 }

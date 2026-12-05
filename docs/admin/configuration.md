@@ -474,18 +474,29 @@ Log lines are JSON written to stdout. Lines tied to a request carry a top-level
   `status` and `durationMs` (time until the response started). Server errors
   (5xx) are logged at `error` and other responses at `info`. Successful
   `/api/health` checks are logged only at `debug`. If a route fails
-  unexpectedly, it answers with an empty 500 that still carries the request ID,
-  and the error's stack trace is printed after the ID in brackets, as Next.js
-  does for any unhandled error.
+  unexpectedly, it answers with an empty 500 that still carries the request ID.
+  Its `http.request` line adds the error's class name (`error`) and up to 10
+  stack frames (`frames`), and nothing else is printed for that failure.
 - **Pages and form actions** are logged only when they fail, as
   `http.request.error` with the route pattern, `routeType` (`render`, `action`,
-  `route` or `proxy`) and the error `digest` that Next.js also prints. Next.js
-  doesn't report their status or duration, so use your reverse proxy's access
-  log for those and match lines by request ID.
+  `route` or `proxy`), the error's class name, its stack frames and the error
+  `digest` that Next.js also prints. Next.js doesn't report their status or
+  duration, so use your reverse proxy's access log for those and match lines by
+  request ID.
 
-The JSON request lines never include the URL path, query string, error
-messages or request bodies, because these can contain tokens or personal
-details. Unhandled-error stack traces can, so treat logs as private.
+**What stays out of the logs.** Request lines never include the URL path, query
+string or request body. Error details are reduced to the class name, the
+Next.js digest and the stack frames (`at …` lines, which name code locations).
+The error message and the first line of the stack trace, which repeats the
+message, are never written, because they can hold an email address, a phone
+number or a token. The same rule covers swallowed background errors and the
+`i18n.locale_fallback` warning written when the site or event language can't be
+read.
+
+This guarantee covers the request, background-error and language log lines
+above. The database backup (`[backup]`), scheduler (`[cron-scheduler]`) and
+Redis connection (`[redis]`) messages still print raw errors, and Next.js's own
+console output is outside the app's control, so keep treating logs as private.
 
 ```json
 {
@@ -494,6 +505,25 @@ details. Unhandled-error stack traces can, so treat logs as private.
   "message": "http.request",
   "requestId": "6f1c2a7e-9a0d-4a8b-8f53-1a2b3c4d5e6f",
   "meta": { "method": "GET", "route": "/api/upload", "status": 200, "durationMs": 12.4 }
+}
+```
+
+A route that fails unexpectedly writes one line like this (frames shortened):
+
+```json
+{
+  "timestamp": "2026-12-02T10:15:05.034Z",
+  "level": "error",
+  "message": "http.request",
+  "requestId": "6f1c2a7e-9a0d-4a8b-8f53-1a2b3c4d5e6f",
+  "meta": {
+    "method": "POST",
+    "route": "/api/upload",
+    "status": 500,
+    "durationMs": 8.1,
+    "error": "TypeError",
+    "frames": ["at handler (/app/.next/server/app/api/upload/route.js:1:2345)"]
+  }
 }
 ```
 

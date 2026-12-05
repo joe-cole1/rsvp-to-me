@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { db } from "@/lib/db";
+import { logger, safeErrorFields } from "@/lib/logger";
 import {
   DEFAULT_LOCALE,
   INSTALLATION_LOCALE_KEY,
@@ -21,7 +22,8 @@ export const getInstallationLocale = cache(async (): Promise<Locale> => {
     });
     return resolveLocale(row?.value);
   } catch (error) {
-    console.error("[i18n] Could not read the installation language; using English:", error);
+    // Using English. The raw error can hold personal data (#981).
+    logger.warn("i18n.locale_fallback", { source: "installation", ...safeErrorFields(error) });
     return DEFAULT_LOCALE;
   }
 });

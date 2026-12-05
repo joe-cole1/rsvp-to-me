@@ -27,7 +27,12 @@ vi.mock("@/lib/clientIp", () => ({
   isTrustedIpConfigured: () => true,
   getClientIp: vi.fn().mockResolvedValue("203.0.113.7"),
 }));
-vi.mock("@/lib/logger", () => ({ logSafe: mockLogSafe, logger: {} }));
+// Only logSafe is under test; the rest of the logger stays real (#981: other
+// modules log through logger.warn and safeErrorFields).
+vi.mock("@/lib/logger", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/logger")>()),
+  logSafe: mockLogSafe,
+}));
 vi.mock("@/lib/activity", () => ({ logActivity: mockLogActivity, iconLabel: vi.fn() }));
 vi.mock("@/lib/db", () => ({
   db: {

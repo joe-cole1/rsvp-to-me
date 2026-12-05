@@ -119,7 +119,12 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   status, duration) and echoes the ID. `instrumentation.ts#onRequestError`
   logs page, action, route and Proxy failures through `logRequestError`.
   Request logs never contain the URL path, query, error message or body.
-  `lib/logger.ts` lifts a `requestId` meta field to the top level.
+  `lib/logger.ts` lifts a `requestId` meta field to the top level, and
+  `safeErrorFields` is the one way a caught error enters a log line (name,
+  digest, up to 10 stack frames; never the message or the stack's first line),
+  used by request logging, `logSafe` and the i18n language fallbacks (#981).
+  `lib/backup.ts`, `lib/cron-scheduler.ts` and `lib/redis.ts` still print raw
+  errors and are outside that guarantee.
 - `lib/csp.ts` is the shared CSP policy source of truth for the request-time
   nonce policy and the no-nonce fallback. It keeps the existing theme-safe
   inline styles and Cloudflare Turnstile source in both policies.
