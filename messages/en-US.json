@@ -254,7 +254,8 @@
         "checkQuestionnaireFields": "Check the highlighted fields.",
         "addressIncomplete": "Enter street address, city, and postal code.",
         "termsRequired": "Agree to the terms to continue.",
-        "invalidTermsUrl": "Enter a valid http:// or https:// link."
+        "invalidTermsUrl": "Enter a valid http:// or https:// link.",
+        "dormantRsvpsRsvpsOn": "Turn off Collect RSVPs before deleting dormant RSVPs."
       },
       "NotFound": {
         "title": "We couldn't find that page",
@@ -371,7 +372,14 @@
         "disableRsvpsMessage": "RSVP cards, the guest list, invitations, and automatic reminders will be hidden. Existing guest responses stay saved if you turn RSVPs back on later.",
         "disableRsvpsConfirm": "Turn off RSVPs",
         "infoOnlyActiveHint": "This event is info-only. Visitors can view event details, answer polls or questions, and post comments without RSVPing.",
-        "infoOnlyPreservedNotice": "This event is info-only. Existing RSVPs and invitations are hidden and will reappear if you turn RSVPs back on."
+        "infoOnlyPreservedNotice": "This event is info-only. Existing RSVPs and invitations are hidden and will reappear if you turn RSVPs back on.",
+        "deleteDormantRsvps": "Delete dormant RSVPs ({count})",
+        "deleteDormantRsvpsTitle": "Delete {count, plural, one {# dormant RSVP} other {# dormant RSVPs}}?",
+        "deleteDormantRsvpsMessage": "This permanently erases these guests' names, contact details, answers, plus-ones, poll votes and potluck claims; invitations are kept.",
+        "deleteDormantRsvpsConfirm": "Delete",
+        "deletingDormantRsvps": "Deleting…",
+        "dormantRsvpsDeleted": "{count, plural, one {Deleted # RSVP.} other {Deleted # RSVPs.}}",
+        "deleteDormantRsvpsFailed": "Couldn't delete the RSVPs. Try again."
       },
       "RemindersPanel": {
         "autoReminders": "Auto-Reminders",

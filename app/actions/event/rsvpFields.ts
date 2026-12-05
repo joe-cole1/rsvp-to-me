@@ -322,29 +322,21 @@ export async function submitQuestionnaireResponse(rawInput: unknown, captchaToke
   }
 
   const submission = await db.$transaction(async (tx) => {
-    const existing = userId
-      ? await tx.questionnaireSubmission.findUnique({
-          where: { eventId_userId: { eventId: event.id, userId } },
-          select: { id: true },
-        })
-      : await tx.questionnaireSubmission.findUnique({
-          where: { eventId_voterTokenHash: { eventId: event.id, voterTokenHash: voterTokenHash! } },
-          select: { id: true },
-        });
-
-    const record = existing
-      ? await tx.questionnaireSubmission.update({
-          where: { id: existing.id },
-          data: { respondentName },
-        })
-      : await tx.questionnaireSubmission.create({
-          data: {
-            eventId: event.id,
-            userId,
-            voterTokenHash,
-            respondentName,
-          },
-        });
+    // One native INSERT … ON CONFLICT on the respondent's unique key (#954 L1):
+    // a concurrent double-submit waits on the row lock and updates it instead
+    // of colliding on the constraint after a find-then-create.
+    const record = await tx.questionnaireSubmission.upsert({
+      where: userId
+        ? { eventId_userId: { eventId: event.id, userId } }
+        : { eventId_voterTokenHash: { eventId: event.id, voterTokenHash: voterTokenHash! } },
+      update: { respondentName },
+      create: {
+        eventId: event.id,
+        userId,
+        voterTokenHash,
+        respondentName,
+      },
+    });
 
     await tx.questionnaireAnswer.deleteMany({ where: { submissionId: record.id } });
     const entries = Object.entries(normalizedAnswers);

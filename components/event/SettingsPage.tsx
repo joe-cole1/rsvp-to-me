@@ -1203,6 +1203,7 @@ export function SettingsPage({
             rsvpEnabled={rsvpEnabled}
             setRsvpEnabled={setRsvpEnabled}
             existingRsvpCount={event.existingRsvpCount ?? 0}
+            dormantRsvpCount={event.dormantRsvpCount ?? 0}
             plusOneAllowed={plusOneAllowed}
             setPlusOneAllowed={setPlusOneAllowed}
             plusOneMax={plusOneMax}

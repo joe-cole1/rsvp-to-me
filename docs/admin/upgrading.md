@@ -1007,6 +1007,26 @@ ignore the `uiLocale` column and the `default_locale` row, and use English for
 anyone without a saved or browser language again. Leave both in place so an
 upgrade restores the chosen languages.
 
+### Query Indexes and Dormant RSVP Cleanup (#954)
+
+The `20261205120000_query_indexes` migration changes indexes only. It adds
+indexes on `PollVote.voterTokenHash`, `QuestionnaireAnswer.rsvpFieldId` and
+`RSVPAnswer.rsvpFieldId`, and drops `QuestionnaireSubmission_eventId_idx`,
+which the two unique keys on `QuestionnaireSubmission` already cover. No table,
+column or row changes, and no environment variable is required. The new indexes
+are built while the app starts; on large poll or questionnaire tables, allow a
+little longer for the first start.
+
+Hosts and co-hosts can now remove the RSVPs left on an info-only event from
+**Settings → RSVP options** (**Delete dormant RSVPs**), and can delete a single
+RSVP while RSVPs are off. See
+[Info-only events](../host/managing-rsvps.md#info-only-events-no-rsvps).
+
+Rolling back to an earlier version needs no database change: earlier images
+start on the migrated database (`prisma migrate deploy` reports no pending
+migrations) and do not depend on these indexes. Leave them in place; an upgrade
+skips the already-applied migration.
+
 ### If a Migration Fails
 
 If a migration fails on startup:

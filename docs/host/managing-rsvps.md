@@ -51,6 +51,8 @@ Under **Settings → RSVP options**, turn off **Collect RSVPs** to run your even
 - Any existing RSVPs or invitations stay saved in the database and reappear if you turn **Collect RSVPs** back on later (turning it off when responses exist asks for confirmation first).
 - Custom questions, polls, comments, info sections, and host updates remain available on the event page.
 
+To erase those saved RSVPs instead of keeping them, use **Delete dormant RSVPs** under **Collect RSVPs**. It appears only while RSVPs are off and some remain. After you confirm, it permanently removes each guest's RSVP with their contact details, answers to your questions, plus-ones, check-ins, and the poll votes and potluck claims made with that RSVP, so those potluck items become available again. Invitations are kept. This can't be undone, and turning **Collect RSVPs** back on won't bring the deleted RSVPs back.
+
 ## RSVP Statuses
 
 Guests respond **Going**, **Maybe**, or **No**. You can turn off the **Maybe** option per event if you only want a yes/no.

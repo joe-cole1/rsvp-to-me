@@ -1,8 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 
+import { deleteDormantRsvps } from "@/app/actions/event";
 import type { ResolvedTheme } from "@/lib/theme";
+import { Button } from "@/components/ui/Button";
+import { InlineAlert } from "@/components/ui/Feedback";
 import type { SettingsOverrides } from "./types";
 import { Section } from "./ui";
 import { Field, Input, Label, Select } from "@/components/ui/Field";
@@ -17,6 +21,7 @@ export function RsvpOptionsPanel({
   rsvpEnabled = true,
   setRsvpEnabled,
   existingRsvpCount = 0,
+  dormantRsvpCount = 0,
   plusOneAllowed,
   setPlusOneAllowed,
   plusOneMax,
@@ -48,6 +53,8 @@ export function RsvpOptionsPanel({
   rsvpEnabled?: boolean;
   setRsvpEnabled?: React.Dispatch<React.SetStateAction<boolean>>;
   existingRsvpCount?: number;
+  /** The event's RSVPs; while Collect RSVPs is off, the host may erase them. */
+  dormantRsvpCount?: number;
   plusOneAllowed: boolean;
   setPlusOneAllowed: React.Dispatch<React.SetStateAction<boolean>>;
   plusOneMax: number;
@@ -81,6 +88,30 @@ export function RsvpOptionsPanel({
   const translate = useTranslations("Ui.Event.RsvpOptionsPanel");
   const notifications = useTranslations("Ui.Notifications");
   const { confirm, dialog } = useConfirm(t);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletedCount, setDeletedCount] = useState<number | null>(null);
+
+  // #954: erase the RSVPs an info-only event no longer shows, behind a confirm.
+  const handleDeleteDormant = async () => {
+    const ok = await confirm({
+      title: translate("deleteDormantRsvpsTitle", { count: dormantRsvpCount }),
+      message: translate("deleteDormantRsvpsMessage"),
+      confirmLabel: translate("deleteDormantRsvpsConfirm"),
+    });
+    if (!ok) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const res = await deleteDormantRsvps(eventId);
+      if (res.success) setDeletedCount(res.count);
+      else setDeleteError(res.error);
+    } catch {
+      setDeleteError(translate("deleteDormantRsvpsFailed"));
+    } finally {
+      setDeleting(false);
+    }
+  };
   const group = {
     borderTop: `1px solid ${t.cardBorder}`,
     margin: "16px -20px 16px -20px",
@@ -119,11 +150,37 @@ export function RsvpOptionsPanel({
       )}
 
       {!rsvpEnabled ? (
-        <p style={hint}>
-          {existingRsvpCount > 0
-            ? translate("infoOnlyPreservedNotice")
-            : translate("infoOnlyActiveHint")}
-        </p>
+        <>
+          <p style={hint}>
+            {existingRsvpCount > 0
+              ? translate("infoOnlyPreservedNotice")
+              : translate("infoOnlyActiveHint")}
+          </p>
+          {dormantRsvpCount > 0 && deletedCount === null && (
+            <Button
+              theme={t}
+              variant="destructive"
+              type="button"
+              disabled={deleting}
+              onClick={handleDeleteDormant}
+              style={{ marginBottom: "12px" }}
+            >
+              {deleting
+                ? translate("deletingDormantRsvps")
+                : translate("deleteDormantRsvps", { count: dormantRsvpCount })}
+            </Button>
+          )}
+          {deleteError && (
+            <InlineAlert theme={t} style={{ marginBottom: "12px" }}>
+              {deleteError}
+            </InlineAlert>
+          )}
+          {deletedCount !== null && (
+            <InlineAlert theme={t} tone="success" style={{ marginBottom: "12px" }}>
+              {translate("dormantRsvpsDeleted", { count: deletedCount })}
+            </InlineAlert>
+          )}
+        </>
       ) : (
         <>
           <Field theme={t} label={translate("maxPlusOnesPerGuest")}>
