@@ -8,8 +8,6 @@ import {
   type Locale,
 } from "./config";
 
-export { INSTALLATION_LOCALE_KEY };
-
 /**
  * The language for visitors and recipients with no saved or browser choice.
  * A missing, unsupported or unreadable value falls back to English, so a

@@ -2,12 +2,13 @@ import "server-only";
 import type { z } from "zod";
 import type { Prisma } from "@/app/generated/prisma/client";
 import type { AddRsvpSchema, UpdateRsvpSchema } from "@/lib/schemas";
-import type { sendRsvpConfirmationEmail, sendHostRsvpAlertEmail } from "@/lib/email";
+import type { sendHostRsvpAlertEmail } from "@/lib/email";
+import type { ConfirmationMessage } from "@/lib/notifications/types";
 import { db } from "@/lib/db";
 import { withEventCapacityLock } from "@/lib/capacityLock";
 import { resolveEventAccess } from "@/lib/eventAccess";
 import { normalizePhone, matchesSmsPhone } from "@/lib/phone";
-import { resolveLocale, type Locale } from "@/i18n/config";
+import type { Locale } from "@/i18n/config";
 import { notifyRsvp, notifyHostAlert } from "@/lib/notifications/service";
 import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
@@ -237,10 +238,14 @@ function sendHostRsvpAlerts(
   })().catch(logSafe(source));
 }
 
-/** Guest RSVP confirmation (with the edit link) to each contact the RSVP has. */
+/**
+ * Guest RSVP confirmation (with the edit link) to each contact the RSVP has. Each
+ * copy is in its recipient's language: their saved choice, else this request's
+ * browser language, else the event's or the site's.
+ */
 function sendRsvpConfirmations(
   rsvpId: string,
-  opts: Parameters<typeof sendRsvpConfirmationEmail>[1],
+  opts: ConfirmationMessage["options"],
   source: string,
   browserLocale?: Locale | null
 ) {
@@ -262,7 +267,6 @@ function notifyResponse(
     plusOneCount: number;
     note: string | null;
   },
-  locale: string | null | undefined,
   firstResponse: boolean,
   browserLocale?: Locale | null
 ) {
@@ -279,7 +283,6 @@ function notifyResponse(
   sendRsvpConfirmations(
     rsvp.id,
     {
-      locale: resolveLocale(locale, browserLocale ?? undefined),
       guestName: rsvp.guestName,
       eventTitle: event.title,
       eventSlug: event.slug,
@@ -362,14 +365,14 @@ export async function createGuestRsvp(
     const matches = resolved.flatMap((item) => (item.rsvp ? [item.rsvp] : []));
     if (new Set(matches.map((row) => row.id)).size > 1) return failure("rsvpUsePrivateLink");
     const invited = matches[0];
-    let user: { id: string; preferredLocale: string | null } | null = null;
+    let user: { id: string } | null = null;
     if (!invited && (data.guestEmail || data.guestPhone)) {
       const contact = data.guestEmail ? { email: data.guestEmail } : { phone: data.guestPhone! };
       user = await tx.user.upsert({
         where: contact,
         create: { ...contact, name: data.guestName },
         update: {},
-        select: { id: true, preferredLocale: true },
+        select: { id: true },
       });
     }
     const fields = {
@@ -420,17 +423,10 @@ export async function createGuestRsvp(
       rsvp,
       fields,
       invited: !!invited,
-      locale: user?.preferredLocale,
     };
   });
   if (!result.success) return result;
-  notifyResponse(
-    result.event,
-    { ...result.rsvp, ...result.fields },
-    result.locale,
-    true,
-    request.browserLocale
-  );
+  notifyResponse(result.event, { ...result.rsvp, ...result.fields }, true, request.browserLocale);
   return {
     success: true as const,
     id: result.rsvp.id,
@@ -456,7 +452,6 @@ export async function updateGuestRsvp(
       where: { editToken },
       include: {
         checkIn: { select: { id: true } },
-        user: { select: { preferredLocale: true } },
         plusOneGuests: { orderBy: { order: "asc" } },
         event: { select: eventSelect },
       },
@@ -522,12 +517,6 @@ export async function updateGuestRsvp(
       saved.guestName
     ).catch(logSafe("guestRSVP"));
   }
-  notifyResponse(
-    rsvp.event,
-    saved,
-    rsvp.user?.preferredLocale,
-    firstResponse,
-    request.browserLocale
-  );
+  notifyResponse(rsvp.event, saved, firstResponse, request.browserLocale);
   return { success: true as const, rsvpId: rsvp.id, slug: rsvp.event.slug };
 }

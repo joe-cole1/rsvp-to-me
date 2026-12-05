@@ -116,6 +116,20 @@ function asGuest() {
   mockGetSession.mockResolvedValue({ userId: GUEST_ID, email: "guest@example.com" });
 }
 
+// The event fields castVote and addPollOption select with a poll.
+function pollEventRow() {
+  return {
+    id: EVENT_ID,
+    hostId: HOST_ID,
+    slug: EVENT_SLUG,
+    status: "PUBLISHED",
+    visibility: "PUBLIC",
+    passwordHash: null,
+    rsvpEnabled: true,
+    coHosts: [],
+  };
+}
+
 function hostEventRow(overrides = {}) {
   return { hostId: HOST_ID, slug: EVENT_SLUG, rsvpEnabled: true, coHosts: [], ...overrides };
 }
@@ -224,11 +238,8 @@ describe("castVote", () => {
       eventId: EVENT_ID,
       multiChoice: false,
       hideVoters: false,
-      event: {
-        hostId: HOST_ID,
-        slug: EVENT_SLUG,
-        coHosts: [],
-      },
+      requireRsvp: true,
+      event: pollEventRow(),
     });
     mockPollOptionFindUnique.mockResolvedValue({ id: "option-1", text: "Pizza" });
   });
@@ -319,11 +330,8 @@ describe("castVote", () => {
       id: "poll-1",
       eventId: EVENT_ID,
       multiChoice: true,
-      event: {
-        hostId: HOST_ID,
-        slug: EVENT_SLUG,
-        coHosts: [],
-      },
+      requireRsvp: true,
+      event: pollEventRow(),
     });
 
     const result = await castVote("poll-1", "option-1", "Host Person", true);
@@ -364,11 +372,8 @@ describe("castVote", () => {
       eventId: EVENT_ID,
       multiChoice: false,
       hideVoters: true,
-      event: {
-        hostId: HOST_ID,
-        slug: EVENT_SLUG,
-        coHosts: [],
-      },
+      requireRsvp: true,
+      event: pollEventRow(),
     });
 
     const result = await castVote("poll-1", "option-1", "Host Person", true);
@@ -392,11 +397,8 @@ describe("addPollOption", () => {
       id: "poll-1",
       eventId: EVENT_ID,
       allowGuestsToAdd: true,
-      event: {
-        hostId: HOST_ID,
-        slug: EVENT_SLUG,
-        coHosts: [],
-      },
+      requireRsvp: true,
+      event: pollEventRow(),
     });
     mockPollOptionFindFirst.mockResolvedValue(null); // No existing duplicate option
     mockPollOptionCreate.mockResolvedValue({ id: "option-new" });
@@ -468,11 +470,8 @@ describe("addPollOption", () => {
       id: "poll-1",
       eventId: EVENT_ID,
       allowGuestsToAdd: false,
-      event: {
-        hostId: HOST_ID,
-        slug: EVENT_SLUG,
-        coHosts: [],
-      },
+      requireRsvp: true,
+      event: pollEventRow(),
     });
 
     mockGetSession.mockResolvedValue(null);

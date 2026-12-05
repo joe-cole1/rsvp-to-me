@@ -33,6 +33,27 @@ async function enforceOpenPollAccess(
   }
 }
 
+/**
+ * A non-host's standing on a poll: whether it needs an RSVP, and the approved RSVP
+ * that the guest's secret edit token proves (SEC-24), if any. An open poll checks
+ * the event's publication and access gate first, because an RSVP identity never
+ * replaces it. Info-only events ignore the credentials of dormant RSVPs.
+ */
+async function guestPollAccess(
+  poll: {
+    eventId: string;
+    requireRsvp: boolean;
+    event: GateEvent & { slug: string; status: string; rsvpEnabled: boolean };
+  },
+  guestEditToken?: string
+) {
+  const requireRsvp = poll.event.rsvpEnabled && poll.requireRsvp;
+  const activeGuestToken = poll.event.rsvpEnabled ? guestEditToken : undefined;
+  if (!requireRsvp) await enforceOpenPollAccess(poll.event, activeGuestToken);
+  const rsvp = await findApprovedGuestByToken(activeGuestToken, poll.eventId);
+  return { requireRsvp, rsvp };
+}
+
 async function enforcePollVoteRateLimit(eventId: string) {
   const rlKey = isTrustedIpConfigured()
     ? `poll-vote:${eventId}:${await getClientIp()}`
@@ -165,7 +186,6 @@ export async function castVote(
   const session = await getSession();
   const isHost = isHostOrCohost(session, poll.event);
 
-  const requireRsvp = poll.event.rsvpEnabled !== false && poll.requireRsvp !== false;
   let rsvpId: string | null = null;
   let userId: string | null = null;
   let voterTokenHash: string | null = null;
@@ -178,13 +198,9 @@ export async function castVote(
     voterName = user?.name || "Host";
     userId = session!.userId;
   } else {
-    // An RSVP identity never replaces an open poll's publication/access gate.
-    // Info-only events must ignore credentials belonging to dormant RSVPs.
-    const activeGuestToken = poll.event.rsvpEnabled === false ? undefined : guestEditToken;
-    if (!requireRsvp) await enforceOpenPollAccess(poll.event, activeGuestToken);
-    // SEC-24: authorize by secret editToken; the voter name is the RSVP's,
-    // never the client-supplied one (both rsvpId and guestName are public).
-    const rsvp = await findApprovedGuestByToken(activeGuestToken, poll.eventId);
+    // SEC-24: the voter name is the RSVP's, never the client-supplied one (both
+    // rsvpId and guestName are public).
+    const { requireRsvp, rsvp } = await guestPollAccess(poll, guestEditToken);
     if (rsvp) {
       if (requireRsvp) {
         if (!rsvp.responded || (rsvp.status !== "GOING" && rsvp.status !== "MAYBE")) {
@@ -315,11 +331,8 @@ export async function addPollOption(
 
   if (!isHost) {
     if (!poll.allowGuestsToAdd) throw new Error(await eventActionMessage("guestOptionsDisabled"));
-    const requireRsvp = poll.event.rsvpEnabled !== false && poll.requireRsvp !== false;
-    const activeGuestToken = poll.event.rsvpEnabled === false ? undefined : guestEditToken;
-    if (!requireRsvp) await enforceOpenPollAccess(poll.event, activeGuestToken);
-    // SEC-24: authorize by secret editToken; the creator name is the RSVP's.
-    const rsvp = await findApprovedGuestByToken(activeGuestToken, poll.eventId);
+    // SEC-24: the creator name is the RSVP's.
+    const { requireRsvp, rsvp } = await guestPollAccess(poll, guestEditToken);
     if (requireRsvp) {
       if (!rsvp || !rsvp.responded || (rsvp.status !== "GOING" && rsvp.status !== "MAYBE")) {
         throw new Error(await eventActionMessage("approvedRsvpRequired"));

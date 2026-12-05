@@ -2,8 +2,9 @@
 
 import { useTranslations } from "next-intl";
 import type { ResolvedTheme } from "@/lib/theme";
-import { isLocale, locales, menuLocales, type Locale } from "@/i18n/config";
+import { isLocale, locales, type Locale } from "@/i18n/config";
 import { Field, Select } from "@/components/ui/Field";
+import { LocaleOptions } from "@/components/ui/LocaleOptions";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { Section } from "./ui";
 
@@ -57,11 +58,7 @@ export function LanguagePanel({
           style={{ width: "100%", maxWidth: "320px" }}
         >
           <option value={SITE_DEFAULT}>{optionName(null)}</option>
-          {menuLocales.map((locale) => (
-            <option key={locale} value={locale} lang={locale}>
-              {locales[locale].nativeName}
-            </option>
-          ))}
+          <LocaleOptions />
         </Select>
       </Field>
       {failure && (

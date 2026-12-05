@@ -9,7 +9,8 @@ import { AppCard } from "@/components/ui/AppPrimitives";
 import { APP_SHELL_THEME as T } from "@/lib/theme";
 import { Button, buttonProps } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
-import { locales, menuLocales, resolveLocale, type Locale } from "@/i18n/config";
+import { resolveLocale, type Locale } from "@/i18n/config";
+import { LocaleOptions } from "@/components/ui/LocaleOptions";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 
@@ -117,11 +118,7 @@ export default function SetupForm({ configured }: { configured: boolean }) {
                     disabled={pending}
                     style={{ width: "100%" }}
                   >
-                    {menuLocales.map((locale) => (
-                      <option key={locale} value={locale} lang={locale}>
-                        {locales[locale].nativeName}
-                      </option>
-                    ))}
+                    <LocaleOptions />
                   </Select>
                 </Field>
                 {error && (

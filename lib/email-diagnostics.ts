@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { AttemptOutcome } from "./notifications/types";
 
-const KEY = "email:{diagnostics:v1}";
+// A capped list, newest first: at most LIMIT rows, and the key expires TTL after the
+// latest attempt. Reads also drop rows older than TTL.
+const KEY = "email:{diagnostics:v2}";
 const LIMIT = 200;
 const TTL_SECONDS = 86_400;
 const REDIS_DEADLINE_MS = 750;
@@ -23,22 +25,6 @@ export type EmailDiagnosticCategory = EmailDiagnostic["category"];
 export type EmailDiagnosticReason = NonNullable<EmailDiagnostic["reason"]>;
 export type EmailDiagnosticHistory =
   { available: true; entries: EmailDiagnostic[] } | { available: false };
-
-// Give each payload its own deadline and evict excess rows across all app processes.
-const STORE_ATTEMPT = `
-  redis.call("SET", KEYS[2], ARGV[3], "PXAT", ARGV[4])
-  redis.call("ZADD", KEYS[1], ARGV[1], ARGV[2])
-  redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", ARGV[5])
-  local extra = -tonumber(ARGV[6]) - 1
-  local removed = redis.call("ZRANGE", KEYS[1], 0, extra)
-  redis.call("ZREMRANGEBYRANK", KEYS[1], 0, extra)
-  for _, id in ipairs(removed) do
-    redis.call("DEL", KEYS[1] .. ":" .. id)
-  end
-  redis.call("PEXPIREAT", KEYS[1], ARGV[4], "NX")
-  redis.call("PEXPIREAT", KEYS[1], ARGV[4], "GT")
-  return 1
-`;
 
 async function withRedis<T>(
   operation: (
@@ -70,10 +56,9 @@ export function startEmailDiagnostic(
     const [first] = statuses;
     if (!first) return;
     const outcome = statuses.size > 1 ? "partial" : first;
-    const at = Date.now();
     const entry: EmailDiagnostic = {
       id: randomUUID(),
-      at,
+      at: Date.now(),
       elapsedMs: Math.round(performance.now() - started),
       category,
       provider,
@@ -85,17 +70,12 @@ export function startEmailDiagnostic(
           : undefined,
     };
     void withRedis((client) =>
-      client.eval(STORE_ATTEMPT, {
-        keys: [KEY, `${KEY}:${entry.id}`],
-        arguments: [
-          String(at),
-          entry.id,
-          JSON.stringify(entry),
-          String(at + TTL_SECONDS * 1000),
-          String(at - TTL_SECONDS * 1000),
-          String(LIMIT),
-        ],
-      })
+      client
+        .multi()
+        .lPush(KEY, JSON.stringify(entry))
+        .lTrim(KEY, 0, LIMIT - 1)
+        .pExpire(KEY, TTL_SECONDS * 1000)
+        .exec()
     ).catch(() => {
       // Diagnostics are optional and must never change the delivery outcome.
     });
@@ -104,18 +84,14 @@ export function startEmailDiagnostic(
 
 export async function recentEmailDiagnostics(): Promise<EmailDiagnosticHistory> {
   try {
-    const rows = await withRedis(async (client) => {
-      const ids = await client.zRange(KEY, 0, LIMIT - 1, { REV: true });
-      return ids.length ? client.mGet(ids.map((id) => `${KEY}:${id}`)) : [];
-    });
+    const rows = await withRedis((client) => client.lRange(KEY, 0, LIMIT - 1));
     if (!rows) return { available: false };
-    const cutoff = Date.now() - TTL_SECONDS * 1000;
+    const now = Date.now();
+    const cutoff = now - TTL_SECONDS * 1000;
     const entries = rows.flatMap((row) => {
       try {
-        const entry = row === null ? null : entrySchema.safeParse(JSON.parse(row));
-        return entry?.success && entry.data.at > cutoff && entry.data.at <= Date.now()
-          ? [entry.data]
-          : [];
+        const entry = entrySchema.safeParse(JSON.parse(row));
+        return entry.success && entry.data.at > cutoff && entry.data.at <= now ? [entry.data] : [];
       } catch {
         return [];
       }

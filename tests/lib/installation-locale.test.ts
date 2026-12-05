@@ -4,12 +4,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 const { findUnique, upsert } = vi.hoisted(() => ({ findUnique: vi.fn(), upsert: vi.fn() }));
 vi.mock("@/lib/db", () => ({ db: { systemConfig: { findUnique, upsert } } }));
-import { resolveLocale } from "@/i18n/config";
-import {
-  getInstallationLocale,
-  INSTALLATION_LOCALE_KEY,
-  saveInstallationLocale,
-} from "@/i18n/installation";
+import { INSTALLATION_LOCALE_KEY, resolveLocale } from "@/i18n/config";
+import { getInstallationLocale, saveInstallationLocale } from "@/i18n/installation";
 import { groupRecipientsByLocale } from "@/emails/recipients";
 
 describe("installation default language", () => {

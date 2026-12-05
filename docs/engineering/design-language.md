@@ -300,7 +300,7 @@ settings remain on their existing configuration surfaces.
 
 **Language choice** (#962). One labeled `Select` per language setting, listing each
 language by its native name in the registry's menu order (`menuLocales`), each option
-marked with its own `lang`. A setting that can follow a broader default starts with that
+marked with its own `lang`: `LocaleOptions` in `components/ui/LocaleOptions.tsx` renders them. A setting that can follow a broader default starts with that
 default as its first option, named with the language it currently gives ("Site default
 (Español)"); it is stored as no value, so it keeps following later changes. The hint names
 the language people will actually get and says that anyone who chose a language keeps it.

@@ -160,7 +160,17 @@ describe("SEC-24: guest actions authorize by secret editToken, not public rsvpId
       multiChoice: false,
       hideVoters: true,
       locked: false,
-      event: { hostId: "host-1", slug: "party", coHosts: [] },
+      requireRsvp: true,
+      event: {
+        id: EVENT_ID,
+        hostId: "host-1",
+        slug: "party",
+        status: "PUBLISHED",
+        visibility: "PUBLIC",
+        passwordHash: null,
+        rsvpEnabled: true,
+        coHosts: [],
+      },
     });
     mockPollOptionFindUnique.mockResolvedValue({ id: "opt-1", text: "Pizza" });
     mockRsvpFindFirst.mockResolvedValue({

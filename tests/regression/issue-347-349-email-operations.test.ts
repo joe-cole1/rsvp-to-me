@@ -8,11 +8,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { sendRenderedEmail, testEmailConfig, verifySavedSmtp } from "@/lib/email";
 import { recentEmailDiagnostics, startEmailDiagnostic } from "@/lib/email-diagnostics";
 
-const { config, redis, getReadyRedisClient } = vi.hoisted(() => ({
-  config: {} as Record<string, string>,
-  redis: { eval: vi.fn(), zRange: vi.fn(), mGet: vi.fn() },
-  getReadyRedisClient: vi.fn(),
-}));
+// A Redis double for the diagnostics list: `ops` records each queued command.
+const { config, redis, ops, getReadyRedisClient } = vi.hoisted(() => {
+  const ops: unknown[][] = [];
+  const redis = { exec: vi.fn(), lRange: vi.fn(), multi: () => chain };
+  const chain = {
+    lPush: (...args: unknown[]) => (ops.push(["lPush", ...args]), chain),
+    lTrim: (...args: unknown[]) => (ops.push(["lTrim", ...args]), chain),
+    pExpire: (...args: unknown[]) => (ops.push(["pExpire", ...args]), chain),
+    exec: () => redis.exec(),
+  };
+  return { config: {} as Record<string, string>, redis, ops, getReadyRedisClient: vi.fn() };
+});
+const stored = () =>
+  ops.flatMap(([command, , value]) => (command === "lPush" ? [JSON.parse(value as string)] : []));
 vi.mock("@/lib/config", () => ({ getSystemConfigMap: async () => config }));
 vi.mock("@/lib/redis", () => ({ getReadyRedisClient }));
 vi.mock("@/lib/worker-email", async () =>
@@ -25,6 +34,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   for (const key of Object.keys(config)) delete config[key];
+  ops.length = 0;
 });
 
 describe("email operations", () => {
@@ -51,9 +61,15 @@ describe("email operations", () => {
       "https://mailer.example.com/send",
       expect.objectContaining({ method: "POST" })
     );
-    await vi.waitFor(() => expect(redis.eval).toHaveBeenCalledOnce());
-    const payload = redis.eval.mock.calls[0][1].arguments[2];
-    expect(JSON.parse(payload)).toEqual({
+    await vi.waitFor(() => expect(redis.exec).toHaveBeenCalledOnce());
+    // One list entry per attempt, capped at 200 rows, kept for 24 hours.
+    expect(ops.map(([command, , ...args]) => [command, ...args])).toEqual([
+      ["lPush", expect.any(String)],
+      ["lTrim", 0, 199],
+      ["pExpire", 86_400_000],
+    ]);
+    const [entry] = stored();
+    expect(entry).toEqual({
       id: expect.any(String),
       at: expect.any(Number),
       elapsedMs: expect.any(Number),
@@ -61,27 +77,23 @@ describe("email operations", () => {
       provider: "cloudflare",
       outcome: "accepted",
     });
-    redis.zRange.mockResolvedValue([JSON.parse(payload).id, "expired", "invalid"]);
-    redis.mGet.mockResolvedValue([
-      JSON.stringify({ ...JSON.parse(payload), raw: "private provider metadata" }),
-      JSON.stringify({ ...JSON.parse(payload), at: Date.now() - 86_400_001 }),
+    redis.lRange.mockResolvedValue([
+      JSON.stringify({ ...entry, raw: "private provider metadata" }),
+      JSON.stringify({ ...entry, at: Date.now() - 86_400_001 }),
       "broken",
     ]);
-    expect(await recentEmailDiagnostics()).toEqual({
-      available: true,
-      entries: [JSON.parse(payload)],
-    });
+    expect(await recentEmailDiagnostics()).toEqual({ available: true, entries: [entry] });
   });
 
   it("records a mixed provider submission as one row and reports an unavailable store", async () => {
     getReadyRedisClient.mockReturnValue({ withCommandOptions: () => redis });
-    redis.eval.mockRejectedValue(new Error("private Redis error"));
+    redis.exec.mockRejectedValue(new Error("private Redis error"));
     const finish = startEmailDiagnostic("event", "smtp");
     expect(() =>
       finish([{ status: "accepted" }, { status: "failed", reason: "rejected" }])
     ).not.toThrow();
-    await vi.waitFor(() => expect(redis.eval).toHaveBeenCalledOnce());
-    expect(JSON.parse(redis.eval.mock.calls[0][1].arguments[2])).toMatchObject({
+    await vi.waitFor(() => expect(redis.exec).toHaveBeenCalledOnce());
+    expect(stored()[0]).toMatchObject({
       outcome: "partial",
       reason: "rejected",
     });
@@ -109,8 +121,8 @@ describe("email operations", () => {
     await expect(
       sendRenderedEmail({ to: "guest@example.com", subject: "subject", html: "body" })
     ).rejects.toMatchObject({ outcome: { status: "failed", reason: "rejected" } });
-    await vi.waitFor(() => expect(redis.eval).toHaveBeenCalledTimes(2));
-    expect(redis.eval.mock.calls.map((call) => JSON.parse(call[1].arguments[2]))).toMatchObject([
+    await vi.waitFor(() => expect(redis.exec).toHaveBeenCalledTimes(2));
+    expect(stored()).toMatchObject([
       { category: "host_test", provider: "cloudflare", outcome: "failed", reason: "rejected" },
       { category: "host_test", provider: "smtp", outcome: "failed", reason: "rejected" },
     ]);
