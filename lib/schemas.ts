@@ -3,6 +3,7 @@ import { MIN_CARD_OPACITY } from "@/lib/theme";
 import { z } from "zod";
 import { maxCodeUnits, minCodeUnits } from "@/lib/string-length";
 import { isLocale } from "@/i18n/config";
+import { RSVP_FIELD_TYPES } from "@/lib/rsvp-fields";
 
 // SEC-36: host-supplied URLs (event virtual link, info-section links) are
 // rendered into guest-facing <a href>, so a javascript:/data: URI would execute
@@ -232,7 +233,7 @@ export const PotluckClaimSchema = z.object({
 export const RsvpFieldSchema = z.object({
   label: ShortText,
   description: z.string().trim().check(maxCodeUnits(500)).nullable().optional().or(z.literal("")),
-  fieldType: z.enum(["TEXT", "TEXTAREA", "SELECT", "CHECKBOX", "PHONE", "ADDRESS", "TERMS"]),
+  fieldType: z.enum(RSVP_FIELD_TYPES),
   required: z.boolean(),
   goingOnly: z.boolean().optional().default(false),
   options: z.string().check(maxCodeUnits(25000)).nullable().optional(),
@@ -241,9 +242,7 @@ export const RsvpFieldSchema = z.object({
 export const UpdateRsvpFieldSchema = z.object({
   label: ShortText.optional(),
   description: z.string().trim().check(maxCodeUnits(500)).nullable().optional().or(z.literal("")),
-  fieldType: z
-    .enum(["TEXT", "TEXTAREA", "SELECT", "CHECKBOX", "PHONE", "ADDRESS", "TERMS"])
-    .optional(),
+  fieldType: z.enum(RSVP_FIELD_TYPES).optional(),
   required: z.boolean().optional(),
   goingOnly: z.boolean().optional(),
   options: z.string().check(maxCodeUnits(25000)).nullable().optional(),

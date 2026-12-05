@@ -19,7 +19,6 @@ import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 import { getOrCreatePollVoterTokenHash } from "@/lib/poll-voter-token";
 import {
-  parseTermsFieldConfig,
   serializeTermsFieldConfig,
   validateRsvpFieldAnswer,
   type RsvpFieldTypeValue,
@@ -35,14 +34,41 @@ async function normalizeTermsOptions(
   try {
     parsedJson = JSON.parse(rawOptions);
   } catch {
-    const config = parseTermsFieldConfig(rawOptions);
-    return serializeTermsFieldConfig(config);
+    // #953: plain text is the terms themselves, not something to discard.
+    return serializeTermsFieldConfig({ text: rawOptions });
   }
   const checked = TermsConfigSchema.safeParse(parsedJson);
   if (!checked.success) {
     throw new Error(await eventActionMessage("invalidTermsUrl"));
   }
   return serializeTermsFieldConfig(checked.data);
+}
+
+/** A JSON list of choices; older one-per-line text still counts. Anything else is no list. */
+function normalizeChoiceOptions(rawOptions: string | null | undefined): string | null {
+  if (!rawOptions) return null;
+  let choices: unknown[];
+  try {
+    const parsed: unknown = JSON.parse(rawOptions);
+    if (!Array.isArray(parsed)) return null;
+    choices = parsed;
+  } catch {
+    choices = rawOptions.split("\n");
+  }
+  const list = choices.flatMap((choice) =>
+    typeof choice === "string" && choice.trim() ? [choice.trim()] : []
+  );
+  return list.length ? JSON.stringify(list) : null;
+}
+
+/** #953: options always match the field type, so one type's config never leaks into another. */
+async function normalizeFieldOptions(
+  fieldType: RsvpFieldTypeValue,
+  rawOptions: string | null | undefined
+): Promise<string | null> {
+  if (fieldType === "TERMS") return normalizeTermsOptions(rawOptions);
+  if (fieldType === "SELECT" || fieldType === "CHECKBOX") return normalizeChoiceOptions(rawOptions);
+  return null;
 }
 
 export async function addRsvpField(
@@ -61,12 +87,7 @@ export async function addRsvpField(
   const parsed = RsvpFieldSchema.parse(data);
   const event = await assertHostOrCohost(eventId);
   await assertCaptcha("rsvp_field", captchaToken);
-  const options =
-    parsed.fieldType === "TERMS"
-      ? await normalizeTermsOptions(parsed.options)
-      : parsed.fieldType === "SELECT" || parsed.fieldType === "CHECKBOX"
-        ? (parsed.options ?? null)
-        : null;
+  const options = await normalizeFieldOptions(parsed.fieldType, parsed.options);
   const field = await db.rSVPField.create({
     data: {
       eventId,
@@ -104,30 +125,38 @@ export async function updateRsvpField(
   if (!field) throw new Error(await eventActionMessage("forbidden"));
   await assertHostOrCohost(field.eventId);
   await assertCaptcha("rsvp_field", captchaToken);
-  const effectiveType = parsed.fieldType ?? field.fieldType;
-  let nextOptions: string | null | undefined = undefined;
-  if (parsed.options !== undefined) {
-    nextOptions =
-      effectiveType === "TERMS"
-        ? await normalizeTermsOptions(parsed.options)
-        : parsed.options || null;
+  const typeChanged = parsed.fieldType !== undefined && parsed.fieldType !== field.fieldType;
+  // #953: re-check options against the (new) type whenever either changes. Other
+  // edits leave stored options alone, so an old value never blocks a label change.
+  const nextOptions =
+    typeChanged || parsed.options !== undefined
+      ? await normalizeFieldOptions(
+          parsed.fieldType ?? field.fieldType,
+          parsed.options !== undefined ? parsed.options : field.options
+        )
+      : undefined;
+  const changes = {
+    ...(parsed.label !== undefined && { label: parsed.label }),
+    ...(parsed.description !== undefined && { description: parsed.description || null }),
+    ...(parsed.required !== undefined && { required: parsed.required }),
+    ...(parsed.goingOnly !== undefined && { goingOnly: parsed.goingOnly }),
+    ...(nextOptions !== undefined && { options: nextOptions }),
+    ...(typeChanged && { fieldType: parsed.fieldType }),
+  };
+  if (typeChanged) {
+    // #953: stored answers are read by type, so the type is fixed once anyone has
+    // answered. One conditional update, so an answer saved meanwhile still wins.
+    const { count } = await db.rSVPField.updateMany({
+      where: { id: fieldId, answers: { none: {} }, questionnaireAnswers: { none: {} } },
+      data: changes,
+    });
+    if (count === 0) throw new Error(await eventActionMessage("fieldTypeLocked"));
+  } else {
+    await db.rSVPField.update({ where: { id: fieldId }, data: changes });
   }
-  await db.rSVPField.update({
-    where: { id: fieldId },
-    data: {
-      ...(parsed.label !== undefined && { label: parsed.label }),
-      ...(parsed.description !== undefined && { description: parsed.description || null }),
-      ...(parsed.required !== undefined && { required: parsed.required }),
-      ...(parsed.goingOnly !== undefined && { goingOnly: parsed.goingOnly }),
-      ...(nextOptions !== undefined && { options: nextOptions }),
-      ...(parsed.fieldType !== undefined && {
-        fieldType: parsed.fieldType,
-      }),
-    },
-  });
   revalidatePath(`/e/${field.event.slug}/settings`);
   revalidatePath(`/e/${field.event.slug}`);
-  return { success: true };
+  return { success: true, options: nextOptions };
 }
 
 export async function deleteRsvpField(fieldId: string) {

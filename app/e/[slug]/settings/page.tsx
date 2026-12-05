@@ -37,7 +37,10 @@ export default async function EventSettingsRoute(props: PageProps<"/e/[slug]/set
       coHostInvitations: {
         orderBy: { createdAt: "asc" },
       },
-      rsvpFields: { orderBy: { order: "asc" } },
+      rsvpFields: {
+        orderBy: { order: "asc" },
+        include: { _count: { select: { answers: true, questionnaireAnswers: true } } },
+      },
       questionnaireSubmissions: {
         orderBy: { createdAt: "asc" },
         include: { answers: { select: { rsvpFieldId: true, value: true } } },
@@ -122,6 +125,11 @@ export default async function EventSettingsRoute(props: PageProps<"/e/[slug]/set
 
   const settingsEvent = {
     ...event,
+    // #953: a question's type is locked once anyone has answered it.
+    rsvpFields: event.rsvpFields.map(({ _count, ...field }) => ({
+      ...field,
+      hasAnswers: _count.answers + _count.questionnaireAnswers > 0,
+    })),
     existingRsvpCount: (event._count?.rsvps ?? 0) + (event._count?.invitations ?? 0),
     questionnaireResponses,
   };

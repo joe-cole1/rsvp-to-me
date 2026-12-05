@@ -90,6 +90,8 @@ const settingsEvent = {
   hostId: OWNER,
   coHosts: [{ user: { id: COHOST, name: null, email: null } }],
   theme: null,
+  // The settings query always includes the event's questions (#953 reads their answer counts).
+  rsvpFields: [],
 };
 
 const guestsEvent = {

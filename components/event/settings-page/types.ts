@@ -28,6 +28,8 @@ export type RsvpFieldEntry = {
   goingOnly?: boolean;
   options: string | null;
   order: number;
+  /** #953: guests have answered, so the type is locked. */
+  hasAnswers?: boolean;
 };
 
 export type PollOptionEntry = {

@@ -73,6 +73,13 @@ also excludes generated fixture tests.
   bypass info-only access/CAPTCHA/rate limits; all guest open-poll mutations
   enforce publication/password gates, while valid guests and organizers retain
   access. Write-ins do not create an unused voter cookie. Task `b3654028`.
+- [#953 questionnaire options](issue-953-questionnaire-field-options.integration.ts)
+  (loaded by `tests/integration/actions/questionnaire-field-options.test.ts`;
+  the disabled type picker is in `tests/components/QuestionnairePanel.test.tsx`) —
+  a type change kept the old type's options (terms JSON became a dropdown
+  choice, a crafted link skipped the terms check), plain-text terms were dropped,
+  and a type could change after guests answered. Options now follow the type, and
+  the type is locked once an RSVP or questionnaire answer exists. Task `930b3812`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and

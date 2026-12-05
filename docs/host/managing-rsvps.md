@@ -118,6 +118,7 @@ Add your own questions to the RSVP form (dietary needs, mailing addresses, phone
 
 - **Quick-add templates:** Start with one click from built-in templates for **Mailing address**, **Phone number**, **Dietary restrictions**, **Emergency contact** (with a prefilled privacy explanation for guests), **Accessibility**, and **Terms / waiver**, then customize any label, blurb, or requirement before saving.
 - **Field types:** single-line text, multi-line text, dropdown, checkbox, **Phone number** (works even when SMS notifications are off, and never sends text alerts or verification codes), **Mailing address** (structured street, optional apt/suite, city, optional state/region, postal/ZIP code, and optional country), and **Terms / waiver** (scrollable text box and/or external `http(s)` link with an agreement checkbox).
+- **Changing a question's type:** You can switch a question to another type until someone answers it. After that its type is locked, so existing answers keep their meaning; add a new question instead. Switching type keeps only settings that fit the new type: dropdown and checkbox choices, or the terms text and link.
 - **Helper text & Going-only questions:** Add an optional helper blurb under any question, mark questions as **Required**, or check **Going guests only** so guests replying **Maybe** or **Can't make it** skip them (switching away from Going clears Going-only answers).
 - **Reordering:** drag questions to set their order on the form.
 
