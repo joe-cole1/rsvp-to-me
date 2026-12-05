@@ -11,6 +11,7 @@ export {
   updateRSVP,
   updateRsvpAsHost,
   deleteRsvpAsHost,
+  deleteDormantRsvps,
   approveRsvp,
   declineRsvp,
 } from "./rsvp";

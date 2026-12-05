@@ -254,7 +254,8 @@
         "checkQuestionnaireFields": "Prüfe die markierten Felder.",
         "addressIncomplete": "Gib Straße, Stadt und Postleitzahl ein.",
         "termsRequired": "Stimme den Bedingungen zu, um fortzufahren.",
-        "invalidTermsUrl": "Gib einen gültigen Link mit http:// oder https:// ein."
+        "invalidTermsUrl": "Gib einen gültigen Link mit http:// oder https:// ein.",
+        "dormantRsvpsRsvpsOn": "Deaktiviere „Zusagen (RSVPs) erfassen“, bevor du ruhende Zusagen löschst."
       },
       "NotFound": {
         "title": "Diese Seite haben wir nicht gefunden",
@@ -371,7 +372,14 @@
         "disableRsvpsMessage": "RSVP-Karten, Gästeliste, Einladungen und automatische Erinnerungen werden ausgeblendet. Vorhandene Antworten bleiben gespeichert, falls du Zusagen später wieder aktivierst.",
         "disableRsvpsConfirm": "Zusagen deaktivieren",
         "infoOnlyActiveHint": "Dieses Event ist ein reines Info-Event. Besucher können Details ansehen, an Umfragen oder Fragebögen teilnehmen und kommentieren, ohne zuzusagen.",
-        "infoOnlyPreservedNotice": "Dieses Event ist ein reines Info-Event. Vorhandene Zusagen und Einladungen sind ausgeblendet und erscheinen wieder, wenn du Zusagen erneut aktivierst."
+        "infoOnlyPreservedNotice": "Dieses Event ist ein reines Info-Event. Vorhandene Zusagen und Einladungen sind ausgeblendet und erscheinen wieder, wenn du Zusagen erneut aktivierst.",
+        "deleteDormantRsvps": "Ruhende Zusagen löschen ({count})",
+        "deleteDormantRsvpsTitle": "{count, plural, one {# ruhende Zusage} other {# ruhende Zusagen}} löschen?",
+        "deleteDormantRsvpsMessage": "Dadurch werden Namen, Kontaktdaten, Antworten, Begleitpersonen und Umfragestimmen dieser Gäste dauerhaft gelöscht; Einladungen bleiben erhalten.",
+        "deleteDormantRsvpsConfirm": "Löschen",
+        "deletingDormantRsvps": "Wird gelöscht …",
+        "dormantRsvpsDeleted": "{count, plural, one {# Zusage gelöscht.} other {# Zusagen gelöscht.}}",
+        "deleteDormantRsvpsFailed": "Die Zusagen konnten nicht gelöscht werden. Versuche es erneut."
       },
       "RemindersPanel": {
         "autoReminders": "Automatische Erinnerungen",

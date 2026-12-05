@@ -22,6 +22,7 @@ import { assertHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
 import { requestRsvpContactProof, verifyRsvpContactProof } from "@/lib/rsvp-contact-proof";
 import { readPollVoterTokenHash } from "@/lib/poll-voter-token";
+import { linkAnonymousPollVotes } from "@/lib/poll-vote-linking";
 import { isFieldVisibleForRsvpStatus, validateRsvpFieldAnswer } from "@/lib/rsvp-fields";
 
 export async function requestRsvpVerification(input: unknown, captchaToken?: string | null) {
@@ -155,34 +156,14 @@ export async function addRSVP(
 
   const voterTokenHash = await readPollVoterTokenHash();
   if (voterTokenHash) {
-    await (async () => {
-      const existingRsvpVotes = await db.pollVote.findMany({
-        where: { rsvpId: result.id, poll: { eventId: data.eventId } },
-        select: { pollOptionId: true },
-      });
-      const existingOptionIds = existingRsvpVotes.map((v) => v.pollOptionId);
-      if (existingOptionIds.length > 0) {
-        await db.pollVote.deleteMany({
-          where: {
-            voterTokenHash,
-            rsvpId: null,
-            pollOptionId: { in: existingOptionIds },
-          },
-        });
-      }
-      await db.pollVote.updateMany({
-        where: {
-          voterTokenHash,
-          rsvpId: null,
-          poll: { eventId: data.eventId },
-        },
-        data: {
-          rsvpId: result.id,
-          voterTokenHash: null,
-          voterName: data.guestName,
-        },
-      });
-    })().catch(logSafe("addRSVP:linkPollVotes"));
+    // One transaction (#954 L2): on failure every vote stays anonymous and
+    // intact. The RSVP itself is already saved, so a failure is only logged.
+    await linkAnonymousPollVotes({
+      rsvpId: result.id,
+      eventId: data.eventId,
+      voterTokenHash,
+      voterName: data.guestName,
+    }).catch(logSafe("addRSVP:linkPollVotes"));
   }
 
   revalidatePath(`/e/${result.slug}`);
@@ -338,13 +319,12 @@ export async function deleteRsvpAsHost(rsvpId: string) {
   if (!session) throw new Error(await eventActionMessage("unauthorized"));
   const rsvp = await db.rSVP.findUnique({
     where: { id: rsvpId },
-    include: { event: { select: { id: true, slug: true, rsvpEnabled: true } } },
+    include: { event: { select: { id: true, slug: true } } },
   });
   if (!rsvp) throw new Error(await eventActionMessage("forbidden"));
   await assertHostOrCohost(rsvp.event.id);
-  if (rsvp.event.rsvpEnabled === false) {
-    throw new Error(await eventActionMessage("rsvpsDisabled"));
-  }
+  // Hosts may erase a guest's RSVP whether or not the event collects RSVPs, so
+  // an info-only event never traps guest data (#954 L5).
   await db.rSVP.delete({ where: { id: rsvpId } });
   logActivity(rsvp.event.id, "rsvp_delete", `${rsvp.guestName}'s RSVP was removed`).catch(
     logSafe("deleteRsvpAsHost")
@@ -352,6 +332,37 @@ export async function deleteRsvpAsHost(rsvpId: string) {
   revalidatePath(`/e/${rsvp.event.slug}/guests`);
   revalidatePath(`/e/${rsvp.event.slug}`);
   return { success: true };
+}
+
+/**
+ * Erase every RSVP left on an info-only event (#954 L5), with everything that
+ * cascades from it (answers, plus-ones, check-ins, notification rows) and the
+ * poll votes linked to those RSVPs, which carry the guest's name but have no
+ * foreign key. Invitations are kept. Refused while the event collects RSVPs.
+ */
+export async function deleteDormantRsvps(eventId: string) {
+  const event = await assertHostOrCohost(eventId);
+  if (event.rsvpEnabled !== false) {
+    return { success: false as const, error: await eventActionMessage("dormantRsvpsRsvpsOn") };
+  }
+  const count = await db.$transaction(async (tx) => {
+    const rsvps = await tx.rSVP.findMany({ where: { eventId: event.id }, select: { id: true } });
+    const ids = rsvps.map((r) => r.id);
+    if (ids.length === 0) return 0;
+    await tx.pollVote.deleteMany({ where: { rsvpId: { in: ids }, poll: { eventId: event.id } } });
+    const deleted = await tx.rSVP.deleteMany({ where: { id: { in: ids }, eventId: event.id } });
+    return deleted.count;
+  });
+  if (count > 0) {
+    logActivity(
+      event.id,
+      "rsvp_delete",
+      count === 1 ? "1 dormant RSVP was removed" : `${count} dormant RSVPs were removed`
+    ).catch(logSafe("deleteDormantRsvps"));
+  }
+  revalidatePath(`/e/${event.slug}/settings`);
+  revalidatePath(`/e/${event.slug}`);
+  return { success: true as const, count };
 }
 
 // ── RSVP approval ─────────────────────────────────────────────────────────────

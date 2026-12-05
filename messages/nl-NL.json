@@ -254,7 +254,8 @@
         "checkQuestionnaireFields": "Controleer de gemarkeerde velden.",
         "addressIncomplete": "Vul straat, plaats en postcode in.",
         "termsRequired": "Ga akkoord met de voorwaarden om door te gaan.",
-        "invalidTermsUrl": "Vul een geldige http://- of https://-link in."
+        "invalidTermsUrl": "Vul een geldige http://- of https://-link in.",
+        "dormantRsvpsRsvpsOn": "Schakel 'RSVP's verzamelen' uit voordat je slapende RSVP's verwijdert."
       },
       "NotFound": {
         "title": "We konden die pagina niet vinden",
@@ -371,7 +372,14 @@
         "disableRsvpsMessage": "RSVP-kaarten, de gastenlijst, uitnodigingen en automatische herinneringen worden verborgen. Bestaande reacties blijven bewaard als je RSVP's later weer inschakelt.",
         "disableRsvpsConfirm": "RSVP's uitschakelen",
         "infoOnlyActiveHint": "Dit evenement is alleen informatief. Bezoekers kunnen details bekijken, polls of vragen beantwoorden en reacties plaatsen zonder te RSVP'en.",
-        "infoOnlyPreservedNotice": "Dit evenement is alleen informatief. Bestaande RSVP's en uitnodigingen zijn verborgen en verschijnen weer zodra je RSVP's opnieuw inschakelt."
+        "infoOnlyPreservedNotice": "Dit evenement is alleen informatief. Bestaande RSVP's en uitnodigingen zijn verborgen en verschijnen weer zodra je RSVP's opnieuw inschakelt.",
+        "deleteDormantRsvps": "Slapende RSVP's verwijderen ({count})",
+        "deleteDormantRsvpsTitle": "{count, plural, one {# slapende RSVP} other {# slapende RSVP's}} verwijderen?",
+        "deleteDormantRsvpsMessage": "Hiermee worden de namen, contactgegevens, antwoorden, introducés en peilingstemmen van deze gasten definitief gewist; uitnodigingen blijven bewaard.",
+        "deleteDormantRsvpsConfirm": "Verwijderen",
+        "deletingDormantRsvps": "Verwijderen…",
+        "dormantRsvpsDeleted": "{count, plural, one {# RSVP verwijderd.} other {# RSVP's verwijderd.}}",
+        "deleteDormantRsvpsFailed": "De RSVP's konden niet worden verwijderd. Probeer het opnieuw."
       },
       "RemindersPanel": {
         "autoReminders": "Automatische herinneringen",

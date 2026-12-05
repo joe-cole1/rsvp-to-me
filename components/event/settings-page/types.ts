@@ -137,6 +137,7 @@ export type EventInput = Partial<GuestRsvpDisplayFields> & {
   polls: PollEntry[];
   potluckItems: PotluckItemEntry[];
   existingRsvpCount?: number;
+  dormantRsvpCount?: number;
   questionnaireResponses?: QuestionnaireResponseEntry[];
 };
 

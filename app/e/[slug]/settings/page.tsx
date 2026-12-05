@@ -131,6 +131,9 @@ export default async function EventSettingsRoute(props: PageProps<"/e/[slug]/set
       hasAnswers: _count.answers + _count.questionnaireAnswers > 0,
     })),
     existingRsvpCount: (event._count?.rsvps ?? 0) + (event._count?.invitations ?? 0),
+    // #954: the event's RSVPs, dormant while Collect RSVPs is off; the panel
+    // offers to erase them only then (the switch may change on this page).
+    dormantRsvpCount: event._count?.rsvps ?? 0,
     questionnaireResponses,
   };
 

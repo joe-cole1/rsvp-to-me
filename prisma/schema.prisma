@@ -524,6 +524,7 @@ model RSVPAnswer {
   rsvpField RSVPField @relation(fields: [rsvpFieldId], references: [id], onDelete: Cascade)
 
   @@unique([rsvpId, rsvpFieldId])
+  @@index([rsvpFieldId])
 }
 
 model QuestionnaireSubmission {
@@ -540,7 +541,6 @@ model QuestionnaireSubmission {
 
   @@unique([eventId, userId])
   @@unique([eventId, voterTokenHash])
-  @@index([eventId])
 }
 
 model QuestionnaireAnswer {
@@ -553,6 +553,7 @@ model QuestionnaireAnswer {
   rsvpField  RSVPField               @relation(fields: [rsvpFieldId], references: [id], onDelete: Cascade)
 
   @@unique([submissionId, rsvpFieldId])
+  @@index([rsvpFieldId])
 }
 
 // ──────────────────────────────────────────────
@@ -726,6 +727,7 @@ model PollVote {
   @@unique([pollOptionId, rsvpId])
   @@unique([pollOptionId, userId])
   @@unique([pollOptionId, voterTokenHash])
+  @@index([voterTokenHash])
 }
 
 // ──────────────────────────────────────────────

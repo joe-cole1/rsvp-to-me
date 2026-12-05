@@ -80,6 +80,14 @@ also excludes generated fixture tests.
   choice, a crafted link skipped the terms check), plain-text terms were dropped,
   and a type could change after guests answered. Options now follow the type, and
   the type is locked once an RSVP or questionnaire answer exists. Task `930b3812`.
+- [#954 DB hardening and dormant RSVPs](issue-954-db-hardening-dormant-rsvps.integration.ts)
+  (loaded by `tests/integration/actions/db-hardening-dormant-rsvps.test.ts`; the
+  Settings button and confirm dialog are in `tests/components/DormantRsvpCleanup.test.tsx`) —
+  concurrent questionnaire submits failed on the unique key (now one upsert);
+  a failed anonymous poll-vote link lost the browser's duplicate votes (now one
+  transaction, forced to fail with a test trigger); and hosts could not delete
+  RSVPs left on an info-only event (single delete now works, and
+  `deleteDormantRsvps` erases them with their RSVP-linked votes). Task `649ae468`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and

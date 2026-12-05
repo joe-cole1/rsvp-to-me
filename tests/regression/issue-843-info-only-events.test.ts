@@ -48,8 +48,7 @@ const {
   mockRsvpFindMany,
   mockNotificationScheduleCount,
   mockNotificationScheduleCreateMany,
-  mockQuestionnaireFindUnique,
-  mockQuestionnaireCreate,
+  mockQuestionnaireUpsert,
   mockQuestionnaireFindMany,
   mockPollCreate,
   mockPollFindUnique,
@@ -83,9 +82,7 @@ const {
   const mockRsvpFindMany = vi.fn();
   const mockNotificationScheduleCount = vi.fn();
   const mockNotificationScheduleCreateMany = vi.fn();
-  const mockQuestionnaireFindUnique = vi.fn();
-  const mockQuestionnaireCreate = vi.fn();
-  const mockQuestionnaireUpdate = vi.fn();
+  const mockQuestionnaireUpsert = vi.fn();
   const mockQuestionnaireFindMany = vi.fn();
   const mockQuestionnaireAnswerDeleteMany = vi.fn();
   const mockQuestionnaireAnswerCreateMany = vi.fn();
@@ -126,9 +123,7 @@ const {
       createMany: mockNotificationScheduleCreateMany,
     },
     questionnaireSubmission: {
-      findUnique: mockQuestionnaireFindUnique,
-      create: mockQuestionnaireCreate,
-      update: mockQuestionnaireUpdate,
+      upsert: mockQuestionnaireUpsert,
       findMany: mockQuestionnaireFindMany,
     },
     questionnaireAnswer: {
@@ -188,8 +183,7 @@ const {
     mockRsvpFindMany,
     mockNotificationScheduleCount,
     mockNotificationScheduleCreateMany,
-    mockQuestionnaireFindUnique,
-    mockQuestionnaireCreate,
+    mockQuestionnaireUpsert,
     mockQuestionnaireFindMany,
     mockPollCreate,
     mockPollFindUnique,
@@ -588,8 +582,7 @@ describe("Issue #843: info-only events without RSVPs", () => {
           },
         ],
       });
-      mockQuestionnaireFindUnique.mockResolvedValue(null);
-      mockQuestionnaireCreate.mockResolvedValue({
+      mockQuestionnaireUpsert.mockResolvedValue({
         id: "sub-1",
         respondentName: "Jordan",
         updatedAt: new Date("2030-05-01T10:00:00Z"),
@@ -605,6 +598,15 @@ describe("Issue #843: info-only events without RSVPs", () => {
       );
 
       expect(mockAssertCaptcha).toHaveBeenCalledWith("questionnaire_submit", "captcha-ok");
+      // #954 L1: one upsert keyed on the anonymous browser, never find-then-create.
+      expect(mockQuestionnaireUpsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            eventId_voterTokenHash: { eventId: "evt-1", voterTokenHash: expect.any(String) },
+          },
+          update: { respondentName: "Jordan" },
+        })
+      );
       expect(mockCookieSet).toHaveBeenCalledWith(
         "rsvp_poll_voter",
         expect.any(String),

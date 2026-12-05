@@ -254,7 +254,8 @@
         "checkQuestionnaireFields": "Revisa los campos resaltados.",
         "addressIncomplete": "Introduce calle, ciudad y código postal.",
         "termsRequired": "Acepta los términos para continuar.",
-        "invalidTermsUrl": "Introduce un enlace válido que empiece por http:// o https://."
+        "invalidTermsUrl": "Introduce un enlace válido que empiece por http:// o https://.",
+        "dormantRsvpsRsvpsOn": "Desactiva «Recoger confirmaciones (RSVP)» antes de eliminar las confirmaciones inactivas."
       },
       "NotFound": {
         "title": "No hemos encontrado esa página",
@@ -371,7 +372,14 @@
         "disableRsvpsMessage": "Se ocultarán las tarjetas de confirmación, la lista de invitados, las invitaciones y los recordatorios automáticos. Las respuestas existentes seguirán guardadas si vuelves a activarlas más adelante.",
         "disableRsvpsConfirm": "Desactivar confirmaciones",
         "infoOnlyActiveHint": "Este evento es solo informativo. Los visitantes pueden ver los detalles, responder encuestas o preguntas y comentar sin confirmar asistencia.",
-        "infoOnlyPreservedNotice": "Este evento es solo informativo. Las confirmaciones e invitaciones existentes están ocultas y volverán a mostrarse si reactivas las confirmaciones."
+        "infoOnlyPreservedNotice": "Este evento es solo informativo. Las confirmaciones e invitaciones existentes están ocultas y volverán a mostrarse si reactivas las confirmaciones.",
+        "deleteDormantRsvps": "Eliminar confirmaciones inactivas ({count})",
+        "deleteDormantRsvpsTitle": "¿Eliminar {count, plural, one {# confirmación inactiva} other {# confirmaciones inactivas}}?",
+        "deleteDormantRsvpsMessage": "Se borrarán de forma permanente los nombres, datos de contacto, respuestas, acompañantes y votos de estos invitados; las invitaciones se conservan.",
+        "deleteDormantRsvpsConfirm": "Eliminar",
+        "deletingDormantRsvps": "Eliminando…",
+        "dormantRsvpsDeleted": "{count, plural, one {Se eliminó # confirmación.} other {Se eliminaron # confirmaciones.}}",
+        "deleteDormantRsvpsFailed": "No se pudieron eliminar las confirmaciones. Inténtalo de nuevo."
       },
       "RemindersPanel": {
         "autoReminders": "Recordatorios automáticos",
