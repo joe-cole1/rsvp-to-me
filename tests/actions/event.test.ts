@@ -117,6 +117,10 @@ vi.mock("@/lib/notifications/service", () => ({
   notifyRsvp: notificationMocks.rsvp,
   notifyHostAlert: notificationMocks.host,
 }));
+// #969: RSVP deletes go through the helper that also removes linked votes and claims.
+const { mockDeleteRsvps } = vi.hoisted(() => ({ mockDeleteRsvps: vi.fn() }));
+vi.mock("@/lib/rsvp-deletion", () => ({ deleteRsvps: mockDeleteRsvps }));
+
 vi.mock("@/lib/db", () => ({
   db: {
     notificationSettings: { findMany: async () => [], deleteMany: vi.fn() },
@@ -725,7 +729,7 @@ describe("declineRsvp", () => {
   it("deletes the RSVP and returns success", async () => {
     const result = await declineRsvp(RSVP_ID);
     expect(result).toEqual({ success: true });
-    expect(mockRsvpDelete).toHaveBeenCalledWith({ where: { id: RSVP_ID } });
+    expect(mockDeleteRsvps).toHaveBeenCalledWith({ id: RSVP_ID });
   });
 
   it("allows a co-host to decline RSVPs", async () => {
@@ -733,7 +737,7 @@ describe("declineRsvp", () => {
     mockEventFindUnique.mockResolvedValue(hostEventRow({ coHosts: [{ userId: OTHER_ID }] }));
     const result = await declineRsvp(RSVP_ID);
     expect(result).toEqual({ success: true });
-    expect(mockRsvpDelete).toHaveBeenCalledWith({ where: { id: RSVP_ID } });
+    expect(mockDeleteRsvps).toHaveBeenCalledWith({ id: RSVP_ID });
   });
 
   it("throws Unauthorized when there is no session", async () => {
@@ -1940,7 +1944,7 @@ describe("deleteRsvpAsHost", () => {
   it("deletes the RSVP as host", async () => {
     const result = await deleteRsvpAsHost("rsvp-123");
     expect(result.success).toBe(true);
-    expect(mockRsvpDelete).toHaveBeenCalledWith({ where: { id: "rsvp-123" } });
+    expect(mockDeleteRsvps).toHaveBeenCalledWith({ id: "rsvp-123" });
   });
 });
 

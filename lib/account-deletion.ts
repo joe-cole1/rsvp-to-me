@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { revokeUserSessions } from "./session";
 import { releaseUpload, releaseAccountUploads } from "./uploads";
+import { deleteRsvpsWithLinkedRows } from "./rsvp-deletion";
 
 export async function scheduleUserDeletion(userId: string) {
   const now = new Date();
@@ -40,8 +41,14 @@ export async function performImmediateUserDeletion(userId: string): Promise<void
     update: {},
   });
   const user = await db.user.findUnique({ where: { id: userId }, select: { avatarUrl: true } });
-  // Delete user's guest RSVPs and standalone questionnaire submissions on other events
-  await db.rSVP.deleteMany({ where: { userId } });
+  // Delete the user's guest RSVPs with the poll votes and potluck claims made with
+  // them, and the votes and claims made signed in without an RSVP: each carries
+  // the user's name (#969). Then standalone questionnaire submissions.
+  await db.$transaction(async (tx) => {
+    await deleteRsvpsWithLinkedRows(tx, { userId });
+    await tx.pollVote.deleteMany({ where: { userId } });
+    await tx.potluckClaim.deleteMany({ where: { userId } });
+  });
   await db.questionnaireSubmission.deleteMany({ where: { userId } });
 
   // Remove co-host slots on other events

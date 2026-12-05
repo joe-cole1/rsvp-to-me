@@ -89,6 +89,14 @@ also excludes generated fixture tests.
   RSVPs left on an info-only event (single delete now works, and
   `deleteDormantRsvps` erases them with their RSVP-linked votes and potluck
   claims). Task `649ae468`.
+- [#969 RSVP-linked votes and claims](issue-969-rsvp-linked-votes-claims.integration.ts)
+  (loaded by `tests/integration/actions/rsvp-linked-votes-claims.test.ts`) —
+  `PollVote.rsvpId` and `PotluckClaim.rsvpId` have no foreign key, so a host
+  deleting or declining an RSVP, or account deletion, left the RSVP's votes
+  (still counted, with the guest's name) and claims (slots reserved for good).
+  Every path now uses `lib/rsvp-deletion.ts`; account deletion also removes the
+  user's signed-in votes and claims, and a data migration clears old orphans.
+  Other guests', anonymous and host-only rows stay. Task `c42f9118`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and

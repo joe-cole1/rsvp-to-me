@@ -1027,6 +1027,26 @@ start on the migrated database (`prisma migrate deploy` reports no pending
 migrations) and do not depend on these indexes. Leave them in place; an upgrade
 skips the already-applied migration.
 
+### RSVP-Linked Poll Votes and Potluck Claims (#969)
+
+Deleting an RSVP (removing it from the guest list, declining a request awaiting
+approval, or deleting the guest's account) now also deletes the poll votes and
+potluck claims made with it. Earlier versions left them behind: those votes
+still counted and showed the guest's name, and those claims kept potluck items
+reserved with no way to release them. Account deletion also removes the votes
+and claims the person made while signed in without an RSVP.
+
+The `20261205180000_remove_orphaned_rsvp_votes_and_claims` migration changes
+data only. It deletes the poll votes and potluck claims whose RSVP no longer
+exists. Votes and claims without an RSVP (anonymous votes, signed-in votes on
+open polls, and claims organizers make for themselves) are kept. No table,
+column or index changes, and no environment variable is required.
+
+Rolling back to an earlier version needs no database change: earlier images
+start on the migrated database (`prisma migrate deploy` reports no pending
+migrations). The removed rows belonged to RSVPs that were already deleted; only
+the pre-upgrade backup holds them.
+
 ### If a Migration Fails
 
 If a migration fails on startup:
