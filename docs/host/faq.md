@@ -12,6 +12,34 @@ Quick answers to the things hosts run into most.
 
 ---
 
+## What changes for hosts in v2.2.0?
+
+- **Event language:** choose **Event Settings → Language** to set the language
+  of an event's pages and of every message about it, for guests who haven't
+  chosen their own. New events start in your saved language; existing events
+  follow the site default. Text you wrote isn't translated. See
+  [Event Language](customizing-your-page.md#event-language).
+- **Questionnaire edits:** a question's options always match its type, and its
+  type is locked once guests have answered it. See
+  [Custom Questionnaires](managing-rsvps.md#custom-questionnaires).
+- **Deleting RSVPs:** deleting or declining an RSVP also removes its poll votes
+  and potluck claims, so they no longer count or hold potluck items. On an
+  info-only event you can delete the RSVPs left from before, one at a time or
+  with **Delete dormant RSVPs** in **Settings → RSVP options**. See
+  [Info-only events](managing-rsvps.md#info-only-events-no-rsvps).
+- **Poll privacy:** voter names a poll hides are no longer sent to the page at
+  all, and poll activity follows your guest-list privacy setting. See
+  [Polls, Potluck & Comments](polls-potluck-comments.md).
+- **Settings that fail to save:** if an immediately saved setting can't be
+  saved, it returns to the value still in effect and shows why under the
+  control. Host and co-host display names save when you leave the field or
+  press Enter.
+- **Download my data:** download a JSON copy of your own account data from
+  your profile. See [Downloading your data](#downloading-your-data).
+
+Existing event links, RSVP edit links, and sign-ins keep working across the
+upgrade after a brief restart.
+
 ## What changes for hosts in v2.1.1?
 
 - **Info-only events:** turn off **Collect RSVPs** when creating an event or

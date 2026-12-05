@@ -15,15 +15,16 @@ This guide explains how to safely pull new versions of **RSVP to Me**, perform d
 ## Table of Contents
 
 1. [How Updates Work](#how-updates-work)
-2. [v2.1.0 release](#v210-release)
-3. [v2.0.0 release](#v200-release)
-4. [Before You Upgrade — Back Up Your Data](#before-you-upgrade--back-up-your-data)
-5. [Checking the Current Version](#checking-the-current-version)
-6. [Performing the Upgrade](#performing-the-upgrade)
-7. [Database Migrations](#database-migrations)
-8. [Verifying the Upgrade](#verifying-the-upgrade)
-9. [Rolling Back](#rolling-back)
-10. [Setting Up Automatic Backups](#setting-up-automatic-backups)
+2. [v2.2.0 release](#v220-release)
+3. [v2.1.0 release](#v210-release)
+4. [v2.0.0 release](#v200-release)
+5. [Before You Upgrade — Back Up Your Data](#before-you-upgrade--back-up-your-data)
+6. [Checking the Current Version](#checking-the-current-version)
+7. [Performing the Upgrade](#performing-the-upgrade)
+8. [Database Migrations](#database-migrations)
+9. [Verifying the Upgrade](#verifying-the-upgrade)
+10. [Rolling Back](#rolling-back)
+11. [Setting Up Automatic Backups](#setting-up-automatic-backups)
 
 ---
 
@@ -79,12 +80,48 @@ guide](https://docs.github.com/en/actions/how-tos/administer/control-workflow-ex
 
 ---
 
+## v2.2.0 release
+
+v2.2.0 adds a site default language and per-event languages (#962, #963, #965),
+an admin email diagnostics view with an SMTP handshake check (#958), request IDs
+and request logging, and a self-service **Download my data** account export
+(#960, #961). It also ships the fixes from the v2.1.1 QC audit (#951): poll
+privacy, questionnaire edits, RSVP deletion cleanup and failed settings saves.
+
+- **Migrations:** three migrations run automatically at startup:
+
+  | Migration                                              | Change                                                                                     |
+  | ------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+  | `20261204120000_event_ui_locale`                       | Adds the nullable `Event.uiLocale` column. Existing events follow the site default.        |
+  | `20261205120000_query_indexes`                         | Index-only. Adds vote and answer lookup indexes and drops a redundant questionnaire index. |
+  | `20261205180000_remove_orphaned_rsvp_votes_and_claims` | Data-only. Deletes poll votes and potluck claims whose RSVP no longer exists.              |
+
+  See [Database Migrations](#site-and-event-default-languages-962) for each one.
+
+- **Environment & worker:** no new environment variables are required, and no
+  Cloudflare email worker redeployment is needed. The site default language is
+  the `default_locale` setting, saved only when an administrator chooses one.
+  Node 22, PostgreSQL 18 and Redis 8 remain the supported runtime and services.
+- **Cloudflare Worker URL:** the Worker URL check is stricter. The URL must use
+  standard HTTPS on port 443, with no embedded credentials, query string or
+  fragment, resolve only to public IP addresses, and present a TLS certificate
+  that covers the hostname. Redirects are not followed. If your Worker URL
+  doesn't meet this, emails fall back to SMTP (if configured) or fail. Run
+  **Send test email** after upgrading. See
+  [Deploy the Worker](email.md#2-deploy-the-worker). (#349, #958)
+- **Rollback:** see [Rolling back v2.2.0 to v2.1.1](#rolling-back-v220-to-v211).
+  If you are upgrading from v2.0.0, also read the
+  [v2.1.0 release](#v210-release) notes; from v1.5.0, complete the
+  [v2.0.0 breaking-change checklist](#breaking-change-checklist) first.
+
+---
+
 ## v2.1.0 release
 
 > **Published container image:** `v2.1.1` is the published container release for
 > this feature line (`v2.1.0` had no published image because the pre-release
 > upgrade rehearsal blocked it prior to `#948`). Docker deployments pull
-> `ghcr.io/joe-cole1/rsvp-to-me:2.1.1` (or `2.1` / `latest`).
+> `ghcr.io/joe-cole1/rsvp-to-me:2.1.1` (or `2.1`).
 
 v2.1.0 / v2.1.1 adds info-only events without RSVPs (#843, #942), structured
 questionnaire contact and terms fields with quick-add templates and a Going-only
@@ -906,7 +943,7 @@ docker image inspect --format '{{json .RepoDigests}}' "$image_id"
 ### Step 1: Read the Release Notes
 
 Check the [Releases Page](https://github.com/joe-cole1/rsvp-to-me/releases) for breaking changes, required `.env` variables, or custom instructions.
-For v2.1.1 from v2.0.0, there are no breaking configuration changes; if upgrading from v1.5.0, work through the [v2.0.0 breaking-change checklist](#breaking-change-checklist) first.
+For v2.2.0 from v2.1.1, there are no breaking configuration changes; if you send email through a Cloudflare Worker, check its URL against the stricter [v2.2.0 rules](#v220-release). If upgrading from v1.5.0, work through the [v2.0.0 breaking-change checklist](#breaking-change-checklist) first.
 
 > **Upgrading from a version with default database passwords:** the compose files no longer ship fallback passwords for `POSTGRES_PASSWORD` / `REDIS_PASSWORD` — both must now be set in `.env` or the stack refuses to start. If your existing installation ever ran **without** these variables set, PostgreSQL initialized its data volume with the old built-in default (`postgres_password_here`). Set `POSTGRES_PASSWORD` to that existing value first so the app can still connect, then rotate it to a strong password with: `docker compose -f docker-compose.release.yml exec postgres psql -U postgres -c "ALTER USER postgres WITH PASSWORD 'new-strong-password';"` and update `.env` to match before restarting. Redis reads its password from the compose command on every start, so `REDIS_PASSWORD` can simply be set to a new strong value. The old compose files also published PostgreSQL on host port `5432`; that mapping has been removed, so external tools must now go through `docker compose -f docker-compose.release.yml exec postgres ...` instead of connecting to `localhost:5432` — or use a loopback-only override / shared Docker network as described in the [Installation Guide's "Connecting Database Tools" section](./installation.md#connecting-database-tools).
 
@@ -916,12 +953,12 @@ Follow [Method 1](#method-1-pg_dump-via-the-postgres-container-recommended) and 
 
 ### Step 3: Pull the New Image
 
-For v2.1.1, edit only the app image in the Compose file used by your deployment:
+For v2.2.0, edit only the app image in the Compose file used by your deployment:
 
 ```yaml
 services:
   app:
-    image: ghcr.io/joe-cole1/rsvp-to-me:2.1.1
+    image: ghcr.io/joe-cole1/rsvp-to-me:2.2.0
 ```
 
 Wait for the published release's image build to succeed, then pull only the app.
@@ -943,9 +980,10 @@ docker compose -f docker-compose.release.yml logs --tail=100 app
 ```
 
 The app will briefly be unavailable while startup checks, migrations, and
-seeding finish. Upgrading from v2.0.0 to v2.1.1 applies three additive
-migrations and verifies saved v2 credentials (`0 converted, ... verified; v2
-ready.`); upgrading directly from v1.5.0 applies all fifteen migrations and
+seeding finish. Upgrading from v2.1.1 to v2.2.0 applies three migrations (one
+new column, one index-only and one data-only) and verifies saved v2 credentials
+(`0 converted, ... verified; v2 ready.`). Upgrading from v2.0.0 applies six
+migrations; upgrading directly from v1.5.0 applies all eighteen migrations and
 converts saved credentials. See [What runs at startup](#what-runs-at-startup).
 Measure readiness with the health check instead of assuming a fixed downtime.
 
@@ -1095,6 +1133,27 @@ Go to your event page and test functionality:
 ## Rolling Back
 
 If you experience issues, you can roll back your application to the previous working version.
+
+### Rolling back v2.2.0 to v2.1.1
+
+- **Image-only rollback:** v2.1.1 starts on the migrated database (`prisma
+migrate deploy` reports no pending migrations) and ignores
+  `Event.uiLocale`, the `default_locale` setting and the new indexes. While
+  rolled back, pages and messages use each person's own or browser language,
+  or English, instead of the event or site language; the chosen languages
+  return when you upgrade back to v2.2.0. Pin the recorded v2.1.1 image digest
+  (or `ghcr.io/joe-cole1/rsvp-to-me:2.1.1`), pull `app`, recreate `app`
+  with `docker compose -f docker-compose.release.yml up -d --no-deps app`, and
+  repeat [Verifying the Upgrade](#verifying-the-upgrade). Do not restore an old
+  database for a routine image rollback.
+- **Removed votes and claims:** the poll votes and potluck claims deleted at
+  startup belonged to RSVPs that no longer existed, and rolling back does not
+  bring them back. On v2.1.1, deleting an RSVP again leaves its votes and
+  claims behind. To recover the removed rows, stop `app`, move the upgraded
+  `rsvp_db` aside, and restore your pre-upgrade `pg_dump` into a fresh
+  database with `psql -v ON_ERROR_STOP=1` using the restore commands shown
+  below for v2.0.0 → v1.5.0, then start the v2.1.1 image with the same `.env`
+  (which loses data received after the upgrade).
 
 ### Rolling back v2.1.0 to v2.0.0
 
