@@ -261,9 +261,57 @@ describe("getDashboardActivity", () => {
               slug: true,
             },
           },
+          poll: { select: { hideVoters: true } },
         },
       })
     );
+  });
+
+  // #980: the dashboard ships the same projected rows as the event page.
+  it("ships only public fields and hides anonymous-poll actors from guests", async () => {
+    asUser();
+    mockEventFindMany.mockResolvedValue([
+      { id: "e1", hostId: "someone-else", guestListVis: "ALL", coHosts: [] },
+    ]);
+    const createdAt = new Date("2026-12-01T12:00:00Z");
+    const row = (id: string, type: string, hideVoters: boolean | null) => ({
+      id,
+      eventId: "e1",
+      type,
+      actorName: "Secret Voter",
+      detail: `${type} detail`,
+      createdAt,
+      pollId: hideVoters === null ? null : "poll-1",
+      poll: hideVoters === null ? null : { hideVoters },
+      event: { title: "Party", slug: "party" },
+    });
+    mockActivityFindMany.mockResolvedValue([
+      row("vote-hidden", "poll_vote", true),
+      row("vote-visible", "poll_vote", false),
+      row("option-hidden", "poll_option_add", true),
+      row("vote-legacy", "poll_vote_retracted", null),
+    ]);
+    const result = await getDashboardActivity(["e1"]);
+    expect(result).toEqual([
+      {
+        id: "vote-visible",
+        eventId: "e1",
+        type: "poll_vote",
+        actorName: "Secret Voter",
+        detail: "poll_vote detail",
+        createdAt,
+        event: { title: "Party", slug: "party" },
+      },
+      {
+        id: "option-hidden",
+        eventId: "e1",
+        type: "poll_option_add",
+        actorName: null,
+        detail: "poll_option_add detail",
+        createdAt,
+        event: { title: "Party", slug: "party" },
+      },
+    ]);
   });
 });
 

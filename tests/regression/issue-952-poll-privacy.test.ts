@@ -43,9 +43,19 @@ function eventPayload(guestListVis: string, hideVoters: boolean) {
       },
     ],
     activityEvents: [
-      ...pollActivities.map((type) => ({ type, actorName: "Restricted actor" })),
-      { type: "poll_create", actorName: "Host" },
-    ],
+      ...pollActivities.map((type) => ({
+        type,
+        actorName: "Restricted actor",
+        pollId: "poll" as string | null,
+        poll: { hideVoters } as { hideVoters: boolean } | null,
+      })),
+      { type: "poll_create", actorName: "Host", pollId: null, poll: null },
+    ].map((row, index) => ({
+      id: `activity-${index}`,
+      detail: `poll activity ${index}`,
+      createdAt: new Date("2026-12-01T12:00:00Z"),
+      ...row,
+    })),
   };
 }
 
@@ -74,14 +84,41 @@ describe.each(viewers)("#952 poll payload for $label", ({ viewer, isGuest }) => 
         expect(option.votes.map((vote) => vote.id)).toEqual(["mine", "other", "legacy"]);
         expect(option.text).toBe("Pizza");
         expect(output.polls[0].question).toBe("Dinner?");
-        expect(output.activityEvents.map((activity) => activity.type)).toEqual(
-          canSeeList ? [...pollActivities, "poll_create"] : ["poll_create"]
+        // #980: guests also lose vote activity, and write-in authors, while the
+        // poll hides its voters.
+        expect(
+          output.activityEvents.map((activity) => [activity.type, activity.actorName])
+        ).toEqual(
+          viewer.isHost || (canSeeList && !hideVoters)
+            ? [...pollActivities.map((type) => [type, "Restricted actor"]), ["poll_create", "Host"]]
+            : canSeeList
+              ? [
+                  ["poll_option_add", null],
+                  ["poll_create", "Host"],
+                ]
+              : [["poll_create", "Host"]]
         );
+        expect(serialized.includes("Restricted actor")).toBe(canSeePollNames);
+        expect(serialized).not.toContain("pollId");
         for (const type of pollActivities) {
           expect(canViewActivity(type, vis, viewer)).toBe(canSeeList);
         }
         expect(input).toEqual(snapshot);
-        if (viewer.isHost) expect(output).toBe(input);
+        if (viewer.isHost) {
+          // Hosts keep every row; only the internal poll link is dropped.
+          const { activityEvents, ...rest } = output;
+          const { activityEvents: inputActivity, ...inputRest } = input;
+          expect(rest).toEqual(inputRest);
+          expect(activityEvents).toEqual(
+            inputActivity.map(({ id, type, actorName, detail, createdAt }) => ({
+              id,
+              type,
+              actorName,
+              detail,
+              createdAt,
+            }))
+          );
+        }
       }
     }
   );

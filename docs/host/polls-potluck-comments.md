@@ -29,6 +29,15 @@ hosts retain access, and guests retain their own vote name. Vote totals and
 options remain visible. Poll voting, vote retraction, and write-in activity are
 withheld from viewers who cannot see the guest list.
 
+The activity feed on the event page and on guests' dashboards follows each
+poll's current setting. When you hide voter names, guests stop seeing that
+poll's vote activity, including votes cast before you changed it; showing names
+again brings it back. Write-ins on a poll with hidden voters appear without the
+author's name. A guest who takes back a vote shows up under the name stored on
+that vote, and only when a vote was actually removed. Poll activity from before
+this change can't be traced to its poll, so other guests don't see who did it.
+You and your co-hosts always see every entry.
+
 Every poll, open or RSVP-only, requires a published event and access through
 its privacy/password gate before a guest votes or suggests an option, even for
 guests with an RSVP. When **Collect RSVPs** is off, old RSVP links cannot grant

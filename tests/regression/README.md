@@ -113,6 +113,16 @@ also excludes generated fixture tests.
   password-protected, cancelled and info-only events for token holders, signed-in
   guests, ordinary guests, hosts and co-hosts. Removing your own vote or claim
   needs only ownership proof on any non-deleted event. Task `32b5bc8b`.
+- [#980 poll activity anonymity](issue-980-poll-activity-anonymity.test.ts) —
+  poll activity rows had no link to their poll, so the feeds filtered them only
+  by guest-list visibility: votes logged before a poll was switched to hidden
+  voters stayed visible, anonymous write-ins kept their author, and a retraction
+  was logged under the submitted name even when nothing was removed. Rows now
+  carry a nullable `pollId` and both feeds apply `projectActivityForViewer`
+  against the poll's current setting. Drives the real actions, event page and
+  dashboard, and checks the serialized feeds for mixed polls, both toggle
+  directions, legacy and deleted-poll rows, empty and spoofed retractions.
+  Task `32b5bc8b`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and

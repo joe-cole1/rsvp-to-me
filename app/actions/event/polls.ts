@@ -300,6 +300,11 @@ export async function castVote(
   });
   if (!option) throw new Error(await eventActionMessage("optionNotFound"));
 
+  // #980: a retraction is logged under the name stored on the removed vote,
+  // never the submitted one, and only when a vote was actually removed.
+  // (Typed by assertion: it is assigned inside the transaction callback.)
+  let retractedVoterName = null as string | null;
+
   // Serialize single-choice replacement and re-check lock/option ownership.
   await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT id FROM "Poll" WHERE id = ${pollId} FOR UPDATE`;
@@ -315,20 +320,36 @@ export async function castVote(
         data: { pollId, pollOptionId, voterName, rsvpId, userId, voterTokenHash },
       });
     } else {
+      const removed = await tx.pollVote.findMany({
+        where: retractWhere,
+        select: { voterName: true },
+      });
+      if (removed.length === 0) return;
       await tx.pollVote.deleteMany({ where: retractWhere });
+      retractedVoterName = removed[0].voterName;
     }
   });
 
-  // Log activity if the poll is public (not anonymous)
+  // Log activity if the poll is public (not anonymous). Guest feeds re-check the
+  // poll's current setting through its pollId (lib/activity-visibility.ts).
   if (!poll.hideVoters) {
-    await logActivity(
-      poll.eventId,
-      isVoted ? "poll_vote" : "poll_vote_retracted",
-      isVoted
-        ? `voted for "${option.text}" in the poll "${poll.question}"`
-        : `retracted vote for "${option.text}" in the poll "${poll.question}"`,
-      voterName
-    ).catch(logSafe("castVote"));
+    if (isVoted) {
+      await logActivity(
+        poll.eventId,
+        "poll_vote",
+        `voted for "${option.text}" in the poll "${poll.question}"`,
+        voterName,
+        { pollId }
+      ).catch(logSafe("castVote"));
+    } else if (retractedVoterName !== null) {
+      await logActivity(
+        poll.eventId,
+        "poll_vote_retracted",
+        `retracted vote for "${option.text}" in the poll "${poll.question}"`,
+        retractedVoterName,
+        { pollId }
+      ).catch(logSafe("castVote"));
+    }
   }
 
   revalidatePath(`/e/${poll.event.slug}`);
@@ -414,11 +435,14 @@ export async function addPollOption(
     },
   });
 
+  // #980: an anonymous poll's write-in author stays out of the activity row;
+  // `PollOption.creatorName` keeps it for the host view.
   await logActivity(
     poll.eventId,
     "poll_option_add",
     `added a new option "${text.trim()}" to the poll`,
-    creatorName
+    poll.hideVoters ? null : creatorName,
+    { pollId }
   ).catch(logSafe("addPollOption"));
 
   revalidatePath(`/e/${poll.event.slug}`);

@@ -123,11 +123,19 @@ describe("server-side event gates", () => {
     ).toBe("password");
   });
   it("filters attendance and hidden RSVP identity from dashboard guests while preserving host access", async () => {
-    const activities = ["check_in", "walk_in", "rsvp_new", "event_title"].map((type) => ({
-      eventId: event.id,
+    const createdAt = new Date("2026-12-01T12:00:00Z");
+    const shipped = ["check_in", "walk_in", "rsvp_new", "event_title"].map((type) => ({
+      id: `activity-${type}`,
       type,
+      actorName: "Guest",
+      detail: `${type} detail`,
+      createdAt,
+      eventId: event.id,
+      event: { title: "Event", slug: event.slug },
     }));
-    m.activity.mockResolvedValue(activities);
+    // Rows as the query returns them; the poll link never ships (#980).
+    m.activity.mockResolvedValue(shipped.map((row) => ({ ...row, pollId: null, poll: null })));
+    const activities = shipped;
     m.events.mockResolvedValue([{ ...event, guestListVis: "HOST_ONLY" }]);
     m.session.mockResolvedValue({ userId: "guest" });
     expect((await getDashboardActivity([event.id])).map((row) => row.type)).toEqual([

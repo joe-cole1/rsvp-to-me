@@ -205,7 +205,13 @@ function samplePotluckEvent(guestListVis: "ALL" | "GUESTS_ONLY" | "HOST_ONLY") {
       { id: "a1", type: "potluck_claim", detail: "Alice is bringing: Pasta Salad" },
       { id: "a2", type: "potluck_unclaim", detail: "Bob won't bring: Pasta Salad" },
       { id: "a3", type: "poll_create", detail: 'created a new poll: "Drinks?"' },
-    ],
+    ].map((row) => ({
+      actorName: null,
+      createdAt: new Date("2026-07-01T12:00:00Z"),
+      pollId: null,
+      poll: null,
+      ...row,
+    })),
   };
 }
 
@@ -642,6 +648,7 @@ describe("polls requireRsvp, open-poll voting, and addRSVP vote linking (#879)",
     it("retracting with a valid voter cookie deletes only { pollId, pollOptionId, voterTokenHash, rsvpId: null, userId: null }", async () => {
       mockCookieGet.mockReturnValueOnce({ value: VALID_COOKIE_TOKEN });
       const expectedHash = hashToken(VALID_COOKIE_TOKEN);
+      mockPollVoteFindMany.mockResolvedValueOnce([{ voterName: "Sam" }]);
 
       const res = await castVote("poll-1", "opt-1", "Sam", false, undefined, "turnstile-token");
       expect(res).toEqual({ success: true });

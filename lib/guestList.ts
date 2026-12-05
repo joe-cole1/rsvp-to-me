@@ -84,7 +84,7 @@ type StrippableEvent = {
   rsvps: unknown[];
   invitedGuests?: InvitedGuestName[];
   invitedCount?: number;
-  activityEvents?: { type: string }[];
+  activityEvents?: ActivityForProjection[];
   potluckItems?: { claims: { guestName: string; isMine?: boolean }[] }[];
   polls?: {
     hideVoters: boolean;
@@ -148,6 +148,70 @@ export function canViewActivity(
   );
 }
 
+/** An activity row as both feeds read it, with its poll's current anonymity. */
+export type ActivityForProjection = {
+  id: string;
+  type: string;
+  actorName: string | null;
+  detail: string;
+  createdAt: Date;
+  pollId: string | null;
+  poll: { hideVoters: boolean } | null;
+};
+
+/** The only activity fields that cross into either feed's client payload. */
+export type PublicActivity = {
+  id: string;
+  type: string;
+  actorName: string | null;
+  detail: string;
+  createdAt: Date;
+};
+
+const POLL_VOTE_ACTIVITY_TYPES = new Set(["poll_vote", "poll_vote_retracted"]);
+
+/**
+ * #980: the one activity projection for the event page and the dashboard.
+ * Hosts and co-hosts get every row (minus the poll link). Everyone else gets
+ * `canViewActivity` first; then a vote or retraction on a poll that hides
+ * voters now, or that cannot be attributed (no `pollId`: older rows and deleted
+ * polls), is dropped, and a write-in on such a poll keeps its row but loses its
+ * author. Following the poll's current setting means switching a poll to hidden
+ * also hides its earlier vote activity.
+ */
+export function projectActivityForViewer(
+  activity: ActivityForProjection,
+  guestListVis: string,
+  viewer: GuestListViewer
+): PublicActivity | null {
+  const { id, type, actorName, detail, createdAt } = activity;
+  const row: PublicActivity = { id, type, actorName, detail, createdAt };
+  if (viewer.isHost) return row;
+  if (!canViewActivity(type, guestListVis, viewer)) return null;
+  const pollHidesVoters = activity.pollId === null || !activity.poll || activity.poll.hideVoters;
+  if (POLL_VOTE_ACTIVITY_TYPES.has(type) && pollHidesVoters) return null;
+  if (type === "poll_option_add" && pollHidesVoters) return { ...row, actorName: null };
+  return row;
+}
+
+/** `stripHostOnlyEventData`'s result: `E`, with activity rows projected. */
+export type StrippedEvent<E extends StrippableEvent> = E extends {
+  activityEvents: ActivityForProjection[];
+}
+  ? Omit<E, "activityEvents"> & { activityEvents: PublicActivity[] }
+  : E;
+
+function projectActivities(
+  activities: ActivityForProjection[],
+  guestListVis: string,
+  viewer: GuestListViewer
+): PublicActivity[] {
+  return activities.flatMap((activity) => {
+    const row = projectActivityForViewer(activity, guestListVis, viewer);
+    return row ? [row] : [];
+  });
+}
+
 /**
  * SEC-32 / SEC-39: remove restricted data before an event object is serialized into the
  * RSC payload of the public event page (a Client Component boundary — every
@@ -163,13 +227,18 @@ export function canViewActivity(
  *     guest list, and always remove host-only attendance activity.
  *   - redact poll voter/creator names when voters are hidden or the viewer
  *     cannot see the guest list, retaining the viewer's own vote name.
- * Hosts get the object unchanged.
+ *   - project activity through `projectActivityForViewer` (#980).
+ * Hosts get the object unchanged apart from that activity projection, which
+ * only drops the internal poll link.
  */
 export function stripHostOnlyEventData<E extends StrippableEvent>(
   event: E,
   viewer: GuestListViewer
-): E {
-  if (viewer.isHost) return event;
+): StrippedEvent<E> {
+  const activity = event.activityEvents
+    ? { activityEvents: projectActivities(event.activityEvents, event.guestListVis, viewer) }
+    : {};
+  if (viewer.isHost) return { ...event, ...activity } as StrippedEvent<E>;
 
   const canSeeGuestNames = canViewGuestListPage(event.guestListVis, viewer);
 
@@ -214,14 +283,8 @@ export function stripHostOnlyEventData<E extends StrippableEvent>(
           ),
         }
       : {}),
-    ...(event.activityEvents
-      ? {
-          activityEvents: event.activityEvents.filter((activity) =>
-            canViewActivity(activity.type, event.guestListVis, viewer)
-          ),
-        }
-      : {}),
-  } as E;
+    ...activity,
+  } as StrippedEvent<E>;
 }
 
 /**

@@ -87,6 +87,7 @@ vi.mock("@/lib/db", () => {
       },
     },
     pollVote: {
+      findMany: async () => [{ voterName: "Alice" }],
       create: async (args: unknown) => h.writes.voteCreate(args),
       deleteMany: async (args: unknown) => {
         h.writes.voteDelete(args);

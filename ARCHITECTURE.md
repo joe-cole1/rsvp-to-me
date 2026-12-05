@@ -304,7 +304,12 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   not create a voter cookie. `lib/guestList.ts#stripHostOnlyEventData` redacts
   non-mine voter names and all creator names when `hideVoters` is set or the
   viewer cannot see the guest list; poll vote/retraction/write-in activity uses
-  the same guest-list identity gate through `canViewActivity` (#952).
+  the same guest-list identity gate through `canViewActivity` (#952). Poll
+  activity rows carry a nullable `ActivityEvent.pollId` (SetNull, no backfill),
+  and `lib/guestList.ts#projectActivityForViewer` is the one typed projection both
+  activity feeds (`/e/[slug]` and `getDashboardActivity`) apply: for guests it
+  drops vote/retraction rows whose poll hides voters or cannot be identified and
+  clears write-in actors on them, and for everyone it strips `pollId`/`poll` (#980).
 - Info-only events (`Event.rsvpEnabled = false`, #843) operate as flyer pages without collecting RSVPs: `/e/[slug]/rsvp`, `/e/[slug]/guests`, `/e/[slug]/guests.csv`, RSVP mutations/contact proofs, RSVP token/account `PRIVATE` access bypasses in `lib/eventAccess.ts`, check-ins/walk-ins, invitations, blasts, reminders, and potluck are disabled/redirected while preserving any pre-existing RSVP rows if toggled off later. Hosts and co-hosts may still erase those dormant RSVPs, singly (`deleteRsvpAsHost`) or all at once from Settings (`deleteDormantRsvps`, which also removes their RSVP-linked `PollVote` and `PotluckClaim` rows; #954). Comments (`Comment.voterTokenHash`) and custom questionnaires (`QuestionnaireSubmission` / `QuestionnaireAnswer` via `submitQuestionnaireResponse` and `/e/[slug]/questionnaire.csv`) open to viewers who pass `resolveEventAccess` (including password-unlocked `PRIVATE` events), Turnstile CAPTCHA, and rate limits; `/e/[slug]/page.tsx` strips `passwordHash` and `voterTokenHash` and ships only the viewer's own questionnaire submission.
 - Questionnaire fields (`RSVPField`, `lib/rsvp-fields.ts`, #786) support `PHONE`, structured international `ADDRESS`, and scrollable/linked `TERMS` alongside `TEXT`/`TEXTAREA`/`SELECT`/`CHECKBOX`, optional helper `description` blurbs, `goingOnly` RSVP filtering, and starter templates. Questionnaire `PHONE` answers stay strictly separate from `RSVP.guestPhone`, contact verification (`RsvpContactChallenge`), `User.phone`, and notification delivery (`lib/notifications/resolve.ts`). `guests.csv` and `questionnaire.csv` expand `ADDRESS` questions into six mail-merge columns with SEC-16 neutralization (`lib/csv.ts`).
 - Shared validation belongs in `lib/schemas.ts`; shared authorization belongs

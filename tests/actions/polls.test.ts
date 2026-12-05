@@ -22,9 +22,11 @@ const {
   mockUserFindUnique,
   mockActivityEventCreate,
   mockCookieGet,
+  mockPollVoteFindMany,
 } = vi.hoisted(() => ({
   mockRsvpFindMany: vi.fn(),
   mockCookieGet: vi.fn(),
+  mockPollVoteFindMany: vi.fn(),
   mockEventFindUnique: vi.fn(),
   mockPollCreate: vi.fn(),
   mockPollFindUnique: vi.fn(),
@@ -63,6 +65,7 @@ vi.mock("@/lib/db", () => {
     pollVote: {
       deleteMany: mockPollVoteDeleteMany,
       create: mockPollVoteUpsert,
+      findMany: mockPollVoteFindMany,
     },
     rSVP: {
       findFirst: mockRsvpFindFirst,
@@ -148,6 +151,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockCookieGet.mockReturnValue(undefined);
   mockRsvpFindMany.mockResolvedValue([]);
+  // The vote a retraction removes, read first for its stored name (#980).
+  mockPollVoteFindMany.mockResolvedValue([{ voterName: "Stored Voter" }]);
 });
 
 // ── createPoll ─────────────────────────────────────────────────────────────────

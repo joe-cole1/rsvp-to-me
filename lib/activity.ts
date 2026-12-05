@@ -35,9 +35,12 @@ export function logActivity(
   eventId: string,
   type: string,
   detail: string,
-  actorName?: string
+  actorName?: string | null,
+  // #980: poll activity records its poll, so guest feeds follow the poll's
+  // current hideVoters setting (see lib/activity-visibility.ts).
+  { pollId }: { pollId?: string } = {}
 ): Promise<ActivityEventData> {
   return db.activityEvent.create({
-    data: { eventId, type, detail, actorName: actorName ?? null },
+    data: { eventId, type, detail, actorName: actorName ?? null, ...(pollId ? { pollId } : {}) },
   });
 }
