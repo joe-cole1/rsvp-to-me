@@ -10,10 +10,10 @@ import {
   INSTALLATION_LOCALE_KEY,
   isLocale,
   locales,
-  menuLocales,
   resolveLocale,
   type Locale,
 } from "@/i18n/config";
+import { LocaleOptions } from "@/components/ui/LocaleOptions";
 import { updateSystemConfig } from "@/app/actions/admin";
 
 /** Installation-wide defaults. The default language saves as soon as it changes. */
@@ -63,11 +63,7 @@ export function DefaultsTab({
           onChange={(e) => change(e.target.value)}
           style={{ width: "100%", maxWidth: "320px" }}
         >
-          {menuLocales.map((locale) => (
-            <option key={locale} value={locale} lang={locale}>
-              {locales[locale].nativeName}
-            </option>
-          ))}
+          <LocaleOptions />
         </Select>
       </Field>
       {pending && (

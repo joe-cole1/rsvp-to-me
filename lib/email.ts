@@ -6,6 +6,7 @@ import { createConnection } from "node:net";
 import { isSafeWorkerUrl, requestWorkerEmail, type WorkerEmailResponse } from "./worker-email";
 import {
   startEmailDiagnostic,
+  type EmailDiagnostic,
   type EmailDiagnosticCategory,
   type EmailDiagnosticReason,
 } from "./email-diagnostics";
@@ -34,6 +35,7 @@ import type {
   NotificationAdapter,
   NotificationMessage,
   DeliveryTarget,
+  TransportContext,
 } from "./notifications/types";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
@@ -198,6 +200,59 @@ function httpDiagnosticReason(status: number): EmailDiagnosticReason | undefined
   if (status === 408 || status === 504) return "timeout";
 }
 
+/** Whether a Cloudflare response body confirms the provider accepted the message. */
+function cloudflareAccepted(provider: CloudflareSender["provider"], ack: unknown): boolean {
+  if (!ack || typeof ack !== "object") return false;
+  return provider === "cloudflare"
+    ? "ok" in ack && ack.ok === true
+    : "success" in ack && ack.success === true;
+}
+
+/** What a provider attempt tells its email diagnostic row. */
+type DiagnosticAttempt = {
+  /** The provider is about to be contacted: time and record this attempt. */
+  start(): void;
+  /** The safe reason to record with a failed or uncertain outcome. */
+  fail(reason: EmailDiagnosticReason | undefined): void;
+};
+
+/**
+ * Runs one provider attempt within the transport context's time limit and
+ * records its diagnostic row (`timeout` when the limit cut it off). Only an
+ * attempt that called `start()` is recorded, and not when it ended `unavailable`
+ * because no request could be made. `cancel` also runs when the limit is hit.
+ */
+async function runDiagnosed<T extends AttemptOutcome | AttemptOutcome[]>(
+  context: TransportContext,
+  category: EmailDiagnosticCategory,
+  provider: EmailDiagnostic["provider"],
+  operation: (signal: AbortSignal, attempt: DiagnosticAttempt) => Promise<T>,
+  uncertain: () => T,
+  cancel?: () => void
+): Promise<{ outcome: T; reason?: EmailDiagnosticReason }> {
+  let finish: ReturnType<typeof startEmailDiagnostic> | undefined;
+  let reason: EmailDiagnosticReason | undefined;
+  const attempt: DiagnosticAttempt = {
+    start: () => {
+      finish ??= startEmailDiagnostic(category, provider);
+    },
+    fail: (failure) => {
+      reason = failure;
+    },
+  };
+  const outcome = await context.run(
+    (signal) => operation(signal, attempt),
+    uncertain,
+    () => {
+      reason = "timeout";
+      cancel?.();
+    }
+  );
+  const results: AttemptOutcome[] = Array.isArray(outcome) ? outcome : [outcome];
+  if (!results.every((result) => result.reason === "unavailable")) finish?.(results, reason);
+  return { outcome, reason };
+}
+
 function getSmtpTransport(smtpConfig: SmtpConfig, signal?: AbortSignal, requireTls = false) {
   if (!smtpConfig.host) return null;
   const options: SMTPTransportOptions = {
@@ -294,47 +349,37 @@ async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<
 
   const cloudflare = configuredCloudflareSender(config);
   if (cloudflare) {
-    let finish: ReturnType<typeof startEmailDiagnostic> | undefined = startEmailDiagnostic(
+    ({ outcome } = await runDiagnosed(
+      context,
       category,
-      cloudflare.provider
-    );
-    const worker = cloudflare.provider === "cloudflare";
-    let reason: EmailDiagnosticReason | undefined;
-    outcome = await context.run(
-      async (signal): Promise<AttemptOutcome> => {
+      cloudflare.provider,
+      async (signal, attempt): Promise<AttemptOutcome> => {
+        attempt.start();
         const response = await cloudflare.send(mail, signal);
-        if (!response) {
-          finish = undefined;
-          return { status: "failed", reason: "unavailable" };
-        }
+        if (!response) return { status: "failed", reason: "unavailable" };
         if (!response.ok) {
-          reason = httpDiagnosticReason(response.status);
+          attempt.fail(httpDiagnosticReason(response.status));
           return httpFailure(response.status);
         }
-        const ack: unknown = await response.json();
-        return ack &&
-          typeof ack === "object" &&
-          (worker ? "ok" in ack && ack.ok === true : "success" in ack && ack.success === true)
+        return cloudflareAccepted(cloudflare.provider, await response.json())
           ? { status: "accepted" }
           : unconfirmed();
       },
-      unconfirmed,
-      () => {
-        reason = "timeout";
-      }
-    );
-    finish?.([outcome], reason);
+      unconfirmed
+    ));
     if (outcome.status === "accepted") return outcome;
     // Only a definitive rejection or an unavailable primary permits SMTP fallback.
     if (outcome.status === "uncertain") throw new EmailDeliveryError(outcome);
   }
 
   if (config.smtp.host) {
-    const finish = startEmailDiagnostic(category, "smtp");
-    let reason: EmailDiagnosticReason | undefined;
     let transport: ReturnType<typeof getSmtpTransport> = null;
-    outcome = await context.run(
-      async (signal): Promise<AttemptOutcome> => {
+    ({ outcome } = await runDiagnosed(
+      context,
+      category,
+      "smtp",
+      async (signal, attempt): Promise<AttemptOutcome> => {
+        attempt.start();
         transport = getSmtpTransport(config.smtp, signal)!;
         try {
           const info = await transport.sendMail(mail);
@@ -361,17 +406,13 @@ async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<
             return { status: "failed", reason: "rejected" };
           return unconfirmed();
         } catch (error) {
-          reason = smtpFailureReason(error);
+          attempt.fail(smtpFailureReason(error));
           return isSmtpRejection(error) ? { status: "failed", reason: "rejected" } : unconfirmed();
         }
       },
       unconfirmed,
-      () => {
-        reason = "timeout";
-        transport?.close();
-      }
-    );
-    finish([outcome], reason);
+      () => transport?.close()
+    ));
     if (outcome.status === "accepted") return outcome;
     throw new EmailDeliveryError(outcome);
   }
@@ -659,10 +700,11 @@ export async function createEmailNotificationAdapter(
       const mail = await renderNotificationMail(message, valid[0]);
       let pending = valid;
       if (cloudflare) {
-        let finish: ReturnType<typeof startEmailDiagnostic> | undefined;
-        let reason: EmailDiagnosticReason | undefined;
-        const results = await context.run(
-          async (signal): Promise<AttemptOutcome[]> => {
+        const { outcome: results } = await runDiagnosed(
+          context,
+          category,
+          cloudflare.provider,
+          async (signal, attempt): Promise<AttemptOutcome[]> => {
             const authorized = await Promise.all(
               valid.map(async (target) => !target.authorize || (await target.authorize()))
             );
@@ -676,30 +718,23 @@ export async function createEmailNotificationAdapter(
               bcc: active.map((target) => target.destination),
               ...mail,
             };
-            finish = startEmailDiagnostic(category, cloudflare.provider);
+            attempt.start();
             const response = await cloudflare.send(payload, signal);
             if (!response) {
-              finish = undefined;
               return valid.map((_, index) => ({
                 status: authorized[index] ? "failed" : "skipped",
                 reason: "unavailable",
               }));
             }
             if (!response.ok) {
-              reason = httpDiagnosticReason(response.status);
+              attempt.fail(httpDiagnosticReason(response.status));
               return valid.map((_, index) =>
                 authorized[index]
                   ? httpFailure(response.status)
                   : { status: "skipped", reason: "unavailable" }
               );
             }
-            const ack: unknown = await response.json();
-            const confirmed =
-              ack &&
-              typeof ack === "object" &&
-              (cloudflare.provider === "cloudflare"
-                ? "ok" in ack && ack.ok === true
-                : "success" in ack && ack.success === true);
+            const confirmed = cloudflareAccepted(cloudflare.provider, await response.json());
             return valid.map((_, index) =>
               !authorized[index]
                 ? { status: "skipped", reason: "unavailable" }
@@ -708,12 +743,8 @@ export async function createEmailNotificationAdapter(
                   : unconfirmed()
             );
           },
-          () => valid.map(unconfirmed),
-          () => {
-            reason = "timeout";
-          }
+          () => valid.map(unconfirmed)
         );
-        finish?.(results, reason);
         valid.forEach((target, index) => {
           outcomes[target.index] = results[index];
         });
@@ -721,11 +752,12 @@ export async function createEmailNotificationAdapter(
         pending = smtpReady ? valid.filter((_, index) => results[index].status === "failed") : [];
       }
       if (pending.length && smtpReady) {
-        let finish: ReturnType<typeof startEmailDiagnostic> | undefined;
-        let reason: EmailDiagnosticReason | undefined;
         let transport: ReturnType<typeof getSmtpTransport> = null;
-        const results = await context.run(
-          async (signal) => {
+        const { outcome: results } = await runDiagnosed(
+          context,
+          category,
+          "smtp",
+          async (signal, attempt): Promise<AttemptOutcome[]> => {
             const authorized = await Promise.all(
               pending.map(async (target) => !target.authorize || (await target.authorize()))
             );
@@ -737,7 +769,7 @@ export async function createEmailNotificationAdapter(
               }));
             if (signal.aborted) return pending.map(unconfirmed);
             transport = getSmtpTransport(config.smtp, signal)!;
-            finish = startEmailDiagnostic(category, "smtp");
+            attempt.start();
             try {
               const info: unknown = await transport.sendMail({
                 from: config.from,
@@ -774,7 +806,7 @@ export async function createEmailNotificationAdapter(
                       : unconfirmed()
               );
             } catch (error) {
-              reason = smtpFailureReason(error);
+              attempt.fail(smtpFailureReason(error));
               const rejected = isSmtpRejection(error);
               return pending.map((_, index) =>
                 !authorized[index]
@@ -786,12 +818,8 @@ export async function createEmailNotificationAdapter(
             }
           },
           () => pending.map(unconfirmed),
-          () => {
-            reason = "timeout";
-            transport?.close();
-          }
+          () => transport?.close()
         );
-        finish?.(results, reason);
         pending.forEach((target, index) => {
           outcomes[target.index] = results[index];
         });
@@ -932,53 +960,46 @@ export async function testEmailConfig(
 
   const payload = { from: config.from, to: testTo, subject, html, text };
 
+  /** `unavailable`: why no request could be made, when that can happen after validation. */
   async function testHttp(
-    provider: "cloudflare" | "cloudflare_api",
+    provider: CloudflareSender["provider"],
     sendRequest: CloudflareRequest,
-    rejectedMessage: string,
-    connectionMessage: string,
-    unavailableMessage: string
+    messages: { rejected: string; connection: string; unavailable?: string }
   ) {
-    let finish: ReturnType<typeof startEmailDiagnostic> | undefined = startEmailDiagnostic(
+    const { outcome, reason } = await runDiagnosed(
+      createTransportContext(),
       "admin_test",
-      provider
-    );
-    let reason: EmailDiagnosticReason | undefined;
-    const outcome = await createTransportContext().run<AttemptOutcome>(
-      async (signal) => {
+      provider,
+      async (signal, attempt): Promise<AttemptOutcome> => {
+        attempt.start();
+        let connectionFailed = false;
         const response = await sendRequest(signal).catch(() => {
-          if (!signal.aborted) reason = "connection";
+          connectionFailed = !signal.aborted;
           return null;
         });
-        if (!response) {
-          if (reason === "connection" || signal.aborted) return unconfirmed();
-          finish = undefined;
-          return { status: "failed", reason: "unavailable" };
+        if (connectionFailed) {
+          attempt.fail("connection");
+          return unconfirmed();
         }
+        if (!response) return { status: "failed", reason: "unavailable" };
         if (!response.ok) {
-          reason = httpDiagnosticReason(response.status);
+          attempt.fail(httpDiagnosticReason(response.status));
           return httpFailure(response.status);
         }
-        const ack: unknown = await response.json();
-        return ack &&
-          typeof ack === "object" &&
-          (provider === "cloudflare"
-            ? "ok" in ack && ack.ok === true
-            : "success" in ack && ack.success === true)
+        return cloudflareAccepted(provider, await response.json())
           ? { status: "accepted" }
           : unconfirmed();
       },
-      unconfirmed,
-      () => {
-        reason = "timeout";
-      }
+      unconfirmed
     );
-    finish?.([outcome], reason);
     if (outcome.status === "accepted") return { success: true };
-    if (outcome.reason === "unavailable") return { success: false, error: unavailableMessage };
+    if (outcome.reason === "unavailable" && messages.unavailable) {
+      return { success: false, error: messages.unavailable };
+    }
     return {
       success: false,
-      error: reason === "connection" || reason === "timeout" ? connectionMessage : rejectedMessage,
+      error:
+        reason === "connection" || reason === "timeout" ? messages.connection : messages.rejected,
     };
   }
 
@@ -997,9 +1018,12 @@ export async function testEmailConfig(
     return testHttp(
       "cloudflare_api",
       (signal) => requestCloudflareApiEmail(accountId, apiToken, payload, signal),
-      "Cloudflare REST API request failed. Verify your Account ID, API Token, and sender configuration.",
-      "Failed to connect to Cloudflare REST API. Check your network connection and API endpoint.",
-      "Invalid Cloudflare Account ID. Use the 32-character hexadecimal ID from your Cloudflare dashboard."
+      {
+        rejected:
+          "Cloudflare REST API request failed. Verify your Account ID, API Token, and sender configuration.",
+        connection:
+          "Failed to connect to Cloudflare REST API. Check your network connection and API endpoint.",
+      }
     );
   }
 
@@ -1014,9 +1038,13 @@ export async function testEmailConfig(
     return testHttp(
       "cloudflare",
       (signal) => requestWorkerEmail(url, secret ?? "", payload, signal),
-      "Cloudflare Worker request failed. Verify your Worker URL and Secret.",
-      "Failed to connect to Cloudflare Worker. Check your network connection and Worker URL.",
-      "The Cloudflare Worker hostname must resolve only to public addresses."
+      {
+        rejected: "Cloudflare Worker request failed. Verify your Worker URL and Secret.",
+        connection:
+          "Failed to connect to Cloudflare Worker. Check your network connection and Worker URL.",
+        // The hostname is resolved when the request is made.
+        unavailable: "The Cloudflare Worker hostname must resolve only to public addresses.",
+      }
     );
   }
 

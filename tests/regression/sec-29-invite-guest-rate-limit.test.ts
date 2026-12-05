@@ -73,7 +73,12 @@ describe("SEC-29: host invitation batch cap + rate limiting", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetSession.mockResolvedValue({ userId: "host-1", email: "h@x.com", role: "HOST" });
-    mockEventFindUnique.mockResolvedValue({ hostId: "host-1", slug: "party", coHosts: [] });
+    mockEventFindUnique.mockResolvedValue({
+      hostId: "host-1",
+      slug: "party",
+      rsvpEnabled: true,
+      coHosts: [],
+    });
     mockGetClientIp.mockResolvedValue("1.2.3.4");
     mockRateLimit.mockResolvedValue({ success: true, limit: 15, remaining: 14, reset: new Date() });
   });

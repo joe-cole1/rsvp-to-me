@@ -123,7 +123,12 @@ describe("SEC-24: guest actions authorize by secret editToken, not public rsvpId
       visibility: "PUBLIC",
       coHosts: [],
     });
-    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp-alice", guestName: "Alice" });
+    mockRsvpFindFirst.mockResolvedValue({
+      id: "rsvp-alice",
+      guestName: "Alice",
+      status: "GOING",
+      responded: true,
+    });
     mockCommentCreate.mockResolvedValue({ id: "comment-1" });
 
     const result = await addComment({
@@ -155,10 +160,25 @@ describe("SEC-24: guest actions authorize by secret editToken, not public rsvpId
       multiChoice: false,
       hideVoters: true,
       locked: false,
-      event: { hostId: "host-1", slug: "party", coHosts: [] },
+      requireRsvp: true,
+      event: {
+        id: EVENT_ID,
+        hostId: "host-1",
+        slug: "party",
+        status: "PUBLISHED",
+        visibility: "PUBLIC",
+        passwordHash: null,
+        rsvpEnabled: true,
+        coHosts: [],
+      },
     });
     mockPollOptionFindUnique.mockResolvedValue({ id: "opt-1", text: "Pizza" });
-    mockRsvpFindFirst.mockResolvedValue({ id: "rsvp-alice", guestName: "Alice" });
+    mockRsvpFindFirst.mockResolvedValue({
+      id: "rsvp-alice",
+      guestName: "Alice",
+      status: "GOING",
+      responded: true,
+    });
 
     await castVote("poll-1", "opt-1", "Mallory", true, "tok-alice"); // client claims "Mallory"
 

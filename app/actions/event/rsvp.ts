@@ -283,7 +283,7 @@ export async function updateRsvpAsHost(
       })
     )
   );
-  if (clearedFieldIds.length > 0 && typeof db.rSVPAnswer.deleteMany === "function") {
+  if (clearedFieldIds.length > 0) {
     await db.rSVPAnswer.deleteMany({
       where: { rsvpId: rsvp.id, rsvpFieldId: { in: clearedFieldIds } },
     });

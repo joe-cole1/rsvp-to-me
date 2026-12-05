@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { assertHostOrCohost } from "@/lib/auth-guards";
 import { buildQuestionnaireCsvColumns } from "@/lib/rsvp-fields";
+import { csvCell, formatCsvTimestamp } from "@/lib/csv";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -46,30 +47,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     orderBy: { createdAt: "asc" },
   });
 
-  // SEC-16: neutralize CSV formula injection. Spreadsheet apps evaluate any
-  // cell beginning with = + - @ (or a leading tab/CR) as a formula, even when
-  // the value is quoted. guestName/guestEmail are attacker-controlled (anyone
-  // who can RSVP), so prefix those cells with a single quote before quoting.
-  const esc = (s: string) => {
-    const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-    return `"${neutralized.replace(/"/g, '""')}"`;
-  };
-  const formatLocal = (date: Date | null) => {
-    if (!date) return "";
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: exportConfig.timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(date);
-    const get = (type: Intl.DateTimeFormatPartTypes) =>
-      parts.find((part) => part.type === type)?.value ?? "";
-    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")}`;
-  };
+  // SEC-16: guest-controlled cells (name, email, answers) go through csvCell.
+  const formatLocal = (date: Date | null) => formatCsvTimestamp(date, exportConfig.timezone);
 
   const questionColumns = buildQuestionnaireCsvColumns(exportConfig.rsvpFields);
   const headers = [
@@ -85,22 +64,22 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     "RSVP Date (UTC)",
     "Check-In Time (UTC)",
   ];
-  const header = `${headers.map(esc).join(",")}\n`;
+  const header = `${headers.map(csvCell).join(",")}\n`;
   const rows = rsvps
     .map((r) => {
       const answers = new Map(r.answers.map((answer) => [answer.rsvpFieldId, answer.value]));
       return [
-        esc(r.guestName),
-        esc(r.guestEmail ?? ""),
-        esc(r.guestPhone ?? ""),
-        esc(r.status),
-        esc(r.plusOneCount.toString()),
-        esc(r.approved ? "Yes" : "No"),
-        esc(formatLocal(r.createdAt)),
-        esc(formatLocal(r.checkIn?.checkedInAt ?? null)),
-        ...questionColumns.map((col) => esc(col.extract(answers))),
-        esc(r.createdAt.toISOString()),
-        esc(r.checkIn?.checkedInAt.toISOString() ?? ""),
+        csvCell(r.guestName),
+        csvCell(r.guestEmail ?? ""),
+        csvCell(r.guestPhone ?? ""),
+        csvCell(r.status),
+        csvCell(r.plusOneCount.toString()),
+        csvCell(r.approved ? "Yes" : "No"),
+        csvCell(formatLocal(r.createdAt)),
+        csvCell(formatLocal(r.checkIn?.checkedInAt ?? null)),
+        ...questionColumns.map((col) => csvCell(col.extract(answers))),
+        csvCell(r.createdAt.toISOString()),
+        csvCell(r.checkIn?.checkedInAt.toISOString() ?? ""),
       ].join(",");
     })
     .join("\n");

@@ -3,8 +3,8 @@ import { validPresetPresentation } from "@/lib/theme-preset-presentation";
 import { getLibraryIconSummaries, areLibraryIconIdsKnown } from "@/lib/effect-catalog";
 import { isLibraryIconIdShape } from "@/lib/effects";
 import { getRequestLocale, getRequestTranslator } from "@/i18n/server";
-import { isLocale } from "@/i18n/config";
-import { getInstallationLocale, INSTALLATION_LOCALE_KEY } from "@/i18n/installation";
+import { INSTALLATION_LOCALE_KEY, isLocale } from "@/i18n/config";
+import { getInstallationLocale } from "@/i18n/installation";
 
 import { randomBytes } from "crypto";
 import { db } from "@/lib/db";

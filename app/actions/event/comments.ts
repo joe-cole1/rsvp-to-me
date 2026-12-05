@@ -9,7 +9,7 @@ import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
 import { resolveEventAccess } from "@/lib/eventAccess";
 import { AddCommentSchema, PollVoterNameSchema } from "@/lib/schemas";
-import { findApprovedGuestByToken } from "./shared";
+import { findApprovedGuestByToken, isHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
 import { assertHostOrCohost } from "@/lib/auth-guards";
 import { rateLimit } from "@/lib/rateLimit";
@@ -74,14 +74,12 @@ export async function addComment(rawInput: unknown, captchaToken?: string | null
   // (`rsvpEnabled === false`), anyone who passes `resolveEventAccess` (including
   // password-unlocked PRIVATE events) may comment with CAPTCHA + rate limit.
   const session = await getSession();
-  const isHost = event.hostId === session?.userId || session?.role === "ADMIN";
-  const isCohost = event.coHosts.some((ch) => ch.userId === session?.userId);
 
   let guestName: string;
   let rsvpId: string | null = null;
   let voterTokenHash: string | null = null;
 
-  if (session && (isHost || isCohost)) {
+  if (session && isHostOrCohost(session, event)) {
     const user = await db.user.findUnique({
       where: { id: session.userId },
       select: { name: true, email: true },

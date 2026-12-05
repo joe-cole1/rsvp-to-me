@@ -707,9 +707,13 @@ describe("Issue #843: info-only events without RSVPs", () => {
   describe("Open polls, open comments & disabled potluck on info-only events", () => {
     it("allows voting and option creation on polls even if requireRsvp=true when event.rsvpEnabled=false", async () => {
       mockGetSession.mockResolvedValueOnce({ userId: "host-1", role: "HOST" });
-      mockEventFindUnique
-        .mockResolvedValueOnce({ id: "evt-1", slug: "flyer", hostId: "host-1", coHosts: [] })
-        .mockResolvedValueOnce({ rsvpEnabled: false });
+      mockEventFindUnique.mockResolvedValueOnce({
+        id: "evt-1",
+        slug: "flyer",
+        hostId: "host-1",
+        rsvpEnabled: false,
+        coHosts: [],
+      });
       mockPollCreate.mockResolvedValue({ id: "poll-1" });
       await createPoll("evt-1", "Best time?", ["1pm", "3pm"], false, true, false, "tok", true);
       expect(mockPollCreate).toHaveBeenCalledWith(

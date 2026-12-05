@@ -219,6 +219,7 @@ function baseOpenPoll(overrides: Record<string, unknown> = {}) {
       status: "PUBLISHED",
       visibility: "PUBLIC",
       passwordHash: null,
+      rsvpEnabled: true,
       coHosts: [],
     },
     ...overrides,
@@ -438,7 +439,12 @@ describe("claimPotluckItem & unclaimPotluckItem (#879)", () => {
 describe("polls requireRsvp, open-poll voting, and addRSVP vote linking (#879)", () => {
   it("createPoll and updatePollSettings persist requireRsvp: false", async () => {
     mockGetSession.mockResolvedValue({ userId: HOST_ID, email: "host@example.com" });
-    mockEventFindUnique.mockResolvedValue({ hostId: HOST_ID, slug: EVENT_SLUG, coHosts: [] });
+    mockEventFindUnique.mockResolvedValue({
+      hostId: HOST_ID,
+      slug: EVENT_SLUG,
+      rsvpEnabled: true,
+      coHosts: [],
+    });
     mockUserFindUnique.mockResolvedValue({ name: "Hank Host", email: "host@example.com" });
     mockPollCreate.mockResolvedValue({ id: "poll-new" });
     mockPollFindUnique.mockResolvedValue({

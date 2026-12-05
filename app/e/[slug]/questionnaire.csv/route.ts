@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { assertHostOrCohost } from "@/lib/auth-guards";
 import { buildQuestionnaireCsvColumns } from "@/lib/rsvp-fields";
+import { csvCell, formatCsvTimestamp } from "@/lib/csv";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -49,25 +50,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
   ]);
 
   // SEC-16: neutralize CSV formula injection on all respondent-controlled cells.
-  const esc = (s: string) => {
-    const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-    return `"${neutralized.replace(/"/g, '""')}"`;
-  };
-  const formatLocal = (date: Date) => {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: exportConfig.timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(date);
-    const get = (type: Intl.DateTimeFormatPartTypes) =>
-      parts.find((part) => part.type === type)?.value ?? "";
-    return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")}`;
-  };
+  const formatLocal = (date: Date) => formatCsvTimestamp(date, exportConfig.timezone);
 
   const questionColumns = buildQuestionnaireCsvColumns(exportConfig.rsvpFields);
   const headers = [
@@ -77,7 +60,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     ...questionColumns.map((col) => col.header),
     "Submitted (UTC)",
   ];
-  const header = `${headers.map(esc).join(",")}\n`;
+  const header = `${headers.map(csvCell).join(",")}\n`;
 
   const combined = [
     ...submissions.map((sub) => ({
@@ -98,11 +81,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     .map((entry) => {
       const answers = new Map(entry.answers.map((answer) => [answer.rsvpFieldId, answer.value]));
       return [
-        esc(entry.name),
-        esc(entry.source),
-        esc(formatLocal(entry.submittedAt)),
-        ...questionColumns.map((col) => esc(col.extract(answers))),
-        esc(entry.submittedAt.toISOString()),
+        csvCell(entry.name),
+        csvCell(entry.source),
+        csvCell(formatLocal(entry.submittedAt)),
+        ...questionColumns.map((col) => csvCell(col.extract(answers))),
+        csvCell(entry.submittedAt.toISOString()),
       ].join(",");
     })
     .join("\n");

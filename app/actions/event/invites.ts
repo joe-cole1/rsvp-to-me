@@ -239,12 +239,8 @@ function recordHostInvites(eventId: string, email: string | undefined | null, co
 }
 
 export async function previewGuestInvitations(eventId: string, recipients: unknown) {
-  await assertHostOrCohost(eventId);
-  const currentEvent = await db.event.findUnique({
-    where: { id: eventId },
-    select: { rsvpEnabled: true },
-  });
-  if (currentEvent?.rsvpEnabled === false) {
+  const event = await assertHostOrCohost(eventId);
+  if (!event.rsvpEnabled) {
     throw new Error(await eventActionMessage("rsvpsDisabled"));
   }
   const validated = await validateInput(recipients);
@@ -260,11 +256,7 @@ export async function sendGuestInvitations(
   const session = await getSession();
   if (!session) throw new Error(await eventActionMessage("unauthorized"));
   const event = await assertHostOrCohost(eventId);
-  const currentEvent = await db.event.findUnique({
-    where: { id: eventId },
-    select: { rsvpEnabled: true },
-  });
-  if (currentEvent?.rsvpEnabled === false) {
+  if (!event.rsvpEnabled) {
     throw new Error(await eventActionMessage("rsvpsDisabled"));
   }
   const validated = await validateInput(recipients, true);

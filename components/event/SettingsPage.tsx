@@ -69,7 +69,7 @@ import { PollsPanel } from "./settings-page/PollsPanel";
 import { PotluckPanel } from "./settings-page/PotluckPanel";
 import { EmailsPanel } from "./settings-page/EmailsPanel";
 import { LanguagePanel } from "./settings-page/LanguagePanel";
-import type { Locale } from "@/i18n/config";
+import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { guestRsvpDisplayFields } from "@/lib/guestRsvpDisplay";
 import { eventPagePath } from "@/lib/admin-moderation";
@@ -92,7 +92,7 @@ export function SettingsPage({
   sessionUser = null,
   channelConfig = { email: true, sms: true },
   initialLibraryIcons = [],
-  siteLocale = "en-US",
+  siteLocale = DEFAULT_LOCALE,
 }: {
   event: EventInput;
   isOwner: boolean;

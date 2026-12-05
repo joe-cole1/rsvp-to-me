@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
-import { assertHostOrCohost, findApprovedGuestByToken } from "./shared";
+import { assertHostOrCohost, findApprovedGuestByToken, isHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
 
 // ── Potluck ───────────────────────────────────────────────────────────────────
@@ -22,11 +22,7 @@ export async function addPotluckItem(
   ({ label, quantity } = PotluckItemSchema.parse({ label, quantity }));
   const event = await assertHostOrCohost(eventId);
   await assertCaptcha("potluck_manage", captchaToken);
-  const currentEvent = await db.event.findUnique({
-    where: { id: eventId },
-    select: { rsvpEnabled: true },
-  });
-  if (currentEvent?.rsvpEnabled === false) {
+  if (!event.rsvpEnabled) {
     throw new Error(await eventActionMessage("rsvpsDisabled"));
   }
   const item = await db.potluckItem.create({ data: { eventId, label, quantity } });
@@ -75,17 +71,14 @@ export async function claimPotluckItem(
   // secret editToken. The claimant name is taken from that RSVP, never the
   // client, so a caller can't claim under someone else's identity.
   const session = await getSession();
-  const isHost = item.event.hostId === session?.userId || session?.role === "ADMIN";
-  const isCohost = item.event.coHosts.some((ch) => ch.userId === session?.userId);
   let rsvpId: string | null = null;
-  if (!isHost && !isCohost) {
+  if (!isHostOrCohost(session, item.event)) {
     const rsvp = await findApprovedGuestByToken(guestEditToken, item.eventId);
     if (!rsvp) {
       return { success: false, error: await eventActionMessage("claimRsvpRequired") };
     }
-    // Real DB queries always select `status` and `responded`, strictly enforcing
-    // responded GOING RSVPs while preserving compatibility with legacy mocks.
-    if ((rsvp.status !== undefined && rsvp.status !== "GOING") || rsvp.responded === false) {
+    // Only a guest who has responded GOING may claim.
+    if (rsvp.status !== "GOING" || !rsvp.responded) {
       return { success: false, error: await eventActionMessage("claimGoingRequired") };
     }
     guestName = rsvp.guestName;
@@ -138,14 +131,10 @@ export async function unclaimPotluckItem(itemId: string, claimId: string, guestE
   if (!item) return { success: false, error: await eventActionMessage("itemNotFound") };
 
   const session = await getSession();
-  const isHost = item.event.hostId === session?.userId || session?.role === "ADMIN";
-  const isCohost = item.event.coHosts.some(
-    (ch: { userId: string }) => ch.userId === session?.userId
-  );
 
   const claim = item.claims.find((entry) => entry.id === claimId);
   if (!claim) return { success: false, error: await eventActionMessage("claimNotFound") };
-  if (!isHost && !isCohost) {
+  if (!isHostOrCohost(session, item.event)) {
     const rsvp = await findApprovedGuestByToken(guestEditToken, item.eventId);
     if (!rsvp || claim.rsvpId !== rsvp.id) {
       return { success: false, error: await eventActionMessage("unclaimRsvpRequired") };
