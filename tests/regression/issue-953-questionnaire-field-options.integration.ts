@@ -9,7 +9,9 @@
 // and a type change after answers made stored answers unreadable (an address read
 // as text). Options are now derived from the type on every type or options change,
 // and the type change is one conditional update that fails once an RSVP or
-// questionnaire answer exists.
+// questionnaire answer exists. PR #967 review: re-reading the stored options as
+// the new type made Dropdown → Terms fail on the choice list, so only dropdown and
+// checkbox carry options across a type change; every other switch starts empty.
 import "@/tests/helpers/english-request-locale";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, truncateAll } from "../integration/helpers/db";
@@ -92,18 +94,28 @@ describe("#953: options follow the question type", () => {
     expect(await stored(select.id)).toEqual({ fieldType: "ADDRESS", options: null });
   });
 
-  it("checks a stored link before a question becomes Terms", async () => {
+  it("lets a dropdown with choices become Terms, without the choices", async () => {
+    const event = await fixture();
+    const select = await field(event.id, "SELECT", JSON.stringify(["Tea", "Coffee"]));
+
+    const result = await updateRsvpField(select.id, { fieldType: "TERMS" });
+
+    expect(result).toEqual({ success: true, options: null });
+    expect(await stored(select.id)).toEqual({ fieldType: "TERMS", options: null });
+  });
+
+  it("never carries a stored link into Terms, and checks one sent with the change", async () => {
     const event = await fixture();
     const crafted = JSON.stringify({ text: "Rules", url: "javascript:alert(1)" });
     const text = await field(event.id, "TEXT", crafted);
 
-    await expect(updateRsvpField(text.id, { fieldType: "TERMS" })).rejects.toThrow(
-      "Enter a valid http:// or https:// link."
-    );
     await expect(
       updateRsvpField(text.id, { fieldType: "TERMS", options: crafted })
     ).rejects.toThrow("Enter a valid http:// or https:// link.");
     expect(await stored(text.id)).toEqual({ fieldType: "TEXT", options: crafted });
+
+    await updateRsvpField(text.id, { fieldType: "TERMS" });
+    expect(await stored(text.id)).toEqual({ fieldType: "TERMS", options: null });
   });
 
   it("keeps plain-text terms as the terms text", async () => {

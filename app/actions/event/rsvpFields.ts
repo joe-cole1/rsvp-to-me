@@ -61,13 +61,16 @@ function normalizeChoiceOptions(rawOptions: string | null | undefined): string |
   return list.length ? JSON.stringify(list) : null;
 }
 
+const isChoiceType = (fieldType: RsvpFieldTypeValue) =>
+  fieldType === "SELECT" || fieldType === "CHECKBOX";
+
 /** #953: options always match the field type, so one type's config never leaks into another. */
 async function normalizeFieldOptions(
   fieldType: RsvpFieldTypeValue,
   rawOptions: string | null | undefined
 ): Promise<string | null> {
   if (fieldType === "TERMS") return normalizeTermsOptions(rawOptions);
-  if (fieldType === "SELECT" || fieldType === "CHECKBOX") return normalizeChoiceOptions(rawOptions);
+  if (isChoiceType(fieldType)) return normalizeChoiceOptions(rawOptions);
   return null;
 }
 
@@ -125,14 +128,21 @@ export async function updateRsvpField(
   if (!field) throw new Error(await eventActionMessage("forbidden"));
   await assertHostOrCohost(field.eventId);
   await assertCaptcha("rsvp_field", captchaToken);
-  const typeChanged = parsed.fieldType !== undefined && parsed.fieldType !== field.fieldType;
+  const nextType = parsed.fieldType ?? field.fieldType;
+  const typeChanged = nextType !== field.fieldType;
   // #953: re-check options against the (new) type whenever either changes. Other
   // edits leave stored options alone, so an old value never blocks a label change.
+  // Only dropdown and checkbox share options; any other type change starts empty
+  // instead of reading one type's options as another's.
+  const carried =
+    !typeChanged || (isChoiceType(field.fieldType) && isChoiceType(nextType))
+      ? field.options
+      : null;
   const nextOptions =
     typeChanged || parsed.options !== undefined
       ? await normalizeFieldOptions(
-          parsed.fieldType ?? field.fieldType,
-          parsed.options !== undefined ? parsed.options : field.options
+          nextType,
+          parsed.options !== undefined ? parsed.options : carried
         )
       : undefined;
   const changes = {
