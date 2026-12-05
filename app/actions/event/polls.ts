@@ -184,9 +184,13 @@ export async function castVote(
     voterName = user?.name || "Host";
     userId = session!.userId;
   } else {
+    // An RSVP identity never replaces an open poll's publication/access gate.
+    // Info-only events must ignore credentials belonging to dormant RSVPs.
+    const activeGuestToken = poll.event.rsvpEnabled === false ? undefined : guestEditToken;
+    if (!requireRsvp) await enforceOpenPollAccess(poll.event, activeGuestToken);
     // SEC-24: authorize by secret editToken; the voter name is the RSVP's,
     // never the client-supplied one (both rsvpId and guestName are public).
-    const rsvp = await findApprovedGuestByToken(guestEditToken, poll.eventId);
+    const rsvp = await findApprovedGuestByToken(activeGuestToken, poll.eventId);
     if (rsvp) {
       if (requireRsvp) {
         if (
@@ -208,7 +212,6 @@ export async function castVote(
         throw new Error(await eventActionMessage("voteRsvpRequired"));
       }
       // Open poll (`poll.requireRsvp === false`) without an approved RSVP:
-      await enforceOpenPollAccess(poll.event, guestEditToken);
       await assertCaptcha("poll_vote", captchaToken);
       await enforcePollVoteRateLimit(poll.eventId);
 
@@ -324,8 +327,10 @@ export async function addPollOption(
   if (!isHost) {
     if (!poll.allowGuestsToAdd) throw new Error(await eventActionMessage("guestOptionsDisabled"));
     const requireRsvp = poll.event.rsvpEnabled !== false && poll.requireRsvp !== false;
+    const activeGuestToken = poll.event.rsvpEnabled === false ? undefined : guestEditToken;
+    if (!requireRsvp) await enforceOpenPollAccess(poll.event, activeGuestToken);
     // SEC-24: authorize by secret editToken; the creator name is the RSVP's.
-    const rsvp = await findApprovedGuestByToken(guestEditToken, poll.eventId);
+    const rsvp = await findApprovedGuestByToken(activeGuestToken, poll.eventId);
     if (requireRsvp) {
       if (
         !rsvp ||
@@ -338,7 +343,6 @@ export async function addPollOption(
     } else if (rsvp && rsvp.responded !== false) {
       creatorName = rsvp.guestName;
     } else {
-      await enforceOpenPollAccess(poll.event, guestEditToken);
       await enforcePollVoteRateLimit(poll.eventId);
       if (session?.userId) {
         const user = await db.user.findUnique({
@@ -350,7 +354,6 @@ export async function addPollOption(
       const parsedName = PollVoterNameSchema.safeParse(creatorName);
       if (!parsedName.success) throw new Error(await eventActionMessage("voterNameRequired"));
       creatorName = parsedName.data;
-      await getOrCreatePollVoterTokenHash();
     }
   }
 

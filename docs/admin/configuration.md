@@ -301,8 +301,23 @@ When enabled, Turnstile protects user-submitted create and edit operations acros
 host, and co-host pathways. This includes authentication, event creation and editing, RSVPs and
 comments, invitations, messages, uploads, and profile changes. Each submission requires a fresh,
 single-use token. Routine state toggles such as check-in, poll voting, potluck claiming, notification
-preferences, reordering, and deletes are not challenged. Administrators bypass Turnstile; hosts and
+preferences, reordering, and deletes are not challenged, except that open-poll votes without an
+active RSVP identity require CAPTCHA. Administrators bypass Turnstile; hosts and
 co-hosts do not.
+
+**Open participation:** Open polls (`Require RSVP to respond` off) and anonymous
+info-only comments/questionnaires rely on Turnstile and a correctly configured
+`TRUSTED_IP_HEADER` for abuse resistance. Poll voting and write-ins without an
+active RSVP identity share a per-event limit of 30 actions per trusted client IP
+per 10 minutes; without a trusted IP header, the limit is shared across the event
+at 120 actions per 10 minutes. Shared limits remain enforced when Turnstile is
+disabled, but neither a browser cookie nor a display name proves a unique person.
+Clearing cookies or using another browser can establish another anonymous
+identity, so these responses are not tamper-proof. Hosts needing stricter
+one-vote-per-guest integrity should keep RSVP collection and the poll's RSVP
+requirement enabled. Old RSVP tokens on info-only events do not grant access or
+exempt responses from CAPTCHA/rate limits; non-host open-poll requests always
+require a published event and the normal visibility/password gate.
 
 The widget uses Cloudflare's interaction-only Managed mode, so most legitimate users see no prompt.
 The application sends each action-bound token directly with the submission that requested it, then

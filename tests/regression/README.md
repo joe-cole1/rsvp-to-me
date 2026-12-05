@@ -66,6 +66,14 @@ also excludes generated fixture tests.
 
 ## Index
 
+- [#952 poll privacy](issue-952-poll-privacy.test.ts) — serialized voter/creator
+  names and poll activity respect voter and guest-list privacy, preserving own
+  votes, totals, host access, and input data.
+- [#952 poll access](issue-952-poll-access.test.ts) — dormant RSVP tokens cannot
+  bypass info-only access/CAPTCHA/rate limits; all guest open-poll mutations
+  enforce publication/password gates, while valid guests and organizers retain
+  access. Write-ins do not create an unused voter cookie. Task `b3654028`.
+
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and
   delivery through a custom Worker domain.
