@@ -871,14 +871,16 @@ export function SettingsPage({
     setSaveStatus("SAVING");
     startTransition(async () => {
       try {
-        await runWithCaptcha("rsvp_field", (token) =>
+        const result = await runWithCaptcha("rsvp_field", (token) =>
           updateRsvpField(fieldId, { fieldType }, token)
         );
-        setFields((prev) => prev.map((x) => (x.id === fieldId ? { ...x, fieldType } : x)));
-        if (fieldType === "TERMS") {
-          setTermsTextDrafts((prev) => ({ ...prev, [fieldId]: prev[fieldId] ?? "" }));
-          setTermsUrlDrafts((prev) => ({ ...prev, [fieldId]: prev[fieldId] ?? "" }));
-        }
+        // #953: the server re-derives options for the new type; show what it saved.
+        const options = result.options ?? null;
+        const terms = parseTermsFieldConfig(fieldType === "TERMS" ? options : null);
+        setFields((prev) => prev.map((x) => (x.id === fieldId ? { ...x, fieldType, options } : x)));
+        setOptionsDrafts((prev) => ({ ...prev, [fieldId]: formatOptionsForTextarea(options) }));
+        setTermsTextDrafts((prev) => ({ ...prev, [fieldId]: terms.text }));
+        setTermsUrlDrafts((prev) => ({ ...prev, [fieldId]: terms.url }));
         setSaveStatus("SAVED");
       } catch {
         setSaveStatus("ERROR");

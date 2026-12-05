@@ -195,6 +195,8 @@ export function QuestionnairePanel({
                   theme={t}
                   aria-label={translate("questionType")}
                   value={f.fieldType}
+                  disabled={f.hasAnswers}
+                  aria-describedby={f.hasAnswers ? `field-type-locked-${f.id}` : undefined}
                   onChange={(e) =>
                     handleUpdateFieldType(f.id, e.target.value as RsvpFieldEntry["fieldType"])
                   }
@@ -229,6 +231,15 @@ export function QuestionnairePanel({
                   <X size={16} aria-hidden="true" />
                 </Button>
               </div>
+              {/* #953: stored answers are read by type, so it is fixed once guests answer. */}
+              {f.hasAnswers && (
+                <p
+                  id={`field-type-locked-${f.id}`}
+                  style={{ fontSize: "13px", color: t.textSecondary, margin: "-2px 0 10px" }}
+                >
+                  {translate("typeLockedHint")}
+                </p>
+              )}
               {/* Label input */}
               <Input
                 theme={t}

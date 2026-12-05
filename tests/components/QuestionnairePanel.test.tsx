@@ -195,3 +195,62 @@ describe("QuestionnairePanel templates, typed fields, and responses (#786)", () 
     );
   });
 });
+
+describe("question type lock and option sync (#953)", () => {
+  const host = {
+    id: "user-1",
+    email: "host@example.com",
+    name: "Host User",
+    avatarUrl: null,
+    role: "HOST" as const,
+  };
+  const typePicker = (fieldType: string) =>
+    screen
+      .getAllByRole("combobox", { name: "Question type" })
+      .find((select) => (select as HTMLSelectElement).value === fieldType)!;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.history.replaceState(null, "", "/e/test-event/settings?section=questionnaire");
+  });
+
+  it("locks the type of an answered question and says why", async () => {
+    const event: EventInput = {
+      ...mockEvent,
+      rsvpFields: mockEvent.rsvpFields.map((field) => ({
+        ...field,
+        hasAnswers: field.id === "f-addr",
+      })),
+    };
+    render(<SettingsPage event={event} isOwner={true} themePresets={[]} sessionUser={host} />);
+    await screen.findByText("Quick-add templates");
+
+    const locked = typePicker("ADDRESS");
+    expect(locked).toBeDisabled();
+    expect(locked).toHaveAccessibleDescription(
+      "The type can't change after guests have answered. Add a new question instead."
+    );
+    expect(typePicker("TERMS")).toBeEnabled();
+    expect(
+      screen.getAllByText(
+        "The type can't change after guests have answered. Add a new question instead."
+      )
+    ).toHaveLength(1);
+  });
+
+  it("shows the options the server kept after a type change", async () => {
+    mocks.updateRsvpField.mockResolvedValue({ success: true, options: null });
+    render(<SettingsPage event={mockEvent} isOwner={true} themePresets={[]} sessionUser={host} />);
+    await screen.findByText("Quick-add templates");
+    expect(screen.getByDisplayValue("House rules")).toBeInTheDocument();
+
+    fireEvent.change(typePicker("TERMS"), { target: { value: "SELECT" } });
+
+    await waitFor(() =>
+      expect(mocks.updateRsvpField).toHaveBeenCalledWith("f-terms", { fieldType: "SELECT" }, null)
+    );
+    const choices = await screen.findByRole("textbox", { name: "Options, one per line" });
+    expect(choices).toHaveValue("");
+    expect(screen.queryByDisplayValue("House rules")).not.toBeInTheDocument();
+  });
+});

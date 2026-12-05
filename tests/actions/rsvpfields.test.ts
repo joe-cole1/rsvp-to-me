@@ -110,7 +110,7 @@ describe("addRsvpField", () => {
     expect(result).toEqual({ success: true, id: FIELD_ID });
   });
 
-  it("persists all provided fields", async () => {
+  it("persists all provided fields, storing choices as a JSON list (#953)", async () => {
     await addRsvpField(EVENT_ID, {
       label: "Choice",
       fieldType: "SELECT",
@@ -124,7 +124,7 @@ describe("addRsvpField", () => {
           label: "Choice",
           fieldType: "SELECT",
           required: true,
-          options: "A\nB",
+          options: JSON.stringify(["A", "B"]),
           order: 1,
         }),
       })
