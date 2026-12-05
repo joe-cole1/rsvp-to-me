@@ -375,7 +375,7 @@
         "infoOnlyPreservedNotice": "Este evento es solo informativo. Las confirmaciones e invitaciones existentes están ocultas y volverán a mostrarse si reactivas las confirmaciones.",
         "deleteDormantRsvps": "Eliminar confirmaciones inactivas ({count})",
         "deleteDormantRsvpsTitle": "¿Eliminar {count, plural, one {# confirmación inactiva} other {# confirmaciones inactivas}}?",
-        "deleteDormantRsvpsMessage": "Se borrarán de forma permanente los nombres, datos de contacto, respuestas, acompañantes y votos de estos invitados; las invitaciones se conservan.",
+        "deleteDormantRsvpsMessage": "Se borrarán de forma permanente los nombres, datos de contacto, respuestas, acompañantes, votos y aportaciones al potluck de estos invitados; las invitaciones se conservan.",
         "deleteDormantRsvpsConfirm": "Eliminar",
         "deletingDormantRsvps": "Eliminando…",
         "dormantRsvpsDeleted": "{count, plural, one {Se eliminó # confirmación.} other {Se eliminaron # confirmaciones.}}",

@@ -337,8 +337,10 @@ export async function deleteRsvpAsHost(rsvpId: string) {
 /**
  * Erase every RSVP left on an info-only event (#954 L5), with everything that
  * cascades from it (answers, plus-ones, check-ins, notification rows) and the
- * poll votes linked to those RSVPs, which carry the guest's name but have no
- * foreign key. Invitations are kept. Refused while the event collects RSVPs.
+ * poll votes and potluck claims linked to those RSVPs, which carry the guest's
+ * name but have no foreign key (a claim left behind would keep its slot
+ * reserved with no way to release it). Invitations are kept. Refused while the
+ * event collects RSVPs.
  */
 export async function deleteDormantRsvps(eventId: string) {
   const event = await assertHostOrCohost(eventId);
@@ -350,6 +352,9 @@ export async function deleteDormantRsvps(eventId: string) {
     const ids = rsvps.map((r) => r.id);
     if (ids.length === 0) return 0;
     await tx.pollVote.deleteMany({ where: { rsvpId: { in: ids }, poll: { eventId: event.id } } });
+    await tx.potluckClaim.deleteMany({
+      where: { rsvpId: { in: ids }, potluckItem: { eventId: event.id } },
+    });
     const deleted = await tx.rSVP.deleteMany({ where: { id: { in: ids }, eventId: event.id } });
     return deleted.count;
   });

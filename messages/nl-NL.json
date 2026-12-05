@@ -375,7 +375,7 @@
         "infoOnlyPreservedNotice": "Dit evenement is alleen informatief. Bestaande RSVP's en uitnodigingen zijn verborgen en verschijnen weer zodra je RSVP's opnieuw inschakelt.",
         "deleteDormantRsvps": "Slapende RSVP's verwijderen ({count})",
         "deleteDormantRsvpsTitle": "{count, plural, one {# slapende RSVP} other {# slapende RSVP's}} verwijderen?",
-        "deleteDormantRsvpsMessage": "Hiermee worden de namen, contactgegevens, antwoorden, introducés en peilingstemmen van deze gasten definitief gewist; uitnodigingen blijven bewaard.",
+        "deleteDormantRsvpsMessage": "Hiermee worden de namen, contactgegevens, antwoorden, introducés, peilingstemmen en potluckbijdragen van deze gasten definitief gewist; uitnodigingen blijven bewaard.",
         "deleteDormantRsvpsConfirm": "Verwijderen",
         "deletingDormantRsvps": "Verwijderen…",
         "dormantRsvpsDeleted": "{count, plural, one {# RSVP verwijderd.} other {# RSVP's verwijderd.}}",

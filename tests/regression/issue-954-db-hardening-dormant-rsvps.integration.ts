@@ -14,8 +14,9 @@
 // L5: deleteRsvpAsHost refused once Collect RSVPs was off, and the guest list
 // redirects away on info-only events, so hosts could not erase leftover guest
 // data without turning RSVPs back on. Deleting one RSVP now works either way, and
-// deleteDormantRsvps erases them all (with their RSVP-linked poll votes, which
-// have no foreign key) from Settings.
+// deleteDormantRsvps erases them all (with their RSVP-linked poll votes and
+// potluck claims, which have no foreign key) from Settings. PR #970 review: a
+// claim left behind kept its potluck slot reserved with no way to release it.
 import "@/tests/helpers/english-request-locale";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, truncateAll } from "../integration/helpers/db";
@@ -216,6 +217,9 @@ describe("#954 L5: erasing RSVPs on an info-only event", () => {
     });
     const poll = await db.poll.create({ data: { eventId: event.id, question: "Music?" } });
     const option = await db.pollOption.create({ data: { pollId: poll.id, text: "Jazz" } });
+    const dish = await db.potluckItem.create({
+      data: { eventId: event.id, label: "Salad", quantity: 3 },
+    });
     const rsvps = [];
     for (const guestName of ["Alice", "Bob"]) {
       const rsvp = await db.rSVP.create({
@@ -232,6 +236,9 @@ describe("#954 L5: erasing RSVPs on an info-only event", () => {
       await db.pollVote.create({
         data: { pollId: poll.id, pollOptionId: option.id, rsvpId: rsvp.id, voterName: guestName },
       });
+      await db.potluckClaim.create({
+        data: { potluckItemId: dish.id, rsvpId: rsvp.id, guestName },
+      });
       rsvps.push(rsvp);
     }
     await db.checkIn.create({ data: { eventId: event.id, rsvpId: rsvps[0].id } });
@@ -246,8 +253,12 @@ describe("#954 L5: erasing RSVPs on an info-only event", () => {
     await db.invitation.create({
       data: { eventId: event.id, sentTo: "carol@example.com", channel: "EMAIL" },
     });
+    // A host's own claim, made without an RSVP, is not dormant guest data.
+    const hostClaim = await db.potluckClaim.create({
+      data: { potluckItemId: dish.id, userId: host.id, guestName: "Host" },
+    });
     m.session.mockResolvedValue({ userId: host.id, email: host.email, role: "HOST" });
-    return { host, event, rsvps, anonymousVote };
+    return { host, event, rsvps, anonymousVote, hostClaim };
   }
 
   it("lets a host delete a single RSVP while RSVPs are off", async () => {
@@ -258,8 +269,8 @@ describe("#954 L5: erasing RSVPs on an info-only event", () => {
     expect(await db.rSVP.findUnique({ where: { id: rsvps[0].id } })).toBeNull();
   });
 
-  it("erases every RSVP with its answers, plus-ones, check-in and RSVP votes", async () => {
-    const { event, anonymousVote } = await dormantFixture();
+  it("erases every RSVP with its answers, plus-ones, check-in, votes and potluck claims", async () => {
+    const { event, anonymousVote, hostClaim } = await dormantFixture();
     const other = await seed({ rsvpEnabled: false });
     await db.rSVP.create({
       data: { eventId: other.event.id, guestName: "Elsewhere", status: "GOING" },
@@ -273,6 +284,8 @@ describe("#954 L5: erasing RSVPs on an info-only event", () => {
     expect(await db.checkIn.count()).toBe(0);
     // Only the anonymous vote remains; votes cast with the RSVPs are gone.
     expect((await db.pollVote.findMany()).map((v) => v.id)).toEqual([anonymousVote.id]);
+    // Their potluck claims are released; the host's own claim stays.
+    expect((await db.potluckClaim.findMany()).map((c) => c.id)).toEqual([hostClaim.id]);
     // Invitations and other events are untouched.
     expect(await db.invitation.count({ where: { eventId: event.id } })).toBe(1);
     expect(await db.rSVP.count({ where: { eventId: other.event.id } })).toBe(1);

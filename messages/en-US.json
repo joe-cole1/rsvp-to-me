@@ -375,7 +375,7 @@
         "infoOnlyPreservedNotice": "This event is info-only. Existing RSVPs and invitations are hidden and will reappear if you turn RSVPs back on.",
         "deleteDormantRsvps": "Delete dormant RSVPs ({count})",
         "deleteDormantRsvpsTitle": "Delete {count, plural, one {# dormant RSVP} other {# dormant RSVPs}}?",
-        "deleteDormantRsvpsMessage": "This permanently erases these guests' names, contact details, answers, plus-ones and poll votes; invitations are kept.",
+        "deleteDormantRsvpsMessage": "This permanently erases these guests' names, contact details, answers, plus-ones, poll votes and potluck claims; invitations are kept.",
         "deleteDormantRsvpsConfirm": "Delete",
         "deletingDormantRsvps": "Deleting…",
         "dormantRsvpsDeleted": "{count, plural, one {Deleted # RSVP.} other {Deleted # RSVPs.}}",

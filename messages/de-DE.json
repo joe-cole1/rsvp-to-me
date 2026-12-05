@@ -375,7 +375,7 @@
         "infoOnlyPreservedNotice": "Dieses Event ist ein reines Info-Event. Vorhandene Zusagen und Einladungen sind ausgeblendet und erscheinen wieder, wenn du Zusagen erneut aktivierst.",
         "deleteDormantRsvps": "Ruhende Zusagen löschen ({count})",
         "deleteDormantRsvpsTitle": "{count, plural, one {# ruhende Zusage} other {# ruhende Zusagen}} löschen?",
-        "deleteDormantRsvpsMessage": "Dadurch werden Namen, Kontaktdaten, Antworten, Begleitpersonen und Umfragestimmen dieser Gäste dauerhaft gelöscht; Einladungen bleiben erhalten.",
+        "deleteDormantRsvpsMessage": "Dadurch werden Namen, Kontaktdaten, Antworten, Begleitpersonen, Umfragestimmen und Potluck-Zusagen dieser Gäste dauerhaft gelöscht; Einladungen bleiben erhalten.",
         "deleteDormantRsvpsConfirm": "Löschen",
         "deletingDormantRsvps": "Wird gelöscht …",
         "dormantRsvpsDeleted": "{count, plural, one {# Zusage gelöscht.} other {# Zusagen gelöscht.}}",

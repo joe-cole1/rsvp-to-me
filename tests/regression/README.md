@@ -87,7 +87,8 @@ also excludes generated fixture tests.
   a failed anonymous poll-vote link lost the browser's duplicate votes (now one
   transaction, forced to fail with a test trigger); and hosts could not delete
   RSVPs left on an info-only event (single delete now works, and
-  `deleteDormantRsvps` erases them with their RSVP-linked votes). Task `649ae468`.
+  `deleteDormantRsvps` erases them with their RSVP-linked votes and potluck
+  claims). Task `649ae468`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and
