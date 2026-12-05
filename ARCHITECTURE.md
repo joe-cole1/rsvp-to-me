@@ -33,33 +33,37 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
 
 ## Repository map
 
-| Path              | Responsibility                                                                                                                 |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `CONTRIBUTING.md` | Contributor setup, issue reporting, validation, and contribution licensing.                                                    |
-| `app/`            | Next.js layouts, pages, route handlers, Server Actions, and generated Prisma client output.                                    |
-| `proxy.ts`        | Request-time document boundary: generates the CSP nonce and request ID and forwards them into Next.js rendering.               |
-| `app/(app)/`      | Shared authenticated application shell for dashboard, profile, help, and admin pages.                                          |
-| `app/e/[slug]/`   | Public event, RSVP, guest-list, calendar, CSV, and host-settings routes.                                                       |
-| `app/actions/`    | Primary mutation/query boundary for auth, profiles, administration, and event management.                                      |
-| `components/`     | Client and shared UI grouped by dashboard, event, RSVP, documentation, and common shell.                                       |
-| `lib/`            | Server-side domain services and cross-cutting helpers. Prefer these sources of truth over duplicating logic in routes/actions. |
-| `emails/`         | React Email components, templates, registry, rendering, and template types.                                                    |
-| `prisma/`         | PostgreSQL schema, migrations, and idempotent development/test seed data.                                                      |
-| `tests/`          | Unit, API, action, component, integration, E2E, helper, and regression coverage.                                               |
-| `docs/admin/`     | Installation, configuration, operations, email/SMS, upgrading, and local-development documentation.                            |
-| `docs/host/`      | Host-facing and guest-experience help content rendered by the application.                                                     |
-| `worker/`         | Optional independently deployed Cloudflare Email Worker.                                                                       |
-| `public/`         | Static icons, event effects (incl. the pinned `effects/library/` icon art), preview artifacts, and web-manifest assets.        |
-| `scripts/`        | Development sync/reset, preflight, shipping, migration, and E2E utilities.                                                     |
-| `.github/`        | Community issue/PR templates, CI, releases, and dependency automation.                                                         |
-| `perf/`           | Manual performance scenarios and notes.                                                                                        |
+| Path              | Responsibility                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `CONTRIBUTING.md` | Contributor setup, issue reporting, validation, and contribution licensing.                                                          |
+| `app/`            | Next.js layouts, pages, route handlers, Server Actions, and generated Prisma client output.                                          |
+| `proxy.ts`        | Request-time document boundary: generates the CSP nonce and request ID, names the requested event, and forwards them into rendering. |
+| `app/(app)/`      | Shared authenticated application shell for dashboard, profile, help, and admin pages.                                                |
+| `app/e/[slug]/`   | Public event, RSVP, guest-list, calendar, CSV, and host-settings routes.                                                             |
+| `app/actions/`    | Primary mutation/query boundary for auth, profiles, administration, and event management.                                            |
+| `components/`     | Client and shared UI grouped by dashboard, event, RSVP, documentation, and common shell.                                             |
+| `lib/`            | Server-side domain services and cross-cutting helpers. Prefer these sources of truth over duplicating logic in routes/actions.       |
+| `emails/`         | React Email components, templates, registry, rendering, and template types.                                                          |
+| `prisma/`         | PostgreSQL schema, migrations, and idempotent development/test seed data.                                                            |
+| `tests/`          | Unit, API, action, component, integration, E2E, helper, and regression coverage.                                                     |
+| `docs/admin/`     | Installation, configuration, operations, email/SMS, upgrading, and local-development documentation.                                  |
+| `docs/host/`      | Host-facing and guest-experience help content rendered by the application.                                                           |
+| `worker/`         | Optional independently deployed Cloudflare Email Worker.                                                                             |
+| `public/`         | Static icons, event effects (incl. the pinned `effects/library/` icon art), preview artifacts, and web-manifest assets.              |
+| `scripts/`        | Development sync/reset, preflight, shipping, migration, and E2E utilities.                                                           |
+| `.github/`        | Community issue/PR templates, CI, releases, and dependency automation.                                                               |
+| `perf/`           | Manual performance scenarios and notes.                                                                                              |
 
 ## Entry points and shared boundaries
 
 ### Application shell and pages
 
-- `app/layout.tsx` is the root HTML/layout boundary. It resolves the request's UI
-  locale and direction and supplies the selected `Ui` catalog to the client.
+- `app/layout.tsx` is the root HTML/layout boundary. It resolves the site UI
+  locale (`getSiteRequestLocale`: the visitor's choice, then the installation
+  default) and direction and supplies that `Ui` catalog to the client. It never
+  uses an event's language, because client-side navigation away from an event
+  keeps the root layout. `app/e/[slug]/layout.tsx` supplies the event pages'
+  own catalog, `lang` and `dir` from `getRequestLocale`.
 - `components/ui/PageContent.tsx`, used by the root layout, owns the single
   `main#main-content` landmark and keyboard skip link, with the global header
   outside the main. Route and error wrappers must not add nested main landmarks.
@@ -68,16 +72,36 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   label their zone, including both ends of a range across a daylight-saving change.
 - The global header is rendered once at the root, including authentication and
   public access screens. Its language selector shares the profile preference
-  action; event settings do not define a UI language.
+  action. Event settings define a default language for that event's pages and
+  messages (`Event.uiLocale`, below the visitor's own choice; see
+  [ADR 0006](docs/engineering/decisions/0006-event-and-site-languages.md)).
 - `messages/locales.json` is the supported-language registry (native names,
   direction, and locally hosted flags); `i18n/config.ts` derives the language
   menu order from it (English first, then native names alphabetically), so file
   order is not significant. `messages/en-US.json` defines catalog keys. `i18n/` owns safe English fallback, request resolution, and explicit-locale
   translators for background work. Only UI messages cross the client boundary.
 - `User.preferredLocale` stores an optional account preference. Request resolution
-  uses account, then validated browser cookie, then English. Preference writes
-  use the authenticated user's identity. Only successful LOGIN verification can
-  conditionally adopt an explicit browser choice for an account with no setting.
+  uses account, then validated browser cookie, then the requested event's
+  language, then the installation default, then English. Preference writes use the authenticated user's identity. Only
+  successful LOGIN verification can conditionally adopt an explicit browser
+  choice for an account with no setting.
+- `i18n/installation.ts` owns the installation default language (`SystemConfig`
+  key `default_locale`): reads fall back to English when it is missing,
+  unsupported or unreadable, and writes accept only registered locales. Admins
+  set it in **Admin → Defaults** (`updateSystemConfig` validates it); first-admin
+  setup carries a choice in its LOGIN intent and saves it only on promotion.
+  Recipient-language fallbacks pass it to `resolveLocale(value, fallback)`; a
+  guest's own RSVP submission may pass its browser choice below a saved account
+  language for the confirmation only, never persisting it.
+- `i18n/event-locale.ts` owns event languages (`Event.uiLocale`, null = site
+  default). `eventFallbackLocales`/`getEventFallbackLocale` give the fallback for
+  every message about an event (the event's language, then the installation
+  default). `getRequestEventLocale` reads the event a page request is for from
+  the `x-event-slug` header, which only `proxy.ts` sets
+  (`i18n/event-slug-header.ts`; it replaces or removes any client value), and
+  ignores missing and cancelled events so their setting is never revealed. API
+  routes are not proxied and do not use it. New events start with their host's
+  saved language.
 - `app/layout.tsx` waits for `connection()` so every document that passes
   through `proxy.ts` is rendered per request and can receive that request's
   CSP nonce.
@@ -85,6 +109,8 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   client-supplied nonce or CSP request headers, and forwards one matching CSP
   policy to Next.js and the browser. API and `_next` namespaces use the
   fallback policy from `next.config.ts`.
+  It also sets `x-event-slug` for `/e/<slug>/…` requests and removes it
+  everywhere else, so only the proxy names the event whose language applies.
 - Request IDs (#342): `lib/request-id.ts` keeps a valid upstream `x-request-id`
   or makes a UUID. `proxy.ts` assigns it to documents and server actions;
   API routes, which Proxy doesn't match, get it from `withRequestLogging` in

@@ -1,4 +1,5 @@
 import { getEditorIconSummaries } from "@/lib/editor-icon-summaries";
+import { getInstallationLocale } from "@/i18n/installation";
 import { getRequestTranslator } from "@/i18n/server";
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -93,9 +94,10 @@ export default async function EventSettingsRoute(props: PageProps<"/e/[slug]/set
   // #825: seed labels for only the stored mixture's icons (never the catalog).
   const storedIconIds =
     event.theme?.effectId === CUSTOM_EFFECT_ID ? (event.theme.effectIconIds ?? []) : [];
-  const [themePresets, channelConfig] = await Promise.all([
+  const [themePresets, channelConfig, siteLocale] = await Promise.all([
     getActiveThemePresets(),
     getChannelConfig(),
+    getInstallationLocale(),
   ]);
 
   // Preset default mixtures load into the editor, so their labels are seeded too.
@@ -133,6 +135,7 @@ export default async function EventSettingsRoute(props: PageProps<"/e/[slug]/set
       sessionUser={sessionUser}
       channelConfig={channelConfig}
       initialLibraryIcons={initialLibraryIcons}
+      siteLocale={siteLocale}
     />
   );
 }

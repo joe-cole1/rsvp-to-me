@@ -3,7 +3,8 @@ import { validPresetPresentation } from "@/lib/theme-preset-presentation";
 import { getLibraryIconSummaries, areLibraryIconIdsKnown } from "@/lib/effect-catalog";
 import { isLibraryIconIdShape } from "@/lib/effects";
 import { getRequestLocale, getRequestTranslator } from "@/i18n/server";
-import { DEFAULT_LOCALE } from "@/i18n/config";
+import { isLocale } from "@/i18n/config";
+import { getInstallationLocale, INSTALLATION_LOCALE_KEY } from "@/i18n/installation";
 
 import { randomBytes } from "crypto";
 import { db } from "@/lib/db";
@@ -268,6 +269,9 @@ export async function getSystemConfig() {
 
   const configMap = { ...(await getSystemConfigMap()) };
 
+  // The effective installation language: a missing or unsupported value reads as English.
+  configMap[INSTALLATION_LOCALE_KEY] = await getInstallationLocale();
+
   // Ensure default for open_registration
   if (!configMap.hasOwnProperty("open_registration")) {
     configMap["open_registration"] = process.env.OPEN_REGISTRATION ?? "false";
@@ -369,6 +373,12 @@ export async function getSystemConfig() {
 
 export async function updateSystemConfig(key: string, value: string) {
   await assertAdmin();
+
+  // Only a registered language may become the installation default.
+  if (key === INSTALLATION_LOCALE_KEY && !isLocale(value)) {
+    const tr = await getRequestTranslator();
+    throw new Error(tr("Ui.Errors.Admin.unsupportedDefaultLanguage"));
+  }
 
   if (
     (key === "cloudflare_worker_api_secret" ||
@@ -955,7 +965,8 @@ export async function createAdminUser(data: {
   const magicLink = `${appUrl}/auth/verify?token=${token}`;
 
   try {
-    await sendWelcomeEmail(email, magicLink, DEFAULT_LOCALE);
+    // A new account has no saved language yet.
+    await sendWelcomeEmail(email, magicLink, await getInstallationLocale());
   } catch (err) {
     console.error("[admin:create-user] Failed to send welcome email:", err);
   }

@@ -20,6 +20,7 @@ Fill in the basics:
 - **Description** — freeform details about what's happening.
 - **Start Date & Time** _(required)_
 - **End Date & Time** _(optional)_
+- **Language** — not on this form. New events start in your saved account language (or the site default if you have none); change it later in **Event Settings → Language**. See [Event Language](customizing-your-page.md#event-language).
 - **Timezone** — defaults to `America/New_York`. Guests always see the event in this timezone, so set it to where the event takes place. Landing-page cards, dashboard cards and event times include a zone label and use this same timezone, even when the viewer is elsewhere.
 
 ---

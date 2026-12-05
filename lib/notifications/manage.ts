@@ -9,6 +9,9 @@ import { rateLimit } from "@/lib/rateLimit";
 import { hashToken } from "@/lib/hash";
 import { AddRsvpSchema } from "@/lib/schemas";
 import { resolveLocale } from "@/i18n/config";
+import { getInstallationLocale } from "@/i18n/installation";
+import { getEventFallbackLocale } from "@/i18n/event-locale";
+import { getBrowserLocale } from "@/i18n/server";
 import { deliver, describeOrganizerRoutes, offeredChannels, organizerEligibility } from "./service";
 import { describeRsvpRoutes, type RouteStates } from "./resolve";
 import {
@@ -349,7 +352,16 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
       },
     });
   });
-  const locale = resolveLocale(context.user?.preferredLocale);
+  // The code goes to the person asking for it, so below their saved language
+  // it follows this browser's choice, then the event's language for a guest,
+  // then the site default (#962 review, 6985fd04).
+  const locale = resolveLocale(
+    context.user?.preferredLocale,
+    (await getBrowserLocale()) ??
+      (context.rsvp
+        ? await getEventFallbackLocale(context.rsvp.event.id)
+        : await getInstallationLocale())
+  );
   const report = await deliver({ kind: "connection_verification", id: row.id, code }, [
     {
       id: row.id,

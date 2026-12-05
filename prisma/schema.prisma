@@ -124,6 +124,9 @@ model Event {
   startAt         DateTime
   endAt           DateTime?
   timezone        String       @default("America/New_York")
+  // Default UI language for this event's pages and messages (#962). Null follows
+  // the installation default; a viewer's or recipient's own choice still wins.
+  uiLocale        String?
   locationType    LocationType @default(PHYSICAL)
   locationName    String?
   locationAddress String?

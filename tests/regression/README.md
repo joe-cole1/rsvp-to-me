@@ -84,6 +84,16 @@ also excludes generated fixture tests.
   a throwing API handler now answers with a 500 that keeps the request ID logged
   for it, and the account export includes notification choices owned through
   the account's RSVPs (stored with `userId` null).
+- [#962 review: proof-code language](issue-962-proof-code-locale.integration.ts)
+  (`6985fd04`, loaded by `tests/integration/lib/notification-proof-locale.test.ts`) —
+  notification contact codes ignored the requesting browser's language, so a
+  profile code went out in the saved language or English and a guest code in the
+  event's language. Codes now follow saved, then browser, then event (guests),
+  then site default.
+- [#962 review: failed event-language save](issue-962-event-language-save-failure.test.tsx)
+  (`6985fd04`) — a failed save left the unsaved language in the picker, and picking
+  it again retried nothing. The picker now returns to the confirmed language and
+  names it in an error beside the picker.
 - [Expired RSVP fixture dates](expired-rsvp-fixture-dates.test.ts) (`f3ab6680`) —
   RSVP action fixtures used a fixed 2026-12-01 start, so 23 unit tests failed
   once that time passed. Fixtures now use `tests/helpers/dates.ts#daysFromNow`;

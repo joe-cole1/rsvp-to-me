@@ -40,6 +40,7 @@ import { AdminMobileDrawer } from "./tabs/AdminMobileDrawer";
 import { AdminSidebar } from "./tabs/AdminSidebar";
 import { BackupsTab } from "./tabs/BackupsTab";
 import { CreateUserModal } from "./tabs/CreateUserModal";
+import { DefaultsTab } from "./tabs/DefaultsTab";
 import { EmailTab } from "./tabs/EmailTab";
 import { EventsTab } from "./tabs/EventsTab";
 import { InvitesTab } from "./tabs/InvitesTab";
@@ -937,6 +938,10 @@ export default function AdminClient({
       title: tr("eventModeration"),
       description: tr("reviewAndModerateActiveEventsDeleteEventsThatViolate"),
     },
+    defaults: {
+      title: tr("defaults"),
+      description: tr("defaultsDescription"),
+    },
     invites: {
       title: tr("hostSettings"),
       description: tr("controlHowNewHostsAccessThePlatformViaInvite"),
@@ -1099,6 +1104,13 @@ export default function AdminClient({
             )}
 
             {/* PANEL: HOST SETTINGS */}
+            {activeTab === "defaults" && (
+              <DefaultsTab
+                defaultLocale={config.default_locale}
+                onSaved={(locale) => setConfig((prev) => ({ ...prev, default_locale: locale }))}
+              />
+            )}
+
             {activeTab === "invites" && (
               <InvitesTab
                 config={config}

@@ -12,8 +12,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Mock the request-locale boundary; translation rendering remains the real English ICU catalog.
 vi.mock("@/i18n/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/i18n/server")>();
-  return { ...actual, getRequestTranslator: () => actual.getTranslator("en-US") };
+  return {
+    ...actual,
+    getRequestLocale: async () => mockRequestLocale(),
+    getRequestTranslator: () => actual.getTranslator("en-US"),
+  };
 });
+
+const mockRequestLocale = vi.hoisted(() => vi.fn(() => "en-US"));
 
 const {
   mockUserFindUnique,
@@ -76,6 +82,7 @@ describe("app/actions/profile.ts", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockRequestLocale.mockReturnValue("en-US");
   });
 
   describe("updateProfileSettings", () => {
@@ -147,6 +154,26 @@ describe("app/actions/profile.ts", () => {
         "new@example.com",
         expect.stringContaining("/auth/verify-change?token="),
         "en-US"
+      );
+    });
+
+    it("sends the verification in the requester's language, not only a saved one (#962)", async () => {
+      // No saved account language: the request resolves to the browser choice or site default.
+      mockRequestLocale.mockReturnValue("nl-NL");
+      mockGetSession.mockResolvedValue({ userId: USER_ID, email: USER_EMAIL, role: "HOST" });
+      mockUserFindUnique.mockImplementation(
+        async (query: { where?: { email?: string; id?: string } }) =>
+          query?.where?.email === "new@example.com"
+            ? null
+            : { id: USER_ID, email: USER_EMAIL, phone: null, preferredLocale: null }
+      );
+
+      await updateProfileSettings({ name: "Name", email: "new@example.com" });
+
+      expect(mockSendMagicLinkEmail).toHaveBeenCalledWith(
+        "new@example.com",
+        expect.stringContaining("/auth/verify-change?token="),
+        "nl-NL"
       );
     });
   });

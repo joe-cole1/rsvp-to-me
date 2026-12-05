@@ -155,7 +155,8 @@
         "aUserWithThisEmailAlreadyExists": "Ein Benutzer mit dieser E-Mail-Adresse ist bereits vorhanden.",
         "aUserWithThisPhoneNumberAlreadyExists": "Ein Benutzer mit dieser Telefonnummer ist bereits vorhanden.",
         "manualBackupFailed": "Manuelle Datenbanksicherung fehlgeschlagen.",
-        "deleteBackupFileFailed": "Sicherungsdatei konnte nicht gelöscht werden."
+        "deleteBackupFileFailed": "Sicherungsdatei konnte nicht gelöscht werden.",
+        "unsupportedDefaultLanguage": "Wähle eine unterstützte Sprache."
       },
       "Captcha": {
         "humanVerification": "Wir konnten nicht bestätigen, dass du ein Mensch bist. Bitte versuche es erneut.",
@@ -343,7 +344,9 @@
         "viewHostsManageCoHostProfile": "Veranstalter ansehen und dein Mitveranstalterprofil verwalten",
         "displayOptionsInfoOnly": "Sichtbarkeit, URL, Passwort und Kommentare",
         "rsvpOptionsInfoOnly": "Zusagen sind deaktiviert (Info-Event)",
-        "questionnaireInfoOnly": "Eigene Fragen direkt auf der Event-Seite stellen"
+        "questionnaireInfoOnly": "Eigene Fragen direkt auf der Event-Seite stellen",
+        "language": "Sprache",
+        "languageDescription": "Wähle die Sprache, in der Gäste diese Veranstaltung sehen"
       },
       "RsvpOptionsPanel": {
         "rsvpOptions": "Rückmeldeoptionen",
@@ -792,7 +795,8 @@
         "changesSaved": "Änderungen gespeichert",
         "errorSavingChanges": "Fehler beim Speichern der Änderungen",
         "errorAddingCoHost": "Fehler beim Hinzufügen des Mitveranstalters",
-        "unexpectedErrorOccurred": "Ein unerwarteter Fehler ist aufgetreten."
+        "unexpectedErrorOccurred": "Ein unerwarteter Fehler ist aufgetreten.",
+        "language": "Sprache"
       },
       "PasswordGate": {
         "privateEvent": "Private Veranstaltung",
@@ -1251,6 +1255,13 @@
         "invalidPhoneError": "Gib eine gültige Telefonnummer ein.",
         "addressIncompleteError": "Gib Straße, Stadt und Postleitzahl ein.",
         "termsRequiredError": "Stimme den Bedingungen zu, um fortzufahren."
+      },
+      "LanguagePanel": {
+        "language": "Sprache",
+        "eventLanguage": "Sprache der Veranstaltung",
+        "eventLanguageHint": "Gäste, die keine Sprache gewählt haben, erhalten die Seiten, E-Mails und SMS dieser Veranstaltung in dieser Sprache: {language}. Wer eine Sprache gewählt hat, behält sie, und Veranstaltungsdetails bleiben so, wie sie geschrieben wurden.",
+        "siteDefault": "Standard der Website ({language})",
+        "saveFailed": "Die Sprache der Veranstaltung konnte nicht gespeichert werden. Es gilt weiterhin: {language}."
       }
     },
     "Rsvp": {
@@ -1824,7 +1835,13 @@
       "nextPage": "Weiter",
       "loadingList": "Wird geladen…",
       "listPage": "Seite {page}",
-      "infoOnly": "Nur Info"
+      "infoOnly": "Nur Info",
+      "defaults": "Standardwerte",
+      "defaultsDescription": "Lege seitenweite Standardwerte für Personen fest, die nichts Eigenes eingestellt haben.",
+      "defaultLanguage": "Standardsprache",
+      "defaultLanguageHint": "Gilt für Seiten, E-Mails und SMS, wenn jemand keine Sprache gewählt hat. Wer eine Sprache gewählt hat, behält sie, und Veranstaltungsdetails bleiben so, wie sie geschrieben wurden.",
+      "defaultLanguageSaved": "Die Standardsprache ist jetzt {language}.",
+      "defaultLanguageSaveFailed": "Die Standardsprache konnte nicht gespeichert werden. Sie ist weiterhin {language}."
     },
     "Dashboard": {
       "eventDetails": "Veranstaltungsdetails",
@@ -1975,7 +1992,9 @@
       "setupSend": "Einrichtungslink und Code senden",
       "setupCheckEmail": "Wenn diese Adresse für die Einrichtung berechtigt ist, erhältst du in Kürze einen Anmeldelink und Code. Dein Konto wird erst nach der Bestätigung zum Administrator.",
       "setupChangeEmail": "Andere E-Mail-Adresse verwenden",
-      "setupDeliveryFailed": "Die Einrichtungs-E-Mail konnte nicht gesendet werden. Prüfe die E-Mail-Konfiguration des Servers und versuche es erneut."
+      "setupDeliveryFailed": "Die Einrichtungs-E-Mail konnte nicht gesendet werden. Prüfe die E-Mail-Konfiguration des Servers und versuche es erneut.",
+      "setupSiteLanguage": "Sprache der Website",
+      "setupSiteLanguageHint": "Gilt für Seiten, E-Mails und SMS, wenn jemand keine Sprache gewählt hat. Sie wird gespeichert, nachdem du deine E-Mail-Adresse bestätigt hast, und du kannst sie später im Administrationsbereich unter „Standardwerte“ ändern."
     },
     "Home": {
       "rsvpToMe": "RSVP to Me",

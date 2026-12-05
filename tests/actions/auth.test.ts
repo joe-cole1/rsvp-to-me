@@ -17,7 +17,10 @@ const mocks = vi.hoisted(() => ({
   mockCookieGet: vi.fn(),
   mockRecipient: vi.fn().mockResolvedValue({ preferredLocale: null }),
   mockHeadersGet: vi.fn().mockReturnValue("127.0.0.1"),
+  mockInstallationLocale: vi.fn(),
 }));
+
+vi.mock("@/i18n/installation", () => ({ getInstallationLocale: mocks.mockInstallationLocale }));
 
 vi.mock("@/lib/db", () => ({ db: { user: { findUnique: mocks.mockRecipient } } }));
 vi.mock("@/lib/auth", async (importOriginal) => ({
@@ -57,6 +60,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.mockHeadersGet.mockReset().mockReturnValue("127.0.0.1");
   mocks.mockRateLimit.mockResolvedValue({ success: true });
+  mocks.mockInstallationLocale.mockResolvedValue("en-US");
   // SEC-45: the per-IP sign-in limiter only runs when a trusted proxy IP is
   // configured. Default it on here so the two-tier (IP then identifier) tests
   // below exercise both limiters; individual tests override as needed.
@@ -306,6 +310,47 @@ describe("magic-link recipient language", () => {
       "known@example.com",
       expect.any(String),
       "en-US",
+      "012345"
+    );
+  });
+  it("uses the site default without a saved or browser language (#962)", async () => {
+    mocks.mockInstallationLocale.mockResolvedValue("es-ES");
+    await sendMagicLinkAction("known@example.com");
+    expect(mocks.mockSendMagicLinkEmail).toHaveBeenCalledWith(
+      "known@example.com",
+      expect.any(String),
+      "es-ES",
+      "012345"
+    );
+  });
+  it("keeps saved and browser languages ahead of the site default (#962)", async () => {
+    mocks.mockInstallationLocale.mockResolvedValue("es-ES");
+    mocks.mockCookieGet.mockReturnValue({ value: "de-DE" });
+    await sendMagicLinkAction("known@example.com");
+    expect(mocks.mockSendMagicLinkEmail).toHaveBeenLastCalledWith(
+      "known@example.com",
+      expect.any(String),
+      "de-DE",
+      "012345"
+    );
+    mocks.mockRecipient.mockResolvedValue({ preferredLocale: "nl-NL" });
+    await sendMagicLinkAction("known@example.com");
+    expect(mocks.mockSendMagicLinkEmail).toHaveBeenLastCalledWith(
+      "known@example.com",
+      expect.any(String),
+      "nl-NL",
+      "012345"
+    );
+  });
+  it("uses the site default, not the browser, for a corrupt saved language (#962)", async () => {
+    mocks.mockInstallationLocale.mockResolvedValue("de-DE");
+    mocks.mockRecipient.mockResolvedValue({ preferredLocale: "invalid" });
+    mocks.mockCookieGet.mockReturnValue({ value: "nl-NL" });
+    await sendMagicLinkAction("known@example.com");
+    expect(mocks.mockSendMagicLinkEmail).toHaveBeenCalledWith(
+      "known@example.com",
+      expect.any(String),
+      "de-DE",
       "012345"
     );
   });

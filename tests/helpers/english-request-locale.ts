@@ -4,6 +4,8 @@ vi.mock("@/i18n/server", async (importOriginal) => {
   return {
     ...actual,
     getRequestLocale: async () => "en-US" as const,
+    // No explicit browser choice outside a request.
+    getBrowserLocale: async () => null,
     getRequestTranslator: async () => actual.getTranslator("en-US"),
   };
 });

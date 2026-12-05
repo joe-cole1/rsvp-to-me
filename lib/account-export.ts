@@ -148,6 +148,7 @@ export async function buildAccountExport(userId: string) {
         startAt: true,
         endAt: true,
         timezone: true,
+        uiLocale: true,
         locationType: true,
         locationName: true,
         locationAddress: true,

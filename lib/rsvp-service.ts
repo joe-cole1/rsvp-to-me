@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { withEventCapacityLock } from "@/lib/capacityLock";
 import { resolveEventAccess } from "@/lib/eventAccess";
 import { normalizePhone, matchesSmsPhone } from "@/lib/phone";
-import { resolveLocale } from "@/i18n/config";
+import { resolveLocale, type Locale } from "@/i18n/config";
 import { notifyRsvp, notifyHostAlert } from "@/lib/notifications/service";
 import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
@@ -241,12 +241,16 @@ function sendHostRsvpAlerts(
 function sendRsvpConfirmations(
   rsvpId: string,
   opts: Parameters<typeof sendRsvpConfirmationEmail>[1],
-  source: string
+  source: string,
+  browserLocale?: Locale | null
 ) {
-  void notifyRsvp(rsvpId, { kind: "confirmation", id: rsvpId, options: opts }).catch(
+  void notifyRsvp(rsvpId, { kind: "confirmation", id: rsvpId, options: opts }, browserLocale).catch(
     logSafe(source)
   );
 }
+
+/** Request-only context for a guest's own browser submission; never saved to an account. */
+export type GuestRsvpRequestContext = { browserLocale?: Locale | null };
 
 function notifyResponse(
   event: RsvpEvent,
@@ -259,7 +263,8 @@ function notifyResponse(
     note: string | null;
   },
   locale: string | null | undefined,
-  firstResponse: boolean
+  firstResponse: boolean,
+  browserLocale?: Locale | null
 ) {
   const statusText =
     rsvp.status === "GOING" ? "going" : rsvp.status === "MAYBE" ? "maybe" : "not going";
@@ -274,7 +279,7 @@ function notifyResponse(
   sendRsvpConfirmations(
     rsvp.id,
     {
-      locale: resolveLocale(locale),
+      locale: resolveLocale(locale, browserLocale ?? undefined),
       guestName: rsvp.guestName,
       eventTitle: event.title,
       eventSlug: event.slug,
@@ -291,7 +296,8 @@ function notifyResponse(
       theme: event.theme,
       replyTo: event.host.email || undefined,
     },
-    "guestRSVP"
+    "guestRSVP",
+    browserLocale
   );
   sendHostRsvpAlerts(
     event,
@@ -306,7 +312,11 @@ function notifyResponse(
 }
 
 /** Parsed public-form input only; callers enforce CAPTCHA and delivery rate limits. */
-export async function createGuestRsvp(input: AddInput, contactProofs?: unknown) {
+export async function createGuestRsvp(
+  input: AddInput,
+  contactProofs?: unknown,
+  request: GuestRsvpRequestContext = {}
+) {
   const data = {
     ...input,
     guestPhone: input.guestPhone ? normalizePhone(input.guestPhone) : input.guestPhone,
@@ -414,7 +424,13 @@ export async function createGuestRsvp(input: AddInput, contactProofs?: unknown) 
     };
   });
   if (!result.success) return result;
-  notifyResponse(result.event, { ...result.rsvp, ...result.fields }, result.locale, true);
+  notifyResponse(
+    result.event,
+    { ...result.rsvp, ...result.fields },
+    result.locale,
+    true,
+    request.browserLocale
+  );
   return {
     success: true as const,
     id: result.rsvp.id,
@@ -430,7 +446,8 @@ export async function createGuestRsvp(input: AddInput, contactProofs?: unknown) 
 export async function updateGuestRsvp(
   editToken: string,
   input: UpdateInput,
-  smsProof?: { phone: string; invitationId: string }
+  smsProof?: { phone: string; invitationId: string },
+  request: GuestRsvpRequestContext = {}
 ) {
   const initial = await db.rSVP.findUnique({ where: { editToken }, select: { eventId: true } });
   if (!initial) return failure("rsvpNotFound");
@@ -505,6 +522,12 @@ export async function updateGuestRsvp(
       saved.guestName
     ).catch(logSafe("guestRSVP"));
   }
-  notifyResponse(rsvp.event, saved, rsvp.user?.preferredLocale, firstResponse);
+  notifyResponse(
+    rsvp.event,
+    saved,
+    rsvp.user?.preferredLocale,
+    firstResponse,
+    request.browserLocale
+  );
   return { success: true as const, rsvpId: rsvp.id, slug: rsvp.event.slug };
 }

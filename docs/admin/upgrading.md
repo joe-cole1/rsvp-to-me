@@ -992,6 +992,21 @@ their browser choice, or English, until they pick a language. Default system
 emails and text messages then use each recipient's saved language; unknown
 recipients receive English. No environment variable is required.
 
+### Site and Event Default Languages (#962)
+
+The `20261204120000_event_ui_locale` migration adds a nullable `Event.uiLocale`
+column with no default or backfill, so existing events follow the site default.
+The site default itself is a `SystemConfig` row (`default_locale`) written only
+when an administrator chooses one in **Admin Panel → Defaults** or during
+first-administrator setup; until then English is used, as before. Nothing about
+existing accounts, browser choices or events changes on upgrade. No environment
+variable is required. See [Languages](localization.md#site-default-language).
+
+Rolling back to an earlier version needs no database change: earlier versions
+ignore the `uiLocale` column and the `default_locale` row, and use English for
+anyone without a saved or browser language again. Leave both in place so an
+upgrade restores the chosen languages.
+
 ### If a Migration Fails
 
 If a migration fails on startup:

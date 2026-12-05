@@ -19,12 +19,13 @@ The Admin Panel gives you a complete view of your RSVP to Me installation: every
 3. [Overview](#overview)
 4. [User Management](#user-management)
 5. [Event Moderation](#event-moderation)
-6. [Host Settings (Invite Codes & Registration)](#host-settings-invite-codes--registration)
-7. [Email Settings](#email-settings)
-8. [SMS Settings](#sms-settings)
-9. [Database Backups](#database-backups)
-10. [Theme Presets](#theme-presets)
-11. [Admin Security Notes](#admin-security-notes)
+6. [Defaults](#defaults)
+7. [Host Settings (Invite Codes & Registration)](#host-settings-invite-codes--registration)
+8. [Email Settings](#email-settings)
+9. [SMS Settings](#sms-settings)
+10. [Database Backups](#database-backups)
+11. [Theme Presets](#theme-presets)
+12. [Admin Security Notes](#admin-security-notes)
 
 ---
 
@@ -53,8 +54,10 @@ There are two ways to promote an account to Admin.
 
 Configure email delivery and set `INITIAL_ADMIN_EMAIL` to your email address on
 the server, then restart the app. Open the homepage or `/setup`, enter your name
-and that email, and request a setup link and code. Verify either to finish setup
-and open the Admin Panel. Neither sample seeding nor a host invite code is needed,
+and that email, choose the **Site language**, and request a setup link and code.
+Verify either to finish setup and open the Admin Panel. The site language starts
+at the language the page is shown in and becomes the
+[default language](#defaults) only after verification. Neither sample seeding nor a host invite code is needed,
 even when registration is closed.
 
 Only successful LOGIN verification grants ADMIN. Submitting setup creates at most
@@ -187,6 +190,14 @@ Search for events by title, slug, or the host's email, and filter by status.
 - Admins can use the host guest-list check-in, undo, walk-in, invitation resend, search, attendance summary, and CSV export controls. Check-in is available for every RSVP status, including no-reply, Can't make it, and awaiting-approval guests. These actions are attributed in the host-only activity feed.
 - Invitation resend uses the same reviewed preview-and-send path as **Invite guests**, including its CAPTCHA, rate limits, and invitation lock. It sends nothing when the guest has replied, been renamed, or started conflicting with another record since the list loaded. A renamed card asks the organizer to refresh and review; a guest whose record already has a reply (which a reload may still show as unanswered, such as an invitation whose contact matches a responded RSVP) is directed to **Invite → Invite people**, where already-responded guests can be selected deliberately; a conflict must be resolved first. The older unreviewed host invite action has been removed; every host invitation is now sent through the reviewed path.
 - The guest list's **All** filter includes both RSVP responses and invited guests who have not responded.
+
+---
+
+## Defaults
+
+Go to `/admin` > **Defaults** for site-wide defaults that apply to people who have not set their own.
+
+- **Default language:** the language for pages, emails and texts when someone has no saved account language and no language selected in their browser. It saves as soon as you pick a language and confirms with a status line; if saving fails, the previous language stays selected and in effect. People who chose a language keep it, and event details such as titles and descriptions stay as written. Hosts can give an event its own language in **Event Settings → Language**, which applies to that event before this default; see [Event Language](localization.md#event-language). See [Languages and Translation Contributions](localization.md#site-default-language) for the full order.
 
 ---
 
