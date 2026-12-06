@@ -5,7 +5,9 @@
 # permanently replace this process with the requested command as nextjs.
 set -eu
 
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# Keep the image's tool directory last so `docker compose run app prisma ...`
+# and `tsx ...` work without npm, which the runtime image does not include.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/app/node_modules/.bin
 export PATH
 
 app_user=nextjs

@@ -49,6 +49,24 @@ do not replace a working configuration or move its data as part of this upgrade.
 
 > **Note:** Docker does not automatically update running containers. You must manually pull and restart services to run the updated code.
 
+### Commands inside the app container
+
+From v2.2.1 the app image has no package manager: npm, npx, corepack and yarn
+are removed, and Alpine packages are upgraded when the image is built (#978).
+Run the application's own tools instead. They are on the container's `PATH`:
+
+| Task                                | v2.2.1 and later                                   | Images before v2.2.1                              |
+| ----------------------------------- | -------------------------------------------------- | ------------------------------------------------- |
+| Check the saved credentials         | `tsx scripts/migrate-config-secrets.ts --check`    | `npm run db:secrets -- --check`                   |
+| Downgrade the saved credentials     | `tsx scripts/migrate-config-secrets.ts --rollback` | `npm run db:secrets -- --rollback`                |
+| Load sample data                    | `tsx prisma/seed.ts`                               | `npm run db:seed`                                 |
+| Mark a failed migration rolled back | `prisma migrate resolve --rolled-back <name>`      | `npx prisma migrate resolve --rolled-back <name>` |
+
+Prefix a command with
+`docker compose -f docker-compose.release.yml run --rm --no-deps app` to run it
+in a new container, or `docker compose -f docker-compose.release.yml exec app`
+to run it in the running one. Source installations keep using the npm scripts.
+
 ### Who can publish container images
 
 The Release workflow's publishing job requires both `github.actor` (the original
@@ -286,8 +304,11 @@ v1.5.0, follow [Rolling back v2.0.0 to v1.5.0](#rolling-back-v200-to-v150).
 For a read-only check using the new image, without starting the web server:
 
 ```bash
-docker compose -f docker-compose.release.yml run --rm --no-deps app npm run db:secrets -- --check
+docker compose -f docker-compose.release.yml run --rm --no-deps app tsx scripts/migrate-config-secrets.ts --check
 ```
+
+Images before v2.2.1 run `npm run db:secrets -- --check` instead; see
+[Commands inside the app container](#commands-inside-the-app-container).
 
 `npm start` and `scripts/dev-sync.sh` also convert automatically. Native/source
 installations need `pg_dump` on PATH and writable `data/backups/pre-migration/`
@@ -716,17 +737,24 @@ Before the owner publishes a release (for example `v2.0.0`):
       mobile/keyboard controls, and real delivery to operator-controlled email
       and SMS destinations for each enabled provider. Provider CI tests use mocks.
 - [ ] Obtain publication approval, then create the tag/release at the reviewed
-      SHA. Publishing a release triggers an image build and registry push; merging
-      the preparation PR or saving a GitHub release draft does not.
+      SHA. Publishing a release triggers Container QC and then the registry push;
+      merging the preparation PR or saving a GitHub release draft does not.
 - [ ] Require the Release workflow to pass; record the resulting multi-platform
-      digest and confirm both `linux/amd64` and `linux/arm64` manifests exist.
+      digest and confirm its `linux/amd64` and `linux/arm64` manifests are the
+      digests in the `container-scan-amd64` and `container-scan-arm64` reports.
 - [ ] Roll out the pinned image, repeat the health and core-flow checks, and
       watch application/provider logs before considering the rollout complete.
 
-Image publication rebuilds the reviewed commit; it does not promote the exact
-local image used by Container QC. Verify the published image as well. Source
-builds still fetch fonts through Next.js and can hit the tracked upstream font
-query failure; the application serves those fonts locally at runtime.
+**Published images are the tested images (#978).** The Release workflow does
+not rebuild. Its Container QC run builds each architecture once into an OCI
+archive, then loads, scans, smoke-tests and rehearses that archive. Only when
+every check passes does the publishing job download the two archives, check
+that they still match the scanned digests, push each by digest with `skopeo`
+and point the release tags at an index of exactly those two digests. Image
+labels (version, revision, source) are set at that build. The image carries no
+build provenance attestation. Source builds still fetch fonts through Next.js
+and can hit the tracked upstream font query failure; the application serves
+those fonts locally at runtime.
 
 ### Container QC before publishing
 
@@ -747,8 +775,8 @@ rehearsal on both native images.
 Each selected job first validates the production Compose file in a fresh directory with
 only that file and an example `.env`: no source tree or Dockerfile is needed,
 and the app is enabled without development overrides. It then builds the
-unchanged production Dockerfile on a native runner, loads
-the image locally, and starts it with new disposable PostgreSQL 18 and Redis 8
+unchanged production Dockerfile on a native runner into an OCI archive, loads
+that archive, and scans it (below). It starts the image with new disposable PostgreSQL 18 and Redis 8
 containers. It checks the normal migrations-only startup, the image's Docker
 health check, detailed and anonymous health responses, homepage rendering,
 UID/GID 10001 storage access, Redis connectivity, and Sharp JPEG/WebP/AVIF
@@ -756,22 +784,44 @@ conversions. After initial startup, the app restarts to create a real startup
 backup of the populated schema. That SQL dump is restored with stop-on-error
 into a separate disposable database; an explicit existing invite fixture and migration history
 must match the source. Test data uses an isolated internal network
-and temporary volumes; no existing deployment data is used.
+and temporary volumes; no existing deployment data is used. It also checks that
+the image has no npm, npx, corepack or yarn, and that `prisma` and `tsx` run as
+UID/GID 10001.
+
+**Image scan.** `scripts/container-scan.sh` checks that the loaded image has the
+archive's layers, then scans the archive with the Trivy version pinned by digest
+in that script. The report covers every severity. Manual and Release runs fail
+on any high or critical finding not accepted in `.trivyignore.yaml`; pull
+requests only report and warn, so a vulnerability published upstream on a
+given day does not block unrelated changes. Each architecture's report
+(`candidate.json` with the digests, `trivy.json`, `trivy.txt` and the gate
+result) is kept as the `container-scan-<arch>` workflow artifact: 90 days for
+Manual and Release runs, 14 for pull requests. An accepted finding names its
+package, a statement of why it does not apply or is accepted, and a review date
+at most 90 days ahead; Trivy reports it again after that date.
 
 The workflow has read-only repository permissions, no registry login, and
-`push: false`. It neither publishes an image nor deploys anything. Native image
-checks cover both released architectures, but do not exercise the release's
-combined multi-architecture registry push. Keep staging QC for sign-in, RSVP
-flows, uploads, and real email delivery before approving a release. A green
-container check alone is not deployment approval.
+`push: false`. It neither publishes an image nor deploys anything; on a release,
+the guarded publishing job pushes the archives it tested. Keep staging QC for
+sign-in, RSVP flows, uploads, and real email delivery before approving a
+release. A green container check alone is not deployment approval.
 
 To repeat the image checks locally on a Docker-enabled machine:
 
 ```bash
-docker build -t rsvp-container-qc:local .
+docker buildx build --provenance=false --sbom=false \
+  --output type=docker,oci-mediatypes=true,dest=/tmp/candidate.tar,name=rsvp-container-qc:local .
+docker load --input /tmp/candidate.tar
 # Use arm64 instead of x64 on an ARM64 machine.
 bash scripts/container-smoke.sh rsvp-container-qc:local x64
+bash scripts/container-scan.sh /tmp/candidate.tar rsvp-container-qc:local /tmp/candidate-scan
 ```
+
+Writing the archive to a file needs a `docker-container` builder
+(`docker buildx create --use`) unless Docker uses the containerd image store.
+The archive is an OCI image layout that also carries the `manifest.json` that
+Docker's classic image store needs to load it; plain `type=oci` archives load
+only into the containerd image store.
 
 ### Upgrade rehearsal (#918)
 
@@ -824,7 +874,7 @@ rehearsal:
    | Path | Steps                                                                             | Gate        |
    | ---- | --------------------------------------------------------------------------------- | ----------- |
    | R1   | Old image only                                                                    | Report only |
-   | R2   | `npm run db:secrets -- --rollback` with the new image, then the old image         | Report only |
+   | R2   | `db:secrets --rollback` with the new image, then the old image                    | Report only |
    | R3a  | Restore the operator `pg_dump` and uploads copy into a new database               | Blocking    |
    | R3b  | Restore the candidate's first `pre-migration-schema_*` snapshot; keep the uploads | Blocking    |
 
@@ -1298,9 +1348,9 @@ comments, accounts and settings changes.
    ```
 
    Then repeat the [health and core-flow checks](#verifying-the-upgrade),
-   including email and SMS sign-in. Do **not** run
-   `npm run db:secrets -- --rollback`: both backups predate the credential
-   conversion, so v1.5.0 reads the saved credentials as they are.
+   including email and SMS sign-in. Do **not** run the credential downgrade
+   (`db:secrets --rollback`): both backups predate the credential conversion,
+   so v1.5.0 reads the saved credentials as they are.
 
 5. Uploads: the rehearsal did not need the uploads copy, because the v2 cleanup
    keeps every referenced image and removes only unreferenced uploads older than
@@ -1315,7 +1365,7 @@ comments, accounts and settings changes.
   sign-in fail because it cannot read the converted credentials. It also matches
   poll votes by display name, so when one of two guests with the same name
   retracts a vote cast after the upgrade, both votes are deleted.
-- **`npm run db:secrets -- --rollback`, then the old image.** Saved credentials
+- **Credential downgrade (`db:secrets --rollback`), then the old image.** Saved credentials
   work again, but the same-name vote deletion remains.
 
 Not rehearsed: v1.5.0 also ignores the new notification preferences; see
@@ -1404,7 +1454,10 @@ For an extra layer of offsite protection, you can run a host cron job alongside 
 
 The Node.js runtime is bundled inside the pre-built Docker image, so **self-hosters running via Docker do not need to install or manage Node directly** — a `docker compose -f docker-compose.release.yml pull` always brings the correct runtime.
 
-The bundled runtime is **Node.js 22**. For source installations, use Node
+The bundled runtime is **Node.js 22**. From v2.2.1 the image carries only the
+Node executable, without npm (see
+[Commands inside the app container](#commands-inside-the-app-container)).
+For source installations, use Node
 **22.23.1 or newer within 22.x** and npm **10.9.0 or newer within 10.x**, matching
 `package.json`.
 The repository's `.nvmrc` selects Node 22.23.1.

@@ -312,10 +312,25 @@ Grouping keeps related changes in one PR but does not replace compatibility
 review, especially for major upgrades.
 
 The Cloudflare worker toolchain uses stable minimum security floors rather than
-exact pins: Wrangler 4.147.0, Undici 7.29.1, and
+exact pins: Wrangler 4.171.0, Undici 7.29.1, and
 `@cloudflare/workers-types` 5.20261003.1 or later. The regression baseline
 rejects missing, malformed, and prerelease versions, while allowing later
 patched lockfile releases.
+
+The v2.2.1 tooling update (#983) clears the full, development-inclusive audits
+for the app and the Worker. Wrangler 4.171.0 is the first release whose bundled
+miniflare resolves `ws` 8.23.0 or later
+([GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)); it
+also adds `@cloudflare/workers-utils` and the `cloudflare` API client to the
+Worker's development tree. In the app, lockfile-only updates move `ws`, Engine.IO
+([GHSA-v775-f652-7rv6](https://github.com/advisories/GHSA-v775-f652-7rv6),
+[GHSA-c8pq-854x-25q2](https://github.com/advisories/GHSA-c8pq-854x-25q2)),
+`socket.io-adapter` and `minimatch` 11
+([GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w)) to
+patched releases. All of these are development tooling (React Email's preview
+server, ESLint and Wrangler); the production audits were already clean. The
+regression baseline checks every resolution against those advisories while
+allowing unaffected majors and upstream removal.
 
 Vitest and `@vitest/coverage-v8` must resolve to the same release at or above
 the documented security minimum. Component setup imports `@testing-library/jest-dom/vitest` so its

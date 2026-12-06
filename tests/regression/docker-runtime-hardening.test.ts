@@ -5,6 +5,14 @@
 // Root cause (found 2026-07): the Dockerfile had grown around deployment
 // convenience without a regression guard for image identity, least privilege,
 // build-context exclusions, or the startup command.
+//
+// #978 (v2.2.0 QC, 2026-12): Trivy found the same 35 high/critical CVE IDs in
+// both published v2.2.0 digests. Six were in Alpine packages fixed after the
+// pinned base image; the rest were in the base image's globally bundled npm,
+// which the runtime kept only because migrate-db.js ran `npx prisma`. The app's
+// npm audit cannot see packages outside its lockfile. The runner now upgrades
+// Alpine packages, removes every bundled package manager and calls the app's
+// own tools directly; container-smoke.sh checks the same in the built image.
 
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "fs";
@@ -69,7 +77,7 @@ describe("Docker production image hardening", () => {
   });
 
   it("keeps required backup tooling but removes the unused download client", () => {
-    const apkInstruction = runner.match(/RUN apk add --no-cache[^\n]*/)?.[0] ?? "";
+    const apkInstruction = runner.match(/apk add --no-cache[^\n]*/)?.[0] ?? "";
     expect(apkInstruction).toContain("postgresql-client");
     expect(apkInstruction).toContain("su-exec");
     expect(apkInstruction).not.toMatch(/\bcurl\b/);
@@ -92,7 +100,42 @@ describe("Docker production image hardening", () => {
     const command = runner.match(/^CMD \[.*$/m)?.[0] ?? "";
     expect(command).toContain("node scripts/migrate-db.js");
     expect(command).not.toContain("prisma migrate deploy");
+    expect(command).toContain("./node_modules/.bin/tsx scripts/migrate-config-secrets.ts");
+    expect(command).toContain("./node_modules/.bin/tsx prisma/seed.ts");
     expect(command).toContain("exec ./node_modules/.bin/next start");
+  });
+
+  it("upgrades Alpine packages and ships no package manager (#978)", () => {
+    const install = runner.match(/^RUN apk upgrade --no-cache && \\\n(?:.*\\\n)*.*$/m)?.[0] ?? "";
+    expect(install, "the runtime package step must start with apk upgrade").not.toBe("");
+    for (const path of [
+      "/usr/local/lib/node_modules",
+      "/usr/local/bin/npm",
+      "/usr/local/bin/npx",
+      "/usr/local/bin/corepack",
+      "/usr/local/bin/yarn",
+      "/usr/local/bin/yarnpkg",
+      "/opt/yarn-v*",
+    ]) {
+      expect(install.split(/\s+/), `${path} must be removed`).toContain(path);
+    }
+    const command = runner.match(/^CMD \[.*$/m)?.[0] ?? "";
+    expect(command).not.toMatch(/\b(npm|npx|corepack|yarn)\b/);
+  });
+
+  it("calls the installed Prisma CLI and keeps app tools last on PATH (#978)", () => {
+    const migrate = readFileSync(join(REPO_ROOT, "scripts", "migrate-db.js"), "utf8");
+    expect(migrate).not.toMatch(/["'`]npx\b/);
+    expect(migrate).toMatch(/execFileSync\(PRISMA_CLI, \["migrate", "deploy"\]/);
+    const toolDir = "/app/node_modules/.bin";
+    const imagePath = runner.match(/^ENV PATH=(\S+)$/m)?.[1] ?? "";
+    const entrypointPath = entrypoint.match(/^PATH=(\S+)$/m)?.[1] ?? "";
+    for (const path of [imagePath, entrypointPath]) {
+      const entries = path.split(":");
+      expect(entries.at(-1), "app tools must not shadow system commands").toBe(toolDir);
+      expect(entries).toContain("/usr/local/bin");
+      expect(entries).toContain("/bin");
+    }
   });
 
   it("excludes local secrets, generated output, and persistent data from builds", () => {

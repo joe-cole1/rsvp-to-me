@@ -11,6 +11,11 @@
 // PR #775 (01a19bc3): exact worker pins rejected newer compatible patched
 // lockfile versions. Enforce stable minimums and exercise both the original
 // baseline and the PR's upgrades so the guard remains a real regression check.
+// #983 (v2.2.0 QC, b6894a79): the full audits found dev-only ws
+// (GHSA-37g9-w4hg-h9qr), Engine.IO (GHSA-v775-f652-7rv6, GHSA-c8pq-854x-25q2)
+// and minimatch 11 (GHSA-3924-r96c-gp9w) in the app tree, and ws pinned by
+// miniflare under wrangler in the Worker. Floors and affected bands follow
+// those advisories; other ws and minimatch majors stay allowed.
 
 // #779/#603 (01a19ceb): tsx exact pins rejected compatible security patches;
 // upstream now supplies patched deepmerge-ts without overrides. Joi 18.3.1
@@ -26,7 +31,9 @@ import { describe, expect, it } from "vitest";
 import {
   assertDependencyFloor,
   assertResolvedFloor,
+  assertResolvedOutsideRange,
   atLeast,
+  outsideAffectedRange,
   resolutions,
   type LockedPackages,
 } from "@/tests/helpers/dependency-versions";
@@ -117,7 +124,8 @@ function assertSafeBraceExpansion(packages: LockedPackages): void {
 }
 
 const workerDependencyFloors = [
-  { name: "wrangler", minimum: "4.147.0", upgraded: "4.154.0", below: "4.146.0" },
+  // 4.171.0 is the first wrangler whose miniflare resolves patched ws (#983).
+  { name: "wrangler", minimum: "4.171.0", upgraded: "4.180.0", below: "4.170.0" },
   { name: "undici", minimum: "7.29.1", upgraded: "7.30.1", below: "7.29.0" },
   {
     name: "@cloudflare/workers-types",
@@ -153,7 +161,7 @@ describe("Dependency security baseline", () => {
     ["next", "16.4.1"],
     ["source-map-js", "1.2.2"],
     ["axios", "1.20.0"],
-    ["engine.io", "6.6.10"],
+    ["engine.io", "6.6.13"],
     ["undici", "8.10.2"],
     ["wait-on", "9.4.0"],
     ["deepmerge-ts", "8.0.0"],
@@ -188,7 +196,7 @@ describe("Dependency security baseline", () => {
   );
 
   it.each(workerDependencyFloors)(
-    "accepts the PR #775 upgraded $name worker dependency",
+    "accepts a newer compatible $name worker dependency",
     ({ name, upgraded }) => {
       expect(() => assertWorkerDependencyFloor(name, upgraded)).not.toThrow();
     }
@@ -209,8 +217,8 @@ describe("Dependency security baseline", () => {
   );
 
   it("reports the worker dependency and actual version when a floor fails", () => {
-    expect(() => assertWorkerDependencyFloor("wrangler", "4.146.0")).toThrow(
-      "wrangler: expected stable version at least 4.147.0; received 4.146.0"
+    expect(() => assertWorkerDependencyFloor("wrangler", "4.170.0")).toThrow(
+      "wrangler: expected stable version at least 4.171.0; received 4.170.0"
     );
   });
 
@@ -388,6 +396,48 @@ describe("Dependency security baseline", () => {
     { "eslint-plugin-import": { "brace-expansion": "1.1.22" } },
   ])("rejects reintroduced brace-expansion overrides: %j", (overrides) => {
     expect(() => assertNoBraceExpansionOverride(overrides)).toThrow();
+  });
+
+  // #983: advisory bands, checked in the app and the Worker lockfiles.
+  const advisoryBands = [
+    { name: "ws", introduced: "8.0.0", fixed: "8.23.0" },
+    { name: "minimatch", introduced: "11.0.6", fixed: "11.0.10" },
+  ] as const;
+
+  it.each(advisoryBands)(
+    "keeps every $name resolution outside its advisory band",
+    ({ name, introduced, fixed }) => {
+      assertResolvedOutsideRange(lock.packages, name, introduced, fixed);
+      assertResolvedOutsideRange(workerLock.packages, name, introduced, fixed);
+    }
+  );
+
+  it.each([
+    ["ws", "7.5.10", true],
+    ["ws", "8.22.2", false],
+    ["ws", "8.23.0", true],
+    ["ws", "8.30.1", true],
+    ["minimatch", "3.1.5", true],
+    ["minimatch", "11.0.9", false],
+    ["minimatch", "11.0.10", true],
+    ["minimatch", "12.0.0", true],
+  ] as const)("judges %s %s outside the advisory band: %s", (name, version, outside) => {
+    const band = advisoryBands.find((entry) => entry.name === name)!;
+    expect(outsideAffectedRange(version, band.introduced, band.fixed)).toBe(outside);
+  });
+
+  it.each([
+    ["6.6.12", false],
+    ["6.6.13", true],
+    ["6.7.0", true],
+  ] as const)("judges engine.io %s against the GHSA-c8pq floor: %s", (version, passes) => {
+    expect(atLeast(version, "6.6.13")).toBe(passes);
+  });
+
+  it("allows upstream to drop ws and minimatch altogether", () => {
+    for (const { name, introduced, fixed } of advisoryBands) {
+      expect(() => assertResolvedOutsideRange({}, name, introduced, fixed)).not.toThrow();
+    }
   });
 
   it("excludes html-to-text 10.0.0 while allowing the unaffected 9.x renderer", () => {

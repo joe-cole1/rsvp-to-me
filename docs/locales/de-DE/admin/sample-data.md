@@ -25,7 +25,7 @@ Sowohl Quellcode- als auch Release-Installationen übernehmen `SEED_TEST_DATA` a
 So führst du das Seed-Skript ausdrücklich in einem bereits laufenden, aus dem Quellcode gebauten Testcontainer aus:
 
 ```bash
-docker compose -f docker-compose.yml exec -e SEED_TEST_DATA=true app npm run db:seed
+docker compose -f docker-compose.yml exec -e SEED_TEST_DATA=true app tsx prisma/seed.ts
 ```
 
 Verwende die Compose-Dateiauswahl für deine tatsächliche Testumgebung. Ein ausdrückliches `-f docker-compose.yml` wählt den Container-Stack, ohne automatisch die WSL-Überlagerung des Maintainers zu laden. Führe in einer nativen Entwicklungsumgebung stattdessen `SEED_TEST_DATA=true npm run db:seed` im Repository aus.

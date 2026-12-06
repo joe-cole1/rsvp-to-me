@@ -25,7 +25,7 @@ Tanto las instalaciones desde el código como las versiones publicadas usan `SEE
 Para cargar los datos explícitamente en un contenedor de prueba que ya esté ejecutándose desde el código fuente:
 
 ```bash
-docker compose -f docker-compose.yml exec -e SEED_TEST_DATA=true app npm run db:seed
+docker compose -f docker-compose.yml exec -e SEED_TEST_DATA=true app tsx prisma/seed.ts
 ```
 
 Selecciona el archivo de Compose correspondiente a tu entorno de prueba. Indicar explícitamente `-f docker-compose.yml` selecciona la configuración de contenedores sin cargar automáticamente la configuración adicional de WSL del mantenedor. En un entorno de desarrollo nativo, ejecuta `SEED_TEST_DATA=true npm run db:seed` desde el repositorio.

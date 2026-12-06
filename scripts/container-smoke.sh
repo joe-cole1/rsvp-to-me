@@ -98,3 +98,22 @@ docker exec "$postgres_id" createdb -U postgres rsvp_qc_restore
 
 docker exec -i --user 10001:10001 -e EXPECTED_NODE_ARCH="$expected_arch" \
   "$app_id" node < "$script_dir/container-smoke.cjs"
+
+# The runtime image ships no package manager (#978). Through the entrypoint, as
+# the application account and without a network, the app's own tools still run.
+docker run --rm --network none -e CHECKPOINT_DISABLE=1 "$image" sh -c '
+  for tool in npm npx corepack yarn yarnpkg; do
+    if command -v "$tool" >/dev/null 2>&1; then
+      echo "The runtime image must not include $tool" >&2
+      exit 1
+    fi
+  done
+  if [ -e /usr/local/lib/node_modules ]; then
+    echo "The runtime image must not include global Node packages" >&2
+    exit 1
+  fi
+  test "$(id -u):$(id -g)" = 10001:10001
+  prisma --version >/dev/null
+  tsx --version >/dev/null
+'
+echo "Runtime image has no package manager; prisma and tsx run as 10001:10001."

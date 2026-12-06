@@ -176,6 +176,36 @@ also excludes generated fixture tests.
   resolves real recipients with a different non-English language at each level:
   account (`nl-NL`) over event (`es-ES`) over site default (`de-DE`), English
   only when none is set, and unsupported values skipped. Task `782f0fbb`.
+- [#978 runtime image without a package manager](docker-runtime-hardening.test.ts)
+  — both v2.2.0 digests had the same 35 high/critical CVE IDs: Alpine packages
+  fixed after the pinned base, and the base image's global npm, kept only for
+  `npx prisma` in `migrate-db.js` and outside the app's npm audit. The runner
+  now upgrades Alpine packages, removes npm, npx, corepack and yarn, and calls
+  the app's own `prisma` and `tsx`; checks the Dockerfile, startup command,
+  `PATH` order and migration call. `scripts/container-smoke.sh` repeats the
+  package-manager and tool checks in the built image. Task `b6894a79`.
+- [#978 scanned, tested digests are published](issue-978-image-scan.test.ts) —
+  the Release job rebuilt the image after Container QC tested another build,
+  and nothing scanned images. Builds fixture OCI archives: the candidate holds
+  one manifest whose blobs match their digests, the loaded image has its layers,
+  the gate fails high/critical findings and passes accepted ones with their
+  statement, `.trivyignore.yaml` entries name a package, statement and review
+  date, and `promote-candidates.sh` (with fake `skopeo`/`docker`) pushes each
+  archive by digest and tags exactly those digests, pushing nothing when a
+  candidate changed, the architectures are swapped or a tag is outside the
+  repository. `issue-851-release-gate.test.ts` checks the workflow order: one
+  OCI build, load, scan, smoke, rehearsal, then the release-only candidate
+  upload; the publishing job has no build step. The build uses the docker
+  exporter with OCI media types, because hosted runners' classic image store
+  could not `docker load` a `type=oci` archive (it has no `manifest.json`).
+  Task `b6894a79`.
+- [#983 tooling advisories](dependency-security-baseline.test.ts) — the full
+  audits found dev-only `ws`, Engine.IO and `minimatch` 11 advisories in the
+  app lockfile and `ws` pinned by miniflare under Wrangler in the Worker
+  lockfile. Raises the Engine.IO and Wrangler floors and checks every `ws` and
+  `minimatch` resolution in both lockfiles against the advisory bands, with
+  unaffected majors, newer releases and upstream removal accepted. Task
+  `b6894a79`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and

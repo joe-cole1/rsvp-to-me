@@ -1,0 +1,15 @@
+# Accepted image findings for the release image CVE gate (#978).
+#
+# scripts/container-scan.sh fails a release candidate on any high or critical
+# finding not listed here. Add an entry only after checking that the finding
+# does not apply to this image, or that no fix exists yet and the risk is
+# accepted. Every entry needs:
+#   id          the CVE or GHSA identifier
+#   purls or paths
+#               the affected package (for example pkg:apk/alpine/zlib or
+#               usr/local/lib/...), so the entry cannot hide the same ID elsewhere
+#   statement   why it does not apply or why it is accepted
+#   expired_at  a review date (YYYY-MM-DD) at most 90 days ahead; Trivy reports
+#               the finding again after it
+# tests/regression/issue-978-image-scan.test.ts enforces these fields.
+vulnerabilities: []

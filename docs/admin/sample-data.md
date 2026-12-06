@@ -25,7 +25,7 @@ The rich seed runs only when `SEED_TEST_DATA=true` **and the database has no eve
 To run the seed explicitly in an already-running source-build test container:
 
 ```bash
-docker compose -f docker-compose.yml exec -e SEED_TEST_DATA=true app npm run db:seed
+docker compose -f docker-compose.yml exec -e SEED_TEST_DATA=true app tsx prisma/seed.ts
 ```
 
 Use the Compose file selection for your actual test stack. An explicit `-f docker-compose.yml` selects the container stack without automatically loading the maintainer's WSL override. In a native development setup, run `SEED_TEST_DATA=true npm run db:seed` from the repository instead.

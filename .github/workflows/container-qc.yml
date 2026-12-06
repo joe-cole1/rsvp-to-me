@@ -106,17 +106,62 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Build each selected architecture natively and load it into this runner.
+      - name: Validate release image tags
+        id: release-tags
+        if: github.event_name == 'release'
+        run: node scripts/release-image-tags.cjs
+
+      # Image labels are part of the tested image, so they are set here; a
+      # release publishes this build without changing it.
+      - name: Prepare image labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: latest=false
+          tags: ${{ steps.release-tags.outputs.tags || 'type=sha,format=long' }}
+
+      # Build each selected architecture natively into one OCI archive. Every
+      # check below uses that archive, and a release publishes it unchanged.
+      # The docker exporter with OCI media types writes the same OCI image
+      # layout as type=oci plus a manifest.json, which hosted runners' classic
+      # image store needs for docker load. The manifest digest is unchanged.
       - name: Build candidate image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/${{ matrix.arch }}
           push: false
-          load: true
-          tags: rsvp-container-qc:local
+          provenance: false
+          sbom: false
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=docker,oci-mediatypes=true,dest=${{ runner.temp }}/candidate/candidate.tar,name=rsvp-container-qc:local
           cache-from: type=gha,scope=container-qc-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=container-qc-${{ matrix.arch }}
+
+      - name: Load candidate image
+        run: |
+          docker load --input "$RUNNER_TEMP/candidate/candidate.tar"
+          docker image inspect --format '{{.Id}}' rsvp-container-qc:local
+
+      # Manual and Release runs block on high or critical findings; pull
+      # requests report them without blocking unrelated changes.
+      - name: Scan candidate image
+        timeout-minutes: 10
+        env:
+          SCAN_MODE: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'release') && 'gate' || '--report-only' }}
+        run: >-
+          bash scripts/container-scan.sh "$RUNNER_TEMP/candidate/candidate.tar"
+          rsvp-container-qc:local "$RUNNER_TEMP/scan" "$SCAN_MODE"
+
+      - name: Keep the scan report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: container-scan-${{ matrix.arch }}
+          path: ${{ runner.temp }}/scan/
+          if-no-files-found: ignore
+          retention-days: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'release') && 90 || 14 }}
 
       - name: Smoke-test candidate image
         timeout-minutes: 5
@@ -144,6 +189,22 @@ jobs:
         env:
           REHEARSAL_FROM: ${{ inputs.rehearsal_from || 'auto' }}
         run: bash scripts/upgrade-rehearsal.sh --from "$REHEARSAL_FROM" --to-image rsvp-container-qc:local
+
+      # Only after every check above passed: the Release workflow downloads
+      # this archive and its scanned digests and pushes them unchanged.
+      - name: Stage the tested candidate for publication
+        if: github.event_name == 'release'
+        run: cp "$RUNNER_TEMP/scan/candidate.json" "$RUNNER_TEMP/candidate/candidate.json"
+
+      - name: Keep the tested candidate for publication
+        if: github.event_name == 'release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: container-candidate-${{ matrix.arch }}
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
   summary:
     name: Container QC

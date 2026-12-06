@@ -7,7 +7,9 @@ let disconnect: (() => Promise<void>) | undefined;
 async function main() {
   const args = process.argv.slice(2);
   if (args.length > 1 || (args.length === 1 && !["--check", "--rollback"].includes(args[0]))) {
-    throw new ConfigSecretMigrationError("Usage: npm run db:secrets -- [--check|--rollback]");
+    throw new ConfigSecretMigrationError(
+      "Usage: tsx scripts/migrate-config-secrets.ts [--check|--rollback] (npm run db:secrets -- ... in a source checkout)"
+    );
   }
   const mode = args[0] === "--check" ? "check" : args[0] === "--rollback" ? "rollback" : "migrate";
   const { db } = await import("../lib/db");
