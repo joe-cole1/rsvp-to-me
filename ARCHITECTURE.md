@@ -535,6 +535,9 @@ releases. It first requires the reusable CI and native AMD64/ARM64 container-QC
 workflows from the same commit. Every checkout verifies the event SHA; unsuccessful
 validation blocks publication. Both the initial actor and the rerun initiator must be the repository
 owner; package-write permission is scoped to that guarded publishing job.
+That job builds nothing: `scripts/promote-candidates.sh` pushes, by digest, the
+per-architecture OCI archives that the same run's Container QC built, scanned
+and tested, then tags an index of exactly those two digests (#978).
 Repository Actions execution policies are configured separately from this YAML.
 `scripts/release-image-tags.cjs` validates release names and selects exact-version
 tags; only stable releases receive minor-version and `latest` aliases. The
@@ -579,6 +582,8 @@ only when needed. `.nvmrc` remains its version authority.
 | `.github/workflows/container-qc.yml`                                 | Reports the required `Container QC` summary and runs selected native image checks without publishing.                                                     |
 | `scripts/container-qc-plan.sh`                                       | Classifies the PR test merge's changed paths to skip builds, run AMD64, or run both native architectures.                                                 |
 | `scripts/container-smoke.sh`, `scripts/container-smoke.cjs`          | Disposable PostgreSQL/Redis startup, permissions, health, seed, backup restore, and native image-codec checks.                                            |
+| `scripts/container-scan.sh`, `scripts/container-candidate.cjs`       | Checks the loaded image against its OCI archive, scans the archive with the digest-pinned Trivy image and applies the high/critical gate.                 |
+| `scripts/promote-candidates.sh`, `.trivyignore.yaml`                 | Release publication of the tested archives by digest; accepted image findings with package, statement and review date.                                    |
 | `scripts/upgrade-rehearsal.sh`, `scripts/upgrade-rehearsal/`         | Previous release → candidate upgrade and rollback rehearsal on an internal network with a capture transport.                                              |
 
 `scripts/upgrade-rehearsal.sh` resolves the baseline release and the expected

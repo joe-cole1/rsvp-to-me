@@ -72,7 +72,13 @@ describe("release image tag isolation", () => {
   });
 
   it("uses only policy tags and disables metadata-action's automatic latest", () => {
-    type Step = { id?: string; run?: string; uses?: string; with?: Record<string, string> };
+    type Step = {
+      id?: string;
+      run?: string;
+      uses?: string;
+      with?: Record<string, string>;
+      env?: Record<string, string>;
+    };
     const workflow = load(readFileSync(join(root, ".github/workflows/release.yml"), "utf8")) as {
       jobs: { docker: { if: string; steps: Step[] } };
     };
@@ -83,8 +89,9 @@ describe("release image tag isolation", () => {
     const metadata = steps.find((step) => step.id === "meta");
     expect(metadata?.with?.flavor).toBe("latest=false");
     expect(metadata?.with?.tags).toBe("${{ steps.release-tags.outputs.tags }}");
-    const push = steps.find((step) => step.uses?.startsWith("docker/build-push-action@"));
-    expect(push?.with?.tags).toBe("${{ steps.meta.outputs.tags }}");
+    // #978: the tested digests are tagged by the promotion script, not a build.
+    const publish = steps.find((step) => step.run?.includes("scripts/promote-candidates.sh"));
+    expect(publish?.env?.IMAGE_TAGS).toBe("${{ steps.meta.outputs.tags }}");
     expect(workflow.jobs.docker.if).toContain("github.actor == github.repository_owner");
     expect(workflow.jobs.docker.if).toContain("github.triggering_actor == github.repository_owner");
   });

@@ -737,17 +737,24 @@ Before the owner publishes a release (for example `v2.0.0`):
       mobile/keyboard controls, and real delivery to operator-controlled email
       and SMS destinations for each enabled provider. Provider CI tests use mocks.
 - [ ] Obtain publication approval, then create the tag/release at the reviewed
-      SHA. Publishing a release triggers an image build and registry push; merging
-      the preparation PR or saving a GitHub release draft does not.
+      SHA. Publishing a release triggers Container QC and then the registry push;
+      merging the preparation PR or saving a GitHub release draft does not.
 - [ ] Require the Release workflow to pass; record the resulting multi-platform
-      digest and confirm both `linux/amd64` and `linux/arm64` manifests exist.
+      digest and confirm its `linux/amd64` and `linux/arm64` manifests are the
+      digests in the `container-scan-amd64` and `container-scan-arm64` reports.
 - [ ] Roll out the pinned image, repeat the health and core-flow checks, and
       watch application/provider logs before considering the rollout complete.
 
-Image publication rebuilds the reviewed commit; it does not promote the exact
-local image used by Container QC. Verify the published image as well. Source
-builds still fetch fonts through Next.js and can hit the tracked upstream font
-query failure; the application serves those fonts locally at runtime.
+**Published images are the tested images (#978).** The Release workflow does
+not rebuild. Its Container QC run builds each architecture once into an OCI
+archive, then loads, scans, smoke-tests and rehearses that archive. Only when
+every check passes does the publishing job download the two archives, check
+that they still match the scanned digests, push each by digest with `skopeo`
+and point the release tags at an index of exactly those two digests. Image
+labels (version, revision, source) are set at that build. The image carries no
+build provenance attestation. Source builds still fetch fonts through Next.js
+and can hit the tracked upstream font query failure; the application serves
+those fonts locally at runtime.
 
 ### Container QC before publishing
 
@@ -768,8 +775,8 @@ rehearsal on both native images.
 Each selected job first validates the production Compose file in a fresh directory with
 only that file and an example `.env`: no source tree or Dockerfile is needed,
 and the app is enabled without development overrides. It then builds the
-unchanged production Dockerfile on a native runner, loads
-the image locally, and starts it with new disposable PostgreSQL 18 and Redis 8
+unchanged production Dockerfile on a native runner into an OCI archive, loads
+that archive, and scans it (below). It starts the image with new disposable PostgreSQL 18 and Redis 8
 containers. It checks the normal migrations-only startup, the image's Docker
 health check, detailed and anonymous health responses, homepage rendering,
 UID/GID 10001 storage access, Redis connectivity, and Sharp JPEG/WebP/AVIF
@@ -777,22 +784,41 @@ conversions. After initial startup, the app restarts to create a real startup
 backup of the populated schema. That SQL dump is restored with stop-on-error
 into a separate disposable database; an explicit existing invite fixture and migration history
 must match the source. Test data uses an isolated internal network
-and temporary volumes; no existing deployment data is used.
+and temporary volumes; no existing deployment data is used. It also checks that
+the image has no npm, npx, corepack or yarn, and that `prisma` and `tsx` run as
+UID/GID 10001.
+
+**Image scan.** `scripts/container-scan.sh` checks that the loaded image has the
+archive's layers, then scans the archive with the Trivy version pinned by digest
+in that script. The report covers every severity. Manual and Release runs fail
+on any high or critical finding not accepted in `.trivyignore.yaml`; pull
+requests only report and warn, so a vulnerability published upstream on a
+given day does not block unrelated changes. Each architecture's report
+(`candidate.json` with the digests, `trivy.json`, `trivy.txt` and the gate
+result) is kept as the `container-scan-<arch>` workflow artifact: 90 days for
+Manual and Release runs, 14 for pull requests. An accepted finding names its
+package, a statement of why it does not apply or is accepted, and a review date
+at most 90 days ahead; Trivy reports it again after that date.
 
 The workflow has read-only repository permissions, no registry login, and
-`push: false`. It neither publishes an image nor deploys anything. Native image
-checks cover both released architectures, but do not exercise the release's
-combined multi-architecture registry push. Keep staging QC for sign-in, RSVP
-flows, uploads, and real email delivery before approving a release. A green
-container check alone is not deployment approval.
+`push: false`. It neither publishes an image nor deploys anything; on a release,
+the guarded publishing job pushes the archives it tested. Keep staging QC for
+sign-in, RSVP flows, uploads, and real email delivery before approving a
+release. A green container check alone is not deployment approval.
 
 To repeat the image checks locally on a Docker-enabled machine:
 
 ```bash
-docker build -t rsvp-container-qc:local .
+docker buildx build --provenance=false --sbom=false \
+  --output type=oci,dest=/tmp/candidate.tar,name=rsvp-container-qc:local .
+docker load --input /tmp/candidate.tar
 # Use arm64 instead of x64 on an ARM64 machine.
 bash scripts/container-smoke.sh rsvp-container-qc:local x64
+bash scripts/container-scan.sh /tmp/candidate.tar rsvp-container-qc:local /tmp/candidate-scan
 ```
+
+`docker buildx build --output type=oci` needs a `docker-container` builder
+(`docker buildx create --use`) unless Docker uses the containerd image store.
 
 ### Upgrade rehearsal (#918)
 

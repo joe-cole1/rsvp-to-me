@@ -16,9 +16,9 @@ git diff --name-only --no-renames -z HEAD^1 HEAD -- | {
 
     build=true
     case "$path" in
-      Dockerfile|.dockerignore|.env.example|docker-compose*.yml|package*.json|prisma/*|prisma.config.ts|\
+      Dockerfile|.dockerignore|.trivyignore.yaml|.env.example|docker-compose*.yml|package*.json|prisma/*|prisma.config.ts|\
       .github/workflows/container-qc.yml|.github/workflows/release.yml|\
-      scripts/container-*|scripts/docker-*|scripts/upgrade-rehearsal*|\
+      scripts/container-*|scripts/docker-*|scripts/upgrade-rehearsal*|scripts/promote-candidates.sh|\
       scripts/migrate-db.js|scripts/migrate-config-secrets.ts|scripts/pre-migration-backups.cjs)
         arm64=true
         ;;

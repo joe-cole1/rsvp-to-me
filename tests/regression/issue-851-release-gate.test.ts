@@ -1,6 +1,7 @@
 // #851: release publishing had no prerequisite validation for its commit.
 // Reuse the actual CI/container workflows at the caller commit; checked-out
 // SHA mismatches, skipped jobs and failed jobs must block publication.
+// #978: publication now pushes the archives Container QC tested and scanned.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -64,11 +65,59 @@ describe("#851 release requires exact-commit validation", () => {
     expect(qc.jobs.container["runs-on"]).toContain(
       "matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04'"
     );
-    const push = release.jobs.docker.steps?.find((step) =>
-      step.uses?.startsWith("docker/build-push-action@")
+  });
+
+  // #978: the publishing job used to rebuild the image after Container QC had
+  // tested a separate local build. It now pushes the tested archives unchanged.
+  it("publishes the archives Container QC built, scanned and tested, without rebuilding", () => {
+    const qc = workflow("container-qc");
+    const qcSteps = qc.jobs.container.steps!;
+    const index = (match: (step: Step) => boolean) => qcSteps.findIndex(match);
+    const build = qcSteps[index((step) => !!step.uses?.startsWith("docker/build-push-action@"))];
+    expect(build.with?.push).toBe(false);
+    expect(build.with?.load).toBeUndefined();
+    expect(build.with?.provenance).toBe(false);
+    expect(build.with?.outputs).toMatch(
+      /^type=oci,dest=\$\{\{ runner\.temp \}\}\/candidate\/candidate\.tar,/
     );
-    expect(push?.with?.platforms).toBe("linux/amd64,linux/arm64");
-    expect(push?.with?.push).toBe(true);
+    expect(build.with?.labels).toBe("${{ steps.meta.outputs.labels }}");
+
+    const load = index((step) => !!step.run?.includes("docker load --input"));
+    const scan = index((step) => !!step.run?.includes("scripts/container-scan.sh"));
+    const smoke = index((step) => !!step.run?.includes("scripts/container-smoke.sh"));
+    const rehearsal = index((step) => !!step.run?.includes("scripts/upgrade-rehearsal.sh"));
+    const keepCandidate = index(
+      (step) => step.with?.name === "container-candidate-${{ matrix.arch }}"
+    );
+    expect(load).toBeGreaterThan(index((step) => step === build));
+    expect(scan).toBeGreaterThan(load);
+    expect(smoke).toBeGreaterThan(load);
+    expect(keepCandidate).toBeGreaterThan(Math.max(scan, smoke, rehearsal));
+    expect(qcSteps[keepCandidate].if).toBe("github.event_name == 'release'");
+    expect(qcSteps[keepCandidate]["continue-on-error"]).not.toBe(true);
+    expect(qcSteps[scan].env?.SCAN_MODE).toBe(
+      "${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'release') && 'gate' || '--report-only' }}"
+    );
+    const report =
+      qcSteps[index((step) => step.with?.name === "container-scan-${{ matrix.arch }}")];
+    expect(report.if).toBe("${{ !cancelled() }}");
+    expect(String(report.with?.["retention-days"])).toContain("&& 90 ||");
+
+    const steps = release.jobs.docker.steps!;
+    for (const forbidden of [
+      "docker/build-push-action@",
+      "docker/setup-qemu-action@",
+      "docker/setup-buildx-action@",
+    ]) {
+      expect(steps.some((step) => step.uses?.startsWith(forbidden))).toBe(false);
+    }
+    const download = steps.find((step) => step.uses?.startsWith("actions/download-artifact@"));
+    expect(download?.with?.pattern).toBe("container-candidate-*");
+    expect(download?.with?.["run-id"]).toBeUndefined();
+    const publish = steps.find((step) => step.run?.includes("scripts/promote-candidates.sh"));
+    expect(publish?.env?.IMAGE_TAGS).toBe("${{ steps.meta.outputs.tags }}");
+    expect(publish?.run).toContain("container-candidate-amd64");
+    expect(publish?.run).toContain("container-candidate-arm64");
   });
 
   it.each(["ci", "container-qc", "release"])(
