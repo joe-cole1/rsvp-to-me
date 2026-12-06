@@ -443,7 +443,7 @@ clone_storage r2
 if output=$(docker run --rm --network "$network" \
   -e DATABASE_URL="postgresql://postgres:$pg_password@postgres:5432/probe_r2" \
   -e SESSION_SECRET="$session_secret" -v "$r_uploads:/app/data/uploads" -v "$r_backups:/app/data/backups" \
-  "$to_image" npm run --silent db:secrets -- --rollback 2>&1); then
+  "$to_image" tsx scripts/migrate-config-secrets.ts --rollback 2>&1); then
   record "R2 secrets-rollback" ok report "Candidate db:secrets --rollback" "$(printf '%s' "$output" | grep 'config-secrets' | tail -n 1)"
 else
   record "R2 secrets-rollback" fail report "Candidate db:secrets --rollback" "$(printf '%s' "$output" | tail -n 2 | tr '\n' ' ')"

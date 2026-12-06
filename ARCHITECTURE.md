@@ -522,7 +522,7 @@ the full preflight.
 
 | File                           | Intended use                                                                                                            |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `Dockerfile`                   | Multi-stage production application image.                                                                               |
+| `Dockerfile`                   | Multi-stage production image; the runtime upgrades Alpine packages and ships no npm, npx, corepack or yarn.             |
 | `scripts/docker-entrypoint.sh` | Repairs only the uploads/backups bind mounts, then drops permanently to the application UID before startup.             |
 | `docker-compose.yml`           | Full locally built self-hosted stack.                                                                                   |
 | `docker-compose.override.yml`  | WSL development override: disables the app service, binds service ports to loopback, and uses disposable named volumes. |

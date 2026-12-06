@@ -176,6 +176,14 @@ also excludes generated fixture tests.
   resolves real recipients with a different non-English language at each level:
   account (`nl-NL`) over event (`es-ES`) over site default (`de-DE`), English
   only when none is set, and unsupported values skipped. Task `782f0fbb`.
+- [#978 runtime image without a package manager](docker-runtime-hardening.test.ts)
+  — both v2.2.0 digests had the same 35 high/critical CVE IDs: Alpine packages
+  fixed after the pinned base, and the base image's global npm, kept only for
+  `npx prisma` in `migrate-db.js` and outside the app's npm audit. The runner
+  now upgrades Alpine packages, removes npm, npx, corepack and yarn, and calls
+  the app's own `prisma` and `tsx`; checks the Dockerfile, startup command,
+  `PATH` order and migration call. `scripts/container-smoke.sh` repeats the
+  package-manager and tool checks in the built image. Task `b6894a79`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and

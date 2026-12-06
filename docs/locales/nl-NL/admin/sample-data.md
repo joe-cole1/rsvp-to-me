@@ -25,7 +25,7 @@ Zowel broncode- als release-installaties gebruiken `SEED_TEST_DATA` uit `.env`; 
 Voer het seedscript expliciet uit in een reeds draaiende testcontainer die vanuit de broncode is gebouwd met:
 
 ```bash
-docker compose -f docker-compose.yml exec -e SEED_TEST_DATA=true app npm run db:seed
+docker compose -f docker-compose.yml exec -e SEED_TEST_DATA=true app tsx prisma/seed.ts
 ```
 
 Gebruik de Compose-bestandskeuze die bij je daadwerkelijke testomgeving hoort. Een expliciete `-f docker-compose.yml` selecteert de containerstack zonder automatisch de WSL-override van de maintainer te laden. Gebruik je een native ontwikkelomgeving, voer dan `SEED_TEST_DATA=true npm run db:seed` uit vanuit de repository.

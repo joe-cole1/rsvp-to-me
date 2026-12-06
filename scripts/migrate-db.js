@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 require("dotenv").config();
-const { execSync, execFileSync } = require("child_process");
+const { execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const { randomUUID } = require("node:crypto");
@@ -8,6 +8,9 @@ const { snapshotDirectory, rotatePreMigrationBackups } = require("./pre-migratio
 
 const MAX_RETRIES = 3;
 const RETRY_DELAYS_MS = [2000, 5000];
+// Call the installed Prisma command line directly: the runtime image has no
+// npm or npx (#978), and npx could otherwise try to download a package.
+const PRISMA_CLI = path.join(__dirname, "..", "node_modules", ".bin", "prisma");
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -99,7 +102,7 @@ function isP3009Error(output) {
 async function runMigrations() {
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
-      execSync("npx prisma migrate deploy", { stdio: "inherit" });
+      execFileSync(PRISMA_CLI, ["migrate", "deploy"], { stdio: "inherit" });
       return; // success
     } catch (err) {
       const output =
@@ -108,7 +111,8 @@ async function runMigrations() {
       if (isP3009Error(output)) {
         console.error("[migrate-db] A previous migration is stuck (P3009).");
         console.error("[migrate-db] Resolve it by running:");
-        console.error("[migrate-db]   npx prisma migrate resolve --rolled-back <migration_name>");
+        console.error("[migrate-db]   prisma migrate resolve --rolled-back <migration_name>");
+        console.error("[migrate-db] (In a source checkout, prefix it with npx.)");
         console.error("[migrate-db] Then restart the container.");
         process.exit(1);
       }

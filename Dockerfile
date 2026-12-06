@@ -2,7 +2,7 @@
 
 # Keep the exact tag for readability and the manifest-list digest for
 # reproducible multi-architecture builds. Update both together.
-ARG NODE_IMAGE=node:22.23.1-alpine3.24@sha256:16e22a550f3863206a3f701448c45f7912c6896a62de43add43bb9c86130c3e2
+ARG NODE_IMAGE=node:22.23.5-alpine3.24@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
 
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
@@ -37,11 +37,20 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
+# The application's own command-line tools (prisma, tsx, next) come last on
+# PATH for startup and operator commands. The directory stays root-owned.
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/app/node_modules/.bin
 
+# The runtime has no package manager. apk upgrade applies Alpine fixes released
+# after the base image, and the Node image's bundled npm, npx, corepack and yarn
+# are removed: their own dependency trees carried most of the image CVEs (#978).
 # postgresql-client supplies pg_dump for pre-migration, scheduled, and manual
 # backups. su-exec drops the bootstrap process to the unprivileged application
 # account without leaving a shell or supervisor running as root.
-RUN apk add --no-cache libc6-compat postgresql-client su-exec && \
+RUN apk upgrade --no-cache && \
+    apk add --no-cache libc6-compat postgresql-client su-exec && \
+    rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
+      /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-v* && \
     addgroup --system --gid 10001 nodejs && \
     adduser --system --uid 10001 --ingroup nodejs nextjs
 
@@ -76,4 +85,4 @@ ENTRYPOINT ["/app/scripts/docker-entrypoint.sh"]
 
 # The startup shell exits after the migration/seed steps and exec replaces it
 # with Next.js, leaving the application process to receive signals directly.
-CMD ["sh", "-c", "node scripts/migrate-db.js && npm run db:secrets && npm run db:seed && exec ./node_modules/.bin/next start"]
+CMD ["sh", "-c", "node scripts/migrate-db.js && ./node_modules/.bin/tsx scripts/migrate-config-secrets.ts && ./node_modules/.bin/tsx prisma/seed.ts && exec ./node_modules/.bin/next start"]
