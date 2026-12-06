@@ -94,7 +94,7 @@ also excludes generated fixture tests.
   `PollVote.rsvpId` and `PotluckClaim.rsvpId` have no foreign key, so a host
   deleting or declining an RSVP, or account deletion, left the RSVP's votes
   (still counted, with the guest's name) and claims (slots reserved for good).
-  Every path now uses `lib/rsvp-deletion.ts`; account deletion also removes the
+  Every path now uses `lib/rsvp-deletion.ts` (replaced by foreign keys in #982); account deletion also removes the
   user's signed-in votes and claims, and a data migration clears old orphans.
   Other guests', anonymous and host-only rows stay. Task `c42f9118`.
 - [#964 settings save failures](issue-964-settings-save-failure.test.tsx) — the
@@ -131,6 +131,51 @@ also excludes generated fixture tests.
   to 10 stack frames, never the message or the stack's first line, for request
   lines, `logSafe` and the language fallbacks. Captures every console channel
   and checks that request ID, route, status and frames remain. Task `32b5bc8b`.
+- [#982 §1 RSVP-linked foreign keys](issue-982-rsvp-linked-foreign-keys.integration.ts)
+  (loaded by `tests/integration/actions/rsvp-linked-foreign-keys.test.ts`) —
+  `castVote` and `claimPotluckItem` proved the RSVP before their write
+  transaction, and `PollVote.rsvpId` / `PotluckClaim.rsvpId` had no foreign key,
+  so a vote or claim could commit after its RSVP was deleted and stay counted or
+  keep its slot. Both are now foreign keys that cascade from the RSVP, and a
+  write for a deleted RSVP is refused as "RSVP required". Races a write against
+  the delete in both orders on real PostgreSQL, and rehearses the migration:
+  orphans removed, anonymous, account and host rows kept, constraints validated.
+  Task `782f0fbb`.
+- [#982 §2 dormant cleanup guard](issue-982-dormant-cleanup-guard.integration.ts)
+  (loaded by `tests/integration/actions/dormant-cleanup-guard.test.ts`) —
+  `deleteDormantRsvps` checked Collect RSVPs before deleting by event ID, so
+  turning RSVPs back on in between still deleted them. One transaction now locks
+  the event row, re-checks and deletes. Covers both orders: the cleanup refuses
+  after an uncommitted re-enable, and a settings save waits for a running
+  cleanup. Task `782f0fbb`.
+- [#982 §3 questionnaire definition lock](issue-982-questionnaire-definition-lock.integration.ts)
+  (loaded by `tests/integration/actions/questionnaire-definition-lock.test.ts`) —
+  answers were checked against questions read before the answer was saved, and
+  question edits did not take the RSVP lock, so a type change could commit in
+  between and leave a free-text answer under a dropdown. Question edits now take
+  the event's RSVP lock, and the standalone questionnaire, guest RSVPs and host
+  RSVP edits re-check answers inside it. Commits a type change and each answer
+  path in both orders: the later write is refused either way. Task `782f0fbb`.
+- [#982 §4 atomic settings save](issue-982-atomic-settings-save.integration.ts)
+  (loaded by `tests/integration/actions/atomic-settings-save.test.ts`) —
+  `saveEventSettings` updated the event before creating the reminder and nudge
+  schedules, so a failed schedule write reported a failed save while RSVPs
+  stayed on. Both now commit in one transaction and pages refresh after it. A
+  test trigger fails the schedule insert, and a fresh read shows every setting
+  in that save unchanged. Task `782f0fbb`.
+- [#984 locale fallback guard](issue-984-locale-fallback-guard.test.ts) — 29
+  unit files' Prisma doubles lacked `systemConfig.findUnique` or
+  `event.findMany`, so every site or event language lookup fell back to English
+  (213 warnings per run) and the English assertions hid it. The doubles now
+  answer both lookups, and `tests/unit-locale-fallback-guard.ts` fails any unit
+  test that logs an uncaptured `i18n.locale_fallback`. Checks that the guard
+  records an accidental fallback and ignores captured outage tests. Task
+  `782f0fbb`.
+- [#984 notification language precedence](issue-984-notification-locale-precedence.integration.ts)
+  (loaded by `tests/integration/i18n/notification-locale-precedence.test.ts`) —
+  resolves real recipients with a different non-English language at each level:
+  account (`nl-NL`) over event (`es-ES`) over site default (`de-DE`), English
+  only when none is set, and unsupported values skipped. Task `782f0fbb`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and

@@ -23,7 +23,7 @@ import { assertCaptcha } from "@/lib/captcha";
 import { requestRsvpContactProof, verifyRsvpContactProof } from "@/lib/rsvp-contact-proof";
 import { readPollVoterTokenHash } from "@/lib/poll-voter-token";
 import { linkAnonymousPollVotes } from "@/lib/poll-vote-linking";
-import { deleteRsvps } from "@/lib/rsvp-deletion";
+import { withEventCapacityLock } from "@/lib/capacityLock";
 import { isFieldVisibleForRsvpStatus, validateRsvpFieldAnswer } from "@/lib/rsvp-fields";
 
 export async function requestRsvpVerification(input: unknown, captchaToken?: string | null) {
@@ -212,16 +212,7 @@ export async function updateRsvpAsHost(
     where: { id: rsvpId },
     include: {
       checkIn: { select: { id: true } },
-      event: {
-        select: {
-          id: true,
-          slug: true,
-          rsvpEnabled: true,
-          rsvpFields: {
-            select: { id: true, fieldType: true, required: true, goingOnly: true, options: true },
-          },
-        },
-      },
+      event: { select: { id: true, slug: true, rsvpEnabled: true } },
     },
   });
   if (!rsvp) throw new Error(await eventActionMessage("forbidden"));
@@ -230,67 +221,78 @@ export async function updateRsvpAsHost(
     throw new Error(await eventActionMessage("rsvpsDisabled"));
   }
 
-  const normalizedAnswers: Record<string, string> = {};
-  const clearedFieldIds: string[] = [];
-  for (const field of rsvp.event.rsvpFields) {
-    if (!isFieldVisibleForRsvpStatus(field, data.status)) {
-      clearedFieldIds.push(field.id);
-      continue;
+  // #982: check the answers against the stored questions and save the edit in one
+  // transaction under the event's RSVP lock, which every question edit also takes.
+  const answerError = await withEventCapacityLock(rsvp.eventId, async (tx) => {
+    const fields = await tx.rSVPField.findMany({
+      where: { eventId: rsvp.eventId },
+      select: { id: true, fieldType: true, required: true, goingOnly: true, options: true },
+    });
+    const normalizedAnswers: Record<string, string> = {};
+    const clearedFieldIds: string[] = [];
+    for (const field of fields) {
+      if (!isFieldVisibleForRsvpStatus(field, data.status)) {
+        clearedFieldIds.push(field.id);
+        continue;
+      }
+      if (!data.answers || !(field.id in data.answers)) continue;
+      const validated = validateRsvpFieldAnswer(
+        { ...field, required: false },
+        data.answers[field.id]
+      );
+      if (!validated.valid) return validated.reason;
+      if (validated.normalized === null) {
+        clearedFieldIds.push(field.id);
+      } else {
+        normalizedAnswers[field.id] = validated.normalized;
+      }
     }
-    if (!data.answers || !(field.id in data.answers)) continue;
-    const validated = validateRsvpFieldAnswer(
-      { ...field, required: false },
-      data.answers[field.id]
-    );
-    if (!validated.valid) {
-      return { success: false as const, error: await eventActionMessage(validated.reason) };
-    }
-    if (validated.normalized === null) {
-      clearedFieldIds.push(field.id);
-    } else {
-      normalizedAnswers[field.id] = validated.normalized;
-    }
-  }
 
-  await db.rSVP.update({
-    where: { id: rsvp.id },
-    data: {
-      status: data.status,
-      ...(data.guestName !== undefined && { guestName: data.guestName }),
-      plusOneCount: data.status === "GOING" ? data.plusOneCount : 0,
-      responded: true,
-      ...(data.note !== undefined && { note: data.note || null }),
-    },
-  });
+    await tx.rSVP.update({
+      where: { id: rsvp.id },
+      data: {
+        status: data.status,
+        ...(data.guestName !== undefined && { guestName: data.guestName }),
+        plusOneCount: data.status === "GOING" ? data.plusOneCount : 0,
+        responded: true,
+        ...(data.note !== undefined && { note: data.note || null }),
+      },
+    });
 
-  if (data.plusOneGuestNames !== undefined) {
-    await db.plusOneGuest.deleteMany({ where: { rsvpId: rsvp.id } });
-    if (data.status === "GOING" && data.plusOneGuestNames.length > 0) {
-      await db.plusOneGuest.createMany({
-        data: data.plusOneGuestNames
-          .filter((name) => name.trim())
-          .map((name, order) => ({ rsvpId: rsvp.id, name: name.trim(), order })),
-      });
+    if (data.plusOneGuestNames !== undefined) {
+      await tx.plusOneGuest.deleteMany({ where: { rsvpId: rsvp.id } });
+      if (data.status === "GOING" && data.plusOneGuestNames.length > 0) {
+        await tx.plusOneGuest.createMany({
+          data: data.plusOneGuestNames
+            .filter((name) => name.trim())
+            .map((name, order) => ({ rsvpId: rsvp.id, name: name.trim(), order })),
+        });
+      }
     }
-  }
 
-  await Promise.all(
-    Object.entries(normalizedAnswers).map(([rsvpFieldId, value]) =>
-      db.rSVPAnswer.upsert({
+    for (const [rsvpFieldId, value] of Object.entries(normalizedAnswers)) {
+      await tx.rSVPAnswer.upsert({
         where: { rsvpId_rsvpFieldId: { rsvpId: rsvp.id, rsvpFieldId } },
         create: { rsvpId: rsvp.id, rsvpFieldId, value },
         update: { value },
-      })
-    )
-  );
-  if (clearedFieldIds.length > 0) {
-    await db.rSVPAnswer.deleteMany({
-      where: { rsvpId: rsvp.id, rsvpFieldId: { in: clearedFieldIds } },
-    });
+      });
+    }
+    if (clearedFieldIds.length > 0) {
+      await tx.rSVPAnswer.deleteMany({
+        where: { rsvpId: rsvp.id, rsvpFieldId: { in: clearedFieldIds } },
+      });
+    }
+
+    if (data.status === "NO" && rsvp.checkIn) {
+      await tx.checkIn.deleteMany({ where: { rsvpId: rsvp.id, eventId: rsvp.eventId } });
+    }
+    return null;
+  });
+  if (answerError) {
+    return { success: false as const, error: await eventActionMessage(answerError) };
   }
 
   if (data.status === "NO" && rsvp.checkIn) {
-    await db.checkIn.deleteMany({ where: { rsvpId: rsvp.id, eventId: rsvp.eventId } });
     logActivity(
       rsvp.eventId,
       "check_in_undo",
@@ -326,8 +328,8 @@ export async function deleteRsvpAsHost(rsvpId: string) {
   await assertHostOrCohost(rsvp.event.id);
   // Hosts may erase a guest's RSVP whether or not the event collects RSVPs, so
   // an info-only event never traps guest data (#954 L5). Its poll votes and
-  // potluck claims go with it (#969).
-  await deleteRsvps({ id: rsvpId });
+  // potluck claims cascade with it (#969, #982).
+  await db.rSVP.deleteMany({ where: { id: rsvpId } });
   logActivity(rsvp.event.id, "rsvp_delete", `${rsvp.guestName}'s RSVP was removed`).catch(
     logSafe("deleteRsvpAsHost")
   );
@@ -338,18 +340,24 @@ export async function deleteRsvpAsHost(rsvpId: string) {
 
 /**
  * Erase every RSVP left on an info-only event (#954 L5), with everything that
- * cascades from it (answers, plus-ones, check-ins, notification rows) and the
- * poll votes and potluck claims linked to those RSVPs, which carry the guest's
- * name but have no foreign key (a claim left behind would keep its slot
- * reserved with no way to release it). Invitations are kept. Refused while the
- * event collects RSVPs.
+ * cascades from it: answers, plus-ones, check-ins, notification rows, and the
+ * poll votes and potluck claims made with it (#982). Invitations are kept.
+ * Refused while the event collects RSVPs.
  */
 export async function deleteDormantRsvps(eventId: string) {
   const event = await assertHostOrCohost(eventId);
-  if (event.rsvpEnabled !== false) {
+  // #982: lock the event row, re-check the flag, then delete, all in one
+  // transaction. Turning RSVPs back on updates the same row, so it either waits
+  // for this delete to commit or commits first and is seen here.
+  const count = await db.$transaction(async (tx) => {
+    const [current] = await tx.$queryRaw<{ rsvpEnabled: boolean }[]>`
+      SELECT "rsvpEnabled" FROM "Event" WHERE id = ${event.id} FOR UPDATE`;
+    if (!current || current.rsvpEnabled !== false) return null;
+    return (await tx.rSVP.deleteMany({ where: { eventId: event.id } })).count;
+  });
+  if (count === null) {
     return { success: false as const, error: await eventActionMessage("dormantRsvpsRsvpsOn") };
   }
-  const count = await deleteRsvps({ eventId: event.id });
   if (count > 0) {
     logActivity(
       event.id,
@@ -450,8 +458,8 @@ export async function declineRsvp(rsvpId: string, message?: string, captchaToken
     },
   }).catch(logSafe("declineRsvp"));
 
-  // Declining removes the pending RSVP with its poll votes and potluck claims (#969).
-  await deleteRsvps({ id: rsvpId });
+  // Declining removes the pending RSVP. Its poll votes and potluck claims cascade (#969, #982).
+  await db.rSVP.deleteMany({ where: { id: rsvpId } });
   revalidatePath(`/e/${rsvp.event.slug}`);
   return { success: true };
 }

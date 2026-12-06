@@ -42,6 +42,8 @@ const {
 
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     $executeRaw: vi.fn(),
     $transaction: async (fn: (db: unknown) => Promise<unknown>) => {
       const { db } = await import("@/lib/db");

@@ -13,6 +13,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({ settings: vi.fn() }));
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     notificationSettings: { findMany: m.settings },
     notificationConnection: { findMany: async () => [] },
     notificationBinding: { findMany: async () => [] },

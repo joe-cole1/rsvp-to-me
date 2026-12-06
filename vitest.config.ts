@@ -14,7 +14,11 @@ export default defineConfig({
       "tests/integration/**",
       "tests/e2e/**",
     ],
-    setupFiles: ["./tests/unit-network-guard.ts", "./tests/setup.ts"],
+    setupFiles: [
+      "./tests/unit-network-guard.ts",
+      "./tests/unit-locale-fallback-guard.ts",
+      "./tests/setup.ts",
+    ],
     testTimeout: 30000,
     hookTimeout: 30000,
     coverage: {

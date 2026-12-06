@@ -11,6 +11,7 @@ import {
   UpdateRsvpFieldSchema,
 } from "@/lib/schemas";
 import { db } from "@/lib/db";
+import { withEventCapacityLock } from "@/lib/capacityLock";
 import { assertHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
 import { getSession } from "@/lib/session";
@@ -91,18 +92,22 @@ export async function addRsvpField(
   const event = await assertHostOrCohost(eventId);
   await assertCaptcha("rsvp_field", captchaToken);
   const options = await normalizeFieldOptions(parsed.fieldType, parsed.options);
-  const field = await db.rSVPField.create({
-    data: {
-      eventId,
-      label: parsed.label,
-      description: parsed.description ? parsed.description : null,
-      fieldType: parsed.fieldType,
-      required: parsed.required,
-      goingOnly: parsed.goingOnly ?? false,
-      options,
-      order: parsed.order,
-    },
-  });
+  // #982: every question edit takes the event's RSVP lock, which every answer
+  // write also holds while it checks and saves answers.
+  const field = await withEventCapacityLock(event.id, (tx) =>
+    tx.rSVPField.create({
+      data: {
+        eventId,
+        label: parsed.label,
+        description: parsed.description ? parsed.description : null,
+        fieldType: parsed.fieldType,
+        required: parsed.required,
+        goingOnly: parsed.goingOnly ?? false,
+        options,
+        order: parsed.order,
+      },
+    })
+  );
   revalidatePath(`/e/${event.slug}/settings`);
   revalidatePath(`/e/${event.slug}`);
   return { success: true, id: field.id };
@@ -121,51 +126,59 @@ export async function updateRsvpField(
   captchaToken?: string | null
 ) {
   const parsed = UpdateRsvpFieldSchema.parse(data);
-  const field = await db.rSVPField.findUnique({
+  const found = await db.rSVPField.findUnique({
     where: { id: fieldId },
-    include: { event: { select: { slug: true } } },
+    select: { eventId: true, event: { select: { slug: true } } },
   });
-  if (!field) throw new Error(await eventActionMessage("forbidden"));
-  await assertHostOrCohost(field.eventId);
+  if (!found) throw new Error(await eventActionMessage("forbidden"));
+  await assertHostOrCohost(found.eventId);
   await assertCaptcha("rsvp_field", captchaToken);
-  const nextType = parsed.fieldType ?? field.fieldType;
-  const typeChanged = nextType !== field.fieldType;
-  // #953: re-check options against the (new) type whenever either changes. Other
-  // edits leave stored options alone, so an old value never blocks a label change.
-  // Only dropdown and checkbox share options; any other type change starts empty
-  // instead of reading one type's options as another's.
-  const carried =
-    !typeChanged || (isChoiceType(field.fieldType) && isChoiceType(nextType))
-      ? field.options
-      : null;
-  const nextOptions =
-    typeChanged || parsed.options !== undefined
-      ? await normalizeFieldOptions(
-          nextType,
-          parsed.options !== undefined ? parsed.options : carried
-        )
-      : undefined;
-  const changes = {
-    ...(parsed.label !== undefined && { label: parsed.label }),
-    ...(parsed.description !== undefined && { description: parsed.description || null }),
-    ...(parsed.required !== undefined && { required: parsed.required }),
-    ...(parsed.goingOnly !== undefined && { goingOnly: parsed.goingOnly }),
-    ...(nextOptions !== undefined && { options: nextOptions }),
-    ...(typeChanged && { fieldType: parsed.fieldType }),
-  };
-  if (typeChanged) {
-    // #953: stored answers are read by type, so the type is fixed once anyone has
-    // answered. One conditional update, so an answer saved meanwhile still wins.
-    const { count } = await db.rSVPField.updateMany({
-      where: { id: fieldId, answers: { none: {} }, questionnaireAnswers: { none: {} } },
-      data: changes,
-    });
-    if (count === 0) throw new Error(await eventActionMessage("fieldTypeLocked"));
-  } else {
-    await db.rSVPField.update({ where: { id: fieldId }, data: changes });
-  }
-  revalidatePath(`/e/${field.event.slug}/settings`);
-  revalidatePath(`/e/${field.event.slug}`);
+  // #982: the edit is decided and saved under the event's RSVP lock, which every
+  // answer write also holds, so no answer commits against the old definition
+  // after this edit and none is missed by the type lock below.
+  const nextOptions = await withEventCapacityLock(found.eventId, async (tx) => {
+    const field = await tx.rSVPField.findUnique({ where: { id: fieldId } });
+    if (!field) throw new Error(await eventActionMessage("forbidden"));
+    const nextType = parsed.fieldType ?? field.fieldType;
+    const typeChanged = nextType !== field.fieldType;
+    // #953: re-check options against the (new) type whenever either changes. Other
+    // edits leave stored options alone, so an old value never blocks a label change.
+    // Only dropdown and checkbox share options; any other type change starts empty
+    // instead of reading one type's options as another's.
+    const carried =
+      !typeChanged || (isChoiceType(field.fieldType) && isChoiceType(nextType))
+        ? field.options
+        : null;
+    const options =
+      typeChanged || parsed.options !== undefined
+        ? await normalizeFieldOptions(
+            nextType,
+            parsed.options !== undefined ? parsed.options : carried
+          )
+        : undefined;
+    const changes = {
+      ...(parsed.label !== undefined && { label: parsed.label }),
+      ...(parsed.description !== undefined && { description: parsed.description || null }),
+      ...(parsed.required !== undefined && { required: parsed.required }),
+      ...(parsed.goingOnly !== undefined && { goingOnly: parsed.goingOnly }),
+      ...(options !== undefined && { options }),
+      ...(typeChanged && { fieldType: parsed.fieldType }),
+    };
+    if (typeChanged) {
+      // #953: stored answers are read by type, so the type is fixed once anyone has
+      // answered.
+      const { count } = await tx.rSVPField.updateMany({
+        where: { id: fieldId, answers: { none: {} }, questionnaireAnswers: { none: {} } },
+        data: changes,
+      });
+      if (count === 0) throw new Error(await eventActionMessage("fieldTypeLocked"));
+    } else {
+      await tx.rSVPField.update({ where: { id: fieldId }, data: changes });
+    }
+    return options;
+  });
+  revalidatePath(`/e/${found.event.slug}/settings`);
+  revalidatePath(`/e/${found.event.slug}`);
   return { success: true, options: nextOptions };
 }
 
@@ -176,7 +189,10 @@ export async function deleteRsvpField(fieldId: string) {
   });
   if (!field) throw new Error(await eventActionMessage("forbidden"));
   await assertHostOrCohost(field.eventId);
-  await db.rSVPField.delete({ where: { id: fieldId } });
+  // #982: under the event's RSVP lock, like every other question edit.
+  await withEventCapacityLock(field.eventId, (tx) =>
+    tx.rSVPField.delete({ where: { id: fieldId } })
+  );
   revalidatePath(`/e/${field.event.slug}/settings`);
   revalidatePath(`/e/${field.event.slug}`);
 }
@@ -299,29 +315,29 @@ export async function submitQuestionnaireResponse(rawInput: unknown, captchaToke
     voterTokenHash = await getOrCreatePollVoterTokenHash();
   }
 
-  const fieldErrors: Record<string, string> = {};
-  const normalizedAnswers: Record<string, string> = {};
-
-  for (const field of event.rsvpFields) {
-    const validated = validateRsvpFieldAnswer(field, data.answers[field.id]);
-    if (!validated.valid) {
-      fieldErrors[field.id] = await eventActionMessage(validated.reason);
-      continue;
-    }
-    if (validated.normalized !== null) {
-      normalizedAnswers[field.id] = validated.normalized;
-    }
-  }
-
-  if (Object.keys(fieldErrors).length > 0) {
+  const checked = await checkQuestionnaireAnswers(event.rsvpFields, data.answers);
+  if (checked.fieldErrors) {
     return {
       success: false as const,
       error: await eventActionMessage("checkQuestionnaireFields"),
-      fieldErrors,
+      fieldErrors: checked.fieldErrors,
     };
   }
 
-  const submission = await db.$transaction(async (tx) => {
+  // #982: check the answers again against the stored questions, and save them,
+  // under the event's RSVP lock. Every question edit takes the same lock, so the
+  // answers never commit under a definition that changed after the check above.
+  const saved = await withEventCapacityLock(event.id, async (tx) => {
+    const fields = await tx.rSVPField.findMany({
+      where: { eventId: event.id },
+      orderBy: { order: "asc" },
+    });
+    if (fields.length === 0) return { outcome: "forbidden" as const };
+    const current = await checkQuestionnaireAnswers(fields, data.answers);
+    if (current.fieldErrors) {
+      return { outcome: "invalid" as const, fieldErrors: current.fieldErrors };
+    }
+
     // One native INSERT … ON CONFLICT on the respondent's unique key (#954 L1):
     // a concurrent double-submit waits on the row lock and updates it instead
     // of colliding on the constraint after a find-then-create.
@@ -339,7 +355,7 @@ export async function submitQuestionnaireResponse(rawInput: unknown, captchaToke
     });
 
     await tx.questionnaireAnswer.deleteMany({ where: { submissionId: record.id } });
-    const entries = Object.entries(normalizedAnswers);
+    const entries = Object.entries(current.normalizedAnswers);
     if (entries.length > 0) {
       await tx.questionnaireAnswer.createMany({
         data: entries.map(([rsvpFieldId, value]) => ({
@@ -349,15 +365,54 @@ export async function submitQuestionnaireResponse(rawInput: unknown, captchaToke
         })),
       });
     }
-    return record;
+    return { outcome: "saved" as const, record, answers: current.normalizedAnswers };
   });
+
+  if (saved.outcome === "forbidden") {
+    return { success: false as const, error: await eventActionMessage("forbidden") };
+  }
+  if (saved.outcome === "invalid") {
+    return {
+      success: false as const,
+      error: await eventActionMessage("checkQuestionnaireFields"),
+      fieldErrors: saved.fieldErrors,
+    };
+  }
 
   revalidatePath(`/e/${event.slug}`);
   revalidatePath(`/e/${event.slug}/settings`);
   return {
     success: true as const,
-    respondentName: submission.respondentName,
-    updatedAt: submission.updatedAt.toISOString(),
-    answers: normalizedAnswers,
+    respondentName: saved.record.respondentName,
+    updatedAt: saved.record.updatedAt.toISOString(),
+    answers: saved.answers,
   };
+}
+
+/**
+ * Validate standalone questionnaire answers against the given questions. Returns
+ * the error for each invalid answer, or the normalized answers to store.
+ */
+async function checkQuestionnaireAnswers(
+  fields: { id: string; fieldType: string; required: boolean; options: string | null }[],
+  answers: Record<string, string>
+): Promise<
+  | { fieldErrors: Record<string, string>; normalizedAnswers?: never }
+  | { fieldErrors: null; normalizedAnswers: Record<string, string> }
+> {
+  const fieldErrors: Record<string, string> = {};
+  const normalizedAnswers: Record<string, string> = {};
+  for (const field of fields) {
+    const validated = validateRsvpFieldAnswer(field, answers[field.id]);
+    if (!validated.valid) {
+      fieldErrors[field.id] = await eventActionMessage(validated.reason);
+      continue;
+    }
+    if (validated.normalized !== null) {
+      normalizedAnswers[field.id] = validated.normalized;
+    }
+  }
+  return Object.keys(fieldErrors).length > 0
+    ? { fieldErrors }
+    : { fieldErrors: null, normalizedAnswers };
 }

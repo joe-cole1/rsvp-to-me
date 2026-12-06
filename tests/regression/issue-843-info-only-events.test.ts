@@ -59,6 +59,7 @@ const {
   mockCommentCreate,
   mockPotluckItemFindUnique,
   mockExecuteRaw,
+  mockRsvpFieldFindMany,
   dbMock,
 } = vi.hoisted(() => {
   const mockCookieGet = vi.fn();
@@ -100,8 +101,10 @@ const {
   const mockPotluckItemFindUnique = vi.fn();
   const mockActivityEventCreate = vi.fn().mockResolvedValue({ id: "act-1" });
   const mockExecuteRaw = vi.fn().mockResolvedValue(1);
+  const mockRsvpFieldFindMany = vi.fn().mockResolvedValue([]);
 
   const dbMock = {
+    rSVPField: { findMany: mockRsvpFieldFindMany },
     event: {
       create: mockEventCreate,
       findUnique: mockEventFindUnique,
@@ -194,6 +197,7 @@ const {
     mockCommentCreate,
     mockPotluckItemFindUnique,
     mockExecuteRaw,
+    mockRsvpFieldFindMany,
     dbMock,
   };
 });
@@ -256,6 +260,7 @@ vi.mock("@/lib/notifications/service", () => ({
 vi.mock("@/lib/capacityLock", () => ({
   withEventCapacityLock: vi.fn(async (_eventId: string, fn: (tx: unknown) => Promise<unknown>) =>
     fn({
+      ...dbMock,
       event: { findUnique: mockEventFindUnique },
       rSVP: {
         findUnique: mockRsvpFindUnique,
@@ -326,16 +331,16 @@ describe("Issue #843: info-only events without RSVPs", () => {
 
     it("seeds default notification schedules once when turning RSVPs back on", async () => {
       mockGetSession.mockResolvedValue({ userId: "host-1", role: "HOST" });
-      mockEventFindUnique
-        .mockResolvedValueOnce({
-          id: "evt-1",
-          slug: "flyer",
-          hostId: "host-1",
-          coHosts: [],
-        })
-        .mockResolvedValueOnce({
-          startAt: new Date(Date.now() + 48 * 3600 * 1000), // 48h out: 72h nudge elapsed, 24h reminder future
-        });
+      mockEventFindUnique.mockResolvedValueOnce({
+        id: "evt-1",
+        slug: "flyer",
+        hostId: "host-1",
+        coHosts: [],
+      });
+      // #982: the start time comes from the update, in the same transaction.
+      mockEventUpdate.mockResolvedValueOnce({
+        startAt: new Date(Date.now() + 48 * 3600 * 1000), // 48h out: 72h nudge elapsed, 24h reminder future
+      });
       mockNotificationScheduleCount.mockResolvedValue(0);
 
       const res = await saveEventSettings("evt-1", { rsvpEnabled: true }, "tok");
@@ -553,6 +558,25 @@ describe("Issue #843: info-only events without RSVPs", () => {
 
   describe("Standalone questionnaire & CSV export", () => {
     it("allows anonymous visitors on info-only events to submit and update answers with CAPTCHA + HttpOnly cookie", async () => {
+      const questions = [
+        { id: "q1", label: "Topic", fieldType: "TEXT", required: true, options: null, order: 0 },
+        {
+          id: "q2",
+          label: "Session",
+          fieldType: "SELECT",
+          required: false,
+          options: JSON.stringify(["Morning", "Afternoon"]),
+          order: 1,
+        },
+        {
+          id: "q3",
+          label: "Days",
+          fieldType: "CHECKBOX",
+          required: true,
+          options: JSON.stringify(["Sat", "Sun"]),
+          order: 2,
+        },
+      ];
       mockEventFindUnique.mockResolvedValue({
         id: "evt-1",
         slug: "flyer",
@@ -562,26 +586,10 @@ describe("Issue #843: info-only events without RSVPs", () => {
         hostId: "host-1",
         rsvpEnabled: false,
         coHosts: [],
-        rsvpFields: [
-          { id: "q1", label: "Topic", fieldType: "TEXT", required: true, options: null, order: 0 },
-          {
-            id: "q2",
-            label: "Session",
-            fieldType: "SELECT",
-            required: false,
-            options: JSON.stringify(["Morning", "Afternoon"]),
-            order: 1,
-          },
-          {
-            id: "q3",
-            label: "Days",
-            fieldType: "CHECKBOX",
-            required: true,
-            options: JSON.stringify(["Sat", "Sun"]),
-            order: 2,
-          },
-        ],
+        rsvpFields: questions,
       });
+      // #982: the answers are checked again against the stored questions.
+      mockRsvpFieldFindMany.mockResolvedValue(questions);
       mockQuestionnaireUpsert.mockResolvedValue({
         id: "sub-1",
         respondentName: "Jordan",

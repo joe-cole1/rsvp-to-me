@@ -24,7 +24,11 @@ vi.mock("@/lib/clientIp", () => ({
   getClientIp: mockGetClientIp,
 }));
 vi.mock("@/lib/db", () => ({
-  db: { event: { findUnique: mockEventFindUnique } },
+  db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+    event: { findUnique: mockEventFindUnique },
+  },
 }));
 vi.mock("@/lib/session", () => ({ getSession: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));

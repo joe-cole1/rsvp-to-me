@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     notificationSchedule: { findUniqueOrThrow: mocks.schedules },
     $queryRaw: mocks.due,
     $executeRaw: (sql: TemplateStringsArray, ...args: unknown[]) =>

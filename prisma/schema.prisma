@@ -380,6 +380,8 @@ model RSVP {
   notificationSettings   NotificationSettings?
   notificationBindings   NotificationBinding[]
   notificationChallenges NotificationChallenge[]
+  pollVotes              PollVote[]
+  potluckClaims          PotluckClaim[]
 }
 
 // Channel IDs are adapter registry keys, deliberately independent of providers.
@@ -630,8 +632,11 @@ model PotluckClaim {
   createdAt     DateTime @default(now())
 
   potluckItem PotluckItem @relation(fields: [potluckItemId], references: [id], onDelete: Cascade)
+  // Null for host and account claims. A guest's claim goes with their RSVP (#982).
+  rsvp        RSVP?       @relation(fields: [rsvpId], references: [id], onDelete: Cascade)
 
   @@index([potluckItemId])
+  @@index([rsvpId])
 }
 
 // ──────────────────────────────────────────────
@@ -731,11 +736,14 @@ model PollVote {
 
   poll   Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
   option PollOption @relation(fields: [pollOptionId], references: [id], onDelete: Cascade)
+  // Null for anonymous, account and host votes. A guest's vote goes with their RSVP (#982).
+  rsvp   RSVP?      @relation(fields: [rsvpId], references: [id], onDelete: Cascade)
 
   @@unique([pollOptionId, rsvpId])
   @@unique([pollOptionId, userId])
   @@unique([pollOptionId, voterTokenHash])
   @@index([voterTokenHash])
+  @@index([rsvpId])
 }
 
 // ──────────────────────────────────────────────

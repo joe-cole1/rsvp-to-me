@@ -36,6 +36,10 @@ vi.mock("@/lib/logger", async (importOriginal) => ({
 vi.mock("@/lib/activity", () => ({ logActivity: mockLogActivity, iconLabel: vi.fn() }));
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+    // #984: the event language lookup (i18n/event-locale.ts).
+    event: { findMany: vi.fn().mockResolvedValue([]) },
     async $transaction(action: (client: unknown) => Promise<unknown>) {
       return action(this);
     },

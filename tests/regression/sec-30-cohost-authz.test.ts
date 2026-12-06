@@ -127,6 +127,10 @@ describe("SEC-30: co-hosts can manage the event (previously Forbidden)", () => {
 
   it("co-host can save event settings", async () => {
     asCohost();
+    // #982: settings save in one transaction.
+    mockTransaction.mockImplementationOnce(async (action: (tx: unknown) => Promise<unknown>) =>
+      action({ event: { update: mockEventUpdate } })
+    );
     const result = await saveEventSettings(EVENT_ID, { commentsEnabled: false });
     expect(result).toEqual({ success: true });
     expect(mockEventUpdate).toHaveBeenCalled();

@@ -36,7 +36,10 @@ vi.mock("@/lib/db", () => {
   const mockDeleteMany = vi.fn().mockResolvedValue({ count: 0 });
   return {
     db: {
-      event: { findUnique: mockEventFindUnique },
+      // #984: the site language lookup (i18n/installation.ts).
+      systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+      // #984: findMany answers the event language lookup (i18n/event-locale.ts).
+      event: { findUnique: mockEventFindUnique, findMany: vi.fn().mockResolvedValue([]) },
       user: {
         upsert: vi.fn(),
         findUnique: mockUserFindUnique,

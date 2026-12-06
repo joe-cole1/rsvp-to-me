@@ -8,6 +8,10 @@ import { updateGuestRsvp } from "@/lib/rsvp-service";
 import { POST } from "@/app/api/webhooks/twilio/route";
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+    // #984: the event language lookup (i18n/event-locale.ts).
+    event: { findMany: vi.fn().mockResolvedValue([]) },
     $queryRaw: vi.fn().mockResolvedValue([{ id: "inv" }]),
     user: { findUnique: vi.fn() },
     invitation: { findMany: vi.fn() },

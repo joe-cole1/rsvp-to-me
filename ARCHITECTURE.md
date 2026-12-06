@@ -293,6 +293,10 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   with per-parent PostgreSQL row locks for single-choice replacement and claim
   capacity. Client payloads receive only per-viewer `isMine` flags, not account
   ownership ids. Historical rows are preserved without guessed RSVP ownership.
+  `PollVote.rsvpId` and `PotluckClaim.rsvpId` are nullable foreign keys that
+  cascade from the RSVP, so deleting an RSVP needs no extra cleanup and a write
+  for an RSVP deleted mid-request fails (#982). Anonymous, account and host rows
+  keep a null `rsvpId`.
 - Potluck items are visible read-only before RSVP, with non-mine claimer names redacted in `lib/guestList.ts#stripHostOnlyEventData` whenever `guestListVis` hides the guest list, and claiming strictly requires an approved `GOING` RSVP (hidden/disabled when `Event.rsvpEnabled === false`).
 - Polls enforce `effectiveRequireRsvp = event.rsvpEnabled && poll.requireRsvp` (`Poll.requireRsvp` defaults to `true`, requiring an approved `GOING` or `MAYBE` RSVP); when open (`requireRsvp === false` or info-only `Event.rsvpEnabled === false`), un-RSVP'd viewers who pass `resolveEventAccess` and Turnstile CAPTCHA receive an `HttpOnly` browser voter cookie (`lib/poll-voter-token.ts`) hashed into `PollVote.voterTokenHash` (linked to their `RSVP` if they later respond).
   Every guest action that adds participation (votes and write-ins on open and
@@ -315,7 +319,7 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   activity feeds (`/e/[slug]` and `getDashboardActivity`) apply: for guests it
   drops vote/retraction rows whose poll hides voters or cannot be identified and
   clears write-in actors on them, and for everyone it strips `pollId`/`poll` (#980).
-- Info-only events (`Event.rsvpEnabled = false`, #843) operate as flyer pages without collecting RSVPs: `/e/[slug]/rsvp`, `/e/[slug]/guests`, `/e/[slug]/guests.csv`, RSVP mutations/contact proofs, RSVP token/account `PRIVATE` access bypasses in `lib/eventAccess.ts`, check-ins/walk-ins, invitations, blasts, reminders, and potluck are disabled/redirected while preserving any pre-existing RSVP rows if toggled off later. Hosts and co-hosts may still erase those dormant RSVPs, singly (`deleteRsvpAsHost`) or all at once from Settings (`deleteDormantRsvps`, which also removes their RSVP-linked `PollVote` and `PotluckClaim` rows; #954). Comments (`Comment.voterTokenHash`) and custom questionnaires (`QuestionnaireSubmission` / `QuestionnaireAnswer` via `submitQuestionnaireResponse` and `/e/[slug]/questionnaire.csv`) open to viewers who pass `resolveEventAccess` (including password-unlocked `PRIVATE` events), Turnstile CAPTCHA, and rate limits; `/e/[slug]/page.tsx` strips `passwordHash` and `voterTokenHash` and ships only the viewer's own questionnaire submission.
+- Info-only events (`Event.rsvpEnabled = false`, #843) operate as flyer pages without collecting RSVPs: `/e/[slug]/rsvp`, `/e/[slug]/guests`, `/e/[slug]/guests.csv`, RSVP mutations/contact proofs, RSVP token/account `PRIVATE` access bypasses in `lib/eventAccess.ts`, check-ins/walk-ins, invitations, blasts, reminders, and potluck are disabled/redirected while preserving any pre-existing RSVP rows if toggled off later. Hosts and co-hosts may still erase those dormant RSVPs, singly (`deleteRsvpAsHost`) or all at once from Settings (`deleteDormantRsvps`, #954; their RSVP-linked `PollVote` and `PotluckClaim` rows cascade, #982). `deleteDormantRsvps` locks the event row and re-checks `rsvpEnabled` in the deleting transaction, so turning RSVPs back on either waits for it or makes it refuse (#982). Comments (`Comment.voterTokenHash`) and custom questionnaires (`QuestionnaireSubmission` / `QuestionnaireAnswer` via `submitQuestionnaireResponse` and `/e/[slug]/questionnaire.csv`) open to viewers who pass `resolveEventAccess` (including password-unlocked `PRIVATE` events), Turnstile CAPTCHA, and rate limits; `/e/[slug]/page.tsx` strips `passwordHash` and `voterTokenHash` and ships only the viewer's own questionnaire submission.
 - Questionnaire fields (`RSVPField`, `lib/rsvp-fields.ts`, #786) support `PHONE`, structured international `ADDRESS`, and scrollable/linked `TERMS` alongside `TEXT`/`TEXTAREA`/`SELECT`/`CHECKBOX`, optional helper `description` blurbs, `goingOnly` RSVP filtering, and starter templates. Questionnaire `PHONE` answers stay strictly separate from `RSVP.guestPhone`, contact verification (`RsvpContactChallenge`), `User.phone`, and notification delivery (`lib/notifications/resolve.ts`). `guests.csv` and `questionnaire.csv` expand `ADDRESS` questions into six mail-merge columns with SEC-16 neutralization (`lib/csv.ts`).
 - Shared validation belongs in `lib/schemas.ts`; shared authorization belongs
   in `lib/auth-guards.ts` or `lib/eventAccess.ts`.
@@ -337,7 +341,12 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   creation, private-token edits, and signed Twilio replies. `lib/capacityLock.ts`
   holds a PostgreSQL transaction advisory lock per event; rule/state reads,
   capacity checks, answers and companion writes use its transaction client.
-  Redis availability and lock expiry cannot bypass this boundary. First-response
+  Redis availability and lock expiry cannot bypass this boundary. The same lock
+  is the event's questionnaire lock (#982): question edits (add, update, delete)
+  take it, and every answer write (guest RSVPs, `updateRsvpAsHost`,
+  `submitQuestionnaireResponse`) re-reads the questions and re-checks its
+  answers inside it, so an answer never commits under a definition it was not
+  checked against. First-response
   activity and notifications start after commit. Organizer overrides stay in the
   authenticated actions.
 - `lib/phone.ts` owns phone punctuation normalization without country inference.
@@ -556,20 +565,21 @@ only when needed. `.nvmrc` remains its version authority.
 
 ## Test map
 
-| Path/config                                                  | Scope                                                                                                          |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `tests/actions/`, `tests/api/`, `tests/auth/`, `tests/lib/`  | Fast Vitest unit and route/action tests.                                                                       |
-| `tests/components/`, `vitest.components.config.ts`           | Browser-like component tests.                                                                                  |
-| `tests/integration/`, `vitest.integration.config.ts`         | PostgreSQL-backed integration tests.                                                                           |
-| `tests/e2e/`, `playwright.config.ts`                         | End-to-end public/auth/host flows.                                                                             |
-| `tests/regression/`                                          | Root-cause-specific bug and security regression guards.                                                        |
-| `scripts/preflight.sh`                                       | Local CI orchestration with isolated PostgreSQL/Redis.                                                         |
-| `scripts/playwright-image.cjs`                               | Resolves the exact Docker browser image from installed Playwright for both Docker entry points.                |
-| `scripts/check-playwright-docker.sh`                         | Shared CI/preflight Chromium smoke test using the resolved browser image.                                      |
-| `.github/workflows/container-qc.yml`                         | Reports the required `Container QC` summary and runs selected native image checks without publishing.          |
-| `scripts/container-qc-plan.sh`                               | Classifies the PR test merge's changed paths to skip builds, run AMD64, or run both native architectures.      |
-| `scripts/container-smoke.sh`, `scripts/container-smoke.cjs`  | Disposable PostgreSQL/Redis startup, permissions, health, seed, backup restore, and native image-codec checks. |
-| `scripts/upgrade-rehearsal.sh`, `scripts/upgrade-rehearsal/` | Previous release → candidate upgrade and rollback rehearsal on an internal network with a capture transport.   |
+| Path/config                                                          | Scope                                                                                                                                                     |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/actions/`, `tests/api/`, `tests/auth/`, `tests/lib/`          | Fast Vitest unit and route/action tests.                                                                                                                  |
+| `tests/unit-network-guard.ts`, `tests/unit-locale-fallback-guard.ts` | Unit setup guards: a test fails on an unmocked `fetch`, or when a language lookup falls back to English because its database mock lacks the query (#984). |
+| `tests/components/`, `vitest.components.config.ts`                   | Browser-like component tests.                                                                                                                             |
+| `tests/integration/`, `vitest.integration.config.ts`                 | PostgreSQL-backed integration tests.                                                                                                                      |
+| `tests/e2e/`, `playwright.config.ts`                                 | End-to-end public/auth/host flows.                                                                                                                        |
+| `tests/regression/`                                                  | Root-cause-specific bug and security regression guards.                                                                                                   |
+| `scripts/preflight.sh`                                               | Local CI orchestration with isolated PostgreSQL/Redis.                                                                                                    |
+| `scripts/playwright-image.cjs`                                       | Resolves the exact Docker browser image from installed Playwright for both Docker entry points.                                                           |
+| `scripts/check-playwright-docker.sh`                                 | Shared CI/preflight Chromium smoke test using the resolved browser image.                                                                                 |
+| `.github/workflows/container-qc.yml`                                 | Reports the required `Container QC` summary and runs selected native image checks without publishing.                                                     |
+| `scripts/container-qc-plan.sh`                                       | Classifies the PR test merge's changed paths to skip builds, run AMD64, or run both native architectures.                                                 |
+| `scripts/container-smoke.sh`, `scripts/container-smoke.cjs`          | Disposable PostgreSQL/Redis startup, permissions, health, seed, backup restore, and native image-codec checks.                                            |
+| `scripts/upgrade-rehearsal.sh`, `scripts/upgrade-rehearsal/`         | Previous release → candidate upgrade and rollback rehearsal on an internal network with a capture transport.                                              |
 
 `scripts/upgrade-rehearsal.sh` resolves the baseline release and the expected
 migrations from Git, seeds the baseline through its own server actions (called

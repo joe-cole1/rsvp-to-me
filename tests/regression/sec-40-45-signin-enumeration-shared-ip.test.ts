@@ -25,7 +25,11 @@ vi.mock("@/i18n/server", async (importOriginal) => {
   return { ...actual, getRequestTranslator: () => actual.getTranslator("en-US") };
 });
 vi.mock("@/lib/db", () => ({
-  db: { user: { findUnique: vi.fn(async () => ({ preferredLocale: null })) } },
+  db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+    user: { findUnique: vi.fn(async () => ({ preferredLocale: null })) },
+  },
 }));
 const mocks = vi.hoisted(() => ({
   mockCreateLoginChallenge: vi.fn(),

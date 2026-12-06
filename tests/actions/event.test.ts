@@ -117,12 +117,15 @@ vi.mock("@/lib/notifications/service", () => ({
   notifyRsvp: notificationMocks.rsvp,
   notifyHostAlert: notificationMocks.host,
 }));
-// #969: RSVP deletes go through the helper that also removes linked votes and claims.
-const { mockDeleteRsvps } = vi.hoisted(() => ({ mockDeleteRsvps: vi.fn() }));
-vi.mock("@/lib/rsvp-deletion", () => ({ deleteRsvps: mockDeleteRsvps }));
+// #969, #982: RSVPs are deleted with deleteMany, and their votes and claims cascade.
+const { mockRsvpDeleteMany } = vi.hoisted(() => ({
+  mockRsvpDeleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+}));
 
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     notificationSettings: { findMany: async () => [], deleteMany: vi.fn() },
     notificationConnection: { findMany: async () => [] },
     notificationBinding: { findMany: async () => [], deleteMany: vi.fn() },
@@ -131,7 +134,12 @@ vi.mock("@/lib/db", () => ({
       return action(this);
     },
     $executeRaw: vi.fn().mockResolvedValue(1),
-    event: { findUnique: mockEventFindUnique, update: mockEventUpdate },
+    // #984: findMany answers the event language lookup (i18n/event-locale.ts).
+    event: {
+      findUnique: mockEventFindUnique,
+      update: mockEventUpdate,
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     user: { findFirst: mockUserFindFirst, create: mockUserCreate, findUnique: mockUserFindUnique },
     rSVP: {
       create: mockRsvpCreate,
@@ -143,6 +151,7 @@ vi.mock("@/lib/db", () => ({
       // updateRSVP's first-response claim; these fixtures edit answered RSVPs.
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       delete: mockRsvpDelete,
+      deleteMany: mockRsvpDeleteMany,
     },
     comment: { create: mockCommentCreate, findFirst: mockCommentFindFirst },
     eventInfoSection: {
@@ -181,6 +190,8 @@ vi.mock("@/lib/db", () => ({
     },
     activityEvent: { create: vi.fn().mockResolvedValue({}) },
     rSVPAnswer: { createMany: mockRsvpAnswerCreateMany, upsert: mockRsvpAnswerUpsert },
+    // #982: answer writes re-read the event's questions under the RSVP lock.
+    rSVPField: { findMany: vi.fn().mockResolvedValue([]) },
     plusOneGuest: {
       createMany: mockPlusOneGuestCreateMany,
       deleteMany: mockPlusOneGuestDeleteMany,
@@ -730,7 +741,7 @@ describe("declineRsvp", () => {
   it("deletes the RSVP and returns success", async () => {
     const result = await declineRsvp(RSVP_ID);
     expect(result).toEqual({ success: true });
-    expect(mockDeleteRsvps).toHaveBeenCalledWith({ id: RSVP_ID });
+    expect(mockRsvpDeleteMany).toHaveBeenCalledWith({ where: { id: RSVP_ID } });
   });
 
   it("allows a co-host to decline RSVPs", async () => {
@@ -738,7 +749,7 @@ describe("declineRsvp", () => {
     mockEventFindUnique.mockResolvedValue(hostEventRow({ coHosts: [{ userId: OTHER_ID }] }));
     const result = await declineRsvp(RSVP_ID);
     expect(result).toEqual({ success: true });
-    expect(mockDeleteRsvps).toHaveBeenCalledWith({ id: RSVP_ID });
+    expect(mockRsvpDeleteMany).toHaveBeenCalledWith({ where: { id: RSVP_ID } });
   });
 
   it("throws Unauthorized when there is no session", async () => {
@@ -2116,7 +2127,7 @@ describe("deleteRsvpAsHost", () => {
   it("deletes the RSVP as host", async () => {
     const result = await deleteRsvpAsHost("rsvp-123");
     expect(result.success).toBe(true);
-    expect(mockDeleteRsvps).toHaveBeenCalledWith({ id: "rsvp-123" });
+    expect(mockRsvpDeleteMany).toHaveBeenCalledWith({ where: { id: "rsvp-123" } });
   });
 });
 

@@ -6,7 +6,15 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   revalidate: vi.fn(),
 }));
-vi.mock("@/lib/db", () => ({ db: { event: { findUnique: mocks.find, update: mocks.update } } }));
+vi.mock("@/lib/db", () => ({
+  db: {
+    event: { findUnique: mocks.find, update: mocks.update },
+    // #982: settings save in one transaction.
+    async $transaction(action: (tx: unknown) => Promise<unknown>) {
+      return action(this);
+    },
+  },
+}));
 vi.mock("@/lib/session", () => ({ getSession: mocks.session }));
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: vi.fn() }));
 vi.mock("@/lib/activity", () => ({ logActivity: vi.fn() }));
@@ -43,6 +51,7 @@ describe("saving guest RSVP display", () => {
       expect(mocks.update).toHaveBeenCalledExactlyOnceWith({
         where: { id: "event-1" },
         data: { ...preferences, rsvpDeadline: undefined },
+        select: { startAt: true },
       });
       expect(mocks.revalidate).toHaveBeenCalledWith("/e/party");
       expect(mocks.revalidate).toHaveBeenCalledWith("/e/party/guests");
@@ -67,6 +76,7 @@ describe("saving guest RSVP display", () => {
     expect(mocks.update).toHaveBeenCalledExactlyOnceWith({
       where: { id: "event-1" },
       data: { ...update, rsvpDeadline: undefined },
+      select: { startAt: true },
     });
   });
 

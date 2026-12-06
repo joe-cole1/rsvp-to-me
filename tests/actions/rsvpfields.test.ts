@@ -36,6 +36,15 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
+// #982: question edits and questionnaire answers run under the event's RSVP lock.
+vi.mock("@/lib/capacityLock", async () => {
+  const { db } = await import("@/lib/db");
+  return {
+    withEventCapacityLock: vi.fn((_eventId: string, action: (tx: typeof db) => unknown) =>
+      action(db)
+    ),
+  };
+});
 vi.mock("@/lib/session", () => ({ getSession: mockGetSession }));
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: vi.fn() }));
 vi.mock("@/lib/eventAccess", () => ({

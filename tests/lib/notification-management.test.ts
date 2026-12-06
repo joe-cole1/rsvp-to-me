@@ -34,6 +34,8 @@ const m = vi.hoisted(() => {
 });
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     ...m,
     $executeRaw: m.lock,
     async $transaction<T>(action: (tx: unknown) => Promise<T>) {
