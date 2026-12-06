@@ -341,7 +341,12 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   creation, private-token edits, and signed Twilio replies. `lib/capacityLock.ts`
   holds a PostgreSQL transaction advisory lock per event; rule/state reads,
   capacity checks, answers and companion writes use its transaction client.
-  Redis availability and lock expiry cannot bypass this boundary. First-response
+  Redis availability and lock expiry cannot bypass this boundary. The same lock
+  is the event's questionnaire lock (#982): question edits (add, update, delete)
+  take it, and every answer write (guest RSVPs, `updateRsvpAsHost`,
+  `submitQuestionnaireResponse`) re-reads the questions and re-checks its
+  answers inside it, so an answer never commits under a definition it was not
+  checked against. First-response
   activity and notifications start after commit. Organizer overrides stay in the
   authenticated actions.
 - `lib/phone.ts` owns phone punctuation normalization without country inference.

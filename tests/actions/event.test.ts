@@ -183,6 +183,8 @@ vi.mock("@/lib/db", () => ({
     },
     activityEvent: { create: vi.fn().mockResolvedValue({}) },
     rSVPAnswer: { createMany: mockRsvpAnswerCreateMany, upsert: mockRsvpAnswerUpsert },
+    // #982: answer writes re-read the event's questions under the RSVP lock.
+    rSVPField: { findMany: vi.fn().mockResolvedValue([]) },
     plusOneGuest: {
       createMany: mockPlusOneGuestCreateMany,
       deleteMany: mockPlusOneGuestDeleteMany,

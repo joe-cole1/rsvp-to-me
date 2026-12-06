@@ -148,6 +148,14 @@ also excludes generated fixture tests.
   the event row, re-checks and deletes. Covers both orders: the cleanup refuses
   after an uncommitted re-enable, and a settings save waits for a running
   cleanup. Task `782f0fbb`.
+- [#982 §3 questionnaire definition lock](issue-982-questionnaire-definition-lock.integration.ts)
+  (loaded by `tests/integration/actions/questionnaire-definition-lock.test.ts`) —
+  answers were checked against questions read before the answer was saved, and
+  question edits did not take the RSVP lock, so a type change could commit in
+  between and leave a free-text answer under a dropdown. Question edits now take
+  the event's RSVP lock, and the standalone questionnaire, guest RSVPs and host
+  RSVP edits re-check answers inside it. Commits a type change and each answer
+  path in both orders: the later write is refused either way. Task `782f0fbb`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and

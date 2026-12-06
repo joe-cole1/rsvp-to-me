@@ -6,6 +6,12 @@ import type { Prisma } from "@/app/generated/prisma/client";
  * Every query in the critical section must use the supplied transaction client.
  * A failed acquisition/transaction fails closed; Redis outages and lock expiry
  * cannot permit an unlocked capacity write.
+ *
+ * It is also the event's questionnaire lock (#982). Every question edit (add,
+ * update, delete) and every answer write (guest RSVPs, host RSVP edits and the
+ * standalone questionnaire) holds it, and answer writes re-read the questions
+ * inside it, so an answer is always checked against the definition it commits
+ * under.
  */
 export async function withEventCapacityLock<T>(
   eventId: string,
