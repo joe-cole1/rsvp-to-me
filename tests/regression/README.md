@@ -196,6 +196,13 @@ also excludes generated fixture tests.
   repository. `issue-851-release-gate.test.ts` checks the workflow order: one
   OCI build, load, scan, smoke, rehearsal, then the release-only candidate
   upload; the publishing job has no build step. Task `b6894a79`.
+- [#983 tooling advisories](dependency-security-baseline.test.ts) — the full
+  audits found dev-only `ws`, Engine.IO and `minimatch` 11 advisories in the
+  app lockfile and `ws` pinned by miniflare under Wrangler in the Worker
+  lockfile. Raises the Engine.IO and Wrangler floors and checks every `ws` and
+  `minimatch` resolution in both lockfiles against the advisory bands, with
+  unaffected majors, newer releases and upstream removal accepted. Task
+  `b6894a79`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and
