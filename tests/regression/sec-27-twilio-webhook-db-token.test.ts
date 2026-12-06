@@ -22,6 +22,8 @@ const { mockGetSystemConfigMap, mockInvitationFindMany } = vi.hoisted(() => ({
 
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     $queryRaw: vi.fn().mockResolvedValue([{ id: "inv1" }]),
     user: { findUnique: vi.fn().mockResolvedValue(null) },
     invitation: { findMany: mockInvitationFindMany },

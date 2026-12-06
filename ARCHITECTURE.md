@@ -565,20 +565,21 @@ only when needed. `.nvmrc` remains its version authority.
 
 ## Test map
 
-| Path/config                                                  | Scope                                                                                                          |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `tests/actions/`, `tests/api/`, `tests/auth/`, `tests/lib/`  | Fast Vitest unit and route/action tests.                                                                       |
-| `tests/components/`, `vitest.components.config.ts`           | Browser-like component tests.                                                                                  |
-| `tests/integration/`, `vitest.integration.config.ts`         | PostgreSQL-backed integration tests.                                                                           |
-| `tests/e2e/`, `playwright.config.ts`                         | End-to-end public/auth/host flows.                                                                             |
-| `tests/regression/`                                          | Root-cause-specific bug and security regression guards.                                                        |
-| `scripts/preflight.sh`                                       | Local CI orchestration with isolated PostgreSQL/Redis.                                                         |
-| `scripts/playwright-image.cjs`                               | Resolves the exact Docker browser image from installed Playwright for both Docker entry points.                |
-| `scripts/check-playwright-docker.sh`                         | Shared CI/preflight Chromium smoke test using the resolved browser image.                                      |
-| `.github/workflows/container-qc.yml`                         | Reports the required `Container QC` summary and runs selected native image checks without publishing.          |
-| `scripts/container-qc-plan.sh`                               | Classifies the PR test merge's changed paths to skip builds, run AMD64, or run both native architectures.      |
-| `scripts/container-smoke.sh`, `scripts/container-smoke.cjs`  | Disposable PostgreSQL/Redis startup, permissions, health, seed, backup restore, and native image-codec checks. |
-| `scripts/upgrade-rehearsal.sh`, `scripts/upgrade-rehearsal/` | Previous release → candidate upgrade and rollback rehearsal on an internal network with a capture transport.   |
+| Path/config                                                          | Scope                                                                                                                                                     |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/actions/`, `tests/api/`, `tests/auth/`, `tests/lib/`          | Fast Vitest unit and route/action tests.                                                                                                                  |
+| `tests/unit-network-guard.ts`, `tests/unit-locale-fallback-guard.ts` | Unit setup guards: a test fails on an unmocked `fetch`, or when a language lookup falls back to English because its database mock lacks the query (#984). |
+| `tests/components/`, `vitest.components.config.ts`                   | Browser-like component tests.                                                                                                                             |
+| `tests/integration/`, `vitest.integration.config.ts`                 | PostgreSQL-backed integration tests.                                                                                                                      |
+| `tests/e2e/`, `playwright.config.ts`                                 | End-to-end public/auth/host flows.                                                                                                                        |
+| `tests/regression/`                                                  | Root-cause-specific bug and security regression guards.                                                                                                   |
+| `scripts/preflight.sh`                                               | Local CI orchestration with isolated PostgreSQL/Redis.                                                                                                    |
+| `scripts/playwright-image.cjs`                                       | Resolves the exact Docker browser image from installed Playwright for both Docker entry points.                                                           |
+| `scripts/check-playwright-docker.sh`                                 | Shared CI/preflight Chromium smoke test using the resolved browser image.                                                                                 |
+| `.github/workflows/container-qc.yml`                                 | Reports the required `Container QC` summary and runs selected native image checks without publishing.                                                     |
+| `scripts/container-qc-plan.sh`                                       | Classifies the PR test merge's changed paths to skip builds, run AMD64, or run both native architectures.                                                 |
+| `scripts/container-smoke.sh`, `scripts/container-smoke.cjs`          | Disposable PostgreSQL/Redis startup, permissions, health, seed, backup restore, and native image-codec checks.                                            |
+| `scripts/upgrade-rehearsal.sh`, `scripts/upgrade-rehearsal/`         | Previous release → candidate upgrade and rollback rehearsal on an internal network with a capture transport.                                              |
 
 `scripts/upgrade-rehearsal.sh` resolves the baseline release and the expected
 migrations from Git, seeds the baseline through its own server actions (called

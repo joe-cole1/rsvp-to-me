@@ -56,9 +56,12 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     $transaction: mocks.transaction,
     $executeRaw: mocks.executeRaw,
-    event: { findUnique: mocks.event },
+    // #984: findMany answers the event language lookup (i18n/event-locale.ts).
+    event: { findUnique: mocks.event, findMany: vi.fn().mockResolvedValue([]) },
     user: { findFirst: mocks.userFind, create: mocks.userCreate },
     rSVP: {
       findMany: mocks.findMany,

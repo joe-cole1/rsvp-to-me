@@ -163,6 +163,19 @@ also excludes generated fixture tests.
   stayed on. Both now commit in one transaction and pages refresh after it. A
   test trigger fails the schedule insert, and a fresh read shows every setting
   in that save unchanged. Task `782f0fbb`.
+- [#984 locale fallback guard](issue-984-locale-fallback-guard.test.ts) — 29
+  unit files' Prisma doubles lacked `systemConfig.findUnique` or
+  `event.findMany`, so every site or event language lookup fell back to English
+  (213 warnings per run) and the English assertions hid it. The doubles now
+  answer both lookups, and `tests/unit-locale-fallback-guard.ts` fails any unit
+  test that logs an uncaptured `i18n.locale_fallback`. Checks that the guard
+  records an accidental fallback and ignores captured outage tests. Task
+  `782f0fbb`.
+- [#984 notification language precedence](issue-984-notification-locale-precedence.integration.ts)
+  (loaded by `tests/integration/i18n/notification-locale-precedence.test.ts`) —
+  resolves real recipients with a different non-English language at each level:
+  account (`nl-NL`) over event (`es-ES`) over site default (`de-DE`), English
+  only when none is set, and unsupported values skipped. Task `782f0fbb`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and

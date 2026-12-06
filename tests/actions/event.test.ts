@@ -124,6 +124,8 @@ const { mockRsvpDeleteMany } = vi.hoisted(() => ({
 
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     notificationSettings: { findMany: async () => [], deleteMany: vi.fn() },
     notificationConnection: { findMany: async () => [] },
     notificationBinding: { findMany: async () => [], deleteMany: vi.fn() },
@@ -132,7 +134,12 @@ vi.mock("@/lib/db", () => ({
       return action(this);
     },
     $executeRaw: vi.fn().mockResolvedValue(1),
-    event: { findUnique: mockEventFindUnique, update: mockEventUpdate },
+    // #984: findMany answers the event language lookup (i18n/event-locale.ts).
+    event: {
+      findUnique: mockEventFindUnique,
+      update: mockEventUpdate,
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     user: { findFirst: mockUserFindFirst, create: mockUserCreate, findUnique: mockUserFindUnique },
     rSVP: {
       create: mockRsvpCreate,

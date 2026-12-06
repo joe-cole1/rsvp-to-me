@@ -44,6 +44,8 @@ const {
 
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     async $transaction(action: (client: unknown) => Promise<unknown>) {
       const committed = claim.responded;
       try {
@@ -53,7 +55,11 @@ vi.mock("@/lib/db", () => ({
         throw error;
       }
     },
-    event: { findUnique: async () => (await mockRsvpFindUnique()).event },
+    // #984: findMany answers the event language lookup (i18n/event-locale.ts).
+    event: {
+      findUnique: async () => (await mockRsvpFindUnique()).event,
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     notificationSettings: { findMany: async () => [] },
     notificationConnection: { findMany: async () => [] },
     notificationBinding: { findMany: async () => [] },

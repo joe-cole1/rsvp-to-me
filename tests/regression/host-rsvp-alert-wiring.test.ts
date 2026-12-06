@@ -27,7 +27,10 @@ const { mockEventFindUnique, mockRsvpCreate, mockRsvpGroupBy, mockAlertEmail, mo
 
 vi.mock("@/lib/db", () => ({
   db: {
-    event: { findUnique: mockEventFindUnique },
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+    // #984: findMany answers the event language lookup (i18n/event-locale.ts).
+    event: { findUnique: mockEventFindUnique, findMany: vi.fn().mockResolvedValue([]) },
     notificationSettings: { findMany: async () => [] },
     notificationConnection: { findMany: async () => [] },
     notificationBinding: { findMany: async () => [] },

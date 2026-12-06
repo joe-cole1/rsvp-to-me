@@ -45,11 +45,14 @@ const {
 
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     async $transaction(action: (client: unknown) => Promise<unknown>) {
       return action(this);
     },
     $executeRaw: vi.fn().mockResolvedValue(1),
-    event: { findUnique: mockEventFindUnique },
+    // #984: findMany answers the event language lookup (i18n/event-locale.ts).
+    event: { findUnique: mockEventFindUnique, findMany: vi.fn().mockResolvedValue([]) },
     user: { findFirst: mockUserFindFirst, create: mockUserCreate },
     rSVP: {
       findMany: vi.fn().mockResolvedValue([]),

@@ -11,7 +11,14 @@ const m = vi.hoisted(() => ({
   captcha: vi.fn(),
   rate: vi.fn(),
 }));
-vi.mock("@/lib/db", () => ({ db: { user: m.user, $transaction: m.transaction } }));
+vi.mock("@/lib/db", () => ({
+  db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+    user: m.user,
+    $transaction: m.transaction,
+  },
+}));
 vi.mock("@/lib/session", () => ({ createSession: vi.fn(), getSession: vi.fn(async () => null) }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: vi.fn(), set: vi.fn() }),

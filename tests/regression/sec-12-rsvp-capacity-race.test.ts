@@ -24,6 +24,8 @@ const { mockEventFindUnique, mockRsvpCount, mockRsvpCreate, mockRsvpFindFirst, m
 
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     event: { findUnique: mockEventFindUnique },
     rSVP: { count: mockRsvpCount, create: mockRsvpCreate, findFirst: mockRsvpFindFirst },
   },

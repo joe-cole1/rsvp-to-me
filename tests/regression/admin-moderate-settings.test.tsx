@@ -38,6 +38,8 @@ vi.mock("@/lib/session-user", () => ({
 }));
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     event: { findUnique: m.findEvent },
     rSVP: { findFirst: vi.fn().mockResolvedValue(null) },
     // Host-only data: one unanswered invitation, so a host sees the list instead of

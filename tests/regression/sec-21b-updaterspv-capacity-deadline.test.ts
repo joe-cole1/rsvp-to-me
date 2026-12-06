@@ -22,6 +22,8 @@ const { mockRsvpFindUnique, mockRsvpCount, mockRsvpUpdate, mockWithLock } = vi.h
 
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     async $transaction(action: (client: unknown) => Promise<unknown>) {
       return action(this);
     },

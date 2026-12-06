@@ -29,6 +29,8 @@ vi.mock("@/lib/clientIp", () => ({
 }));
 vi.mock("@/lib/db", () => ({
   db: {
+    // #984: the site language lookup (i18n/installation.ts).
+    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     event: { findUnique: mockEventFindUnique },
     user: { upsert: vi.fn() },
     rSVP: { count: vi.fn(), create: vi.fn(), update: vi.fn(), findFirst: vi.fn() },
