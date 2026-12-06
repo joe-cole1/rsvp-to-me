@@ -7,7 +7,14 @@ const { execFileSync } = require("node:child_process");
 const sharp = require("sharp");
 const { Client } = require("pg");
 const { createClient } = require("redis");
-const { createCipheriv, createDecipheriv, randomBytes, scryptSync } = require("node:crypto");
+const {
+  createCipheriv,
+  createDecipheriv,
+  randomBytes,
+  randomUUID,
+  scryptSync,
+} = require("node:crypto");
+const { sealData } = require("iron-session");
 
 function credential(value, modern) {
   const salt = modern ? randomBytes(16) : "rsvp-to-me-salt";
@@ -188,6 +195,55 @@ async function main() {
       console.log("Backup restore QC passed: existing invite and migration history preserved");
     } finally {
       await restored.end();
+    }
+
+    // Verify /help documentation rendering and effect catalog loading in the running container.
+    const smokeUserId = `qc-smoke-user-${randomUUID()}`;
+    const smokeSessionId = randomUUID();
+    const smokeEmail = `qc-smoke-${smokeSessionId}@example.invalid`;
+    await db.query('INSERT INTO "User" (id, email, name, role) VALUES ($1, $2, $3, $4)', [
+      smokeUserId,
+      smokeEmail,
+      "QC Smoke Admin",
+      "ADMIN",
+    ]);
+    try {
+      await db.query(
+        'INSERT INTO "Session" (id, "userId", token, "expiresAt") VALUES ($1, $2, $3, $4)',
+        [smokeSessionId, smokeUserId, smokeSessionId, new Date(Date.now() + 3600_000)]
+      );
+      const sealedCookie = await sealData(
+        { userId: smokeUserId, email: smokeEmail, role: "ADMIN", sessionId: smokeSessionId },
+        { password: process.env.SESSION_SECRET, ttl: 60 * 60 * 24 * 7 }
+      );
+      const cookieHeader = `rsvp-session=${sealedCookie}`;
+
+      const helpResponse = await fetch("http://127.0.0.1:3000/help", {
+        headers: { cookie: cookieHeader },
+        signal: AbortSignal.timeout(10000),
+      });
+      assert.equal(helpResponse.status, 200, "/help must render for authenticated hosts/admins");
+      assert.match(helpResponse.headers.get("content-type") ?? "", /text\/html/);
+      const helpHtml = await helpResponse.text();
+      assert.match(helpHtml, /Getting Started as a Host/);
+
+      const effectsResponse = await fetch(
+        "http://127.0.0.1:3000/api/effects/search?eventId=admin&q=star&locale=en-US",
+        {
+          headers: { cookie: cookieHeader },
+          signal: AbortSignal.timeout(10000),
+        }
+      );
+      assert.equal(effectsResponse.status, 200, "Effect catalog search must succeed");
+      const effectsBody = await effectsResponse.json();
+      assert.ok(Array.isArray(effectsBody.items) && effectsBody.items.length > 0);
+      const assetResponse = await fetch(`http://127.0.0.1:3000${effectsBody.items[0].src}`, {
+        signal: AbortSignal.timeout(10000),
+      });
+      assert.equal(assetResponse.status, 200, "Effect catalog sprite asset must be served");
+      console.log("Standalone docs (/help) and effect catalog smoke checks passed");
+    } finally {
+      await db.query('DELETE FROM "User" WHERE id = $1', [smokeUserId]);
     }
   } finally {
     await db.end();

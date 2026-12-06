@@ -2,7 +2,7 @@
 
 # Keep the exact tag for readability and the manifest-list digest for
 # reproducible multi-architecture builds. Update both together.
-ARG NODE_IMAGE=node:22.23.5-alpine3.24@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+ARG NODE_IMAGE=node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
 
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
@@ -14,7 +14,8 @@ FROM ${NODE_IMAGE} AS prod-deps
 WORKDIR /app
 RUN apk add --no-cache libc6-compat
 COPY package*.json ./
-RUN npm pkg delete scripts.prepare && npm ci --omit=dev
+COPY scripts/prune-runtime-tools.cjs ./scripts/prune-runtime-tools.cjs
+RUN npm pkg delete scripts.prepare && npm ci --omit=dev && node scripts/prune-runtime-tools.cjs
 
 FROM ${NODE_IMAGE} AS builder
 WORKDIR /app
@@ -36,6 +37,7 @@ LABEL org.opencontainers.image.licenses="AGPL-3.0-only"
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 # The application's own command-line tools (prisma, tsx, next) come last on
 # PATH for startup and operator commands. The directory stays root-owned.
@@ -56,7 +58,8 @@ RUN apk upgrade --no-cache && \
 
 COPY --from=builder /app/package*.json ./
 COPY --from=prod-deps /app/node_modules ./node_modules
-COPY --from=builder /app/.next ./.next
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
@@ -85,4 +88,4 @@ ENTRYPOINT ["/app/scripts/docker-entrypoint.sh"]
 
 # The startup shell exits after the migration/seed steps and exec replaces it
 # with Next.js, leaving the application process to receive signals directly.
-CMD ["sh", "-c", "node scripts/migrate-db.js && ./node_modules/.bin/tsx scripts/migrate-config-secrets.ts && ./node_modules/.bin/tsx prisma/seed.ts && exec ./node_modules/.bin/next start"]
+CMD ["sh", "-c", "node scripts/migrate-db.js && ./node_modules/.bin/tsx scripts/migrate-config-secrets.ts && ./node_modules/.bin/tsx prisma/seed.ts && exec node server.js"]

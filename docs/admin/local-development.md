@@ -38,7 +38,7 @@ for every package release. A release can wait until the next weekly check after
 its cooldown ends.
 
 Major upgrades stay separate from routine batches. The application's existing
-Next.js, Radix, Prisma, React, Vitest, and React Email package families stay
+Next.js, Prisma, React, Vitest, and React Email package families stay
 grouped for coordinated upgrades; other majors get individual PRs. Each family
 group explicitly allows only major updates, so its more-specific package
 patterns cannot take patch/minor updates out of the routine batch. Group order

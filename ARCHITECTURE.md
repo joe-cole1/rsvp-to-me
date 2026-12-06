@@ -520,15 +520,15 @@ the full preflight.
 
 ## Deployment and development files
 
-| File                           | Intended use                                                                                                            |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `Dockerfile`                   | Multi-stage production image; the runtime upgrades Alpine packages and ships no npm, npx, corepack or yarn.             |
-| `scripts/docker-entrypoint.sh` | Repairs only the uploads/backups bind mounts, then drops permanently to the application UID before startup.             |
-| `docker-compose.yml`           | Full locally built self-hosted stack.                                                                                   |
-| `docker-compose.override.yml`  | WSL development override: disables the app service, binds service ports to loopback, and uses disposable named volumes. |
-| `docker-compose.release.yml`   | Self-hosting from the published GHCR image.                                                                             |
-| `docker-compose.dev.yml`       | Build the current `main` branch directly from GitHub.                                                                   |
-| `worker/wrangler.toml`         | Cloudflare Worker deployment configuration.                                                                             |
+| File                           | Intended use                                                                                                                                                                                         |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Dockerfile`                   | Multi-stage production image using Next.js `standalone` (`node server.js`), a lockfile-closure-pruned tools tree (`scripts/prune-runtime-tools.cjs`), Alpine upgrades, and no npm/npx/corepack/yarn. |
+| `scripts/docker-entrypoint.sh` | Repairs only the uploads/backups bind mounts, then drops permanently to the application UID before startup.                                                                                          |
+| `docker-compose.yml`           | Full locally built self-hosted stack.                                                                                                                                                                |
+| `docker-compose.override.yml`  | WSL development override: disables the app service, binds service ports to loopback, and uses disposable named volumes.                                                                              |
+| `docker-compose.release.yml`   | Self-hosting from the published GHCR image.                                                                                                                                                          |
+| `docker-compose.dev.yml`       | Build the current `main` branch directly from GitHub.                                                                                                                                                |
+| `worker/wrangler.toml`         | Cloudflare Worker deployment configuration.                                                                                                                                                          |
 
 `.github/workflows/release.yml` publishes GHCR images for owner-published
 releases. It first requires the reusable CI and native AMD64/ARM64 container-QC
