@@ -343,10 +343,18 @@ export async function deleteRsvpAsHost(rsvpId: string) {
  */
 export async function deleteDormantRsvps(eventId: string) {
   const event = await assertHostOrCohost(eventId);
-  if (event.rsvpEnabled !== false) {
+  // #982: lock the event row, re-check the flag, then delete, all in one
+  // transaction. Turning RSVPs back on updates the same row, so it either waits
+  // for this delete to commit or commits first and is seen here.
+  const count = await db.$transaction(async (tx) => {
+    const [current] = await tx.$queryRaw<{ rsvpEnabled: boolean }[]>`
+      SELECT "rsvpEnabled" FROM "Event" WHERE id = ${event.id} FOR UPDATE`;
+    if (!current || current.rsvpEnabled !== false) return null;
+    return (await tx.rSVP.deleteMany({ where: { eventId: event.id } })).count;
+  });
+  if (count === null) {
     return { success: false as const, error: await eventActionMessage("dormantRsvpsRsvpsOn") };
   }
-  const { count } = await db.rSVP.deleteMany({ where: { eventId: event.id } });
   if (count > 0) {
     logActivity(
       event.id,

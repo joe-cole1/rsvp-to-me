@@ -141,6 +141,13 @@ also excludes generated fixture tests.
   the delete in both orders on real PostgreSQL, and rehearses the migration:
   orphans removed, anonymous, account and host rows kept, constraints validated.
   Task `782f0fbb`.
+- [#982 §2 dormant cleanup guard](issue-982-dormant-cleanup-guard.integration.ts)
+  (loaded by `tests/integration/actions/dormant-cleanup-guard.test.ts`) —
+  `deleteDormantRsvps` checked Collect RSVPs before deleting by event ID, so
+  turning RSVPs back on in between still deleted them. One transaction now locks
+  the event row, re-checks and deletes. Covers both orders: the cleanup refuses
+  after an uncommitted re-enable, and a settings save waits for a running
+  cleanup. Task `782f0fbb`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and
