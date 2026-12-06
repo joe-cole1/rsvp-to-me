@@ -22,7 +22,7 @@ prepare_data_directory() {
   # Only these application-owned paths may be repaired. Start each traversal at
   # its bind mount, do not follow symlinks, and do not cross nested mounts. In
   # particular, never traverse arbitrary siblings beneath /app/data: operators
-  # may keep PostgreSQL, Redis, or other service data under the same host parent.
+  # may keep PostgreSQL or other service data under the same host parent.
   for managed_dir in "$uploads_dir" "$backups_dir"; do
     if ! find "$managed_dir" -xdev \( ! -user "$app_user" -o ! -group "$app_group" \) \
       -exec chown -h "$app_user:$app_group" '{}' +; then

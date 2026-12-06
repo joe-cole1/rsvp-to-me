@@ -2,8 +2,8 @@ import cron from "node-cron";
 import { processReminders } from "./reminders";
 import { runBackup } from "./backup";
 import { db } from "./db";
-import { isRedisEnabled, redisAcquireLock, redisReleaseLock } from "./redis";
-import { logSafe } from "./logger";
+import { runWithCronLock } from "./cron-lock";
+import { pruneDeliveryDiagnostics } from "./delivery-diagnostics";
 import { performImmediateUserDeletion } from "./account-deletion";
 import { cleanupRateLimits } from "./rateLimit";
 import { purgeNotificationChallenges } from "./notifications/lifecycle";
@@ -14,54 +14,7 @@ async function runWithLock(
   lockDurationSeconds: number,
   fn: () => Promise<void>
 ): Promise<void> {
-  const now = new Date();
-  const expireAt = new Date(now.getTime() + lockDurationSeconds * 1000);
-  const lockKey = `lock:cron:${jobName}`;
-
-  let redisLockToken: string | null = null;
-
-  if (isRedisEnabled()) {
-    const acquired = await redisAcquireLock(lockKey, lockDurationSeconds);
-    if (!acquired) {
-      console.log(
-        `[cron-scheduler] Failed to acquire Redis lock for job "${jobName}" (another instance is running). Skipping.`
-      );
-      return;
-    }
-    redisLockToken = acquired;
-  } else {
-    // Clean up stale database locks
-    await db.cronLock
-      .deleteMany({
-        where: { expireAt: { lt: now } },
-      })
-      .catch(logSafe(`cron:${jobName}:stale-db-lock-cleanup`));
-
-    try {
-      await db.cronLock.create({
-        data: { jobName, lockedAt: now, expireAt },
-      });
-    } catch {
-      console.log(
-        `[cron-scheduler] Failed to acquire database lock for job "${jobName}" (another instance is running). Skipping.`
-      );
-      return;
-    }
-  }
-
-  try {
-    await fn();
-  } finally {
-    if (redisLockToken) {
-      await redisReleaseLock(lockKey, redisLockToken).catch(
-        logSafe(`cron:release-redis-lock:${jobName}`)
-      );
-    } else {
-      await db.cronLock
-        .deleteMany({ where: { jobName, lockedAt: now, expireAt } })
-        .catch(logSafe(`cron:release-db-lock:${jobName}`));
-    }
-  }
+  await runWithCronLock(jobName, lockDurationSeconds, fn, "cron-scheduler");
 }
 
 async function processExpiredDeletions() {
@@ -100,6 +53,12 @@ async function processRateLimitCleanup() {
     await cleanupRateLimits();
     await purgeNotificationChallenges();
     await cleanupOrphanedUploads();
+  });
+}
+
+async function processDiagnosticsCleanup() {
+  await runWithLock("prune_delivery_diagnostics", 600, async () => {
+    await pruneDeliveryDiagnostics();
   });
 }
 
@@ -205,6 +164,18 @@ export async function startInProcessCron() {
     cron.schedule("0 1 * * *", () => {
       processRateLimitCleanup().catch((err) =>
         console.error("[cron-scheduler] Daily rate limit cleanup failed:", err)
+      );
+    })
+  );
+
+  // Prune expired/overflow delivery diagnostics on startup and hourly
+  processDiagnosticsCleanup().catch((err) =>
+    console.error("[cron-scheduler] Startup delivery diagnostics cleanup failed:", err)
+  );
+  activeTasks.push(
+    cron.schedule("0 * * * *", () => {
+      processDiagnosticsCleanup().catch((err) =>
+        console.error("[cron-scheduler] Hourly delivery diagnostics cleanup failed:", err)
       );
     })
   );

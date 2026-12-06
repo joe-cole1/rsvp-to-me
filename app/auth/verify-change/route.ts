@@ -4,7 +4,6 @@ import { db } from "@/lib/db";
 import { sealSession, COOKIE_NAME, SESSION_TTL } from "@/lib/session";
 import { linkRsvpsToUser } from "@/lib/auth";
 import { randomUUID } from "crypto";
-import { isRedisEnabled, redisSet } from "@/lib/redis";
 import { retireChangedAccountConnection } from "@/lib/notifications/lifecycle";
 import { hashToken } from "@/lib/hash";
 
@@ -104,17 +103,6 @@ export async function GET(request: NextRequest) {
       expiresAt,
     },
   });
-
-  if (isRedisEnabled()) {
-    const cacheKey = `session:${sessionId}`;
-    const cacheValue = {
-      id: sessionId,
-      userId: user.id,
-      expiresAt: expiresAt.toISOString(),
-      userRole: user.role,
-    };
-    await redisSet(cacheKey, JSON.stringify(cacheValue), SESSION_TTL);
-  }
 
   const sealed = await sealSession({
     userId: user.id,

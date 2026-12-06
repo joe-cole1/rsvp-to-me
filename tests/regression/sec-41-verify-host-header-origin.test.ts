@@ -33,10 +33,6 @@ vi.mock("@/lib/auth", () => ({
   consumeLoginToken: async () => null,
   isSafeRedirect: vi.fn().mockReturnValue(true),
 }));
-vi.mock("@/lib/redis", () => ({
-  isRedisEnabled: vi.fn().mockReturnValue(false),
-  redisSet: vi.fn(),
-}));
 
 import { GET } from "@/app/auth/verify/route";
 

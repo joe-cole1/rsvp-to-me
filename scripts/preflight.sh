@@ -3,10 +3,10 @@
 # Local CI — full parity with .github/workflows/ci.yml. Run before every push so
 # you never wait on GitHub to find a failure you could have caught locally.
 #
-# It spins up EPHEMERAL Postgres/Redis containers (identical to CI's service
-# containers) on NON-DEFAULT ports (55432 / 56399) so it never touches your dev
-# database or clashes with dev services (5432 / 6379). It runs the exact CI step
-# list against them and tears them down on exit.
+# It spins up an EPHEMERAL Postgres container (identical to CI's service
+# container) on a NON-DEFAULT port (55432) so it never touches your dev
+# database or clashes with dev Postgres (5432). It runs the exact CI step
+# list against it and tears it down on exit.
 #
 #   scripts/preflight.sh          # full CI parity, including Playwright E2E
 #   scripts/preflight.sh --fast   # everything except E2E (much faster)
@@ -47,11 +47,9 @@ command -v node >/dev/null 2>&1 || { echo "✗ node not found — run: nvm insta
 FAST=0
 [ "${1:-}" = "--fast" ] && FAST=1
 
-# ---- Ephemeral CI-parity services (non-default ports to avoid dev clashes) ----
+# ---- Ephemeral CI-parity service (non-default port to avoid dev clashes) ----
 PG_NAME=preflight-pg
-REDIS_NAME=preflight-redis
 PG_PORT=55432
-REDIS_PORT=56399
 E2E_PORT=3001
 E2E_OUTPUT_DIR="${TMPDIR}/rsvp-preflight-playwright"
 SERVER_PID=""
@@ -63,7 +61,7 @@ cleanup() {
   if [ -n "$SERVER_PID" ] && [ -n "$SERVER_PGID" ]; then
     preflight_terminate_process_group "$SERVER_PID" "$SERVER_PGID" || true
   fi
-  docker rm -f "$PG_NAME" "$REDIS_NAME" >/dev/null 2>&1 || true
+  docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
   exit "$ec"
 }
 trap cleanup EXIT
@@ -71,7 +69,6 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 export DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/rsvp_test"
-export REDIS_URL="redis://127.0.0.1:${REDIS_PORT}"
 export SESSION_SECRET="preflight-secret-must-be-at-least-32-characters"
 # Unit/integration/component fixtures assert URLs at :3000 (tests/setup.ts default),
 # so tests run on :3000. The E2E server switches to :3001 just before the build
@@ -96,13 +93,12 @@ record_pass() {
   fi
 }
 
-step "Starting ephemeral Postgres + Redis (ports ${PG_PORT}/${REDIS_PORT})"
-docker rm -f "$PG_NAME" "$REDIS_NAME" >/dev/null 2>&1 || true
+step "Starting ephemeral Postgres (port ${PG_PORT})"
+docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
+POSTGRES_IMAGE="$(node scripts/compose-service-image.cjs postgres)"
 docker run -d --name "$PG_NAME" \
   -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=rsvp_test -e POSTGRES_USER=postgres \
-  -p "${PG_PORT}:5432" postgres:18-alpine >/dev/null
-REDIS_IMAGE="$(node scripts/compose-service-image.cjs redis)"
-docker run -d --name "$REDIS_NAME" -p "${REDIS_PORT}:6379" "$REDIS_IMAGE" >/dev/null
+  -p "${PG_PORT}:5432" "$POSTGRES_IMAGE" >/dev/null
 db_ready=0
 for _ in $(seq 1 30); do
   if docker exec "$PG_NAME" pg_isready -U postgres >/dev/null 2>&1; then

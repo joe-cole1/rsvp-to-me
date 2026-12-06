@@ -16,7 +16,6 @@ import {
   type AdminUserFilters,
 } from "@/lib/admin-pagination";
 import { releaseUpload } from "@/lib/uploads";
-import { invalidateUserSessions } from "@/lib/session";
 import {
   scheduleUserDeletion,
   cancelUserDeletion,
@@ -130,9 +129,6 @@ export async function updateUserRole(userId: string, role: "GUEST" | "HOST" | "A
     where: { id: userId },
     data: { role },
   });
-
-  // Invalidate any active cached sessions
-  await invalidateUserSessions(userId);
 
   revalidatePath("/admin");
   return { success: true };
@@ -479,7 +475,7 @@ export async function testEmailConfigAction(data: {
 
 export async function getEmailDiagnosticsAction() {
   await assertAdmin();
-  const { recentEmailDiagnostics } = await import("@/lib/email-diagnostics");
+  const { recentEmailDiagnostics } = await import("@/lib/delivery-diagnostics");
   return recentEmailDiagnostics();
 }
 

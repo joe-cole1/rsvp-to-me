@@ -10,7 +10,6 @@ vi.mock("@/lib/config", () => ({
   isChannelEnabled: async () => true,
 }));
 vi.mock("@/lib/db", () => ({ db: { systemConfig: { findUnique: async () => null } } }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 
 const message: EventUpdateMessage = {
   kind: "event_update",

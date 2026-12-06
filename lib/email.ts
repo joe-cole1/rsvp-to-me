@@ -9,7 +9,7 @@ import {
   type EmailDiagnostic,
   type EmailDiagnosticCategory,
   type EmailDiagnosticReason,
-} from "./email-diagnostics";
+} from "./delivery-diagnostics";
 import { decryptConfig } from "./crypto";
 import { isChannelEnabled, getSystemConfigMap } from "./config";
 import { appShellEmailTheme, resolveEmailTheme, type EmailThemeInput } from "./email-theme";

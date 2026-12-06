@@ -26,7 +26,6 @@ vi.mock("@/lib/clientIp", () => ({
   isTrustedIpConfigured: () => true,
   getClientIp: vi.fn().mockResolvedValue("127.0.0.1"),
 }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({

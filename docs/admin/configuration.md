@@ -34,9 +34,8 @@ All configurable settings for **RSVP to Me** live in a single `.env` file in the
    - [INBOUND_FORWARD_TO](#inbound_forward_to)
 4. [SMS Configuration (Twilio)](#sms-configuration-twilio)
 5. [PostgreSQL Configuration](#postgresql-configuration)
-6. [Redis Configuration](#redis-configuration)
-7. [Database Backup Configuration](#database-backup-configuration)
-8. [Quick Reference Table](#quick-reference-table)
+6. [Database Backup Configuration](#database-backup-configuration)
+7. [Quick Reference Table](#quick-reference-table)
 
 ---
 
@@ -256,7 +255,7 @@ but missing/empty header still resolves to loopback and shares the IP quota:
 correct the proxy/header selection rather than raising the limits.
 
 **Rate-limited surfaces** (windows start at the first attempt; later attempts,
-including blocked retries, do not extend them in Redis or the database fallback):
+including blocked retries, do not extend them in PostgreSQL):
 
 | Surface                             | Always enforced                                                                                   | Additional tier when `TRUSTED_IP_HEADER` is set                           |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -494,8 +493,8 @@ number or a token. The same rule covers swallowed background errors and the
 read.
 
 This guarantee covers the request, background-error and language log lines
-above. The database backup (`[backup]`), scheduler (`[cron-scheduler]`) and
-Redis connection (`[redis]`) messages still print raw errors by design. Until a
+above. The database backup (`[backup]`) and scheduler (`[cron-scheduler]`)
+messages still print raw errors by design. Until a
 later release, so do SMS configuration and test sends (`[sms]`), manual backups
 and welcome emails from the admin panel (`[admin]`), startup and shutdown
 (`[instrumentation]`), session invalidation (`[session]`), and sign-in
@@ -672,29 +671,6 @@ On container startup the application runs `prisma migrate deploy` to apply any p
 
 ---
 
-## Redis Configuration
-
-Redis is required for session caching, distributed locking, and rate-limiting.
-
-### REDIS_URL
-
-- **Required**: Yes (the app will not start without a valid Redis URL)
-- **Type**: String (Redis connection URL)
-
-**Format:**
-
-```env
-REDIS_URL="redis://:redis_password@redis_host:6379"
-```
-
-When configured, the application enables:
-
-- **Active Session Caching:** Session records are cached in Redis, avoiding SQL database queries on every page load.
-- **High-Throughput Rate Limiting:** Sliding-window rate limits are handled in memory by Redis instead of writing transactions to the SQL database.
-- **Distributed Cron Locking:** Reminder jobs utilize Redis locks, preventing duplicate message dispatch when running multiple application container replicas.
-
----
-
 ## Database Backup Configuration
 
 Automated and manual database backups use `pg_dump` to create `.sql` dump files saved in `/app/data/backups/`.
@@ -741,7 +717,6 @@ a backup tool you already run. See
 | Variable                       | Required        | Default             | Description                                                                                                     |
 | ------------------------------ | --------------- | ------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`                 | Yes             | _(none)_            | PostgreSQL 18 connection URL (e.g. `postgresql://user:pass@host:5432/db`).                                      |
-| `REDIS_URL`                    | Yes             | _(none)_            | Redis connection URL for caching, rate limits, and distributed locks.                                           |
 | `BACKUP_SCHEDULE`              | No              | `disabled`          | Cron expression (e.g. `0 0 * * *`) to schedule automated database backups.                                      |
 | `BACKUP_KEEP_COUNT`            | No              | `7`                 | Maximum number of backup files to retain before rotating.                                                       |
 | `SESSION_SECRET`               | Yes             | _(none)_            | Random string (32+ chars) for signing session cookies.                                                          |

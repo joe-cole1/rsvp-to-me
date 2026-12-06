@@ -28,7 +28,6 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/app/actions/event/shared", () => ({ assertHostOrCohost: mocks.guard }));
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: mocks.captcha }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 vi.mock("@/lib/email", () => ({
   sendBlastEmail: mocks.email,
   createEmailNotificationAdapter: async () => ({

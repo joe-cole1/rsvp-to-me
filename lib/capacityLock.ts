@@ -4,8 +4,8 @@ import type { Prisma } from "@/app/generated/prisma/client";
 /**
  * Serialize guest RSVP rule checks and writes for an event in PostgreSQL.
  * Every query in the critical section must use the supplied transaction client.
- * A failed acquisition/transaction fails closed; Redis outages and lock expiry
- * cannot permit an unlocked capacity write.
+ * A failed acquisition/transaction fails closed; lock contention or transaction
+ * abort cannot permit an unlocked capacity write.
  *
  * It is also the event's questionnaire lock (#982). Every question edit (add,
  * update, delete) and every answer write (guest RSVPs, host RSVP edits and the

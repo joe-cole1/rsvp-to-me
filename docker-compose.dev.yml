@@ -17,7 +17,6 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required - set a strong value in .env}@postgres:5432/rsvp_db
-      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required - set a strong value in .env}@redis:6379
       OPEN_REGISTRATION: "false"
       SEED_TEST_DATA: "false"
     volumes:
@@ -26,8 +25,6 @@ services:
     restart: unless-stopped
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
 
   postgres:
@@ -43,23 +40,5 @@ services:
       test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
-      retries: 10
-      start_period: 10s
-
-  redis:
-    image: redis:8-alpine
-    restart: unless-stopped
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required - set a strong value in .env}
-    command:
-      - sh
-      - -c
-      - 'exec redis-server --requirepass "$$REDIS_PASSWORD"'
-    volumes:
-      - ./redis_data:/data
-    healthcheck:
-      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
-      interval: 5s
-      timeout: 3s
       retries: 10
       start_period: 10s

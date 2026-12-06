@@ -61,7 +61,7 @@ dependencies.
 | Area                                | Direct dependencies reviewed                                                                                                         | Behavior and verification                                                                                                                              |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Framework and runtime               | `next`, `react`, `react-dom`, `tsx`, `dotenv`                                                                                        | Builds, server boundaries, routes, seeding and environment setup; CI Node comes from `.nvmrc`.                                                         |
-| Database and scheduling             | `prisma`, `@prisma/client`, `@prisma/adapter-pg`, `pg`, `redis`, `node-cron`                                                         | Real adapter transactions, migrations, locks, rate limiting, scheduling and application access checks.                                                 |
+| Database and scheduling             | `prisma`, `@prisma/client`, `@prisma/adapter-pg`, `pg`, `node-cron`                                                                  | Real adapter transactions, migrations, locks, rate limiting, scheduling and application access checks.                                                 |
 | Authentication and validation       | `bcryptjs`, `iron-session`, `zod`                                                                                                    | Session/token behavior, authorization, input bounds and stable machine-readable error fields.                                                          |
 | UI and styling                      | `lucide-react`, `clsx`, `tailwind-merge`, `tailwindcss`, `@tailwindcss/postcss`                                                      | Component semantics, interactions, class merging, styles and the production CSS build. Fixed product dimensions remain asserted.                       |
 | Internationalization and docs       | `next-intl`, `@formatjs/icu-messageformat-parser`, `react-markdown`, `remark-gfm`, `rehype-slug`, `rehype-highlight`, `highlight.js` | Catalog integrity, canonical anchors, safe Markdown, locale/direction and navigation. DOM assertions avoid serialized attribute-order assumptions.     |
@@ -166,7 +166,7 @@ The implementation updates these files:
   zero errors and three existing warnings in unchanged UI files.
 - Application and worker production dependency audits reported zero vulnerabilities.
 - Full preflight was attempted and stopped before services start because Docker
-  is unavailable. PostgreSQL/Redis integration, full application browser flows
+  is unavailable. PostgreSQL integration, full application browser flows
   and production container checks remain to run in a Docker-capable environment
   or GitHub CI. Test discovery is not a substitute for executing those flows.
 

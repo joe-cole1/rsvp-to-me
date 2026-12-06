@@ -86,7 +86,7 @@ jobs:
           assert.equal(services.app.environment.SEED_TEST_DATA, "false");
           assert.equal(services.app.environment.OPEN_REGISTRATION, "false");
           assert.equal(services.postgres.ports, undefined);
-          assert.equal(services.redis.ports, undefined);
+          assert.equal(services.redis, undefined);
           console.log("Download-only production Compose configuration passed");
           NODE
 

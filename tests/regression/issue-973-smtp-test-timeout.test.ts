@@ -16,7 +16,7 @@ import { TRANSPORT_TIMEOUT_MS } from "@/lib/notifications/transport";
 
 const { recorded } = vi.hoisted(() => ({ recorded: vi.fn() }));
 vi.mock("@/lib/config", () => ({ getSystemConfigMap: async () => ({}) }));
-vi.mock("@/lib/email-diagnostics", () => ({
+vi.mock("@/lib/delivery-diagnostics", () => ({
   startEmailDiagnostic:
     (category: string, provider: string) => (results: { status: string }[], reason?: string) =>
       recorded({ category, provider, statuses: results.map(({ status }) => status), reason }),

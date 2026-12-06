@@ -8,7 +8,6 @@ expected_arch=${2:?Pass the expected Node architecture (x64 or arm64)}
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 network_id=""
 postgres_id=""
-redis_id=""
 app_id=""
 
 cleanup() {
@@ -19,7 +18,7 @@ cleanup() {
   fi
   # IDs belong only to containers created by this invocation. -v removes their
   # anonymous test volumes; no existing host paths or Compose data are touched.
-  for container_id in "$app_id" "$redis_id" "$postgres_id"; do
+  for container_id in "$app_id" "$postgres_id"; do
     if [ -n "$container_id" ]; then
       docker rm -fv "$container_id" >/dev/null || true
     fi
@@ -53,22 +52,17 @@ wait_for_health() {
 # An internal network prevents fixture startup from reaching external providers.
 # No service ports are published and no registry credentials are used.
 network_id=$(docker network create --internal "rsvp-qc-$(date +%s)-$$")
+postgres_image=$(node "$script_dir/compose-service-image.cjs" postgres)
 postgres_id=$(docker run -d --network "$network_id" --network-alias postgres \
   -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=container-qc \
   -e POSTGRES_DB=rsvp_qc \
   --health-cmd 'pg_isready -U postgres -d rsvp_qc' \
   --health-interval 2s --health-timeout 3s --health-retries 30 \
-  postgres:18-alpine)
-redis_id=$(docker run -d --network "$network_id" --network-alias redis \
-  --health-cmd 'redis-cli ping' \
-  --health-interval 2s --health-timeout 3s --health-retries 30 \
-  redis:8-alpine)
+  "$postgres_image")
 wait_for_health "$postgres_id"
-wait_for_health "$redis_id"
 
 app_id=$(docker run -d --network "$network_id" \
   -e DATABASE_URL=postgresql://postgres:container-qc@postgres:5432/rsvp_qc \
-  -e REDIS_URL=redis://redis:6379 \
   -e SESSION_SECRET=container-qc-disposable-secret-at-least-32-characters \
   -e HEALTH_CHECK_TOKEN=container-qc-health \
   -e EMAIL_FROM=container-qc@example.invalid \

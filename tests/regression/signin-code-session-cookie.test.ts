@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const { set } = vi.hoisted(() => ({ set: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ set }) }));
 vi.mock("@/lib/db", () => ({ db: { session: { create: vi.fn() } } }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 vi.mock("iron-session", () => ({ sealData: async () => "sealed" }));
 import { createSession } from "@/lib/session";
 afterEach(() => {

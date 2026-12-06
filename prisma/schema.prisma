@@ -760,6 +760,20 @@ model CronLock {
   jobName  String   @id
   lockedAt DateTime
   expireAt DateTime
+  owner    String?
+}
+
+model DeliveryDiagnostic {
+  id        String   @id
+  at        DateTime @default(now()) @db.Timestamptz(3)
+  elapsedMs Int
+  channel   String
+  provider  String
+  category  String
+  outcome   String
+  reason    String?
+
+  @@index([at(sort: Desc)])
 }
 
 model CoHostInvitation {

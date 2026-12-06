@@ -30,11 +30,6 @@ vi.mock("@/lib/session", () => ({
   SESSION_TTL: 2592000,
 }));
 
-vi.mock("@/lib/redis", () => ({
-  isRedisEnabled: vi.fn().mockReturnValue(false),
-  redisSet: vi.fn(),
-}));
-
 import { GET } from "@/app/auth/verify/route";
 
 function makeRequest(token?: string, redirect?: string): NextRequest {

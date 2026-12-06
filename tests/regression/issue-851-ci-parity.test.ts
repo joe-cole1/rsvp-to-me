@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { load } = createRequire(import.meta.url)("js-yaml") as { load: (yaml: string) => unknown };
 type Step = {
+  name?: string;
   uses?: string;
   run?: string;
   with?: Record<string, unknown>;
@@ -21,7 +22,13 @@ type Step = {
 const ci = load(readFileSync(resolve(".github/workflows/ci.yml"), "utf8")) as {
   on: Record<string, unknown>;
   permissions: Record<string, string>;
-  jobs: { ci: { steps: Step[]; permissions?: Record<string, string> } };
+  jobs: {
+    ci: {
+      services?: Record<string, { image?: string }>;
+      steps: Step[];
+      permissions?: Record<string, string>;
+    };
+  };
 };
 const steps = ci.jobs.ci.steps;
 const preflight = readFileSync(resolve("scripts/preflight.sh"), "utf8");
@@ -87,13 +94,18 @@ describe("#851 CI validates the submitted tree", () => {
     expect(preflight).toContain("SEED_TEST_DATA=true npm run db:seed");
   });
 
-  it("resolves the deployment Redis image in both gates", () => {
-    expect(
-      steps.some((step) => step.run?.includes("node scripts/compose-service-image.cjs redis"))
-    ).toBe(true);
-    expect(preflight).toContain("node scripts/compose-service-image.cjs redis");
+  it("resolves the deployment PostgreSQL image in both gates and has no Redis service step", () => {
+    const compose = load(readFileSync(resolve("docker-compose.yml"), "utf8")) as {
+      services: { postgres: { image: string } };
+    };
+    expect(ci.jobs.ci.services?.postgres?.image).toBe(compose.services.postgres.image);
+    expect(ci.jobs.ci.services?.redis).toBeUndefined();
+    expect(preflight).toContain("node scripts/compose-service-image.cjs postgres");
     expect(steps.map((step) => step.run).join("\n")).not.toMatch(/redis:\d/);
     expect(preflight).not.toMatch(/redis:\d/);
+    expect(steps.some((step) => step.name?.toLowerCase().includes("redis"))).toBe(false);
+    const smoke = readFileSync(resolve("scripts/container-smoke.sh"), "utf8");
+    expect(smoke).toMatch(/compose-service-image\.cjs"?\s+postgres/);
   });
 
   it("preserves the operator's sample-data choice in the source-build Compose file", () => {
@@ -118,7 +130,7 @@ describe("deployment service image resolver", () => {
       );
       const result = spawnSync(
         process.execPath,
-        [resolve("scripts/compose-service-image.cjs"), "redis"],
+        [resolve("scripts/compose-service-image.cjs"), "postgres"],
         {
           encoding: "utf8",
           env: {
@@ -137,29 +149,30 @@ describe("deployment service image resolver", () => {
     }
   }
 
-  it.each(["redis:9-alpine", "registry.example/redis:10.2", `redis@sha256:${"a".repeat(64)}`])(
-    "accepts a deployment image update to %s without another version pin",
-    (image) => {
-      const result = runWithConfig({ services: { redis: { image } } });
-      expect(result.status, result.stderr).toBe(0);
-      expect(result.stdout.trim()).toBe(image);
-      expect(result.args).toEqual([
-        "compose",
-        "-f",
-        "docker-compose.yml",
-        "config",
-        "--no-interpolate",
-        "--no-env-resolution",
-        "--format",
-        "json",
-      ]);
-    }
-  );
+  it.each([
+    "postgres:19-alpine",
+    "registry.example/postgres:20.2",
+    `postgres@sha256:${"a".repeat(64)}`,
+  ])("accepts a deployment image update to %s without another version pin", (image) => {
+    const result = runWithConfig({ services: { postgres: { image } } });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim()).toBe(image);
+    expect(result.args).toEqual([
+      "compose",
+      "-f",
+      "docker-compose.yml",
+      "config",
+      "--no-interpolate",
+      "--no-env-resolution",
+      "--format",
+      "json",
+    ]);
+  });
 
   it.each([
     {},
-    { services: { redis: { image: "${REDIS_IMAGE}" } } },
-    { services: { redis: { image: "" } } },
+    { services: { postgres: { image: "${POSTGRES_IMAGE}" } } },
+    { services: { postgres: { image: "" } } },
   ])("fails closed for a missing/unresolved image", (config) => {
     const result = runWithConfig(config);
     expect(result.status).toBe(1);
@@ -170,7 +183,7 @@ describe("deployment service image resolver", () => {
     const result = runWithConfig(
       {
         services: {
-          redis: { image: "redis:future", environment: { SECRET: "fixture-private-value" } },
+          postgres: { image: "postgres:future", environment: { SECRET: "fixture-private-value" } },
         },
       },
       1

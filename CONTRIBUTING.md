@@ -65,8 +65,8 @@ Start the development server separately:
 npm run dev
 ```
 
-The app runs at `http://localhost:3000`; Docker provides the local PostgreSQL and
-Redis services. The sync script applies migrations and seeds baseline data, so
+The app runs at `http://localhost:3000`; Docker provides the local PostgreSQL
+service. The sync script applies migrations and seeds baseline data, so
 use a disposable local database. After switching branches, run
 `scripts/dev-sync.sh`; use `--deps` when the package manifests changed.
 
@@ -126,7 +126,7 @@ changes, run the full check, including browser tests:
 scripts/preflight.sh
 ```
 
-Both modes use isolated PostgreSQL and Redis containers. The full check also
+Both modes use an isolated PostgreSQL container. The full check also
 uses port 3001 for its temporary app. See the local development guide for details.
 If a check cannot run or fails, state that explicitly in the pull request; the
 maintainer decides whether an exception is acceptable. Do not report an unrun

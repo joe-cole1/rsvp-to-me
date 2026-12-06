@@ -1,13 +1,8 @@
-// #847 root cause: read/upsert/update races reset or over-admit a DB window;
-// Redis EXPIRE on every hit extended lockouts indefinitely. Exercise real stores.
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+// #847 root cause: read/upsert/update races reset or over-admit a DB window,
+// and expired rows blocked reuse of the bucket. Exercise real PostgreSQL.
+import { afterAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
-vi.mock("@/lib/redis", async (original) => {
-  const actual = await original<typeof import("@/lib/redis")>();
-  return { ...actual, isRedisEnabled: vi.fn(actual.isRedisEnabled) };
-});
-import { getRedisClient, isRedisEnabled, redisIncrAndExpire } from "@/lib/redis";
 import { rateLimit } from "@/lib/rateLimit";
 const prefix = `issue-847:${randomUUID()}:`;
 const usedKeys: string[] = [];
@@ -16,11 +11,8 @@ const key = () => {
   usedKeys.push(value);
   return value;
 };
-beforeEach(() => vi.mocked(isRedisEnabled).mockReturnValue(false));
 afterAll(async () => {
   await db.rateLimit.deleteMany({ where: { key: { startsWith: prefix } } });
-  const client = await getRedisClient();
-  if (client && usedKeys.length) await client.del(usedKeys);
 });
 
 describe("#847: atomic PostgreSQL rate windows", () => {
@@ -56,30 +48,6 @@ describe("#847: atomic PostgreSQL rate windows", () => {
       where: { key: bucket },
       data: { expireAt: new Date(Date.now() - 1) },
     });
-    expect(await rateLimit(bucket, 5, 60)).toMatchObject({ success: true, remaining: 4 });
-  });
-});
-
-describe("#847: fixed Redis windows", () => {
-  it("increments concurrently without refreshing an existing expiry, including blocked hits", async () => {
-    const bucket = key();
-    const client = (await getRedisClient())!;
-    expect(client).not.toBeNull();
-    expect(await redisIncrAndExpire(bucket, 60)).toBe(1);
-    expect(await client.ttl(bucket)).toBeGreaterThan(0);
-    await client.pExpire(bucket, 5000);
-    const results = await Promise.all(
-      Array.from({ length: 20 }, () => redisIncrAndExpire(bucket, 60))
-    );
-    expect([...results].sort((a, b) => a! - b!)).toEqual(
-      Array.from({ length: 20 }, (_, i) => i + 2)
-    );
-    expect(await client.pTTL(bucket)).toBeLessThanOrEqual(5000);
-    vi.mocked(isRedisEnabled).mockReturnValue(true);
-    expect((await rateLimit(bucket, 5, 60)).success).toBe(false);
-    expect(await client.pTTL(bucket)).toBeLessThanOrEqual(5000);
-    // Expire deterministically without a wall-clock sleep.
-    await client.pExpire(bucket, 0);
     expect(await rateLimit(bucket, 5, 60)).toMatchObject({ success: true, remaining: 4 });
   });
 });

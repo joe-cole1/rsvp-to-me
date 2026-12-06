@@ -5,7 +5,7 @@ import "server-only";
 // Source of truth: the prepared, pinned data in lib/effect-catalog-data/
 // (Noto Emoji 1.2.10 artwork under public/effects/library/, CLDR 49
 // labels/keywords in four languages). It is
-// fixed application data — no runtime download, refresh, Redis cache or
+// fixed application data — no runtime download, refresh, external cache, or
 // external icon/translation service. Each server process reads it once from a
 // fixed repository path (never a path built from request text) and keeps the
 // manifest and the search index in memory.

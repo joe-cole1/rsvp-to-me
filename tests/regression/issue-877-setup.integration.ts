@@ -20,7 +20,6 @@ vi.mock("@/lib/session", () => ({
 }));
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: vi.fn() }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: async () => ({ success: true }) }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 vi.mock("@/lib/uploads", () => ({ releaseUpload: vi.fn(), releaseAccountUploads: vi.fn() }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: vi.fn(), set: vi.fn() }),

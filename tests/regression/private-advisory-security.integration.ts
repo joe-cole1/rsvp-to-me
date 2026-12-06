@@ -1,8 +1,8 @@
-// Root causes: cache-only sessions survived deletion; display names acted as
+// Root causes: revoked sessions survived deletion; display names acted as
 // participation identities; check-then-write paths raced; email links granted
-// authority before proof. These tests use real PostgreSQL and Redis.
+// authority before proof. These tests use real PostgreSQL.
 import "@/tests/helpers/english-request-locale";
-import { beforeEach, afterAll, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, truncateAll } from "../integration/helpers/db";
 const jar = vi.hoisted(() => new Map<string, string>());
 vi.mock("next/headers", () => ({
@@ -21,7 +21,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: vi.fn() }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: async () => ({ success: true }) }));
 import { createSession, getSession, revokeUserSessions, COOKIE_NAME } from "@/lib/session";
-import { getRedisClient, redisGet, redisSet } from "@/lib/redis";
 import { performImmediateUserDeletion, scheduleUserDeletion } from "@/lib/account-deletion";
 import { registerHost, verifyMagicToken, verifySignInCode, verifyChangeToken } from "@/lib/auth";
 import { castVote, deletePollOption } from "@/app/actions/event/polls";
@@ -34,10 +33,6 @@ import { hashToken } from "@/lib/hash";
 beforeEach(async () => {
   jar.clear();
   await truncateAll();
-});
-afterAll(async () => {
-  const redis = await getRedisClient();
-  if (redis?.isOpen) await redis.quit();
 });
 async function account(role: "ADMIN" | "HOST" | "GUEST" = "HOST") {
   const user = await db.user.create({
@@ -67,29 +62,16 @@ async function guests(eventId: string) {
   );
 }
 
-describe("session revocation with real Redis", () => {
-  it("removes all cached sessions and never trusts a stale fill after revocation", async () => {
+describe("session revocation with real PostgreSQL", () => {
+  it("removes all user sessions and rejects every previously issued cookie", async () => {
     const user = await account("ADMIN");
     const firstCookie = jar.get(COOKIE_NAME)!;
     const first = await getSession();
     expect(first?.role).toBe("ADMIN");
-    expect(await redisGet(`session:${first!.sessionId}`)).not.toBeNull();
     await createSession({ userId: user.id, email: user.email!, role: "ADMIN" });
-    const second = await getSession();
+    expect(await db.session.count({ where: { userId: user.id } })).toBe(2);
     await revokeUserSessions(user.id);
     expect(await db.session.count({ where: { userId: user.id } })).toBe(0);
-    expect(await redisGet(`session:${first!.sessionId}`)).toBeNull();
-    expect(await redisGet(`session:${second!.sessionId}`)).toBeNull();
-    await redisSet(
-      `session:${first!.sessionId}`,
-      JSON.stringify({
-        id: first!.sessionId,
-        userId: user.id,
-        userRole: "ADMIN",
-        expiresAt: new Date(Date.now() + 60000).toISOString(),
-      }),
-      60
-    );
     jar.set(COOKIE_NAME, firstCookie);
     expect(await getSession()).toBeNull();
   });
@@ -100,13 +82,13 @@ describe("session revocation with real Redis", () => {
     await createSession({ userId: user.id, email: user.email!, role: "HOST" });
     expect((await getSession())?.userId).toBe(user.id);
   });
-  it("invalidates cached administrator credentials on immediate deletion", async () => {
+  it("invalidates administrator credentials on immediate deletion", async () => {
     const user = await account("ADMIN");
     await performImmediateUserDeletion(user.id);
     expect(await getSession()).toBeNull();
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).role).toBe("GUEST");
   });
-  it("reads a demoted role even if Redis still contains ADMIN", async () => {
+  it("reads a demoted role directly from PostgreSQL without cache staleness", async () => {
     const user = await account("ADMIN");
     await db.user.update({ where: { id: user.id }, data: { role: "GUEST" } });
     expect((await getSession())?.role).toBe("GUEST");

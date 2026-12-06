@@ -28,7 +28,6 @@ vi.mock("@/lib/config", () => ({
 }));
 vi.mock("@/lib/db", () => ({ db: { systemConfig: { findUnique: async () => null } } }));
 vi.mock("@/lib/crypto", () => ({ decryptConfig: (value: string | undefined) => value ?? "" }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 import { createEmailNotificationAdapter } from "@/lib/email";
 
 beforeEach(() => {

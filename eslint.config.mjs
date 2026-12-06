@@ -17,7 +17,6 @@ const eslintConfig = defineConfig([
     ".vitest/**",
     ".claude/**",
     "pg_data/**",
-    "redis_data/**",
   ]),
   // React Email renders complete email-client HTML. These Next.js application
   // rules do not apply to its required document <head> and raw <img> markup.

@@ -5,6 +5,7 @@ prisma/postgres-migrations/
 data/
 public/
 pg_data/
+# Legacy pre-v3.0.0 Redis volume; safe to remove after upgrading
 redis_data/
 .*
 .github/

@@ -53,19 +53,6 @@ jobs:
           node-version-file: ".nvmrc"
           cache: "npm"
 
-      - name: Start deployment-compatible Redis
-        run: |
-          redis_image="$(node scripts/compose-service-image.cjs redis)"
-          docker run -d --name ci-redis -p 127.0.0.1:6379:6379 "$redis_image"
-          for attempt in $(seq 1 30); do
-            if docker exec ci-redis redis-cli ping | grep -q PONG; then
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "Redis did not become ready within 30 seconds" >&2
-          exit 1
-
       - name: Cache Playwright Browser
         id: playwright-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4.3.0
@@ -135,7 +122,6 @@ jobs:
           SESSION_SECRET: ci-placeholder-secret-must-be-at-least-32-chars
           NEXT_PUBLIC_APP_URL: http://localhost:3000
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rsvp_test
-          REDIS_URL: redis://localhost:6379
 
       - name: Integration Tests
         run: npm run test:integration
@@ -143,7 +129,6 @@ jobs:
           SESSION_SECRET: ci-placeholder-secret-must-be-at-least-32-chars
           NEXT_PUBLIC_APP_URL: http://localhost:3000
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rsvp_test
-          REDIS_URL: redis://localhost:6379
 
       - name: Component Tests
         run: npm run test:components
@@ -155,7 +140,6 @@ jobs:
         run: npm run build
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rsvp_test
-          REDIS_URL: redis://localhost:6379
           SESSION_SECRET: ci-placeholder-secret-must-be-at-least-32-chars
           EMAIL_FROM: ci@example.com
           NEXT_PUBLIC_APP_URL: http://localhost:3000
@@ -179,7 +163,6 @@ jobs:
         run: bash scripts/check-first-run-setup.sh
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rsvp_test
-          REDIS_URL: redis://localhost:6379
           SESSION_SECRET: ci-placeholder-secret-must-be-at-least-32-chars
           EMAIL_FROM: ci@example.com
           NEXT_PUBLIC_APP_URL: http://localhost:3000
@@ -193,7 +176,6 @@ jobs:
         run: npm start &
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rsvp_test
-          REDIS_URL: redis://localhost:6379
           SESSION_SECRET: ci-placeholder-secret-must-be-at-least-32-chars
           EMAIL_FROM: ci@example.com
           NEXT_PUBLIC_APP_URL: http://localhost:3000
@@ -206,7 +188,6 @@ jobs:
         run: npm run test:e2e
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rsvp_test
-          REDIS_URL: redis://localhost:6379
           SESSION_SECRET: ci-placeholder-secret-must-be-at-least-32-chars
           NEXT_PUBLIC_APP_URL: http://localhost:3000
           PLAYWRIGHT_BASE_URL: http://localhost:3000
@@ -215,7 +196,6 @@ jobs:
         run: bash scripts/check-turnstile-csp.sh
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rsvp_test
-          REDIS_URL: redis://localhost:6379
           SESSION_SECRET: ci-placeholder-secret-must-be-at-least-32-chars
           EMAIL_FROM: ci@example.com
 

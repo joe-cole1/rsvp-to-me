@@ -6,7 +6,6 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const sharp = require("sharp");
 const { Client } = require("pg");
-const { createClient } = require("redis");
 const {
   createCipheriv,
   createDecipheriv,
@@ -248,18 +247,6 @@ async function main() {
   } finally {
     await db.end();
   }
-  const redis = createClient({
-    url: process.env.REDIS_URL,
-    socket: { connectTimeout: 5000, reconnectStrategy: false },
-  });
-  redis.on("error", (error) => console.error(error));
-  await redis.connect();
-  try {
-    assert.equal(await redis.ping(), "PONG");
-  } finally {
-    await redis.quit();
-  }
-
   // Exercise native Sharp/libvips on each Alpine architecture, including the
   // WebP conversion used for responsive uploads, rather than only importing it.
   const input = await sharp({

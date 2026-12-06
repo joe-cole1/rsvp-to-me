@@ -11,8 +11,8 @@
 // digest and up to 10 `at …` stack frames, never the message or the stack's
 // first line. `withRequestLogging`, `logRequestError`, `logSafe` and the three
 // language fallbacks log through it, on one structured line each.
-// `lib/backup.ts`, `lib/cron-scheduler.ts` and `lib/redis.ts` are outside this
-// guarantee (see docs/admin/configuration.md).
+// `lib/backup.ts` and `lib/cron-scheduler.ts` are outside this guarantee
+// (see docs/admin/configuration.md).
 
 import { format } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

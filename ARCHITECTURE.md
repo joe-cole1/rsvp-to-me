@@ -18,7 +18,6 @@ Browser
         -> Server Components and route handlers
         -> Server Actions (`app/actions/`)
            -> Prisma singleton (`lib/db.ts`) -> PostgreSQL 18
-           -> Redis helpers (`lib/redis.ts`) -> Redis
            -> Email/SMS adapters (`lib/email.ts`, `lib/sms.ts`)
         -> Local uploads/backups (`data/` at runtime)
 
@@ -28,8 +27,8 @@ Optional Cloudflare Email Worker (`worker/`)
 ```
 
 The development topology is different from the default deployment topology:
-Next.js runs natively in WSL, while Docker Desktop runs only PostgreSQL and
-Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
+Next.js runs natively in WSL, while Docker Desktop runs only PostgreSQL.
+See `docs/admin/local-development.md` and `WORKFLOW.md`.
 
 ## Repository map
 
@@ -123,7 +122,7 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   `safeErrorFields` is the one way a caught error enters a log line (name,
   digest, up to 10 stack frames; never the message or the stack's first line),
   used by request logging, `logSafe` and the i18n language fallbacks (#981).
-  `lib/backup.ts`, `lib/cron-scheduler.ts` and `lib/redis.ts` still print raw
+  `lib/backup.ts` and `lib/cron-scheduler.ts` still print raw
   errors and are outside that guarantee.
 - `lib/csp.ts` is the shared CSP policy source of truth for the request-time
   nonce policy and the no-nonce fallback. It keeps the existing theme-safe
@@ -180,13 +179,13 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   Prisma clients.
 - Prisma generates into `app/generated/prisma/`; generated output is not a
   hand-edited source directory.
-- `lib/redis.ts` owns Redis connection and primitive cache/lock operations.
-- `lib/capacityLock.ts`, `lib/rateLimit.ts`, and `lib/session.ts` build domain
-  behavior on those primitives, with documented database fallbacks where used.
-  Rate limits use fixed windows: Redis increments and conditional expiry share
-  one transaction; the PostgreSQL fallback uses one atomic upsert. IP tiers
-  require `lib/clientIp.ts#isTrustedIpConfigured`; contact/owner/token limits
-  remain active without it, and password attempts retain a shared per-event cap.
+- `lib/capacityLock.ts`, `lib/rateLimit.ts`, `lib/cron-lock.ts`, and `lib/session.ts`
+  build domain behavior on PostgreSQL primitives (see
+  [ADR 0007](docs/engineering/decisions/0007-postgresql-only-runtime.md)).
+  Rate limits use fixed windows on an `UNLOGGED` `RateLimit` table with one
+  atomic upsert. IP tiers require `lib/clientIp.ts#isTrustedIpConfigured`;
+  contact/owner/token limits remain active without it, and password attempts
+  retain a shared per-event cap.
 
 - `lib/crypto.ts` owns authenticated v2 configuration-secret reads/writes.
   `lib/config-secret-migration.ts` is the only legacy decryption boundary.
@@ -230,8 +229,8 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
    to `app/auth/accept-cohost/`, where the invited signed-in account explicitly
    accepts through a Server Action. Sign-out is a same-origin POST.
    `lib/session.ts#getSession` always checks PostgreSQL session validity and the
-   current account role; Redis snapshots are never an authority.
-   `revokeUserSessions` removes database sessions and their known cache entries.
+   current account role as the sole authority.
+   `revokeUserSessions` removes the user's database sessions.
    See [ADR 0004](docs/engineering/decisions/0004-account-proof-and-participation.md).
 3. `lib/session-user.ts` wraps the current-user lookup in `React.cache()` for
    Server Component reuse. `lib/account-deletion.ts` owns account deletion;
@@ -341,7 +340,7 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   creation, private-token edits, and signed Twilio replies. `lib/capacityLock.ts`
   holds a PostgreSQL transaction advisory lock per event; rule/state reads,
   capacity checks, answers and companion writes use its transaction client.
-  Redis availability and lock expiry cannot bypass this boundary. The same lock
+  Lock contention or transaction abort cannot bypass this boundary. The same lock
   is the event's questionnaire lock (#982): question edits (add, update, delete)
   take it, and every answer write (guest RSVPs, `updateRsvpAsHost`,
   `submitQuestionnaireResponse`) re-reads the questions and re-checks its
@@ -450,8 +449,10 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   explicitly; background work does not depend on request cookies. Default copy
   is localized before existing administrator overrides are applied. Host-written
   content and administrator overrides remain verbatim.
-- `lib/email-diagnostics.ts` records bounded, best-effort email provider outcomes
-  in shared Redis, including legacy sends, notification batches, and test sends.
+- `lib/delivery-diagnostics.ts` records bounded, best-effort provider outcomes
+  in PostgreSQL (`DeliveryDiagnostic`, 24-hour / 200-row window, fire-and-forget
+  `750ms`/`250ms` transaction timeouts, hourly pruning), including legacy sends,
+  notification batches, and test sends.
   The admin Email tab reads only typed diagnostic metadata through an admin
   action. A separate admin action checks saved SMTP settings over TLS without
   sending a message.
@@ -496,8 +497,9 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   Its `onRequestError` export is the server-error logging hook (see Request IDs).
 - Backups stay on the app server; offsite copies are operator-managed (see
   `docs/admin/admin.md#keeping-copies-off-the-server`).
-- `lib/cron-scheduler.ts` coordinates reminders, account deletion, rate-limit
-  cleanup, and scheduled backups with Redis or database locks.
+- `lib/cron-scheduler.ts` and `lib/cron-lock.ts` coordinate reminders, account
+  deletion, rate-limit cleanup, diagnostics pruning, and scheduled backups with
+  owner-scoped PostgreSQL `CronLock` leases.
 - `data/uploads/` and `data/backups/` are runtime data, not source files.
 
 ## Data-model groups
@@ -512,7 +514,7 @@ The Prisma schema is organized around:
 - collaboration: `EventUpdate`, `Comment`, `PotluckItem`, `PotluckClaim`,
   `Poll`, `PollOption`, `PollVote`;
 - operations: `SystemConfig`, `SentReminder`, `CheckIn`, `ActivityEvent`,
-  `RateLimit`, `CronLock`, `CoHostInvitation`, `Upload`.
+  `RateLimit`, `CronLock`, `DeliveryDiagnostic`, `CoHostInvitation`, `Upload`.
 
 Inspect `prisma/schema.prisma` before changing persistence or relations. A
 schema change normally requires a migration, updated tests, documentation, and
@@ -578,12 +580,12 @@ only when needed. `.nvmrc` remains its version authority.
 | `tests/integration/`, `vitest.integration.config.ts`                 | PostgreSQL-backed integration tests.                                                                                                                      |
 | `tests/e2e/`, `playwright.config.ts`                                 | End-to-end public/auth/host flows.                                                                                                                        |
 | `tests/regression/`                                                  | Root-cause-specific bug and security regression guards.                                                                                                   |
-| `scripts/preflight.sh`                                               | Local CI orchestration with isolated PostgreSQL/Redis.                                                                                                    |
+| `scripts/preflight.sh`                                               | Local CI orchestration with isolated PostgreSQL.                                                                                                          |
 | `scripts/playwright-image.cjs`                                       | Resolves the exact Docker browser image from installed Playwright for both Docker entry points.                                                           |
 | `scripts/check-playwright-docker.sh`                                 | Shared CI/preflight Chromium smoke test using the resolved browser image.                                                                                 |
 | `.github/workflows/container-qc.yml`                                 | Reports the required `Container QC` summary and runs selected native image checks without publishing.                                                     |
 | `scripts/container-qc-plan.sh`                                       | Classifies the PR test merge's changed paths to skip builds, run AMD64, or run both native architectures.                                                 |
-| `scripts/container-smoke.sh`, `scripts/container-smoke.cjs`          | Disposable PostgreSQL/Redis startup, permissions, health, seed, backup restore, and native image-codec checks.                                            |
+| `scripts/container-smoke.sh`, `scripts/container-smoke.cjs`          | Disposable PostgreSQL startup, permissions, health, seed, backup restore, docs/effects, and native image-codec checks.                                    |
 | `scripts/container-scan.sh`, `scripts/container-candidate.cjs`       | Checks the loaded image against its OCI archive, scans the archive with the digest-pinned Trivy image and applies the high/critical gate.                 |
 | `scripts/promote-candidates.sh`, `.trivyignore.yaml`                 | Release publication of the tested archives by digest; accepted image findings with package, statement and review date.                                    |
 | `scripts/upgrade-rehearsal.sh`, `scripts/upgrade-rehearsal/`         | Previous release → candidate upgrade and rollback rehearsal on an internal network with a capture transport.                                              |
@@ -609,24 +611,24 @@ requests are stubbed in the browser; server-side Siteverify is never invoked.
 
 ## Common change routing
 
-| Change                   | Start here                                 | Usually also inspect                                              |
-| ------------------------ | ------------------------------------------ | ----------------------------------------------------------------- |
-| Public event rendering   | `app/e/[slug]/page.tsx`                    | `components/event/`, `lib/eventAccess.ts`, theme helpers          |
-| RSVP behavior            | `lib/rsvp-service.ts`                      | RSVP actions, Twilio webhook, `components/rsvp/`, schemas/access  |
-| Guest check-in           | `app/actions/event/checkins.ts`            | guest-list route/component, `CheckIn`, activity/privacy helpers   |
-| Host event settings      | `app/actions/event/settings.ts`            | `components/event/settings-page/`, `prisma/schema.prisma`         |
-| Background effects       | `lib/effects.ts`, `lib/effect-catalog.ts`  | `ParticleLayer`, `EffectsPanel`, effect search route, design docs |
-| Dashboard                | `app/actions/event/dashboard.ts`           | `components/dashboard/`, `app/(app)/dashboard/`                   |
-| Authentication/session   | `app/actions/auth.ts`, `app/auth/`         | `lib/auth.ts`, `lib/session.ts`, `lib/session-user.ts`            |
-| Authorization            | `lib/auth-guards.ts`, `lib/eventAccess.ts` | relevant action/route and regression tests                        |
-| Bot protection           | `lib/captcha.ts`, `lib/captcha-types.ts`   | `components/ui/CaptchaProvider.tsx`, protected action/route calls |
-| Email templates/delivery | `emails/`, `lib/email.ts`                  | `lib/email-theme.ts`, `lib/email-settings.ts`, admin/host docs    |
-| SMS/Twilio               | `lib/sms.ts`                               | Twilio webhook, admin actions, SMS docs                           |
-| Admin panel              | `app/(app)/admin/`                         | `app/actions/admin.ts`, config/backup/email services              |
-| Data model               | `prisma/schema.prisma`                     | migrations, seed, generated imports, full preflight               |
-| Uploads/backups          | upload/backup route handlers               | `lib/backup.ts`, path-validation tests, operations docs           |
-| Background jobs          | `lib/cron-scheduler.ts`                    | reminders, backups, account deletion, Redis/DB locks              |
-| Local workflow/CI        | `scripts/`, `WORKFLOW.md`                  | Compose files, `.github/workflows/`, admin local-development docs |
+| Change                   | Start here                                 | Usually also inspect                                                     |
+| ------------------------ | ------------------------------------------ | ------------------------------------------------------------------------ |
+| Public event rendering   | `app/e/[slug]/page.tsx`                    | `components/event/`, `lib/eventAccess.ts`, theme helpers                 |
+| RSVP behavior            | `lib/rsvp-service.ts`                      | RSVP actions, Twilio webhook, `components/rsvp/`, schemas/access         |
+| Guest check-in           | `app/actions/event/checkins.ts`            | guest-list route/component, `CheckIn`, activity/privacy helpers          |
+| Host event settings      | `app/actions/event/settings.ts`            | `components/event/settings-page/`, `prisma/schema.prisma`                |
+| Background effects       | `lib/effects.ts`, `lib/effect-catalog.ts`  | `ParticleLayer`, `EffectsPanel`, effect search route, design docs        |
+| Dashboard                | `app/actions/event/dashboard.ts`           | `components/dashboard/`, `app/(app)/dashboard/`                          |
+| Authentication/session   | `app/actions/auth.ts`, `app/auth/`         | `lib/auth.ts`, `lib/session.ts`, `lib/session-user.ts`                   |
+| Authorization            | `lib/auth-guards.ts`, `lib/eventAccess.ts` | relevant action/route and regression tests                               |
+| Bot protection           | `lib/captcha.ts`, `lib/captcha-types.ts`   | `components/ui/CaptchaProvider.tsx`, protected action/route calls        |
+| Email templates/delivery | `emails/`, `lib/email.ts`                  | `lib/email-theme.ts`, `lib/email-settings.ts`, admin/host docs           |
+| SMS/Twilio               | `lib/sms.ts`                               | Twilio webhook, admin actions, SMS docs                                  |
+| Admin panel              | `app/(app)/admin/`                         | `app/actions/admin.ts`, config/backup/email services                     |
+| Data model               | `prisma/schema.prisma`                     | migrations, seed, generated imports, full preflight                      |
+| Uploads/backups          | upload/backup route handlers               | `lib/backup.ts`, path-validation tests, operations docs                  |
+| Background jobs          | `lib/cron-scheduler.ts`                    | reminders, backups, account deletion, PG cron locks (`lib/cron-lock.ts`) |
+| Local workflow/CI        | `scripts/`, `WORKFLOW.md`                  | Compose files, `.github/workflows/`, admin local-development docs        |
 
 ## Maintenance rules
 

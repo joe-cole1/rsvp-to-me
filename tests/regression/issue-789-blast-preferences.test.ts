@@ -28,7 +28,6 @@ vi.mock("@/lib/config", () => ({
   isChannelEnabled: async (channel: "email" | "sms") => m.enabled[channel],
 }));
 vi.mock("@/lib/crypto", () => ({ decryptConfig: (value: string | undefined) => value ?? "" }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 vi.mock("@/lib/db", () => ({
   db: {
     systemConfig: { findUnique: async () => null },

@@ -18,7 +18,6 @@ vi.mock("@/lib/config", () => ({
 }));
 vi.mock("@/lib/db", () => ({ db: { systemConfig: { findUnique: async () => null } } }));
 vi.mock("@/lib/crypto", () => ({ decryptConfig: (value: string | undefined) => value ?? "" }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 vi.mock("@/lib/worker-email", async () =>
   (await import("@/tests/helpers/worker-email-fixture")).mockWorkerEmailTransport()
 );

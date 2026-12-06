@@ -11,7 +11,10 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db", () => ({
   db: {
-    $queryRaw: m.due,
+    $queryRaw: (sql: TemplateStringsArray) =>
+      sql.join("").includes('INSERT INTO "CronLock"')
+        ? Promise.resolve([{ jobName: "process_reminders" }])
+        : m.due(),
     $executeRaw: (sql: TemplateStringsArray) =>
       sql.join("").includes("UPDATE") ? m.claim() : Promise.resolve(1),
     async $transaction(action: (client: unknown) => Promise<unknown>) {
@@ -19,11 +22,9 @@ vi.mock("@/lib/db", () => ({
     },
     notificationSchedule: { findUniqueOrThrow: m.load },
     event: { findUnique: m.event },
-    cronLock: { deleteMany: async () => {}, create: async () => {} },
     session: { deleteMany: async () => {} },
   },
 }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 vi.mock("@/lib/notifications/resolve", () => ({ recipientSelect: {}, resolveRecipients: m.rows }));
 vi.mock("@/lib/notifications/service", () => ({ deliver: m.deliver }));
 import { processReminders } from "@/lib/reminders";

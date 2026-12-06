@@ -53,9 +53,9 @@ Present the implementation plan and wait for approval before editing.
 ## 2. Synchronize local development services
 
 The Next.js dev server runs natively in WSL. Docker Compose provides only the
-Postgres and Redis services because `docker-compose.override.yml` disables the
-app service and publishes database ports locally. The local override stores
-Postgres and Redis in Docker named volumes, keeping container-owned database
+Postgres service because `docker-compose.override.yml` disables the
+app service and publishes the database port locally. The local override stores
+Postgres in a Docker named volume, keeping container-owned database
 files out of the repository.
 
 ```bash
@@ -80,7 +80,7 @@ switching branches, pulling, a dependency or environment change, a full
 preflight, or when it is unhealthy. It replaces the server already on :3000. Development data is disposable,
 but deleting Docker data remains an explicit user-approved action.
 
-To discard and recreate the disposable local database and cache:
+To discard and recreate the disposable local database:
 
 ```bash
 scripts/dev-reset.sh --confirm
@@ -129,7 +129,7 @@ runs Playwright E2E tests. Both full preflight and CI first run
 first admin uses configured-email LOGIN proof with registration closed. CI and full preflight explicitly seed the same rich
 fixtures before starting the E2E server.
 Playwright uses zero retries locally and in CI so a failed first attempt fails
-the gate. Both modes use ephemeral containers on ports 55432 and 56399 and never
+the gate. Both modes use an ephemeral PostgreSQL container on port 55432 and never
 touch the dev database.
 
 CI checks the submitted tree without formatting, lint fixes, commits, or pushes.
@@ -139,7 +139,7 @@ branch/tag selected for a manual run. Keep that default instead of overriding
 it with a PR-controlled branch name in this mixed-trigger workflow. Manual
 runs and the npm, Playwright, and Next.js caches remain enabled; GitHub scopes
 PR-created caches to that PR's merge ref. Both gates run
-`bash scripts/check-format.sh` and strict lint checks. They resolve the Redis
+`bash scripts/check-format.sh` and strict lint checks. They resolve the PostgreSQL
 image from `docker-compose.yml` through `scripts/compose-service-image.cjs`,
 without loading local environment values or the development override; update
 the deployment image there rather than adding a separate test image pin.

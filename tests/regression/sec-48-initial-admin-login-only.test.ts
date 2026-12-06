@@ -72,11 +72,6 @@ vi.mock("@/lib/auth", async (importOriginal) => ({
   isSafeRedirect: vi.fn().mockReturnValue(true),
 }));
 
-vi.mock("@/lib/redis", () => ({
-  isRedisEnabled: vi.fn().mockReturnValue(false),
-  redisSet: vi.fn(),
-}));
-
 import { GET as verifyLogin } from "@/app/auth/verify/route";
 import { GET as verifyCoHost } from "@/app/auth/verify-cohost/route";
 

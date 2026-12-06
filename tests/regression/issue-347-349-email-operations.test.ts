@@ -6,24 +6,46 @@ import { once } from "node:events";
 import nodemailer from "nodemailer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sendRenderedEmail, testEmailConfig, verifySavedSmtp } from "@/lib/email";
-import { recentEmailDiagnostics, startEmailDiagnostic } from "@/lib/email-diagnostics";
+import { recentEmailDiagnostics, startEmailDiagnostic } from "@/lib/delivery-diagnostics";
 
-// A Redis double for the diagnostics list: `ops` records each queued command.
-const { config, redis, ops, getReadyRedisClient } = vi.hoisted(() => {
-  const ops: unknown[][] = [];
-  const redis = { exec: vi.fn(), lRange: vi.fn(), multi: () => chain };
-  const chain = {
-    lPush: (...args: unknown[]) => (ops.push(["lPush", ...args]), chain),
-    lTrim: (...args: unknown[]) => (ops.push(["lTrim", ...args]), chain),
-    pExpire: (...args: unknown[]) => (ops.push(["pExpire", ...args]), chain),
-    exec: () => redis.exec(),
-  };
-  return { config: {} as Record<string, string>, redis, ops, getReadyRedisClient: vi.fn() };
-});
-const stored = () =>
-  ops.flatMap(([command, , value]) => (command === "lPush" ? [JSON.parse(value as string)] : []));
+// A PostgreSQL double for the diagnostics table: `rows` stores persisted entries.
+const { config, mockTransaction, mockExecuteRaw, mockQueryRaw, mockCreate, rows } = vi.hoisted(
+  () => {
+    const rows: Record<string, unknown>[] = [];
+    const mockExecuteRaw = vi.fn().mockResolvedValue(1);
+    const mockCreate = vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      rows.push(data);
+      return data;
+    });
+    const mockQueryRaw = vi.fn();
+    const mockTransaction = vi.fn(
+      async (
+        fn: (tx: {
+          $executeRaw: typeof mockExecuteRaw;
+          deliveryDiagnostic: { create: typeof mockCreate };
+        }) => Promise<unknown>
+      ) => fn({ $executeRaw: mockExecuteRaw, deliveryDiagnostic: { create: mockCreate } })
+    );
+    return {
+      config: {} as Record<string, string>,
+      mockTransaction,
+      mockExecuteRaw,
+      mockQueryRaw,
+      mockCreate,
+      rows,
+    };
+  }
+);
+const stored = () => rows;
 vi.mock("@/lib/config", () => ({ getSystemConfigMap: async () => config }));
-vi.mock("@/lib/redis", () => ({ getReadyRedisClient }));
+vi.mock("@/lib/db", () => ({
+  db: {
+    systemConfig: { findUnique: async () => null },
+    $transaction: mockTransaction,
+    $queryRaw: mockQueryRaw,
+    deliveryDiagnostic: { create: mockCreate },
+  },
+}));
 vi.mock("@/lib/worker-email", async () =>
   (await import("@/tests/helpers/worker-email-fixture")).mockWorkerEmailTransport()
 );
@@ -34,7 +56,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   for (const key of Object.keys(config)) delete config[key];
-  ops.length = 0;
+  rows.length = 0;
 });
 
 describe("email operations", () => {
@@ -44,7 +66,19 @@ describe("email operations", () => {
       cloudflare_worker_email_url: "https://mailer.example.com",
     });
     vi.stubEnv("CLOUDFLARE_WORKER_API_SECRET", "worker-fixture-secret");
-    getReadyRedisClient.mockReturnValue({ withCommandOptions: () => redis });
+    mockTransaction.mockImplementation(
+      async (
+        fn: (tx: {
+          $executeRaw: typeof mockExecuteRaw;
+          deliveryDiagnostic: { create: typeof mockCreate };
+        }) => Promise<unknown>
+      ) => fn({ $executeRaw: mockExecuteRaw, deliveryDiagnostic: { create: mockCreate } })
+    );
+    mockExecuteRaw.mockResolvedValue(1);
+    mockCreate.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      rows.push(data);
+      return data;
+    });
     const fetch = vi.fn().mockResolvedValue(Response.json({ ok: true }));
     vi.stubGlobal("fetch", fetch);
     await expect(
@@ -61,43 +95,43 @@ describe("email operations", () => {
       "https://mailer.example.com/send",
       expect.objectContaining({ method: "POST" })
     );
-    await vi.waitFor(() => expect(redis.exec).toHaveBeenCalledOnce());
-    // One list entry per attempt, capped at 200 rows, kept for 24 hours.
-    expect(ops.map(([command, , ...args]) => [command, ...args])).toEqual([
-      ["lPush", expect.any(String)],
-      ["lTrim", 0, 199],
-      ["pExpire", 86_400_000],
-    ]);
-    const [entry] = stored();
-    expect(entry).toEqual({
+    await vi.waitFor(() => expect(mockCreate).toHaveBeenCalledOnce());
+    // Bounded timeout transaction statements + safe diagnostic fields persisted.
+    expect(mockExecuteRaw).toHaveBeenCalledTimes(2);
+    const [raw] = stored();
+    expect(raw).toEqual({
       id: expect.any(String),
-      at: expect.any(Number),
+      at: expect.any(Date),
       elapsedMs: expect.any(Number),
+      channel: "email",
       category: "admin_test",
       provider: "cloudflare",
       outcome: "accepted",
+      reason: null,
     });
-    redis.lRange.mockResolvedValue([
-      JSON.stringify({ ...entry, raw: "private provider metadata" }),
-      JSON.stringify({ ...entry, at: Date.now() - 86_400_001 }),
-      "broken",
+    const expectedEntry = {
+      id: raw.id,
+      at: (raw.at as Date).getTime(),
+      elapsedMs: raw.elapsedMs,
+      category: "admin_test",
+      provider: "cloudflare",
+      outcome: "accepted",
+    };
+    mockQueryRaw.mockResolvedValue([
+      { ...raw, extraField: "private provider metadata" },
+      { ...raw, outcome: "invalid_outcome" },
     ]);
-    expect(await recentEmailDiagnostics()).toEqual({ available: true, entries: [entry] });
+    expect(await recentEmailDiagnostics()).toEqual({ available: true, entries: [expectedEntry] });
   });
 
   it("records a mixed provider submission as one row and reports an unavailable store", async () => {
-    getReadyRedisClient.mockReturnValue({ withCommandOptions: () => redis });
-    redis.exec.mockRejectedValue(new Error("private Redis error"));
+    mockTransaction.mockRejectedValue(new Error("private PostgreSQL error"));
     const finish = startEmailDiagnostic("event", "smtp");
     expect(() =>
       finish([{ status: "accepted" }, { status: "failed", reason: "rejected" }])
     ).not.toThrow();
-    await vi.waitFor(() => expect(redis.exec).toHaveBeenCalledOnce());
-    expect(stored()[0]).toMatchObject({
-      outcome: "partial",
-      reason: "rejected",
-    });
-    getReadyRedisClient.mockReturnValue(null);
+    await vi.waitFor(() => expect(mockTransaction).toHaveBeenCalledOnce());
+    mockQueryRaw.mockRejectedValue(new Error("db offline"));
     expect(await recentEmailDiagnostics()).toEqual({ available: false });
   });
 
@@ -117,11 +151,23 @@ describe("email operations", () => {
       })
     );
     vi.spyOn(nodemailer, "createTransport").mockReturnValueOnce(transport);
-    getReadyRedisClient.mockReturnValue({ withCommandOptions: () => redis });
+    mockTransaction.mockImplementation(
+      async (
+        fn: (tx: {
+          $executeRaw: typeof mockExecuteRaw;
+          deliveryDiagnostic: { create: typeof mockCreate };
+        }) => Promise<unknown>
+      ) => fn({ $executeRaw: mockExecuteRaw, deliveryDiagnostic: { create: mockCreate } })
+    );
+    mockExecuteRaw.mockResolvedValue(1);
+    mockCreate.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      rows.push(data);
+      return data;
+    });
     await expect(
       sendRenderedEmail({ to: "guest@example.com", subject: "subject", html: "body" })
     ).rejects.toMatchObject({ outcome: { status: "failed", reason: "rejected" } });
-    await vi.waitFor(() => expect(redis.exec).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
     expect(stored()).toMatchObject([
       { category: "host_test", provider: "cloudflare", outcome: "failed", reason: "rejected" },
       { category: "host_test", provider: "smtp", outcome: "failed", reason: "rejected" },

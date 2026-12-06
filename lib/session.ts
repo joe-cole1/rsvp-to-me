@@ -2,7 +2,6 @@ import { sealData, unsealData } from "iron-session";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import { randomUUID } from "crypto";
-import { redisSet, redisDel, isRedisEnabled } from "@/lib/redis";
 import { logSafe } from "./logger";
 
 export interface SessionData {
@@ -24,13 +23,6 @@ function getPassword(): string {
   return secret;
 }
 
-interface CachedSession {
-  id: string;
-  userId: string;
-  expiresAt: string;
-  userRole: "HOST" | "ADMIN" | "GUEST";
-}
-
 export async function getSession(): Promise<SessionData | null> {
   const cookieStore = await cookies();
   const sealed = cookieStore.get(COOKIE_NAME)?.value;
@@ -43,8 +35,7 @@ export async function getSession(): Promise<SessionData | null> {
     });
     if (!session || !session.sessionId) return null;
 
-    // PostgreSQL is the revocation and role authority. Redis can be stale after
-    // an outage or a concurrent cache fill; it must never resurrect a session.
+    // PostgreSQL is the sole session, revocation, and role authority.
     const record = await db.session.findUnique({
       where: { id: session.sessionId },
       include: { user: { select: { role: true, email: true, phone: true } } },
@@ -84,18 +75,6 @@ export async function createSession(data: Omit<SessionData, "sessionId">): Promi
     },
   });
 
-  // Store in Redis if enabled
-  if (isRedisEnabled()) {
-    const cacheKey = `session:${sessionId}`;
-    const cacheValue: CachedSession = {
-      id: sessionId,
-      userId: data.userId,
-      expiresAt: expiresAt.toISOString(),
-      userRole: data.role,
-    };
-    await redisSet(cacheKey, JSON.stringify(cacheValue), SESSION_TTL);
-  }
-
   const sealed = await sealData({ ...data, sessionId }, { password: getPassword(), ttl: TTL });
 
   const cookieStore = await cookies();
@@ -121,40 +100,13 @@ export async function destroySession(): Promise<void> {
         await db.session
           .delete({ where: { id: session.sessionId } })
           .catch(logSafe("destroySession:db-delete"));
-        if (isRedisEnabled()) {
-          await redisDel(`session:${session.sessionId}`);
-        }
       }
     } catch {}
   }
   cookieStore.delete(COOKIE_NAME);
 }
 
-/**
- * Invalidate all Redis sessions for a user (e.g. on role change)
- */
-export async function invalidateUserSessions(userId: string): Promise<void> {
-  try {
-    const userSessions = await db.session.findMany({
-      where: { userId },
-      select: { id: true },
-    });
-
-    if (isRedisEnabled()) {
-      for (const s of userSessions) {
-        await redisDel(`session:${s.id}`);
-      }
-    }
-  } catch (err) {
-    console.error("[session] Failed to invalidate sessions for user:", err);
-  }
-}
-
-/** Revoke database credentials even when Redis is unavailable. */
+/** Revoke all PostgreSQL sessions for a user. */
 export async function revokeUserSessions(userId: string): Promise<void> {
-  const sessions = await db.session.findMany({ where: { userId }, select: { id: true } });
-  // Capture keys before removing rows. Revoke authority before best-effort
-  // cache cleanup so a Redis outage cannot delay credential revocation.
   await db.session.deleteMany({ where: { userId } });
-  await Promise.all(sessions.map(({ id }) => redisDel(`session:${id}`)));
 }

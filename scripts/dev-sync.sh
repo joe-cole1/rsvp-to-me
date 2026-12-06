@@ -43,8 +43,8 @@ command -v node >/dev/null 2>&1 || { echo "✗ node not found — run: nvm insta
 
 step() { printf '\n\033[1;36m▶ %s\033[0m\n' "$*"; }
 
-step "Starting Postgres + Redis"
-docker compose up -d postgres redis
+step "Starting Postgres"
+docker compose up -d postgres
 
 wait_for_health() {
   local service="$1"
@@ -66,9 +66,8 @@ wait_for_health() {
   exit 1
 }
 
-step "Waiting for Postgres + Redis health checks"
+step "Waiting for Postgres health check"
 wait_for_health postgres
-wait_for_health redis
 
 if [ "$INSTALL_DEPS" -eq 1 ]; then
   step "Installing locked dependencies (npm ci)"

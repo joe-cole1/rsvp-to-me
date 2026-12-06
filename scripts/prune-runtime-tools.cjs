@@ -14,7 +14,6 @@ const DEFAULT_ROOTS = [
   "@prisma/adapter-pg",
   "@prisma/client",
   "bcryptjs",
-  "redis",
   "sharp",
   "iron-session",
 ];

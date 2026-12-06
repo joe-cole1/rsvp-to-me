@@ -5,35 +5,32 @@ const mocks = vi.hoisted(() => ({
   claim: vi.fn(),
   acquire: vi.fn(),
   release: vi.fn(),
-  dbLock: vi.fn(),
-  cleanup: vi.fn(),
-  unlock: vi.fn(),
   settings: vi.fn(),
   deliver: vi.fn(),
-  redis: { enabled: false },
 }));
 vi.mock("@/lib/db", () => ({
   db: {
     // #984: the site language lookup (i18n/installation.ts).
     systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     notificationSchedule: { findUniqueOrThrow: mocks.schedules },
-    $queryRaw: mocks.due,
+    $queryRaw: (sql: TemplateStringsArray, ...args: unknown[]) =>
+      sql.join("").includes('INSERT INTO "CronLock"')
+        ? mocks.acquire(sql, ...args)
+        : mocks.due(sql, ...args),
     $executeRaw: (sql: TemplateStringsArray, ...args: unknown[]) =>
-      sql.join("").includes("UPDATE") ? mocks.claim(sql, ...args) : Promise.resolve(1),
+      sql.join("").includes('DELETE FROM "CronLock"')
+        ? mocks.release(sql, ...args)
+        : sql.join("").includes("UPDATE")
+          ? mocks.claim(sql, ...args)
+          : Promise.resolve(1),
     async $transaction(action: (tx: unknown) => Promise<unknown>) {
       return action(this);
     },
     notificationSettings: { findMany: mocks.settings },
     notificationBinding: { findMany: async () => [] },
     notificationConnection: { findMany: async () => [] },
-    cronLock: { create: mocks.dbLock, deleteMany: mocks.cleanup },
     session: { deleteMany: async () => ({ count: 0 }) },
   },
-}));
-vi.mock("@/lib/redis", () => ({
-  isRedisEnabled: () => mocks.redis.enabled,
-  redisAcquireLock: mocks.acquire,
-  redisReleaseLock: mocks.release,
 }));
 vi.mock("@/lib/notifications/service", () => ({ deliver: mocks.deliver }));
 import { processReminders } from "@/lib/reminders";
@@ -77,57 +74,31 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
-  mocks.redis.enabled = false;
   mocks.due.mockResolvedValue([]);
   mocks.schedules.mockResolvedValue(schedule());
   mocks.claim.mockResolvedValue(1);
   mocks.settings.mockResolvedValue([]);
-  mocks.acquire.mockResolvedValue("owner-token");
-  mocks.dbLock.mockResolvedValue({});
-  mocks.cleanup.mockResolvedValue({ count: 0 });
-  mocks.unlock.mockResolvedValue({});
-  mocks.release.mockResolvedValue(undefined);
+  mocks.acquire.mockResolvedValue([{ jobName: "process_reminders" }]);
+  mocks.release.mockResolvedValue(1);
   mocks.deliver.mockResolvedValue({ summary: { accepted: 1 } });
 });
 afterEach(() => vi.useRealTimers());
 describe("reminder locking and occurrence consumption", () => {
   it("acquires and releases the database cron lock", async () => {
     await processReminders();
-    expect(mocks.cleanup).toHaveBeenCalled();
-    expect(mocks.dbLock).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ jobName: "process_reminders" }) })
-    );
-    expect(mocks.cleanup).toHaveBeenLastCalledWith({
-      where: {
-        jobName: "process_reminders",
-        lockedAt: expect.any(Date),
-        expireAt: expect.any(Date),
-      },
-    });
+    expect(mocks.acquire).toHaveBeenCalledTimes(1);
+    expect(mocks.release).toHaveBeenCalledTimes(1);
   });
   it("skips when the database lock is already held", async () => {
-    mocks.dbLock.mockRejectedValue(new Error("unique"));
+    mocks.acquire.mockResolvedValue([]);
     await processReminders();
     expect(mocks.schedules).not.toHaveBeenCalled();
+    expect(mocks.release).not.toHaveBeenCalled();
   });
   it("releases the database lock when preparation fails", async () => {
     mocks.due.mockRejectedValue(new Error("Query failed"));
     await expect(processReminders()).rejects.toThrow("Query failed");
-    expect(mocks.cleanup).toHaveBeenCalledTimes(2);
-  });
-  it("uses Redis locking when enabled", async () => {
-    mocks.redis.enabled = true;
-    await processReminders();
-    expect(mocks.acquire).toHaveBeenCalledWith("lock:cron:process_reminders", 600);
-    expect(mocks.release).toHaveBeenCalledWith("lock:cron:process_reminders", "owner-token");
-    expect(mocks.dbLock).not.toHaveBeenCalled();
-  });
-  it("skips when Redis lock acquisition fails", async () => {
-    mocks.redis.enabled = true;
-    mocks.acquire.mockResolvedValue(false);
-    await processReminders();
-    expect(mocks.schedules).not.toHaveBeenCalled();
-    expect(mocks.release).not.toHaveBeenCalled();
+    expect(mocks.release).toHaveBeenCalledTimes(1);
   });
   it("does not load event recipients when no occurrence is due", async () => {
     await processReminders();

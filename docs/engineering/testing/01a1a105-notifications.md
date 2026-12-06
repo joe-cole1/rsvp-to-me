@@ -1,21 +1,21 @@
 # Local notification milestone test plan — `01a1a105`
 
 Run Git, Node, npm, Prisma and tests natively in WSL. Docker Compose supplies
-Postgres and Redis. Use synthetic contacts and a loopback SMTP capture service;
+Postgres. Use synthetic contacts and a loopback SMTP capture service;
 do not send test messages through live providers or to real recipients.
 
 ## Environment and gates
 
 1. Confirm the task branch and intended diff; preserve other worktrees.
-2. Run `scripts/dev-sync.sh` to start Docker Postgres/Redis, generate Prisma,
+2. Run `scripts/dev-sync.sh` to start Docker Postgres, generate Prisma,
    apply all three additive migrations and seed baseline data. No dependency
    refresh or manifest/lockfile change is required.
 3. Use an isolated local preview database for browser fixtures. Keep sender
    configuration pointed at a local SMTP capture server; use mocked Twilio
    responses for SMS assertions. Do not import live sender credentials.
 4. Run targeted preference, authority, adapter, management and scheduler tests.
-5. Run `scripts/preflight.sh` in full. Its disposable Postgres/Redis use ports
-   55432/56399 and its app uses port 3001, separate from the local dev services.
+5. Run `scripts/preflight.sh` in full. Its disposable Postgres uses port
+   55432 and its app uses port 3001, separate from the local dev services.
    It includes migrations, production dependency audits, formatting, lint,
    coverage, integration/component tests, worker bundle/types, app build/types,
    Chromium Docker parity/smoke checks and the complete Playwright E2E suite.

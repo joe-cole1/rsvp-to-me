@@ -7,9 +7,9 @@ surface in seconds on your machine instead of minutes later on GitHub.
 
 ### `preflight.sh` — full CI parity
 
-Mirrors `.github/workflows/ci.yml` exactly. It spins up **ephemeral** Postgres/Redis
-containers (identical to CI's service containers, on non-standard ports so they never
-touch your dev database), runs the CI step list, and tears them down on exit.
+Mirrors `.github/workflows/ci.yml` exactly. It spins up an **ephemeral** Postgres
+container (identical to CI's service container, on a non-standard port so it never
+touches your dev database), runs the CI step list, and tears it down on exit.
 
 ```bash
 scripts/preflight.sh          # full parity, including Playwright E2E
@@ -48,11 +48,11 @@ and retries.
 ### `dev-sync.sh` and `dev-reset.sh` — local services
 
 Run `scripts/dev-sync.sh` after switching branches to start and health-check the
-local Postgres and Redis containers, regenerate Prisma, apply migrations, and
+local Postgres container, regenerate Prisma, apply migrations, and
 seed baseline data. Pass `--deps` after cloning or changing dependencies.
 
-`scripts/dev-reset.sh --confirm` deletes only the disposable local named volumes
-for Postgres and Redis, then recreates and reseeds them. It must never be used
+`scripts/dev-reset.sh --confirm` deletes only the disposable local named volume
+for Postgres, then recreates and reseeds it. It must never be used
 against a production deployment.
 
 ### `dev-restart.sh` — restart the dev server
@@ -143,7 +143,7 @@ the caller's responsibility in either mode.
 
 ### One-time WSL setup
 
-- **Node 22** via nvm (`nvm install 22`).
+- **Node 26** via nvm (`nvm install 26`).
 - **Docker** (Docker Desktop with WSL integration) for the ephemeral services.
 - **git push/pull**: share the Windows credential manager —
   `git config --global credential.helper "/mnt/c/Program\ Files/Git/mingw64/bin/git-credential-manager.exe"`

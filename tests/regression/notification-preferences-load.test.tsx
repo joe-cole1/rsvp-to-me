@@ -7,7 +7,6 @@ import { expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@/tests/components/render";
 import { managementFixture } from "@/tests/helpers/notification-management";
 const m = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), read: vi.fn() }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 vi.mock("@/lib/notifications/manage", () => ({ readManagement: m.read }));
 vi.mock("@/app/actions/notifications", () => ({
   getNotificationManagement: m.get,

@@ -56,7 +56,6 @@ vi.mock("@/lib/session", () => ({
   getSession: vi.fn(async () => null),
 }));
 vi.mock("@/lib/admin-promotion", () => ({ promoteInitialAdmin: vi.fn(async () => false) }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false, redisSet: vi.fn() }));
 import { verifyMagicToken, verifySignInCode } from "@/lib/auth";
 import { GET } from "@/app/auth/verify/route";
 describe.each(["action", "route", "code"] as const)("verified LOGIN language via %s", (entry) => {
