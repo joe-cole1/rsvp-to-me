@@ -20,6 +20,9 @@ Quick answers to the things hosts run into most.
 - **Anonymous polls:** the activity feed no longer shows guests who voted on a
   poll that hides voters, and write-ins there show without a name. You still
   see every entry. See [Visibility & Privacy](visibility-and-privacy.md).
+- **Account RSVP ownership:** signing in and opening your dashboard only link
+  or show unowned RSVPs, so changing your email address or phone number never
+  lets another account claim or view your existing RSVPs.
 
 ## What changes for hosts in v2.2.0?
 

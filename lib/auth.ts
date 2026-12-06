@@ -112,17 +112,14 @@ export async function linkRsvpsToUser(userId: string) {
     conditions.push({ guestPhone: phoneMatches });
   }
 
-  // Update all RSVPs that match email or phone but don't currently point to this user
+  // Link only unowned RSVPs matching this account's email or phone.
+  // Never reassign an RSVP that already belongs to another account (#1003).
   if (!db.rSVP) return;
 
   await db.rSVP.updateMany({
     where: {
-      AND: [
-        { OR: conditions },
-        {
-          OR: [{ userId: { not: userId } }, { userId: null }],
-        },
-      ],
+      userId: null,
+      OR: conditions,
     },
     data: {
       userId: userId,
