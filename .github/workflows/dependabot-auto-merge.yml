@@ -1,7 +1,9 @@
 name: Dependabot Auto-merge
 
+# GitHub blocks pull_request_target on public repositories by default. Dependabot
+# pull_request runs receive the job's explicit write permissions below.
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, edited, ready_for_review, converted_to_draft]
 
@@ -24,17 +26,19 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      # pull_request_target checks out trusted base-branch code. Never check out
-      # the PR head, install its dependencies, or execute its files in this job.
+      # pull_request defaults to the PR merge commit, so check out the base SHA
+      # explicitly. Never check out the PR head or merge ref, install its
+      # dependencies, or execute its files in this job.
       - name: Checkout trusted base
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
 
       - name: Verify trusted checkout
         env:
-          EXPECTED_SHA: ${{ github.sha }}
+          EXPECTED_SHA: ${{ github.event.pull_request.base.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
 
       - name: Select repository Node runtime
