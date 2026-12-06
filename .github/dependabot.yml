@@ -44,9 +44,6 @@ updates:
       next-toolchain:
         patterns: ["next", "eslint-config-next"]
         update-types: ["major"]
-      radix-ui:
-        patterns: ["@radix-ui/*"]
-        update-types: ["major"]
       prisma:
         patterns: ["prisma", "@prisma/*", "@libsql/*"]
         update-types: ["major"]

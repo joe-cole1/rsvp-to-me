@@ -143,6 +143,26 @@ jobs:
         run: |
           docker load --input "$RUNNER_TEMP/candidate/candidate.tar"
           docker image inspect --format '{{.Id}}' rsvp-container-qc:local
+          node - "$RUNNER_TEMP/candidate/candidate.tar" "${{ matrix.arch }}" <<'NODE'
+          const { execFileSync } = require("node:child_process");
+          const [tarPath, arch] = process.argv.slice(2);
+          const readTarJson = (entry) =>
+            JSON.parse(execFileSync("tar", ["-xOf", tarPath, entry], { encoding: "utf8" }));
+          const index = readTarJson("index.json");
+          const digest = index.manifests[0].digest.replace(/^sha256:/, "");
+          const manifest = readTarJson(`blobs/sha256/${digest}`);
+          const compressed =
+            manifest.config.size + manifest.layers.reduce((sum, layer) => sum + layer.size, 0);
+          const uncompressed = Number(
+            execFileSync("docker", ["image", "inspect", "--format", "{{.Size}}", "rsvp-container-qc:local"], {
+              encoding: "utf8",
+            }).trim()
+          );
+          const mib = (bytes) => (bytes / (1024 * 1024)).toFixed(2);
+          console.log(
+            `Candidate ${arch} OCI compressed size: ${compressed} bytes (${mib(compressed)} MiB); uncompressed: ${uncompressed} bytes (${mib(uncompressed)} MiB)`
+          );
+          NODE
 
       # Manual and Release runs block on high or critical findings; pull
       # requests report them without blocking unrelated changes.

@@ -5,6 +5,15 @@ import { buildContentSecurityPolicy } from "./lib/csp";
 const isDev = process.env.NODE_ENV === "development";
 
 const nextConfig: NextConfig = {
+  output: "standalone",
+  outputFileTracingIncludes: {
+    "/*": [
+      "./docs/**/*",
+      "./lib/effect-catalog-data/**/*",
+      // upgrade-rehearsal/action-client.cjs decodes Server Action Flight streams with Next's client runtime.
+      "./node_modules/next/dist/compiled/react-server-dom-webpack/**/*",
+    ],
+  },
   distDir: process.env.NEXT_DIST_DIR || ".next",
   async headers() {
     const disableHsts =

@@ -40,6 +40,14 @@ function assertPinnedNodeImage(image: string, minimum: string) {
   );
 }
 
+const [selectedMajor, selectedMinor, selectedPatch] = selectedNode.split(".").map(Number);
+const olderSameMajorTag =
+  selectedPatch > 0
+    ? `${selectedMajor}.${selectedMinor}.${selectedPatch - 1}`
+    : selectedMinor > 0
+      ? `${selectedMajor}.${selectedMinor - 1}.0`
+      : null;
+
 describe("Docker production image hardening", () => {
   it("pins every build stage to one exact multi-architecture Node image", () => {
     assertPinnedNodeImage(dockerfile.match(/^ARG NODE_IMAGE=(\S+)$/m)?.[1] ?? "", selectedNode);
@@ -47,22 +55,34 @@ describe("Docker production image hardening", () => {
     expect(dockerfile).not.toMatch(/^FROM\s+node:[^@\s]+\s/m);
   });
 
-  it.each(["22.23.1-alpine3.24", "22.24.0-alpine3.25", "22.99.1-alpine4.0"])(
-    "accepts supported pinned image updates: %s",
-    (tag) => {
-      expect(() =>
-        assertPinnedNodeImage(`node:${tag}@sha256:${"a".repeat(64)}`, "22.23.1")
-      ).not.toThrow();
-    }
-  );
+  it.each([
+    `${selectedNode}-alpine3.24`,
+    `${selectedMajor}.${selectedMinor}.${selectedPatch + 1}-alpine3.24`,
+    `${selectedMajor}.${selectedMinor + 1}.0-alpine3.25`,
+    `${selectedMajor}.99.1-alpine4.0`,
+  ])("accepts supported pinned image updates: %s", (tag) => {
+    expect(() =>
+      assertPinnedNodeImage(`node:${tag}@sha256:${"a".repeat(64)}`, selectedNode)
+    ).not.toThrow();
+  });
 
   it.each([
-    "node:22-alpine",
-    "node:22.24.0-alpine3.25",
-    `node:22.22.0-alpine3.24@sha256:${"a".repeat(64)}`,
-    `node:24.0.0-alpine3.24@sha256:${"a".repeat(64)}`,
+    `node:${selectedMajor}-alpine`,
+    `node:${selectedNode}-alpine3.24`,
+    ...(olderSameMajorTag ? [`node:${olderSameMajorTag}-alpine3.24@sha256:${"a".repeat(64)}`] : []),
+    `node:${selectedMajor - 2}.0.0-alpine3.24@sha256:${"a".repeat(64)}`,
+    `node:${selectedMajor + 2}.0.0-alpine3.24@sha256:${"a".repeat(64)}`,
   ])("rejects unpinned or unsupported runtimes: %s", (image) => {
-    expect(() => assertPinnedNodeImage(image, "22.23.1")).toThrow();
+    expect(() => assertPinnedNodeImage(image, selectedNode)).toThrow();
+  });
+
+  it("rejects an image patch below the required minimum", () => {
+    expect(() =>
+      assertPinnedNodeImage(
+        `node:${selectedMajor}.0.0-alpine3.24@sha256:${"a".repeat(64)}`,
+        `${selectedMajor}.0.1`
+      )
+    ).toThrow();
   });
 
   it("drops the final application to the fixed non-root account", () => {
@@ -89,20 +109,26 @@ describe("Docker production image hardening", () => {
     expect(dockerfile).toMatch(/REDIS_URL=redis:\/\/build-placeholder/);
   });
 
-  it("ships production dependencies instead of the build/test dependency tree", () => {
+  it("ships Next.js standalone output with a pruned tools tree instead of build dependencies", () => {
     expect(dockerfile).toContain("FROM ${NODE_IMAGE} AS prod-deps");
     expect(dockerfile).toContain("npm ci --omit=dev");
+    expect(dockerfile).toContain("node scripts/prune-runtime-tools.cjs");
     expect(runner).toContain("COPY --from=prod-deps /app/node_modules ./node_modules");
+    expect(runner).toContain("COPY --from=builder /app/.next/standalone ./");
+    expect(runner).toContain("COPY --from=builder /app/.next/static ./.next/static");
     expect(runner).not.toContain("COPY --from=builder /app/node_modules ./node_modules");
+    expect(runner).not.toMatch(/COPY\s+--from=builder\s+\/app\/\.next\s+\.\/\.next/);
+    expect(runner).not.toContain(".next/cache ./");
+    expect(runner).toMatch(/^ENV HOSTNAME=0\.0\.0\.0$/m);
   });
 
-  it("deploys migrations once and execs the long-running process", () => {
+  it("deploys migrations once and execs the standalone server", () => {
     const command = runner.match(/^CMD \[.*$/m)?.[0] ?? "";
     expect(command).toContain("node scripts/migrate-db.js");
     expect(command).not.toContain("prisma migrate deploy");
     expect(command).toContain("./node_modules/.bin/tsx scripts/migrate-config-secrets.ts");
     expect(command).toContain("./node_modules/.bin/tsx prisma/seed.ts");
-    expect(command).toContain("exec ./node_modules/.bin/next start");
+    expect(command).toContain("exec node server.js");
   });
 
   it("upgrades Alpine packages and ships no package manager (#978)", () => {
