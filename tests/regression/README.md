@@ -239,6 +239,13 @@ Task `42bb7798`, follow-up to #938:
   patch/minor eligibility, exact project file bounds, native merge protections,
   stale-head and API failures, owned enrollment revocation, and the trusted-base
   workflow boundary. Majors, Actions, forks, and edited PRs remain manual.
+  Task `ddb80766` moved the workflow to `pull_request` with an explicit
+  base-SHA checkout.
+- [`pull-request-target-policy.test.ts`](pull-request-target-policy.test.ts)
+  (`ddb80766`) — GitHub's default Actions policy blocks `pull_request_target`
+  on public repositories, so the auto-merge workflow failed at startup on every
+  PR into `main` and never enrolled Dependabot updates. No workflow may use
+  that trigger.
 - `dependabot-update-groups.test.ts`: parses the actual Dependabot configuration
   and requires complementary update types for routine and package-family groups.
   All six family cases fail without explicit major-only scopes, reproducing the

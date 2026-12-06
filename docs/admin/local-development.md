@@ -75,8 +75,14 @@ Keep repository auto-merge enabled and retain the `main` ruleset's required
 `ci` and `Container QC` checks, CodeQL security gate,
 and up-to-date branch requirement. The workflow refuses enrollment when those
 protections are missing. It uses the built-in workflow token and no custom
-secrets or administrator bypass. Its privileged job runs trusted base-branch
-code without installing dependencies or executing PR code.
+secrets or administrator bypass. It runs on `pull_request` because GitHub
+blocks `pull_request_target` on public repositories by default; Dependabot runs
+receive only the job's explicit `contents` and `pull-requests` write
+permissions. Its privileged job checks out and verifies the PR's base-branch
+SHA, never the PR head or merge commit, and runs that trusted code without
+installing dependencies or executing PR code. GitHub does not start
+`pull_request` runs while a PR has merge conflicts; such PRs cannot merge, and
+the next run after Dependabot rebases evaluates them again.
 
 The workflow evaluates PRs when opened, reopened, updated, edited, or moved
 between draft and ready. A newer head is evaluated by its own run. If a PR

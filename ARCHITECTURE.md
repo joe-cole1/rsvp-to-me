@@ -545,7 +545,9 @@ metadata action's implicit `latest` behavior is disabled. Release-note drafts
 live in `.github/release-notes/` and do not publish releases by themselves.
 
 `.github/workflows/dependabot-auto-merge.yml` is the sole automatic dependency
-merge entry point. It runs trusted base-branch code with scoped repository write
+merge entry point. It uses `pull_request` (GitHub blocks `pull_request_target`
+on public repositories by default), explicitly checks out and verifies the PR's
+base SHA, runs that trusted code with scoped repository write
 permissions, verifies pinned Dependabot metadata, and delegates eligibility and
 head-bound enrollment/ready merging to `scripts/dependabot-auto-merge.cjs`. It executes no PR
 code or dependency installs. GitHub's required CI/container/CodeQL rules and

@@ -522,9 +522,9 @@ describe("privileged Dependabot workflow boundary", () => {
         }
       >;
     };
-    expect(Object.keys(workflow.on)).toEqual(["pull_request_target"]);
-    expect(workflow.on.pull_request_target.branches).toEqual(["main"]);
-    expect(workflow.on.pull_request_target.types).toEqual(
+    expect(Object.keys(workflow.on)).toEqual(["pull_request"]);
+    expect(workflow.on.pull_request.branches).toEqual(["main"]);
+    expect(workflow.on.pull_request.types).toEqual(
       expect.arrayContaining([
         "opened",
         "reopened",
@@ -540,8 +540,13 @@ describe("privileged Dependabot workflow boundary", () => {
     expect(job.if).toContain("github.event.pull_request.head.repo.full_name == github.repository");
     expect(job.permissions).toEqual({ contents: "write", "pull-requests": "write" });
     const checkout = job.steps.find((step) => step.uses?.startsWith("actions/checkout@"))!;
-    expect(checkout.with?.ref).toBeUndefined();
+    // pull_request defaults to the PR merge commit; only the base SHA is trusted.
+    const baseSha = "${{ github.event.pull_request.base.sha }}";
+    expect(checkout.with?.ref).toBe(baseSha);
     expect(checkout.with?.["persist-credentials"]).toBe(false);
+    const verify = job.steps.find((step) => step.env?.EXPECTED_SHA)!;
+    expect(verify.env?.EXPECTED_SHA).toBe(baseSha);
+    expect(verify.run).toContain("git rev-parse HEAD");
     const node = job.steps.find((step) => step.uses?.startsWith("actions/setup-node@"))!;
     expect(node.with?.["node-version-file"]).toBe(".nvmrc");
     for (const step of job.steps.filter((step) => step.uses)) {
