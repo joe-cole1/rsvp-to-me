@@ -15,16 +15,17 @@ This guide explains how to safely pull new versions of **RSVP to Me**, perform d
 ## Table of Contents
 
 1. [How Updates Work](#how-updates-work)
-2. [v2.2.0 release](#v220-release)
-3. [v2.1.0 release](#v210-release)
-4. [v2.0.0 release](#v200-release)
-5. [Before You Upgrade — Back Up Your Data](#before-you-upgrade--back-up-your-data)
-6. [Checking the Current Version](#checking-the-current-version)
-7. [Performing the Upgrade](#performing-the-upgrade)
-8. [Database Migrations](#database-migrations)
-9. [Verifying the Upgrade](#verifying-the-upgrade)
-10. [Rolling Back](#rolling-back)
-11. [Setting Up Automatic Backups](#setting-up-automatic-backups)
+2. [v2.2.1 release](#v221-release)
+3. [v2.2.0 release](#v220-release)
+4. [v2.1.0 release](#v210-release)
+5. [v2.0.0 release](#v200-release)
+6. [Before You Upgrade — Back Up Your Data](#before-you-upgrade--back-up-your-data)
+7. [Checking the Current Version](#checking-the-current-version)
+8. [Performing the Upgrade](#performing-the-upgrade)
+9. [Database Migrations](#database-migrations)
+10. [Verifying the Upgrade](#verifying-the-upgrade)
+11. [Rolling Back](#rolling-back)
+12. [Setting Up Automatic Backups](#setting-up-automatic-backups)
 
 ---
 
@@ -95,6 +96,23 @@ To enforce the same restriction before the workflow starts, configure **Settings
 and the `release` event. Keep CI and Container QC outside that publishing policy.
 Merging this change does not create or modify that setting. See [GitHub's policy
 guide](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution).
+
+---
+
+## v2.2.1 release
+
+v2.2.1 is a security and correctness patch from the v2.2.0 QC audit (#977).
+
+- **Migrations:** two run automatically at startup:
+  [Poll Activity Links](#poll-activity-links-980) (additive column) and
+  [RSVP Foreign Keys](#rsvp-foreign-keys-for-poll-votes-and-potluck-claims-982)
+  (also deletes votes and claims left by deleted RSVPs).
+- **Environment & worker:** no new environment variables and no Cloudflare
+  email worker redeployment.
+- **Container commands:** the image has no npm or npx. See
+  [Commands inside the app container](#commands-inside-the-app-container).
+- **Rollback:** see [Rolling back v2.2.1 to v2.2.0](#rolling-back-v221-to-v220).
+  From v2.1.1 or earlier, also read the [v2.2.0 release](#v220-release) notes.
 
 ---
 
@@ -993,7 +1011,7 @@ docker image inspect --format '{{json .RepoDigests}}' "$image_id"
 ### Step 1: Read the Release Notes
 
 Check the [Releases Page](https://github.com/joe-cole1/rsvp-to-me/releases) for breaking changes, required `.env` variables, or custom instructions.
-For v2.2.0 from v2.1.1, there are no breaking configuration changes; if you send email through a Cloudflare Worker, check its URL against the stricter [v2.2.0 rules](#v220-release). If upgrading from v1.5.0, work through the [v2.0.0 breaking-change checklist](#breaking-change-checklist) first.
+For v2.2.1 from v2.2.0, there are no configuration changes; update any scripts that run `npm` or `npx` inside the app container (see [Commands inside the app container](#commands-inside-the-app-container)). For v2.2.0 from v2.1.1, there are no breaking configuration changes; if you send email through a Cloudflare Worker, check its URL against the stricter [v2.2.0 rules](#v220-release). If upgrading from v1.5.0, work through the [v2.0.0 breaking-change checklist](#breaking-change-checklist) first.
 
 > **Upgrading from a version with default database passwords:** the compose files no longer ship fallback passwords for `POSTGRES_PASSWORD` / `REDIS_PASSWORD` — both must now be set in `.env` or the stack refuses to start. If your existing installation ever ran **without** these variables set, PostgreSQL initialized its data volume with the old built-in default (`postgres_password_here`). Set `POSTGRES_PASSWORD` to that existing value first so the app can still connect, then rotate it to a strong password with: `docker compose -f docker-compose.release.yml exec postgres psql -U postgres -c "ALTER USER postgres WITH PASSWORD 'new-strong-password';"` and update `.env` to match before restarting. Redis reads its password from the compose command on every start, so `REDIS_PASSWORD` can simply be set to a new strong value. The old compose files also published PostgreSQL on host port `5432`; that mapping has been removed, so external tools must now go through `docker compose -f docker-compose.release.yml exec postgres ...` instead of connecting to `localhost:5432` — or use a loopback-only override / shared Docker network as described in the [Installation Guide's "Connecting Database Tools" section](./installation.md#connecting-database-tools).
 
@@ -1003,12 +1021,12 @@ Follow [Method 1](#method-1-pg_dump-via-the-postgres-container-recommended) and 
 
 ### Step 3: Pull the New Image
 
-For v2.2.0, edit only the app image in the Compose file used by your deployment:
+For v2.2.1, edit only the app image in the Compose file used by your deployment:
 
 ```yaml
 services:
   app:
-    image: ghcr.io/joe-cole1/rsvp-to-me:2.2.0
+    image: ghcr.io/joe-cole1/rsvp-to-me:2.2.1
 ```
 
 Wait for the published release's image build to succeed, then pull only the app.
@@ -1030,11 +1048,11 @@ docker compose -f docker-compose.release.yml logs --tail=100 app
 ```
 
 The app will briefly be unavailable while startup checks, migrations, and
-seeding finish. Upgrading from v2.1.1 to v2.2.0 applies three migrations (one
-new column, one index-only and one data-only) and verifies saved v2 credentials
-(`0 converted, ... verified; v2 ready.`). Upgrading from v2.0.0 applies six
-migrations; upgrading directly from v1.5.0 applies all eighteen migrations and
-converts saved credentials. See [What runs at startup](#what-runs-at-startup).
+seeding finish. Upgrading from v2.2.0 to v2.2.1 applies two migrations (one new
+column and the vote and claim foreign keys) and verifies saved v2 credentials
+(`0 converted, ... verified; v2 ready.`). Upgrading from v2.1.1 applies five
+migrations, from v2.0.0 eight; upgrading directly from v1.5.0 applies all
+twenty migrations and converts saved credentials. See [What runs at startup](#what-runs-at-startup).
 Measure readiness with the health check instead of assuming a fixed downtime.
 
 The image automatically repairs ownership in the mapped `./data/uploads` and

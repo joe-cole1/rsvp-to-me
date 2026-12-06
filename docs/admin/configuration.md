@@ -495,8 +495,12 @@ read.
 
 This guarantee covers the request, background-error and language log lines
 above. The database backup (`[backup]`), scheduler (`[cron-scheduler]`) and
-Redis connection (`[redis]`) messages still print raw errors, and Next.js's own
-console output is outside the app's control, so keep treating logs as private.
+Redis connection (`[redis]`) messages still print raw errors by design. Until a
+later release, so do SMS configuration and test sends (`[sms]`), manual backups
+and welcome emails from the admin panel (`[admin]`), startup and shutdown
+(`[instrumentation]`), session invalidation (`[session]`), and sign-in
+configuration and magic-link delivery (`[auth]`). Next.js's own console output
+is outside the app's control, so keep treating logs as private.
 
 ```json
 {

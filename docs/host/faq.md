@@ -12,6 +12,15 @@ Quick answers to the things hosts run into most.
 
 ---
 
+## What changes for hosts in v2.2.1?
+
+- **Who can take part:** calendar downloads, votes, write-ins, potluck claims
+  and comments follow the same access rules as your event page. See
+  [Polls, Potluck & Comments](polls-potluck-comments.md).
+- **Anonymous polls:** the activity feed no longer shows guests who voted on a
+  poll that hides voters, and write-ins there show without a name. You still
+  see every entry. See [Visibility & Privacy](visibility-and-privacy.md).
+
 ## What changes for hosts in v2.2.0?
 
 - **Event language:** choose **Event Settings → Language** to set the language
