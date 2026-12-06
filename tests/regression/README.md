@@ -66,6 +66,17 @@ also excludes generated fixture tests.
 
 ## Index
 
+- [#1003 cross-account RSVP ownership & dashboard guard](issue-1003-rsvp-cross-account-guard.test.ts)
+  (and PostgreSQL integration
+  [`issue-1003-rsvp-cross-account-guard.integration.ts`](issue-1003-rsvp-cross-account-guard.integration.ts),
+  loaded by `tests/integration/lib/rsvp-cross-account-guard.test.ts`) —
+  `linkRsvpsToUser()` matched `{ userId: { not: userId } }` and
+  `getDashboardInvites()` matched `guestEmail`/`guestPhone` without
+  `userId: null`, letting another account with a recycled (`EMAIL_CHANGE` /
+  `PHONE_CHANGE`) or secondary dual-contact RSVP address reassign an owned
+  RSVP or receive its `editToken` on `/dashboard`. Both paths now restrict
+  contact matching to `userId: null`, while still linking and displaying
+  unowned matching RSVPs. Task `62154a19`.
 - [#952 poll privacy](issue-952-poll-privacy.test.ts) — serialized voter/creator
   names and poll activity respect voter and guest-list privacy, preserving own
   votes, totals, host access, and input data.

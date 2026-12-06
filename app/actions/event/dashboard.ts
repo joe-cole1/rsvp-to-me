@@ -126,8 +126,8 @@ export async function getDashboardInvites(): Promise<DashboardInvite[]> {
     where: {
       OR: [
         { userId: session.userId },
-        ...(userEmails.length > 0 ? [{ guestEmail: { in: userEmails } }] : []),
-        ...(userPhone ? [{ guestPhone: userPhone }] : []),
+        ...(userEmails.length > 0 ? [{ userId: null, guestEmail: { in: userEmails } }] : []),
+        ...(userPhone ? [{ userId: null, guestPhone: userPhone }] : []),
       ],
       // Exclude events they host themselves or events that have RSVPs disabled
       event: {

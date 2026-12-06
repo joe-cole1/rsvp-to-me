@@ -322,7 +322,7 @@ describe("getDashboardInvites", () => {
     expect(result).toEqual([]);
   });
 
-  it("queries RSVPs by guestEmail matching session email", async () => {
+  it("queries unowned RSVPs by guestEmail matching session email", async () => {
     asUser();
     mockUserFindUnique.mockResolvedValue({ id: USER_ID, email: "user@example.com", phone: null });
     mockRsvpFindMany.mockResolvedValue([]);
@@ -331,7 +331,26 @@ describe("getDashboardInvites", () => {
     expect(mockRsvpFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          OR: [{ userId: USER_ID }, { guestEmail: { in: ["user@example.com"] } }],
+          OR: [{ userId: USER_ID }, { userId: null, guestEmail: { in: ["user@example.com"] } }],
+        }),
+      })
+    );
+  });
+
+  it("queries unowned RSVPs by normalized guestPhone matching session phone", async () => {
+    asUser();
+    mockUserFindUnique.mockResolvedValue({
+      id: USER_ID,
+      email: null,
+      phone: " (555) 123-4567 ",
+    });
+    mockRsvpFindMany.mockResolvedValue([]);
+
+    await getDashboardInvites();
+    expect(mockRsvpFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: [{ userId: USER_ID }, { userId: null, guestPhone: "5551234567" }],
         }),
       })
     );
