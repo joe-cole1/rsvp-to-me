@@ -12,7 +12,7 @@ export type GateEvent = {
   id: string;
   visibility: string;
   passwordHash: string | null;
-  rsvpEnabled?: boolean;
+  rsvpEnabled: boolean;
   hostId: string;
   coHosts: { userId: string }[];
 };
@@ -85,7 +85,7 @@ export async function resolveEventAccess(
   const unlockedCookie = (await cookies()).get(`rsvp-unlocked-${slug}`)?.value;
   const isUnlocked = unlockedCookie === getUnlockSignature(slug, event.passwordHash);
 
-  const rsvpEnabled = event.rsvpEnabled !== false;
+  const rsvpEnabled = event.rsvpEnabled;
 
   // A URL token that maps to a real RSVP lets INVITED guests through.
   // Disabled when RSVPs are turned off so dormant RSVPs cannot bypass a PRIVATE gate.
@@ -139,4 +139,24 @@ export async function resolveEventAccess(
     loggedInUserRsvp,
     decision,
   };
+}
+
+/** The event fields `canGuestParticipate` reads. */
+export type ParticipationEvent = GateEvent & { slug: string; status: string };
+
+/**
+ * #979: the one rule for a guest action that adds participation (a vote, a
+ * write-in option, a potluck claim, a comment). The event must be published and
+ * the viewer must pass the same visibility/password gate as the event page, so
+ * an RSVP identity never replaces it. Info-only events ignore dormant RSVP
+ * tokens inside `resolveEventAccess`. Callers let hosts and co-hosts through
+ * before asking. Removing one's own vote or claim is deliberately not gated
+ * here (see `findOwnedRsvpIds` in `app/actions/event/shared.ts`).
+ */
+export async function canGuestParticipate(
+  event: ParticipationEvent,
+  { token }: { token?: string }
+): Promise<boolean> {
+  if (event.status !== "PUBLISHED") return false;
+  return (await resolveEventAccess(event, event.slug, { token })).decision === "granted";
 }

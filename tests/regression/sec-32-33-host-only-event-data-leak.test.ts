@@ -42,9 +42,18 @@ function sampleEvent(guestListVis: string) {
       { type: "check_in_undo", detail: "undid check-in for Alice" },
       { type: "walk_in", detail: "added and checked in Bob" },
       { type: "event_date", detail: "changed the date" },
-    ],
+    ].map((row, index) => ({
+      id: `activity-${index}`,
+      actorName: "Hank Host",
+      createdAt: ACTIVITY_AT,
+      pollId: null,
+      poll: null,
+      ...row,
+    })),
   };
 }
+
+const ACTIVITY_AT = new Date("2026-07-01T12:00:00Z");
 
 const anonymousViewer: GuestListViewer = {
   isHost: false,
@@ -86,7 +95,15 @@ describe("SEC-32: stripHostOnlyEventData scrubs the non-host RSC payload", () =>
 
   it("strips host-only attendance activity for non-host viewers", () => {
     const out = stripHostOnlyEventData(sampleEvent("ALL"), anonymousViewer);
-    expect(out.activityEvents).toEqual([{ type: "event_date", detail: "changed the date" }]);
+    expect(out.activityEvents).toEqual([
+      {
+        id: "activity-3",
+        type: "event_date",
+        actorName: "Hank Host",
+        detail: "changed the date",
+        createdAt: ACTIVITY_AT,
+      },
+    ]);
   });
 });
 

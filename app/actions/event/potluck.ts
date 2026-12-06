@@ -8,8 +8,14 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
-import { assertHostOrCohost, findApprovedGuestByToken, isHostOrCohost } from "./shared";
+import {
+  assertHostOrCohost,
+  findApprovedGuestByToken,
+  findOwnedRsvpIds,
+  isHostOrCohost,
+} from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
+import { canGuestParticipate } from "@/lib/eventAccess";
 
 // ── Potluck ───────────────────────────────────────────────────────────────────
 
@@ -54,7 +60,11 @@ export async function claimPotluckItem(
       claims: true,
       event: {
         select: {
+          id: true,
           slug: true,
+          status: true,
+          visibility: true,
+          passwordHash: true,
           rsvpEnabled: true,
           hostId: true,
           coHosts: { select: { userId: true } },
@@ -73,6 +83,10 @@ export async function claimPotluckItem(
   const session = await getSession();
   let rsvpId: string | null = null;
   if (!isHostOrCohost(session, item.event)) {
+    // #979: a published event and the page's access gate come first.
+    if (!(await canGuestParticipate(item.event, { token: guestEditToken }))) {
+      return { success: false, error: await eventActionMessage("forbidden") };
+    }
     const rsvp = await findApprovedGuestByToken(guestEditToken, item.eventId);
     if (!rsvp) {
       return { success: false, error: await eventActionMessage("claimRsvpRequired") };
@@ -125,7 +139,9 @@ export async function unclaimPotluckItem(itemId: string, claimId: string, guestE
     where: { id: itemId },
     include: {
       claims: true,
-      event: { select: { hostId: true, slug: true, coHosts: { select: { userId: true } } } },
+      event: {
+        select: { hostId: true, slug: true, status: true, coHosts: { select: { userId: true } } },
+      },
     },
   });
   if (!item) return { success: false, error: await eventActionMessage("itemNotFound") };
@@ -135,8 +151,20 @@ export async function unclaimPotluckItem(itemId: string, claimId: string, guestE
   const claim = item.claims.find((entry) => entry.id === claimId);
   if (!claim) return { success: false, error: await eventActionMessage("claimNotFound") };
   if (!isHostOrCohost(session, item.event)) {
-    const rsvp = await findApprovedGuestByToken(guestEditToken, item.eventId);
-    if (!rsvp || claim.rsvpId !== rsvp.id) {
+    // #979 owner cleanup: releasing your own claim needs only proof that you
+    // own it (its RSVP's edit token or linked account, or the claiming account),
+    // not publication or the access gate. DELETED events refuse.
+    if (item.event.status === "DELETED") {
+      return { success: false, error: await eventActionMessage("forbidden") };
+    }
+    const { rsvpIds } = await findOwnedRsvpIds(item.eventId, {
+      editToken: guestEditToken,
+      userId: session?.userId,
+    });
+    const ownsClaim =
+      (!!claim.rsvpId && rsvpIds.includes(claim.rsvpId)) ||
+      (!!claim.userId && claim.userId === session?.userId);
+    if (!ownsClaim) {
       return { success: false, error: await eventActionMessage("unclaimRsvpRequired") };
     }
   }

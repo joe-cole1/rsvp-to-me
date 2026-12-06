@@ -11,6 +11,8 @@ const CURRENT_LEVEL: LogLevel = (process.env.LOG_LEVEL as LogLevel) || "info";
 
 function maskPII(obj: unknown): unknown {
   if (!obj || typeof obj !== "object") return obj;
+  // Arrays (such as stack frames) stay arrays instead of becoming index-keyed objects.
+  if (Array.isArray(obj)) return obj.map(maskPII);
 
   const masked = { ...(obj as Record<string, unknown>) };
   const keysToMask = [
@@ -73,6 +75,50 @@ export const logger = {
   error: (message: string, meta?: unknown) => log("error", message, meta),
 };
 
+/** The parts of a caught error that are safe to write to a log line. */
+export interface SafeErrorFields {
+  /** The error's class name (`TypeError`), or `typeof` for non-Error values. */
+  error: string;
+  /** Next.js's digest, which matches the line Next.js prints for the same error. */
+  digest?: string;
+  /** Up to {@link MAX_ERROR_FRAMES} `at …` stack frames. */
+  frames?: string[];
+}
+
+const MAX_ERROR_FRAMES = 10;
+const STACK_FRAME = /^\s+at /;
+
+/**
+ * #981: an error's message, and the first line of its stack that repeats it,
+ * can carry personal data (an email address, a phone number, a token), so log
+ * lines record only the error's name, its Next.js digest and its stack frames.
+ * Every application log site that reports a caught error uses this.
+ */
+export function safeErrorFields(error: unknown): SafeErrorFields {
+  const fields: SafeErrorFields = { error: error instanceof Error ? error.name : typeof error };
+  if (typeof error === "object" && error !== null && "digest" in error) {
+    const digest = (error as { digest: unknown }).digest;
+    if (digest !== undefined && digest !== null) fields.digest = String(digest);
+  }
+  if (error instanceof Error && typeof error.stack === "string") {
+    // Skip the header (`Name: message`, which may span lines) before reading
+    // frames, so a message line shaped like a frame is never kept.
+    const stack = error.stack;
+    const messageAt = error.message ? stack.indexOf(error.message) : -1;
+    const rest =
+      messageAt >= 0
+        ? stack.slice(messageAt + error.message.length)
+        : stack.slice(stack.indexOf("\n") + 1 || stack.length);
+    const frames = rest
+      .split("\n")
+      .filter((line) => STACK_FRAME.test(line))
+      .slice(0, MAX_ERROR_FRAMES)
+      .map((line) => line.trim());
+    if (frames.length > 0) fields.frames = frames;
+  }
+  return fields;
+}
+
 /**
  * L-4: shared rejection handler for fire-and-forget promises whose failures
  * must never break the main flow (activity logging, best-effort notification
@@ -83,9 +129,7 @@ export const logger = {
  */
 export function logSafe(context: string) {
   return (err: unknown): null => {
-    log("warn", `Swallowed non-critical error in ${context}`, {
-      error: err instanceof Error ? "Error" : typeof err,
-    });
+    log("warn", `Swallowed non-critical error in ${context}`, safeErrorFields(err));
     return null;
   };
 }

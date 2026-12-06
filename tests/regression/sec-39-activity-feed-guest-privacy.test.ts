@@ -44,7 +44,13 @@ function eventPayload(guestListVis: GuestListVisibility) {
       { type: "check_in_undo", actorName: "Host", detail: "undid Erin Hidden check-in" },
       { type: "walk_in", actorName: "Host", detail: "added Frank Hidden as a walk-in" },
       { type: "event_date", actorName: "Host", detail: "changed the event date" },
-    ],
+    ].map((row, index) => ({
+      id: `activity-${index}`,
+      createdAt: new Date("2026-07-01T12:00:00Z"),
+      pollId: null,
+      poll: null,
+      ...row,
+    })),
   };
 }
 

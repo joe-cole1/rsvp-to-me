@@ -74,6 +74,8 @@ const getEventPageData = cache((slug: string) =>
         // Comment bodies already come from Comment. Never serialize their
         // duplicate activity previews, which can outlive a moderated comment.
         where: { type: { not: "comment_new" } },
+        // #980: the poll's current anonymity decides what guests see.
+        include: { poll: { select: { hideVoters: true } } },
         orderBy: { createdAt: "desc" },
         take: 100,
       },

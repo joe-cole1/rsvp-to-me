@@ -105,6 +105,12 @@ Privacy and password protection cover the **whole event**, not just the main pag
 - The **guest list** page.
 - The **RSVP form** (nobody can respond without being let in).
 - The **Add to Calendar** (`.ics`) download link used in your invite emails.
+  Cancelling an event also turns this link off, just like the event page.
+- **Polls, potluck and comments.** Voting, suggesting a poll option, claiming a
+  potluck item and commenting all need a published event and the same access
+  as the page. An RSVP link does not get a guest past a password or into a
+  cancelled event. Guests can still remove their own votes and claims (see
+  [Polls, Potluck & Comments](polls-potluck-comments.md)).
 
 Link previews follow the same privacy boundary. Published Public and Unlisted events can show their title, description, date, cover, and theme when their link is shared to social or messaging apps. Private, password-protected, draft, cancelled, or deleted events expose only a generic event-invitation preview. Unlisted previews work for people who receive the direct link, but remain excluded from search indexing.
 
@@ -113,7 +119,7 @@ start time is still in the future and which have no password. It respects your
 Going count setting, including **Hidden** and **3+**; events with restricted
 guest lists or info-only events (**Collect RSVPs** off) show no attendance count there. Only approved Going RSVPs count.
 
-A visitor gets through only if they are a host or co-host, an invited guest opening their personal link, or someone who has already entered the password. Everyone else is turned away consistently across all of these — so a Private event's details, guest list, and calendar file can't be pulled up by guessing the address.
+A visitor gets through only if they are a host or co-host, an invited guest opening their personal link, a signed-in guest who has already RSVP'd, or someone who has already entered the password. When **Collect RSVPs** is off, earlier RSVP links and RSVPs no longer let anyone into a Private event. Everyone else is turned away consistently across all of these — so a Private event's details, guest list, and calendar file can't be pulled up by guessing the address.
 
 ---
 

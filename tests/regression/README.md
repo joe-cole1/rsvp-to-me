@@ -104,6 +104,33 @@ also excludes generated fixture tests.
   last accepted value, including when saves finish out of order, and shows the
   reason under the control. Covers a switch in Display options and RSVP options
   and both display names in Hosts. Task `c42f9118`.
+- [#979 event access consistency](issue-979-event-access-consistency.test.ts) —
+  each guest entry point kept its own copy of the event-page gate. The calendar
+  file did not select `rsvpEnabled` (dormant RSVPs on a Private info-only event
+  still downloaded it) and served cancelled events; RSVP-required votes,
+  write-ins and potluck claims skipped publication and the gate. One
+  `canGuestParticipate` rule now covers them, checked across private,
+  password-protected, cancelled and info-only events for token holders, signed-in
+  guests, ordinary guests, hosts and co-hosts. Removing your own vote or claim
+  needs only ownership proof on any non-deleted event. Task `32b5bc8b`.
+- [#980 poll activity anonymity](issue-980-poll-activity-anonymity.test.ts) —
+  poll activity rows had no link to their poll, so the feeds filtered them only
+  by guest-list visibility: votes logged before a poll was switched to hidden
+  voters stayed visible, anonymous write-ins kept their author, and a retraction
+  was logged under the submitted name even when nothing was removed. Rows now
+  carry a nullable `pollId` and both feeds apply `projectActivityForViewer`
+  against the poll's current setting. Drives the real actions, event page and
+  dashboard, and checks the serialized feeds for mixed polls, both toggle
+  directions, legacy and deleted-poll rows, empty and spoofed retractions.
+  Task `32b5bc8b`.
+- [#981 raw error logs](issue-981-raw-error-logs.test.ts) — a failing API route
+  printed its raw error after the request ID to keep the stack, and the site and
+  event language lookups printed theirs on fallback, so error messages holding
+  an email address, a phone number or a token reached the logs despite the
+  v2.2.0 promise. `safeErrorFields` now keeps only the name, the digest and up
+  to 10 stack frames, never the message or the stack's first line, for request
+  lines, `logSafe` and the language fallbacks. Captures every console channel
+  and checks that request ID, route, status and frames remain. Task `32b5bc8b`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and

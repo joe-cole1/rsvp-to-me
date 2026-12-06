@@ -1085,6 +1085,18 @@ start on the migrated database (`prisma migrate deploy` reports no pending
 migrations). The removed rows belonged to RSVPs that were already deleted; only
 the pre-upgrade backup holds them.
 
+### Poll Activity Links (#980)
+
+The `20261205232329_activity_event_poll_id` migration is additive: it adds a
+nullable `ActivityEvent.pollId` column with an index, set to null when the poll
+is deleted. Existing activity is not backfilled. Older poll vote, retraction and
+write-in entries can't be traced to their poll, so other guests no longer see
+who made them; hosts still see every entry. No environment variable is
+required.
+
+Rolling back to an earlier version needs no database change: earlier images
+start on the migrated database and ignore the column.
+
 ### If a Migration Fails
 
 If a migration fails on startup:

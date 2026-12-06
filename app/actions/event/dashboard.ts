@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
-import { canViewActivity } from "@/lib/guestList";
+import { projectActivityForViewer } from "@/lib/guestList";
 import { getSession } from "@/lib/session";
 import { assertHostOrCohost } from "./shared";
 import type { DashboardEvent, DashboardInvite, DashboardActivity } from "./types";
@@ -266,20 +266,32 @@ export async function getDashboardActivity(eventIds: string[]): Promise<Dashboar
           slug: true,
         },
       },
+      // #980: the poll's current anonymity decides what guests see.
+      poll: { select: { hideVoters: true } },
     },
     orderBy: {
       createdAt: "desc",
     },
   });
-  return activities.filter((activity) => {
+  return activities.flatMap((activity) => {
     const event = authorised.find((candidate) => candidate.id === activity.eventId)!;
-    return canViewActivity(activity.type, event.guestListVis, {
+    const row = projectActivityForViewer(activity, event.guestListVis, {
       isHost:
         event.hostId === session.userId ||
         event.coHosts.some((host) => host.userId === session.userId),
       isLoggedInGuest: true,
       hasValidToken: false,
     });
+    // The event id groups and filters the dashboard feed; nothing else ships.
+    return row
+      ? [
+          {
+            ...row,
+            eventId: activity.eventId,
+            event: { title: activity.event.title, slug: activity.event.slug },
+          },
+        ]
+      : [];
   });
 }
 

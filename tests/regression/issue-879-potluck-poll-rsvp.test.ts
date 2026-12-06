@@ -84,7 +84,14 @@ vi.mock("next/headers", () => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/session", () => ({ getSession: mockGetSession }));
-vi.mock("@/lib/eventAccess", () => ({ resolveEventAccess: mockResolveEventAccess }));
+vi.mock("@/lib/eventAccess", () => ({
+  resolveEventAccess: mockResolveEventAccess,
+  // The real helper over the mocked gate (issue-979-event-access-consistency
+  // covers the helper itself with the real gate).
+  canGuestParticipate: async (event: { status: string; slug: string }, opts: { token?: string }) =>
+    event.status === "PUBLISHED" &&
+    (await mockResolveEventAccess(event, event.slug, opts)).decision === "granted",
+}));
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: mockAssertCaptcha }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: mockRateLimit }));
 vi.mock("@/lib/rsvp-service", () => ({
@@ -198,7 +205,13 @@ function samplePotluckEvent(guestListVis: "ALL" | "GUESTS_ONLY" | "HOST_ONLY") {
       { id: "a1", type: "potluck_claim", detail: "Alice is bringing: Pasta Salad" },
       { id: "a2", type: "potluck_unclaim", detail: "Bob won't bring: Pasta Salad" },
       { id: "a3", type: "poll_create", detail: 'created a new poll: "Drinks?"' },
-    ],
+    ].map((row) => ({
+      actorName: null,
+      createdAt: new Date("2026-07-01T12:00:00Z"),
+      pollId: null,
+      poll: null,
+      ...row,
+    })),
   };
 }
 
@@ -356,7 +369,16 @@ describe("claimPotluckItem & unclaimPotluckItem (#879)", () => {
     label: "Pasta Salad",
     quantity: 3,
     claims: [],
-    event: { slug: EVENT_SLUG, hostId: HOST_ID, coHosts: [] },
+    event: {
+      id: EVENT_ID,
+      slug: EVENT_SLUG,
+      status: "PUBLISHED",
+      visibility: "PUBLIC",
+      passwordHash: null,
+      rsvpEnabled: true,
+      hostId: HOST_ID,
+      coHosts: [],
+    },
   };
 
   beforeEach(() => {
@@ -626,16 +648,16 @@ describe("polls requireRsvp, open-poll voting, and addRSVP vote linking (#879)",
     it("retracting with a valid voter cookie deletes only { pollId, pollOptionId, voterTokenHash, rsvpId: null, userId: null }", async () => {
       mockCookieGet.mockReturnValueOnce({ value: VALID_COOKIE_TOKEN });
       const expectedHash = hashToken(VALID_COOKIE_TOKEN);
+      mockPollVoteFindMany.mockResolvedValueOnce([{ voterName: "Sam" }]);
 
       const res = await castVote("poll-1", "opt-1", "Sam", false, undefined, "turnstile-token");
       expect(res).toEqual({ success: true });
+      // #979: retraction deletes by every proven identity; here only the cookie.
       expect(mockPollVoteDeleteMany).toHaveBeenCalledWith({
         where: {
           pollId: "poll-1",
           pollOptionId: "opt-1",
-          voterTokenHash: expectedHash,
-          rsvpId: null,
-          userId: null,
+          OR: [{ voterTokenHash: expectedHash, rsvpId: null, userId: null }],
         },
       });
     });

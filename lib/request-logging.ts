@@ -1,4 +1,4 @@
-import { logger } from "./logger";
+import { logger, safeErrorFields } from "./logger";
 import { REQUEST_ID_HEADER, requestIdFrom, resolveRequestId } from "./request-id";
 
 /**
@@ -50,15 +50,14 @@ export function withRequestLogging<Req extends Request, Args extends unknown[]>(
     } catch (error) {
       // Answer here instead of rethrowing: a rethrown error reaches Next.js's
       // own 500 (no request ID header) and onRequestError, which can't see this
-      // ID and would log the failure under a different one.
+      // ID and would log the failure under a different one. The one line keeps
+      // the stack frames but never the message (#981).
       logger.error("http.request", {
         ...base,
         status: 500,
         durationMs: elapsedMs(start),
-        error: error instanceof Error ? error.name : typeof error,
+        ...safeErrorFields(error),
       });
-      // Keep the stack trace Next.js would have printed, tagged with the ID.
-      console.error(`[${requestId}]`, error);
       return new Response(null, {
         status: 500,
         headers: { [REQUEST_ID_HEADER]: requestId, "Cache-Control": "private, no-store" },
@@ -85,24 +84,18 @@ function firstHeader(headers: HeaderBag, name: string): string | null {
 /**
  * Server errors from pages, server actions, route handlers and Proxy. The error
  * message is left out because it can carry personal data; the digest matches
- * the line Next.js prints for the same error.
+ * the line Next.js prints for the same error (`safeErrorFields`, #981).
  */
 export function logRequestError(
   error: unknown,
   request: { method: string; headers: HeaderBag },
   context: { routePath: string; routeType: string }
 ): void {
-  const digest =
-    typeof error === "object" && error !== null && "digest" in error
-      ? String((error as { digest: unknown }).digest)
-      : undefined;
-
   logger.error("http.request.error", {
     requestId: requestIdFrom(firstHeader(request.headers, REQUEST_ID_HEADER)),
     method: request.method,
     route: context.routePath,
     routeType: context.routeType,
-    error: error instanceof Error ? error.name : typeof error,
-    ...(digest ? { digest } : {}),
+    ...safeErrorFields(error),
   });
 }

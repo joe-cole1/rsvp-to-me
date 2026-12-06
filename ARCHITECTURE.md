@@ -119,7 +119,12 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   status, duration) and echoes the ID. `instrumentation.ts#onRequestError`
   logs page, action, route and Proxy failures through `logRequestError`.
   Request logs never contain the URL path, query, error message or body.
-  `lib/logger.ts` lifts a `requestId` meta field to the top level.
+  `lib/logger.ts` lifts a `requestId` meta field to the top level, and
+  `safeErrorFields` is the one way a caught error enters a log line (name,
+  digest, up to 10 stack frames; never the message or the stack's first line),
+  used by request logging, `logSafe` and the i18n language fallbacks (#981).
+  `lib/backup.ts`, `lib/cron-scheduler.ts` and `lib/redis.ts` still print raw
+  errors and are outside that guarantee.
 - `lib/csp.ts` is the shared CSP policy source of truth for the request-time
   nonce policy and the no-nonce fallback. It keeps the existing theme-safe
   inline styles and Cloudflare Turnstile source in both policies.
@@ -290,13 +295,26 @@ Redis. See `docs/admin/local-development.md` and `WORKFLOW.md`.
   ownership ids. Historical rows are preserved without guessed RSVP ownership.
 - Potluck items are visible read-only before RSVP, with non-mine claimer names redacted in `lib/guestList.ts#stripHostOnlyEventData` whenever `guestListVis` hides the guest list, and claiming strictly requires an approved `GOING` RSVP (hidden/disabled when `Event.rsvpEnabled === false`).
 - Polls enforce `effectiveRequireRsvp = event.rsvpEnabled && poll.requireRsvp` (`Poll.requireRsvp` defaults to `true`, requiring an approved `GOING` or `MAYBE` RSVP); when open (`requireRsvp === false` or info-only `Event.rsvpEnabled === false`), un-RSVP'd viewers who pass `resolveEventAccess` and Turnstile CAPTCHA receive an `HttpOnly` browser voter cookie (`lib/poll-voter-token.ts`) hashed into `PollVote.voterTokenHash` (linked to their `RSVP` if they later respond).
-  Open-poll guest mutations always check publication and `resolveEventAccess`,
-  including guests with active RSVPs; info-only events ignore dormant RSVP
-  credentials and use the open-response CAPTCHA/rate-limit path. Write-ins do
+  Every guest action that adds participation (votes and write-ins on open and
+  RSVP-required polls, potluck claims, comments) passes
+  `lib/eventAccess.ts#canGuestParticipate`: a published event and a granted
+  `resolveEventAccess`, including for guests with active RSVPs; hosts and
+  co-hosts skip it for votes, write-ins and claims (#979). `GateEvent.rsvpEnabled`
+  is required, so every gate caller (including `/e/[slug]/calendar.ics`, which
+  also 404s cancelled events) lets info-only events ignore dormant RSVP
+  credentials; those use the open-response CAPTCHA/rate-limit path. Removing your
+  own vote or claim is the exception: `app/actions/event/shared.ts#findOwnedRsvpIds`
+  (edit token or linked account), the account itself or the voter cookie proves
+  ownership, with no publication or gate check, on any non-DELETED event. Write-ins do
   not create a voter cookie. `lib/guestList.ts#stripHostOnlyEventData` redacts
   non-mine voter names and all creator names when `hideVoters` is set or the
   viewer cannot see the guest list; poll vote/retraction/write-in activity uses
-  the same guest-list identity gate through `canViewActivity` (#952).
+  the same guest-list identity gate through `canViewActivity` (#952). Poll
+  activity rows carry a nullable `ActivityEvent.pollId` (SetNull, no backfill),
+  and `lib/guestList.ts#projectActivityForViewer` is the one typed projection both
+  activity feeds (`/e/[slug]` and `getDashboardActivity`) apply: for guests it
+  drops vote/retraction rows whose poll hides voters or cannot be identified and
+  clears write-in actors on them, and for everyone it strips `pollId`/`poll` (#980).
 - Info-only events (`Event.rsvpEnabled = false`, #843) operate as flyer pages without collecting RSVPs: `/e/[slug]/rsvp`, `/e/[slug]/guests`, `/e/[slug]/guests.csv`, RSVP mutations/contact proofs, RSVP token/account `PRIVATE` access bypasses in `lib/eventAccess.ts`, check-ins/walk-ins, invitations, blasts, reminders, and potluck are disabled/redirected while preserving any pre-existing RSVP rows if toggled off later. Hosts and co-hosts may still erase those dormant RSVPs, singly (`deleteRsvpAsHost`) or all at once from Settings (`deleteDormantRsvps`, which also removes their RSVP-linked `PollVote` and `PotluckClaim` rows; #954). Comments (`Comment.voterTokenHash`) and custom questionnaires (`QuestionnaireSubmission` / `QuestionnaireAnswer` via `submitQuestionnaireResponse` and `/e/[slug]/questionnaire.csv`) open to viewers who pass `resolveEventAccess` (including password-unlocked `PRIVATE` events), Turnstile CAPTCHA, and rate limits; `/e/[slug]/page.tsx` strips `passwordHash` and `voterTokenHash` and ships only the viewer's own questionnaire submission.
 - Questionnaire fields (`RSVPField`, `lib/rsvp-fields.ts`, #786) support `PHONE`, structured international `ADDRESS`, and scrollable/linked `TERMS` alongside `TEXT`/`TEXTAREA`/`SELECT`/`CHECKBOX`, optional helper `description` blurbs, `goingOnly` RSVP filtering, and starter templates. Questionnaire `PHONE` answers stay strictly separate from `RSVP.guestPhone`, contact verification (`RsvpContactChallenge`), `User.phone`, and notification delivery (`lib/notifications/resolve.ts`). `guests.csv` and `questionnaire.csv` expand `ADDRESS` questions into six mail-merge columns with SEC-16 neutralization (`lib/csv.ts`).
 - Shared validation belongs in `lib/schemas.ts`; shared authorization belongs

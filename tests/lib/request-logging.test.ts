@@ -164,8 +164,12 @@ describe("withRequestLogging", () => {
       meta: { status: 500, error: "TypeError", route: "/api/x" },
     });
     expect(JSON.stringify(lines[0])).not.toContain("guest@example.com");
-    // The stack trace Next.js would have printed is kept, tagged with the same ID.
-    expect(lines.raw).toEqual([[`[${id}]`, error]]);
+    // #981: the stack frames ride on the same line; the raw error is never printed.
+    const frames = (lines[0].meta as Line).frames as string[];
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames.length).toBeLessThanOrEqual(10);
+    for (const frame of frames) expect(frame).toMatch(/^at /);
+    expect(lines.raw).toEqual([]);
   });
 
   it("keeps an upstream ID on a thrown handler error", async () => {
@@ -215,6 +219,7 @@ describe("logRequestError", () => {
           routeType: "action",
           error: "Error",
           digest: "12345",
+          frames: expect.arrayContaining([expect.stringMatching(/^at /)]),
         },
       }),
     ]);

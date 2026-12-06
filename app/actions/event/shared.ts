@@ -41,3 +41,31 @@ export async function findApprovedGuestByToken(
     select: { id: true, guestName: true, status: true, responded: true },
   });
 }
+
+/**
+ * #979 owner cleanup: the RSVPs on this event that the caller proves they own,
+ * by the secret edit token or by the signed-in account the RSVP is linked to.
+ *
+ * A guest may always retract their own vote or release their own claim, so
+ * removal checks only this ownership (plus the voter cookie for open-poll
+ * votes). Approval, response status, publication, info-only mode and the access
+ * gate are deliberately not checked: removing your own data must survive a host
+ * withdrawing access, cancelling the event, or switching it to info-only.
+ * Callers still refuse DELETED events. Adding participation goes through
+ * `canGuestParticipate` instead.
+ */
+export async function findOwnedRsvpIds(
+  eventId: string,
+  { editToken, userId }: { editToken?: string | null; userId?: string | null }
+): Promise<{ provenByToken: boolean; rsvpIds: string[] }> {
+  const byToken = editToken
+    ? await db.rSVP.findFirst({ where: { editToken, eventId }, select: { id: true } })
+    : null;
+  const byAccount = userId
+    ? await db.rSVP.findMany({ where: { eventId, userId }, select: { id: true } })
+    : [];
+  const rsvpIds = [...new Set([byToken?.id, ...byAccount.map((row) => row.id)])].filter(
+    (id): id is string => !!id
+  );
+  return { provenByToken: !!byToken, rsvpIds };
+}

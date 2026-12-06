@@ -205,7 +205,16 @@ describe("SEC-24: guest actions authorize by secret editToken, not public rsvpId
       label: "Soda",
       quantity: 5,
       claims: [],
-      event: { slug: "party", hostId: "host-1", coHosts: [] },
+      event: {
+        id: "event-1",
+        slug: "party",
+        status: "PUBLISHED",
+        visibility: "PUBLIC",
+        passwordHash: null,
+        rsvpEnabled: true,
+        hostId: "host-1",
+        coHosts: [],
+      },
     });
 
     const result = await claimPotluckItem("item-1", "Alice", 1); // no token

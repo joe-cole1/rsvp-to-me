@@ -2,6 +2,8 @@
 // file (only async functions may be exported there), so they sit in this plain
 // module and are re-exported from the ./index barrel.
 
+import type { PublicActivity } from "@/lib/guestList";
+
 export type DashboardEvent = {
   id: string;
   slug: string;
@@ -54,13 +56,12 @@ export type DashboardInvite = {
   hostDisplayName: string | null;
 };
 
-export type DashboardActivity = {
-  id: string;
+/**
+ * #980: the public activity fields (`lib/guestList.ts#PublicActivity`), the
+ * event id the dashboard groups and filters by, and the event's title and slug.
+ */
+export type DashboardActivity = PublicActivity & {
   eventId: string;
-  type: string;
-  actorName: string | null;
-  detail: string;
-  createdAt: Date;
   event: {
     title: string;
     slug: string;
