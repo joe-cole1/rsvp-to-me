@@ -21,6 +21,10 @@ const { mockGetSession, mockEventFindUnique, mockEventUpdate } = vi.hoisted(() =
 vi.mock("@/lib/db", () => ({
   db: {
     event: { findUnique: mockEventFindUnique, update: mockEventUpdate },
+    // #982: settings save in one transaction.
+    async $transaction(action: (tx: unknown) => Promise<unknown>) {
+      return action(this);
+    },
   },
 }));
 vi.mock("@/lib/session", () => ({ getSession: mockGetSession }));

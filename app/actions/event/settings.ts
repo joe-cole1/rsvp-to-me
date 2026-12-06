@@ -280,52 +280,49 @@ export async function saveEventSettings(
       : password === null || password === ""
         ? null
         : await bcrypt.hash(password, 10);
-  await db.event.update({
-    where: { id: eventId },
-    data: {
-      ...rest,
-      ...(passwordHash !== undefined ? { passwordHash } : {}),
-      rsvpDeadline: rsvpDeadline
-        ? new Date(rsvpDeadline)
-        : rsvpDeadline === null
-          ? null
-          : undefined,
-    },
+  // #982: the settings and the schedules they need commit together, so a failed
+  // schedule write leaves the stored settings as they were (which is what the
+  // client restores). Pages refresh only after the commit.
+  await db.$transaction(async (tx) => {
+    const current = await tx.event.update({
+      where: { id: eventId },
+      data: {
+        ...rest,
+        ...(passwordHash !== undefined ? { passwordHash } : {}),
+        rsvpDeadline: rsvpDeadline
+          ? new Date(rsvpDeadline)
+          : rsvpDeadline === null
+            ? null
+            : undefined,
+      },
+      select: { startAt: true },
+    });
+    // When RSVPs are turned back on for an event created info-only, seed the
+    // default reminder/nudge schedule once, marking already-elapsed offsets
+    // consumed so they never fire late.
+    if (rest.rsvpEnabled !== true) return;
+    if ((await tx.notificationSchedule.count({ where: { eventId } })) > 0) return;
+    const now = new Date();
+    const consumedAtFor = (hoursBefore: number) =>
+      current.startAt.getTime() - hoursBefore * 3600 * 1000 <= now.getTime() ? now : null;
+    await tx.notificationSchedule.createMany({
+      data: [
+        {
+          eventId,
+          kind: "reminder",
+          hoursBefore: 24,
+          consumedAt: consumedAtFor(24),
+        },
+        {
+          eventId,
+          kind: "nudge",
+          hoursBefore: 72,
+          consumedAt: consumedAtFor(72),
+        },
+      ],
+      skipDuplicates: true,
+    });
   });
-  // When RSVPs are turned back on for an event created info-only, seed the
-  // default reminder/nudge schedule once, marking already-elapsed offsets consumed
-  // so they never fire late.
-  if (rest.rsvpEnabled === true) {
-    const existingSchedules = await db.notificationSchedule.count({ where: { eventId } });
-    if (existingSchedules === 0) {
-      const current = await db.event.findUnique({
-        where: { id: eventId },
-        select: { startAt: true },
-      });
-      if (current) {
-        const now = new Date();
-        const consumedAtFor = (hoursBefore: number) =>
-          current.startAt.getTime() - hoursBefore * 3600 * 1000 <= now.getTime() ? now : null;
-        await db.notificationSchedule.createMany({
-          data: [
-            {
-              eventId,
-              kind: "reminder",
-              hoursBefore: 24,
-              consumedAt: consumedAtFor(24),
-            },
-            {
-              eventId,
-              kind: "nudge",
-              hoursBefore: 72,
-              consumedAt: consumedAtFor(72),
-            },
-          ],
-          skipDuplicates: true,
-        });
-      }
-    }
-  }
   revalidatePath(`/e/${event.slug}`);
   revalidatePath(`/e/${event.slug}/settings`);
   revalidatePath(`/e/${event.slug}/guests`);

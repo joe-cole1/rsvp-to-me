@@ -156,6 +156,13 @@ also excludes generated fixture tests.
   the event's RSVP lock, and the standalone questionnaire, guest RSVPs and host
   RSVP edits re-check answers inside it. Commits a type change and each answer
   path in both orders: the later write is refused either way. Task `782f0fbb`.
+- [#982 §4 atomic settings save](issue-982-atomic-settings-save.integration.ts)
+  (loaded by `tests/integration/actions/atomic-settings-save.test.ts`) —
+  `saveEventSettings` updated the event before creating the reminder and nudge
+  schedules, so a failed schedule write reported a failed save while RSVPs
+  stayed on. Both now commit in one transaction and pages refresh after it. A
+  test trigger fails the schedule insert, and a fresh read shows every setting
+  in that save unchanged. Task `782f0fbb`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and

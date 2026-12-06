@@ -331,16 +331,16 @@ describe("Issue #843: info-only events without RSVPs", () => {
 
     it("seeds default notification schedules once when turning RSVPs back on", async () => {
       mockGetSession.mockResolvedValue({ userId: "host-1", role: "HOST" });
-      mockEventFindUnique
-        .mockResolvedValueOnce({
-          id: "evt-1",
-          slug: "flyer",
-          hostId: "host-1",
-          coHosts: [],
-        })
-        .mockResolvedValueOnce({
-          startAt: new Date(Date.now() + 48 * 3600 * 1000), // 48h out: 72h nudge elapsed, 24h reminder future
-        });
+      mockEventFindUnique.mockResolvedValueOnce({
+        id: "evt-1",
+        slug: "flyer",
+        hostId: "host-1",
+        coHosts: [],
+      });
+      // #982: the start time comes from the update, in the same transaction.
+      mockEventUpdate.mockResolvedValueOnce({
+        startAt: new Date(Date.now() + 48 * 3600 * 1000), // 48h out: 72h nudge elapsed, 24h reminder future
+      });
       mockNotificationScheduleCount.mockResolvedValue(0);
 
       const res = await saveEventSettings("evt-1", { rsvpEnabled: true }, "tok");
