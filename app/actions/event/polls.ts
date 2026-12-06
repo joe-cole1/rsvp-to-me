@@ -24,6 +24,7 @@ import { canGuestParticipate, type ParticipationEvent } from "@/lib/eventAccess"
 import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 import { getOrCreatePollVoterTokenHash, readPollVoterTokenHash } from "@/lib/poll-voter-token";
+import { isForeignKeyViolation } from "@/lib/prisma-errors";
 
 type GuestPoll = {
   eventId: string;
@@ -306,29 +307,38 @@ export async function castVote(
   let retractedVoterName = null as string | null;
 
   // Serialize single-choice replacement and re-check lock/option ownership.
-  await db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT id FROM "Poll" WHERE id = ${pollId} FOR UPDATE`;
-    const current = await tx.poll.findUnique({ where: { id: pollId } });
-    if (!current || current.locked) throw new Error(await eventActionMessage("pollLocked"));
-    const ownedOption = await tx.pollOption.findUnique({ where: { id: pollOptionId, pollId } });
-    if (!ownedOption) throw new Error(await eventActionMessage("optionNotFound"));
-    if (isVoted) {
-      await tx.pollVote.deleteMany({
-        where: { pollId, ...identity, ...(current.multiChoice ? { pollOptionId } : {}) },
-      });
-      await tx.pollVote.create({
-        data: { pollId, pollOptionId, voterName, rsvpId, userId, voterTokenHash },
-      });
-    } else {
-      const removed = await tx.pollVote.findMany({
-        where: retractWhere,
-        select: { voterName: true },
-      });
-      if (removed.length === 0) return;
-      await tx.pollVote.deleteMany({ where: retractWhere });
-      retractedVoterName = removed[0].voterName;
-    }
-  });
+  await db
+    .$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT id FROM "Poll" WHERE id = ${pollId} FOR UPDATE`;
+      const current = await tx.poll.findUnique({ where: { id: pollId } });
+      if (!current || current.locked) throw new Error(await eventActionMessage("pollLocked"));
+      const ownedOption = await tx.pollOption.findUnique({ where: { id: pollOptionId, pollId } });
+      if (!ownedOption) throw new Error(await eventActionMessage("optionNotFound"));
+      if (isVoted) {
+        await tx.pollVote.deleteMany({
+          where: { pollId, ...identity, ...(current.multiChoice ? { pollOptionId } : {}) },
+        });
+        await tx.pollVote.create({
+          data: { pollId, pollOptionId, voterName, rsvpId, userId, voterTokenHash },
+        });
+      } else {
+        const removed = await tx.pollVote.findMany({
+          where: retractWhere,
+          select: { voterName: true },
+        });
+        if (removed.length === 0) return;
+        await tx.pollVote.deleteMany({ where: retractWhere });
+        retractedVoterName = removed[0].voterName;
+      }
+    })
+    .catch(async (error: unknown) => {
+      // #982: the RSVP was deleted after it was checked, and its foreign key refused
+      // the vote. Nothing was written.
+      if (rsvpId && isForeignKeyViolation(error)) {
+        throw new Error(await eventActionMessage("voteRsvpRequired"));
+      }
+      throw error;
+    });
 
   // Log activity if the poll is public (not anonymous). Guest feeds re-check the
   // poll's current setting through its pollId (lib/activity-visibility.ts).

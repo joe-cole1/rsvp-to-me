@@ -1097,6 +1097,29 @@ required.
 Rolling back to an earlier version needs no database change: earlier images
 start on the migrated database and ignore the column.
 
+### RSVP Foreign Keys for Poll Votes and Potluck Claims (#982)
+
+The `20261206120000_rsvp_linked_vote_claim_foreign_keys` migration makes the
+database delete a guest's poll votes and potluck claims together with their
+RSVP. Before it, a vote or claim saved at the same moment the RSVP was deleted
+could be left behind, still counted or still holding a potluck slot.
+
+At startup the migration:
+
+1. adds foreign keys from `PollVote.rsvpId` and `PotluckClaim.rsvpId` to the
+   RSVP, checked for new rows straight away;
+2. deletes the poll votes and potluck claims whose RSVP no longer exists;
+3. adds an `rsvpId` index to both tables;
+4. checks the existing rows against the new foreign keys.
+
+Votes and claims without an RSVP (anonymous votes, signed-in votes on open
+polls, and claims organizers make for themselves) are kept. No environment
+variable is required. On a large `PollVote` table the indexes take a moment to
+build; app writes to those tables wait until they are done.
+
+Rolling back to v2.2.0 needs no database change: see
+[Rolling back v2.2.1 to v2.2.0](#rolling-back-v221-to-v220).
+
 ### If a Migration Fails
 
 If a migration fails on startup:
@@ -1145,6 +1168,31 @@ Go to your event page and test functionality:
 ## Rolling Back
 
 If you experience issues, you can roll back your application to the previous working version.
+
+### Rolling back v2.2.1 to v2.2.0
+
+- **Image-only rollback:** v2.2.0 starts on the migrated database (`prisma
+migrate deploy` reports no pending migrations). It works with the new
+  foreign keys: it already deletes an RSVP's votes and claims before the RSVP.
+  Pin the recorded v2.2.0 image digest (or `ghcr.io/joe-cole1/rsvp-to-me:2.2.0`),
+  pull `app`, recreate it with
+  `docker compose -f docker-compose.release.yml up -d --no-deps app`, and repeat
+  [Verifying the Upgrade](#verifying-the-upgrade).
+- **Removed votes and claims:** the rows deleted at startup belonged to RSVPs
+  that no longer existed. Only the pre-upgrade backup holds them.
+- **Removing the foreign keys (optional):** not needed for a rollback. If you
+  must remove them, stop `app` and run:
+
+  ```sql
+  ALTER TABLE "PollVote" DROP CONSTRAINT "PollVote_rsvpId_fkey";
+  ALTER TABLE "PotluckClaim" DROP CONSTRAINT "PotluckClaim_rsvpId_fkey";
+  DROP INDEX "PollVote_rsvpId_idx";
+  DROP INDEX "PotluckClaim_rsvpId_idx";
+  DELETE FROM "_prisma_migrations"
+  WHERE migration_name = '20261206120000_rsvp_linked_vote_claim_foreign_keys';
+  ```
+
+  Upgrading to v2.2.1 again re-runs the migration.
 
 ### Rolling back v2.2.0 to v2.1.1
 

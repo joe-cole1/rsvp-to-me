@@ -3,12 +3,9 @@ vi.mock("@/lib/uploads", () => ({
   releaseAccountUploads: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/redis", () => ({ redisDel: vi.fn() }));
-// #969: guest RSVPs go with their linked poll votes and potluck claims.
-const { mockDeleteRsvpsWithLinkedRows } = vi.hoisted(() => ({
-  mockDeleteRsvpsWithLinkedRows: vi.fn().mockResolvedValue(0),
-}));
-vi.mock("@/lib/rsvp-deletion", () => ({
-  deleteRsvpsWithLinkedRows: mockDeleteRsvpsWithLinkedRows,
+// #969, #982: guest RSVPs are deleted, and their poll votes and potluck claims cascade.
+const { mockRsvpDeleteMany } = vi.hoisted(() => ({
+  mockRsvpDeleteMany: vi.fn().mockResolvedValue({ count: 0 }),
 }));
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -46,6 +43,7 @@ vi.mock("@/lib/db", () => ({
     async $transaction(action: (client: unknown) => Promise<unknown>) {
       return action(this);
     },
+    rSVP: { deleteMany: mockRsvpDeleteMany },
     pollVote: { deleteMany: mockPollVoteDeleteMany },
     potluckClaim: { deleteMany: mockPotluckClaimDeleteMany },
     questionnaireSubmission: {
@@ -97,9 +95,7 @@ describe("lib/account-deletion.ts", () => {
 
       await performImmediateUserDeletion("user-123");
 
-      expect(mockDeleteRsvpsWithLinkedRows).toHaveBeenCalledWith(expect.anything(), {
-        userId: "user-123",
-      });
+      expect(mockRsvpDeleteMany).toHaveBeenCalledWith({ where: { userId: "user-123" } });
       expect(mockPollVoteDeleteMany).toHaveBeenCalledWith({ where: { userId: "user-123" } });
       expect(mockPotluckClaimDeleteMany).toHaveBeenCalledWith({ where: { userId: "user-123" } });
       expect(mockCoHostDeleteMany).toHaveBeenCalledWith({ where: { userId: "user-123" } });

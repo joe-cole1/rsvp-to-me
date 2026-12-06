@@ -10,11 +10,15 @@
 // Account deletion also kept the votes and claims a user made signed in without
 // an RSVP, each with their name. Every path now goes through one transactional
 // helper (lib/rsvp-deletion.ts), and a data migration removes existing orphans.
+// #982 replaced the helper with foreign keys that cascade from the RSVP.
 import "@/tests/helpers/english-request-locale";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, truncateAll } from "../integration/helpers/db";
+import {
+  dropRsvpLinkConstraints,
+  RSVP_LINK_MIGRATION,
+  runMigration,
+} from "../integration/helpers/migrations";
 
 const m = vi.hoisted(() => ({ session: vi.fn() }));
 vi.mock("@/lib/session", () => ({ getSession: m.session, revokeUserSessions: vi.fn() }));
@@ -35,10 +39,7 @@ vi.mock("@/lib/activity", () => ({
 import { declineRsvp, deleteDormantRsvps, deleteRsvpAsHost } from "@/app/actions/event/rsvp";
 import { performImmediateUserDeletion } from "@/lib/account-deletion";
 
-const MIGRATION = path.join(
-  process.cwd(),
-  "prisma/postgres-migrations/20261205180000_remove_orphaned_rsvp_votes_and_claims/migration.sql"
-);
+const MIGRATION = "20261205180000_remove_orphaned_rsvp_votes_and_claims";
 
 /**
  * One event with a poll and a potluck item, two guests (Alice is the RSVP under
@@ -175,19 +176,20 @@ describe("#969: deleting an RSVP removes its poll votes and potluck claims", () 
 
 describe("#969: the migration removes votes and claims left by earlier deletions", () => {
   it("deletes only rows whose RSVP no longer exists", async () => {
-    const { alice, kept } = await fixture();
-    // An RSVP deleted the old way, leaving its vote and claim behind.
-    await db.rSVP.delete({ where: { id: alice.rsvp.id } });
-    expect(await db.pollVote.count({ where: { rsvpId: alice.rsvp.id } })).toBe(1);
+    // The schema before #982, without the foreign keys that now prevent orphans.
+    await dropRsvpLinkConstraints();
+    try {
+      const { alice, kept } = await fixture();
+      // An RSVP deleted the old way, leaving its vote and claim behind.
+      await db.rSVP.delete({ where: { id: alice.rsvp.id } });
+      expect(await db.pollVote.count({ where: { rsvpId: alice.rsvp.id } })).toBe(1);
 
-    for (const statement of readFileSync(MIGRATION, "utf8")
-      .replace(/--.*$/gm, "")
-      .split(";")
-      .map((s) => s.trim())
-      .filter(Boolean)) {
-      await db.$executeRawUnsafe(statement);
+      await runMigration(MIGRATION);
+
+      await expectOnlyKept(kept);
+    } finally {
+      await dropRsvpLinkConstraints();
+      await runMigration(RSVP_LINK_MIGRATION);
     }
-
-    await expectOnlyKept(kept);
   });
 });

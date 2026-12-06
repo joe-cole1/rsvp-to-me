@@ -94,7 +94,7 @@ also excludes generated fixture tests.
   `PollVote.rsvpId` and `PotluckClaim.rsvpId` have no foreign key, so a host
   deleting or declining an RSVP, or account deletion, left the RSVP's votes
   (still counted, with the guest's name) and claims (slots reserved for good).
-  Every path now uses `lib/rsvp-deletion.ts`; account deletion also removes the
+  Every path now uses `lib/rsvp-deletion.ts` (replaced by foreign keys in #982); account deletion also removes the
   user's signed-in votes and claims, and a data migration clears old orphans.
   Other guests', anonymous and host-only rows stay. Task `c42f9118`.
 - [#964 settings save failures](issue-964-settings-save-failure.test.tsx) — the
@@ -131,6 +131,16 @@ also excludes generated fixture tests.
   to 10 stack frames, never the message or the stack's first line, for request
   lines, `logSafe` and the language fallbacks. Captures every console channel
   and checks that request ID, route, status and frames remain. Task `32b5bc8b`.
+- [#982 §1 RSVP-linked foreign keys](issue-982-rsvp-linked-foreign-keys.integration.ts)
+  (loaded by `tests/integration/actions/rsvp-linked-foreign-keys.test.ts`) —
+  `castVote` and `claimPotluckItem` proved the RSVP before their write
+  transaction, and `PollVote.rsvpId` / `PotluckClaim.rsvpId` had no foreign key,
+  so a vote or claim could commit after its RSVP was deleted and stay counted or
+  keep its slot. Both are now foreign keys that cascade from the RSVP, and a
+  write for a deleted RSVP is refused as "RSVP required". Races a write against
+  the delete in both orders on real PostgreSQL, and rehearses the migration:
+  orphans removed, anonymous, account and host rows kept, constraints validated.
+  Task `782f0fbb`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, Redis failure, required TLS without SMTP submission, and

@@ -16,6 +16,7 @@ import {
 } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
 import { canGuestParticipate } from "@/lib/eventAccess";
+import { isForeignKeyViolation } from "@/lib/prisma-errors";
 
 // ── Potluck ───────────────────────────────────────────────────────────────────
 
@@ -99,27 +100,36 @@ export async function claimPotluckItem(
     rsvpId = rsvp.id;
   }
 
-  const { claim, remaining } = await db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT id FROM "PotluckItem" WHERE id = ${itemId} FOR UPDATE`;
-    const current = await tx.potluckItem.findUnique({
-      where: { id: itemId },
-      include: { claims: true },
+  const outcome = await db
+    .$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT id FROM "PotluckItem" WHERE id = ${itemId} FOR UPDATE`;
+      const current = await tx.potluckItem.findUnique({
+        where: { id: itemId },
+        include: { claims: true },
+      });
+      if (!current) return { claim: null, remaining: 0 };
+      const remaining =
+        current.quantity - current.claims.reduce((sum, entry) => sum + entry.quantity, 0);
+      if (claimedQty > remaining) return { claim: null, remaining };
+      const claim = await tx.potluckClaim.create({
+        data: {
+          potluckItemId: itemId,
+          guestName,
+          quantity: claimedQty,
+          rsvpId,
+          userId: rsvpId ? null : session!.userId,
+        },
+      });
+      return { claim, remaining };
+    })
+    .catch((error: unknown) => {
+      // #982: the RSVP was deleted after it was checked, and its foreign key refused
+      // the claim. Nothing was written.
+      if (rsvpId && isForeignKeyViolation(error)) return null;
+      throw error;
     });
-    if (!current) return { claim: null, remaining: 0 };
-    const remaining =
-      current.quantity - current.claims.reduce((sum, entry) => sum + entry.quantity, 0);
-    if (claimedQty > remaining) return { claim: null, remaining };
-    const claim = await tx.potluckClaim.create({
-      data: {
-        potluckItemId: itemId,
-        guestName,
-        quantity: claimedQty,
-        rsvpId,
-        userId: rsvpId ? null : session!.userId,
-      },
-    });
-    return { claim, remaining };
-  });
+  if (!outcome) return { success: false, error: await eventActionMessage("claimRsvpRequired") };
+  const { claim, remaining } = outcome;
   if (!claim)
     return { success: false, error: await eventActionMessage("itemsRemaining", { remaining }) };
 
