@@ -52,11 +52,6 @@ vi.mock("@/lib/session", () => ({
   SESSION_TTL: 2592000,
 }));
 
-vi.mock("@/lib/redis", () => ({
-  isRedisEnabled: vi.fn().mockReturnValue(false),
-  redisSet: vi.fn(),
-}));
-
 vi.mock("@/lib/auth", () => ({
   linkRsvpsToUser: mockLinkRsvpsToUser,
 }));

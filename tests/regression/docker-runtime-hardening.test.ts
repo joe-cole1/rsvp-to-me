@@ -105,8 +105,8 @@ describe("Docker production image hardening", () => {
 
   it("scopes build placeholders to the build instruction", () => {
     expect(dockerfile).not.toMatch(/^ENV (DATABASE_URL|REDIS_URL)=/m);
+    expect(dockerfile).not.toContain("REDIS_URL");
     expect(dockerfile).toMatch(/RUN DATABASE_URL=postgresql:\/\/build-placeholder/);
-    expect(dockerfile).toMatch(/REDIS_URL=redis:\/\/build-placeholder/);
   });
 
   it("ships Next.js standalone output with a pruned tools tree instead of build dependencies", () => {

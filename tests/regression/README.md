@@ -219,7 +219,7 @@ also excludes generated fixture tests.
   `b6894a79`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
-  provider outcomes, Redis failure, required TLS without SMTP submission, and
+  provider outcomes, PostgreSQL failure, required TLS without SMTP submission, and
   delivery through a custom Worker domain.
 - [#349 Worker destination validation](issue-349-worker-destination.test.ts) —
   checks the resolved address at the outbound request, rejects non-public
@@ -339,7 +339,7 @@ throttling and canonical/non-mutating link behavior.
 server-rendered social artwork.
 `private-advisory-security.integration.ts` runs through
 `tests/integration/lib/advisory-security.test.ts` under the integration config:
-real PostgreSQL/Redis session revocation, proof-gated registration, concurrent
+real PostgreSQL session revocation, proof-gated registration, concurrent
 single-use tokens/acceptance, cross-parent ownership, same-name participation,
 capacity races and historical-row migration preservation.
 
@@ -354,7 +354,7 @@ exercised by `tests/e2e/csp-turnstile.e2e.ts` in CI and full preflight.
 Task `01a1d8f5` covers the CI/sample-data portion of #851 in
 `issue-851-ci-parity.test.ts` and `issue-851-seed-defaults.test.ts`: CI checks the
 submitted tree with read-only permissions, both gates share format checks and
-resolve Redis from deployment configuration, E2E fixtures and retry policy match,
+resolve PostgreSQL from deployment configuration, E2E fixtures and retry policy match,
 Compose respects sample-data configuration, and seed rejects missing invite
 codes before writes. `dev-restart-empty-port.test.ts` covers empty-port startup,
 stop-only behavior, safe replacement, foreign listeners and socket errors.
@@ -426,7 +426,7 @@ Task `01a197b1` (PR #777 report) adds `download-cache-policy.test.ts` for exact 
 | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | `issue-878-event-password.test.tsx`                                    | Visibility changes hid active password controls; removal required typing then clearing, and password status changed before failed saves completed. Covers removal, cancellation, setting/replacing passwords and failed/pending saves.              | #878 / `01a1e389`              |
 | `issue-847-trusted-ip-limits.test.ts`                                  | Missing trusted IP configuration shared quotas across unrelated visitors; contact/owner/token quotas and an explicit password cap now survive skipping IP tiers                                                                                     | #847 / `01a1dc53`              |
-| `issue-847-rate-window.test.ts`, `issue-847-rate-limit.integration.ts` | Redis retries extended lockouts; non-atomic DB fallback admitted concurrent requests beyond quota. Real-store integration covers creation, reset, contention and fixed expiry                                                                       | #847 / `01a1dc53`              |
+| `issue-847-rate-window.test.ts`, `issue-847-rate-limit.integration.ts` | Non-atomic DB updates reset or over-admitted windows and extended lockouts on active hits. Unit/integration coverage verifies atomic PostgreSQL `ON CONFLICT` creation, reset, contention and fixed expiry                                          | #847 / `01a1dc53`              |
 | `dev-restart-port.test.ts`                                             | Restarting the dev server failed with EADDRINUSE because `lsof` cannot see WSL listeners, so the old server on :3000 was never stopped. Its fixture now binds port 0, because a random port could already be in use (#971)                          | 34eafcdf, #971                 |
 | `admin-moderate-settings.test.tsx`                                     | Moderating admins were sent out of event settings and host-only guest lists to the guest view, and RSVP options showed them an organizer-alerts error; `?admin=1` stays inert for non-admins                                                        | 79c90196                       |
 | `language-selector-focus.test.tsx`                                     | Closed language menus stole focus on Escape, including from the other selector on profile pages                                                                                                                                                     | 01a150ee                       |
@@ -448,7 +448,7 @@ Task `01a197b1` (PR #777 report) adds `download-cache-policy.test.ts` for exact 
 | `sec-29-invite-guest-rate-limit.test.ts`                               | Host `inviteGuest` fan-out had no batch cap or rate limit                                                                                                                                                                                           | SEC-29                         |
 | `sec-26-sms-token-decrypt.test.ts`                                     | DB-configured Twilio auth token never decrypted (broken `enc:` check)                                                                                                                                                                               | SEC-26                         |
 | `sec-27-twilio-webhook-db-token.test.ts`                               | Twilio inbound webhook validated only against the env token, not DB config                                                                                                                                                                          | SEC-27                         |
-| `sec-25-docker-default-creds.test.ts`                                  | Compose files shipped weak default DB/Redis passwords + host-exposed 5432                                                                                                                                                                           | SEC-25                         |
+| `sec-25-docker-default-creds.test.ts`                                  | Compose files shipped weak default DB/Redis passwords + host-exposed 5432, and must keep Postgres secrets fail-fast with Redis removed                                                                                                              | SEC-25                         |
 | `sec-31-health-info-leak.test.ts`                                      | `/api/health` leaked migration/DB state + timestamp to anonymous callers                                                                                                                                                                            | SEC-31                         |
 | `sec-30-cohost-authz.test.ts`                                          | Inconsistent host/co-host authz: co-hosts blocked from documented actions                                                                                                                                                                           | SEC-30                         |
 | `l7-slug-collision-bound.test.ts`                                      | `generateUniqueSlug` scanned sequential suffixes in an unbounded query loop                                                                                                                                                                         | L-7                            |
@@ -483,7 +483,7 @@ Task `01a197b1` (PR #777 report) adds `download-cache-policy.test.ts` for exact 
 | `guest-check-in-all-statuses.test.tsx`                                 | Invited/declined guests had no check-in control, and existing-RSVP walk-ins were not checked in                                                                                                                                                     | 033460e0                       |
 | `orphaned-invitation-removal.test.tsx`                                 | An unlinked invitation could outlive a manual RSVP as an undeletable unanswered guest-list card                                                                                                                                                     | 019f62a4                       |
 | `docker-runtime-hardening.test.ts`                                     | Production image ran as root, used floating bases, included curl, and deployed migrations twice                                                                                                                                                     | 019f869e                       |
-| `docker-bind-mount-bootstrap.test.ts`                                  | Bind-mount repair traversed sibling PostgreSQL and Redis data instead of only app-owned storage                                                                                                                                                     | 019f869e                       |
+| `docker-bind-mount-bootstrap.test.ts`                                  | Bind-mount repair traversed sibling storage instead of only app-owned storage, and Compose files must omit removed Redis mounts/services                                                                                                            | 019f869e                       |
 | `docker-vendored-dependency-context.test.ts`                           | Docker dependency stage must match `package.json` `file:` inputs and avoid stale `.npmrc` or deleted `vendor/` COPY entries before `npm ci`                                                                                                         | 3eb8bbf7                       |
 | `ghsa-f88m-g3jw-g9cj-sharp-libvips.test.ts`                            | Next.js, React Email UI, and Miniflare constrained Sharp to vulnerable 0.34.x after the patched 0.35 release                                                                                                                                        | 019f869e                       |
 | `issue-902-915-dependency-advisories.test.ts`                          | Stale typescript-eslint lock kept minimatch 10.2.6 (GHSA-g3hv-75wg-m249); Prisma 7.10.1 pins effect 3.20.0 (GHSA-7589-6fvf-x4pw) beyond a `prisma`-nested override                                                                                  | #902 / #915 / 26072437         |
@@ -599,8 +599,9 @@ Issue #844 also extends `sec-48-initial-admin-login-only.test.ts`: a link that l
   warning visibility and shutdown without premature exit.
 - PostgreSQL companion: `tests/integration/lib/reminder-reliability.test.ts`
   exercises actual reschedule SQL, end-only preservation and due-only consumption.
-- Redis companion: `tests/integration/lib/cron-lock-ownership.test.ts` exercises
-  actual lease expiry and ownership-checked release against Redis.
+- PostgreSQL lock companion: `tests/integration/lib/cron-lock-ownership.test.ts`
+  exercises actual lease expiry and ownership-checked release against PostgreSQL
+  `CronLock`.
 - Browser delivery companion: `tests/e2e/email-fixture.ts` provides a local SMTP
   acknowledgement for sign-in and invitation success flows instead of relying on
   production console fallback.
@@ -636,7 +637,8 @@ fixtures), the Git-derived migration list, new pre-migration snapshot isolation,
 legacy vs. v2 secret-verification expectations, the data-preservation rules
 (declared rewrites, JSON extensions, legacy-secret scope, scoped `upload-sweep`
 stale-row deletion, and exact restore equality), `--plan-only` on a fixture
-repository, per-probe Redis resets, and network isolation. It also requires the
+repository, baseline per-probe Redis resets (when baseline uses Redis), candidate
+rejection of stale `REDIS_*` configuration, and network isolation. It also requires the
 Container QC rehearsal steps to run only for manual runs and the Release gate.
 Tags are fetched only for the rehearsal, with no registry login. The same
 suite covers #949: unconditional Docker builds ran on unrelated PRs and
@@ -664,3 +666,11 @@ standalone `QuestionnaireSubmission` validation, `HttpOnly` token continuity,
 `/e/[slug]/questionnaire.csv` `SEC-16` export & `private, no-store` caching,
 open polls and comments across `PUBLIC`, `UNLISTED`, and password-unlocked
 `PRIVATE` events, and HostBar/Dashboard/Settings UI behavior.
+
+Issue #991 (`f31c1e60`): `issue-991-postgresql-runtime.integration.ts` (loaded by
+`tests/integration/lib/postgresql-runtime.test.ts`) covers the PostgreSQL-only
+runtime replacement for Redis: `RateLimit` `UNLOGGED` table persistence (`pg_class`),
+`DeliveryDiagnostic` 24h/200-row retention and pruning (`pruneDeliveryDiagnostics`),
+fire-and-forget bounded `lock_timeout` under `ACCESS EXCLUSIVE` contention, and
+`pg_dump`/`psql` schema-plus-data round-trip fidelity (preserving `RateLimit`
+`relpersistence = 'u'` and `DeliveryDiagnostic` rows).

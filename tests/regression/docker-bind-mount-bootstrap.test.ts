@@ -29,7 +29,7 @@ describe("Docker bind-mount bootstrap", () => {
     expect(privilegeDrop).toBeGreaterThan(ownershipRepair);
   });
 
-  it("never includes PostgreSQL or Redis siblings in the ownership allowlist", () => {
+  it("never includes PostgreSQL or legacy siblings in the ownership allowlist", () => {
     const siblingLayout = ["pg_data", "redis_data", "uploads", "backups"];
     const ownershipRoots = [
       ...entrypoint.matchAll(/^(uploads|backups)_dir=\$data_dir\/(\w+)$/gm),
@@ -58,15 +58,15 @@ describe("Docker bind-mount bootstrap", () => {
     expect(compose).toContain("- ./data/backups:/app/data/backups");
     expect(compose).not.toMatch(/- \.\/data:\/app\/data(?:\s|$)/);
     expect(compose).toContain("- ./pg_data:/var/lib/postgresql");
-    expect(compose).toContain("- ./redis_data:/data");
+    expect(compose).not.toContain("redis_data");
   });
 
-  it.each(composeFiles)("waits for authenticated Redis health in %s", (filename) => {
+  it.each(composeFiles)("does not define a Redis service in %s", (filename) => {
     const compose = readFileSync(join(REPO_ROOT, filename), "utf8");
 
-    expect(compose).toContain("image: redis:8-alpine");
-    expect(compose).toContain('REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG');
-    expect(compose).toMatch(/redis:\n\s+condition: service_healthy/);
+    expect(compose).not.toMatch(/^\s+redis:/m);
+    expect(compose).not.toContain("REDIS_URL");
+    expect(compose).not.toContain("REDIS_PASSWORD");
   });
 
   it("installs and invokes the entrypoint in the production image", () => {

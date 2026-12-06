@@ -38,13 +38,16 @@ describe("SEC-25: compose files require real secrets and hide datastore ports", 
     expect(composeContents().length).toBeGreaterThanOrEqual(3);
   });
 
-  it("contains no weak literal credential fallbacks", () => {
+  it("contains no weak literal credential fallbacks or removed Redis credentials", () => {
     for (const { file, content } of composeContents()) {
       expect(content, `${file} still contains a default Postgres password`).not.toContain(
         "postgres_password_here"
       );
       expect(content, `${file} still contains a default Redis password`).not.toContain(
         "redis_password_placeholder"
+      );
+      expect(content, `${file} still defines a redis service or credential`).not.toMatch(
+        /^\s*redis:|REDIS_URL|REDIS_PASSWORD/m
       );
       // No `${POSTGRES_PASSWORD:-...}` / `${REDIS_PASSWORD:-...}` default form at all.
       expect(content, `${file} uses a :- default for a secret`).not.toMatch(
@@ -53,16 +56,11 @@ describe("SEC-25: compose files require real secrets and hide datastore ports", 
     }
   });
 
-  it("requires POSTGRES_PASSWORD and REDIS_PASSWORD via the :? fail-fast form", () => {
+  it("requires POSTGRES_PASSWORD via the :? fail-fast form", () => {
     for (const { file, content } of composeContents()) {
       if (content.includes("${POSTGRES_PASSWORD")) {
         expect(content, `${file} must use \${POSTGRES_PASSWORD:?...}`).toMatch(
           /\$\{POSTGRES_PASSWORD:\?/
-        );
-      }
-      if (content.includes("${REDIS_PASSWORD")) {
-        expect(content, `${file} must use \${REDIS_PASSWORD:?...}`).toMatch(
-          /\$\{REDIS_PASSWORD:\?/
         );
       }
     }

@@ -9,11 +9,7 @@ const mocks = vi.hoisted(() => ({
   mockSessionCreate: vi.fn(),
   mockSessionFindUnique: vi.fn(),
   mockSessionDelete: vi.fn(),
-  mockSessionFindMany: vi.fn(),
-  mockIsRedisEnabled: vi.fn().mockReturnValue(false),
-  mockRedisGet: vi.fn().mockResolvedValue(null),
-  mockRedisSet: vi.fn(),
-  mockRedisDel: vi.fn(),
+  mockSessionDeleteMany: vi.fn(),
 }));
 
 vi.mock("iron-session", () => ({
@@ -35,23 +31,16 @@ vi.mock("@/lib/db", () => ({
       create: mocks.mockSessionCreate,
       findUnique: mocks.mockSessionFindUnique,
       delete: mocks.mockSessionDelete,
-      findMany: mocks.mockSessionFindMany,
+      deleteMany: mocks.mockSessionDeleteMany,
     },
   },
-}));
-
-vi.mock("@/lib/redis", () => ({
-  isRedisEnabled: mocks.mockIsRedisEnabled,
-  redisGet: mocks.mockRedisGet,
-  redisSet: mocks.mockRedisSet,
-  redisDel: mocks.mockRedisDel,
 }));
 
 import {
   createSession,
   getSession,
   destroySession,
-  invalidateUserSessions,
+  revokeUserSessions,
   sealSession,
 } from "@/lib/session";
 
@@ -166,59 +155,6 @@ describe("getSession", () => {
     delete process.env.INITIAL_ADMIN_EMAIL;
   });
 
-  it("checks PostgreSQL even when Redis contains a session", async () => {
-    mocks.mockIsRedisEnabled.mockReturnValue(true);
-    mocks.mockCookiesGet.mockReturnValue({ value: "sealed-value" });
-    mocks.mockUnsealData.mockResolvedValue({
-      userId: "user-1",
-      email: "user@example.com",
-      role: "HOST",
-      sessionId: "sess-1",
-    });
-    const cachedData = {
-      id: "sess-1",
-      userId: "user-1",
-      expiresAt: new Date(Date.now() + 1000 * 600).toISOString(),
-      userRole: "HOST",
-    };
-    mocks.mockRedisGet.mockResolvedValue(JSON.stringify(cachedData));
-
-    mocks.mockSessionFindUnique.mockResolvedValue({
-      id: "sess-1",
-      userId: "user-1",
-      expiresAt: new Date(Date.now() + 600000),
-      user: { role: "HOST", email: "user@example.com", phone: null },
-    });
-    const result = await getSession();
-    expect(result).toMatchObject({ userId: "user-1", sessionId: "sess-1", role: "HOST" });
-    expect(mocks.mockSessionFindUnique).toHaveBeenCalled();
-    mocks.mockIsRedisEnabled.mockReturnValue(false);
-  });
-
-  it("reads authoritative database state independently of Redis", async () => {
-    mocks.mockIsRedisEnabled.mockReturnValue(true);
-    mocks.mockCookiesGet.mockReturnValue({ value: "sealed-value" });
-    mocks.mockUnsealData.mockResolvedValue({
-      userId: "user-1",
-      email: "user@example.com",
-      role: "HOST",
-      sessionId: "sess-1",
-    });
-    mocks.mockRedisGet.mockResolvedValue(null);
-    mocks.mockSessionFindUnique.mockResolvedValue({
-      id: "sess-1",
-      userId: "user-1",
-      expiresAt: new Date(Date.now() + 1000 * 600),
-      user: { role: "HOST" },
-    });
-    mocks.mockRedisSet.mockResolvedValue(true);
-
-    const result = await getSession();
-    expect(result).toMatchObject({ userId: "user-1", sessionId: "sess-1", role: "HOST" });
-    expect(mocks.mockSessionFindUnique).toHaveBeenCalled();
-    mocks.mockIsRedisEnabled.mockReturnValue(false);
-  });
-
   it("returns null when cookie contains invalid data (unsealData throws)", async () => {
     mocks.mockCookiesGet.mockReturnValue({ value: "sealed-value" });
     mocks.mockUnsealData.mockRejectedValue(new Error("unseal error"));
@@ -272,46 +208,21 @@ describe("destroySession", () => {
     });
     expect(mocks.mockCookiesDelete).toHaveBeenCalledWith("rsvp-session");
   });
-
-  it("deletes Redis cache session in destroySession if Redis is enabled", async () => {
-    mocks.mockIsRedisEnabled.mockReturnValue(true);
-    mocks.mockCookiesGet.mockReturnValue({ value: "sealed-value" });
-    mocks.mockUnsealData.mockResolvedValue({
-      userId: "user-1",
-      email: "user@example.com",
-      role: "HOST",
-      sessionId: "sess-1",
-    });
-    mocks.mockSessionDelete.mockResolvedValue({});
-    mocks.mockRedisDel.mockResolvedValue(true);
-
-    await destroySession();
-    expect(mocks.mockRedisDel).toHaveBeenCalledWith("session:sess-1");
-    mocks.mockIsRedisEnabled.mockReturnValue(false);
-  });
 });
 
-describe("invalidateUserSessions", () => {
-  it("deletes Redis cache for each session when Redis is enabled", async () => {
-    mocks.mockIsRedisEnabled.mockReturnValue(true);
-    mocks.mockSessionFindMany.mockResolvedValue([{ id: "sess-1" }, { id: "sess-2" }]);
-    mocks.mockRedisDel.mockResolvedValue("OK");
+describe("revokeUserSessions", () => {
+  it("deletes all PostgreSQL sessions for the given user", async () => {
+    mocks.mockSessionDeleteMany.mockResolvedValue({ count: 2 });
 
-    await invalidateUserSessions("user-1");
-    expect(mocks.mockSessionFindMany).toHaveBeenCalledWith({
+    await revokeUserSessions("user-1");
+    expect(mocks.mockSessionDeleteMany).toHaveBeenCalledWith({
       where: { userId: "user-1" },
-      select: { id: true },
     });
-    expect(mocks.mockRedisDel).toHaveBeenCalledTimes(2);
-    mocks.mockIsRedisEnabled.mockReturnValue(false);
   });
 
-  it("handles errors silently in invalidateUserSessions", async () => {
-    mocks.mockSessionFindMany.mockRejectedValue(new Error("DB findMany error"));
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("propagates errors when deleteMany fails", async () => {
+    mocks.mockSessionDeleteMany.mockRejectedValue(new Error("DB deleteMany error"));
 
-    await invalidateUserSessions("user-1");
-    expect(consoleSpy).toHaveBeenCalled();
-    consoleSpy.mockRestore();
+    await expect(revokeUserSessions("user-1")).rejects.toThrow("DB deleteMany error");
   });
 });

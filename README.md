@@ -53,7 +53,7 @@ Explore [guest management](docs/host/guest-list.md#guest-management-preview) and
 
 | Requirement               | What to expect                                                                                                                   |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Docker and Docker Compose | The release Compose file runs the app with PostgreSQL and Redis; you do not need to install Node.js on the host.                 |
+| Docker and Docker Compose | The release Compose file runs the app with PostgreSQL; you do not need to install Node.js on the host.                           |
 | A reachable app URL       | Use localhost for a local trial, or a stable URL reachable by your guests for a shared deployment.                               |
 | Email delivery            | Configure SMTP or a supported Cloudflare provider before production sign-in. Production images do not print magic links in logs. |
 | SMS (optional)            | Connect Twilio if you want text-message sign-in, invitations, or updates.                                                        |
@@ -99,7 +99,7 @@ This section gets your **RSVP to Me** installation up and running in a few steps
 
 3. **Configure the minimum required values**
    Open the `.env` file in your preferred text editor (like Notepad on Windows or Nano on Linux/Mac) and configure these variables:
-   - `POSTGRES_PASSWORD` and `REDIS_PASSWORD`: Strong passwords for the bundled database and cache containers. Docker Compose uses these to run PostgreSQL/Redis and to build the app's connection URLs. Both are required — there are no default passwords, and `docker compose -f docker-compose.release.yml up` fails fast if either is unset.
+   - `POSTGRES_PASSWORD`: A strong password for the bundled PostgreSQL container. Docker Compose uses this to run PostgreSQL and to build the app's database URL. It is required — there is no default password, and `docker compose -f docker-compose.release.yml up` fails fast if it is unset.
    - `SESSION_SECRET`: A secure, random string (at least 32 characters) used to encrypt cookies. You can generate one with the command `openssl rand -base64 32` or via [generate-secret.vercel.app/32](https://generate-secret.vercel.app/32).
    - `NEXT_PUBLIC_APP_URL`: The URL where guests will visit your app (e.g. `http://localhost:3000` or `https://rsvp.yourdomain.com`). No trailing slash.
    - `INITIAL_ADMIN_EMAIL`: Your email address. When you log in with this email, your account is promoted to Administrator.

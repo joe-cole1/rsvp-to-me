@@ -21,7 +21,6 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/session", () => ({
   getSession: async () => m.session,
   revokeUserSessions: async () => {},
-  invalidateUserSessions: async () => {},
 }));
 vi.mock("@/lib/session-user", () => ({
   getSessionUser: async () => (m.session ? { id: m.session.userId } : null),

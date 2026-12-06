@@ -19,8 +19,6 @@ vi.mock("@/lib/notifications/service", () => ({
 }));
 vi.mock("@/lib/activity", () => ({ logActivity: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/sms", () => ({ resolveTwilioAuthToken: async () => "fixture-token" }));
-// Capacity safety must not depend on Redis being configured or available.
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 beforeEach(async () => {
   await truncateAll();
   vi.clearAllMocks();

@@ -2,7 +2,6 @@ vi.mock("@/lib/uploads", () => ({
   releaseUpload: vi.fn().mockResolvedValue(undefined),
   releaseAccountUploads: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/redis", () => ({ redisDel: vi.fn() }));
 // #969, #982: guest RSVPs are deleted, and their poll votes and potluck claims cascade.
 const { mockRsvpDeleteMany } = vi.hoisted(() => ({
   mockRsvpDeleteMany: vi.fn().mockResolvedValue({ count: 0 }),

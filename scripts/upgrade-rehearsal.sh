@@ -100,9 +100,20 @@ release_repository() {
   printf '%s\n' "$compose" | sed -nE 's#^[[:space:]]*image:[[:space:]]*(ghcr\.io/[^:[:space:]]+):.*#\1#p' | head -n 1
 }
 
-# Service images (postgres, redis) from the candidate's production Compose file.
+# Service images from the candidate's production Compose file, or from the
+# baseline tree when starting baseline-only legacy services (e.g. Redis).
 compose_image() {
   sed -nE "s#^[[:space:]]*image:[[:space:]]*(${1}:[^[:space:]]+).*#\\1#p" "$repo/docker-compose.release.yml" | head -n 1
+}
+
+baseline_compose_image() {
+  local compose
+  if [ "$from_tree" = worktree ]; then
+    compose=$(cat "$repo/docker-compose.release.yml")
+  else
+    compose=$(g show "$from_tree:docker-compose.release.yml")
+  fi
+  printf '%s\n' "$compose" | sed -nE "s#^[[:space:]]*image:[[:space:]]*(${1}:[^[:space:]]+).*#\\1#p" | head -n 1
 }
 
 node_cli() {
@@ -221,7 +232,7 @@ if [ -n "$from_ref" ] && [ -z "$from_image" ]; then
 fi
 docker image inspect "$from_image" >/dev/null 2>&1 || docker pull -q "$from_image" >/dev/null
 postgres_image=$(compose_image postgres)
-redis_image=$(compose_image redis)
+redis_image=$(baseline_compose_image redis)
 
 # An internal network: no container can reach a real provider or the internet.
 docker network create --internal "$prefix" >/dev/null
@@ -269,9 +280,12 @@ postgres=$(docker run -d --name "$prefix-postgres" --network "$network" --networ
   --health-cmd "pg_isready -U postgres -d $database" --health-interval 2s --health-retries 30 \
   "$postgres_image")
 containers+=("$postgres")
-redis=$(docker run -d --name "$prefix-redis" --network "$network" --network-alias redis \
-  --health-cmd 'redis-cli ping' --health-interval 2s --health-retries 30 "$redis_image")
-containers+=("$redis")
+redis=""
+if [ -n "$redis_image" ]; then
+  redis=$(docker run -d --name "$prefix-redis" --network "$network" --network-alias redis \
+    --health-cmd 'redis-cli ping' --health-interval 2s --health-retries 30 "$redis_image")
+  containers+=("$redis")
+fi
 capture=$(docker run -d --name "$prefix-capture" --network "$network" --no-healthcheck \
   --network-alias capture --network-alias smtp-capture --network-alias api.twilio.com \
   -e CAPTURE_BOOTSTRAP_SMTP_USER="$bootstrap_user" -e CAPTURE_BOOTSTRAP_SMTP_PASS="$bootstrap_pass" \
@@ -279,7 +293,9 @@ capture=$(docker run -d --name "$prefix-capture" --network "$network" --no-healt
   --entrypoint node "$to_image" /rehearsal/capture.cjs)
 containers+=("$capture")
 wait_for_health "$postgres" || { docker logs "$postgres"; exit 1; }
-wait_for_health "$redis" || { docker logs "$redis"; exit 1; }
+if [ -n "$redis" ]; then
+  wait_for_health "$redis" || { docker logs "$redis"; exit 1; }
+fi
 
 pg_sql() { docker exec "$postgres" psql -q -U postgres -v ON_ERROR_STOP=1 "$@"; }
 
@@ -318,9 +334,16 @@ print_report() {
 app=""
 start_app() { # label image database uploads-volume backups-volume seed
   [ -z "$app" ] || docker rm -fv "$app" >/dev/null
+  local redis_env=()
+  if [ "$1" = candidate ]; then
+    # Candidate must ignore stale pre-v3.0.0 Redis configuration without attempting a connection.
+    redis_env=(-e "REDIS_URL=redis://:stale-rehearsal-password@removed-redis:6379" -e "REDIS_PASSWORD=stale-rehearsal-password")
+  elif [ -n "$redis" ]; then
+    redis_env=(-e "REDIS_URL=redis://redis:6379")
+  fi
   app=$(docker run -d --name "$prefix-$1" --network "$network" --network-alias app \
     -e DATABASE_URL="postgresql://postgres:$pg_password@postgres:5432/$3" \
-    -e REDIS_URL=redis://redis:6379 \
+    "${redis_env[@]}" \
     -e SESSION_SECRET="$session_secret" -e HEALTH_CHECK_TOKEN="$health_token" \
     -e HOST_INVITE_CODE="$invite_code" -e OPEN_REGISTRATION=false \
     -e EMAIL_FROM=rehearsal@example.invalid -e NEXT_PUBLIC_APP_URL=http://app:3000 \
@@ -394,6 +417,12 @@ if ! start_app candidate "$to_image" "$database" "$uploads" "$backups" false; th
 fi
 record upgrade ok blocking "Candidate starts on the upgraded database" "$to_image"
 docker logs "$app" 2>&1 | put_work_file candidate-start.log
+if docker logs "$app" 2>&1 | grep -qiE 'redis|removed-redis'; then
+  docker logs "$app" | tail -n 80
+  record upgrade fail blocking "Candidate ignores stale REDIS_* configuration" "Unexpected Redis log/connection attempt"
+  exit 1
+fi
+record upgrade ok blocking "Candidate ignores stale REDIS_* configuration" "Stale REDIS_URL/REDIS_PASSWORD ignored"
 mounts=(-v "$uploads:/uploads:ro" -v "$backups:/backups:ro")
 sidecar "$to_image" "$database" verify-upgrade || app_logs candidate
 stop_app
@@ -408,8 +437,8 @@ probe() { # label database uploads backups blocking
   local flag=()
   [ "$kind" = blocking ] || flag=(--report-only)
   # Each rollback probe tests a mutually exclusive timeline; reset rate-limit
-  # counters in the shared Redis container so prior probes do not bleed over.
-  docker exec "$redis" redis-cli FLUSHDB >/dev/null
+  # counters in the baseline Redis container (if used) so prior probes do not bleed over.
+  if [ -n "$redis" ]; then docker exec "$redis" redis-cli FLUSHDB >/dev/null; fi
   if start_app "probe-$db" "$from_image" "$db" "$probe_uploads" "$probe_backups" false; then
     record "$label" ok "$kind" "Baseline image starts"
     mounts=()

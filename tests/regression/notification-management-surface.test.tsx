@@ -4,7 +4,6 @@
 import "@/tests/helpers/english-request-locale";
 import { expect, it, vi } from "vitest";
 import { render, screen } from "@/tests/components/render";
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 vi.mock("@/lib/notifications/manage", async () => {
   const { managementFixture } = await import("@/tests/helpers/notification-management");
   return { readManagement: async () => managementFixture() };

@@ -539,7 +539,7 @@ selected icons and one page of 24 search results at a time. The versioned
 library paths are served with `Cache-Control: public, max-age=31536000, immutable`.
 Host searches go to `GET /api/effects/search`, which requires a host, co-host
 or admin session for the event and allows 120 searches per user per minute
-(Redis, or the database fallback, like other rate limits).
+(enforced in PostgreSQL like other rate limits).
 
 **Licensing.** Noto Emoji artwork is Apache-2.0 (Google), with its notice and
 regional-flag notice; the labels and keywords come from Unicode CLDR under the
@@ -794,10 +794,10 @@ Each selected job first validates the production Compose file in a fresh directo
 only that file and an example `.env`: no source tree or Dockerfile is needed,
 and the app is enabled without development overrides. It then builds the
 unchanged production Dockerfile on a native runner into an OCI archive, loads
-that archive, and scans it (below). It starts the image with new disposable PostgreSQL 18 and Redis 8
-containers. It checks the normal migrations-only startup, the image's Docker
+that archive, and scans it (below). It starts the image with a new disposable PostgreSQL 18
+container. It checks the normal migrations-only startup, the image's Docker
 health check, detailed and anonymous health responses, homepage rendering,
-UID/GID 10001 storage access, Redis connectivity, and Sharp JPEG/WebP/AVIF
+UID/GID 10001 storage access, `/help` docs rendering, effect catalog loading, and Sharp JPEG/WebP/AVIF
 conversions. After initial startup, the app restarts to create a real startup
 backup of the populated schema. That SQL dump is restored with stop-on-error
 into a separate disposable database; an explicit existing invite fixture and migration history
@@ -1013,7 +1013,9 @@ docker image inspect --format '{{json .RepoDigests}}' "$image_id"
 Check the [Releases Page](https://github.com/joe-cole1/rsvp-to-me/releases) for breaking changes, required `.env` variables, or custom instructions.
 For v2.2.1 from v2.2.0, there are no configuration changes; update any scripts that run `npm` or `npx` inside the app container (see [Commands inside the app container](#commands-inside-the-app-container)). For v2.2.0 from v2.1.1, there are no breaking configuration changes; if you send email through a Cloudflare Worker, check its URL against the stricter [v2.2.0 rules](#v220-release). If upgrading from v1.5.0, work through the [v2.0.0 breaking-change checklist](#breaking-change-checklist) first.
 
-> **Upgrading from a version with default database passwords:** the compose files no longer ship fallback passwords for `POSTGRES_PASSWORD` / `REDIS_PASSWORD` — both must now be set in `.env` or the stack refuses to start. If your existing installation ever ran **without** these variables set, PostgreSQL initialized its data volume with the old built-in default (`postgres_password_here`). Set `POSTGRES_PASSWORD` to that existing value first so the app can still connect, then rotate it to a strong password with: `docker compose -f docker-compose.release.yml exec postgres psql -U postgres -c "ALTER USER postgres WITH PASSWORD 'new-strong-password';"` and update `.env` to match before restarting. Redis reads its password from the compose command on every start, so `REDIS_PASSWORD` can simply be set to a new strong value. The old compose files also published PostgreSQL on host port `5432`; that mapping has been removed, so external tools must now go through `docker compose -f docker-compose.release.yml exec postgres ...` instead of connecting to `localhost:5432` — or use a loopback-only override / shared Docker network as described in the [Installation Guide's "Connecting Database Tools" section](./installation.md#connecting-database-tools).
+> **Upgrading to `v3.0.0` (PostgreSQL-only runtime):** Redis has been removed (#991 / ADR 0007); the stack now runs two containers (`app` + `postgres`). Pull the updated Compose file (`docker-compose.release.yml`), update `app`, and run `docker compose -f docker-compose.release.yml up -d --remove-orphans` so Compose stops and removes the retired `redis` container. Existing `REDIS_URL` and `REDIS_PASSWORD` entries in `.env` are safely ignored with no connection attempt. Once you verify the upgrade, you may remove the unused `./redis_data/` directory (`rm -rf ./redis_data/`).
+>
+> **Upgrading from a pre-v2.0.0 version with default database passwords:** the compose files no longer ship a fallback password for `POSTGRES_PASSWORD` — it must be set in `.env` or the stack refuses to start. If your existing installation ever ran **without** `POSTGRES_PASSWORD` set, PostgreSQL initialized its data volume with the old built-in default (`postgres_password_here`). Set `POSTGRES_PASSWORD` to that existing value first so the app can still connect, then rotate it to a strong password with: `docker compose -f docker-compose.release.yml exec postgres psql -U postgres -c "ALTER USER postgres WITH PASSWORD 'new-strong-password';"` and update `.env` to match before restarting. The old compose files also published PostgreSQL on host port `5432`; that mapping has been removed, so external tools must now go through `docker compose -f docker-compose.release.yml exec postgres ...` instead of connecting to `localhost:5432` — or use a loopback-only override / shared Docker network as described in the [Installation Guide's "Connecting Database Tools" section](./installation.md#connecting-database-tools).
 
 ### Step 2: Back Up the Database
 
@@ -1030,7 +1032,7 @@ services:
 ```
 
 Wait for the published release's image build to succeed, then pull only the app.
-Do not combine this rollout with PostgreSQL or Redis upgrades:
+Do not combine this rollout with a PostgreSQL major upgrade:
 
 ```bash
 docker compose -f docker-compose.release.yml pull app
@@ -1211,7 +1213,7 @@ If a migration fails on startup:
 Verify that the upgrade went smoothly:
 
 ```bash
-# Check app, PostgreSQL, and Redis container status
+# Check app and PostgreSQL container status
 docker compose -f docker-compose.release.yml ps
 
 # Check logs for errors

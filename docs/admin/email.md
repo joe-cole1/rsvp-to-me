@@ -65,9 +65,9 @@ Swallowed best-effort failures now emit warnings with context and error type,
 without raw error messages or provider payloads. Account-deletion job logs retain
 only the internal user ID, not the erased name or email address.
 
-The scheduler queries due schedules before loading event recipients. Its Redis
-locks use unique ownership tokens and atomic compare/delete release; database
-fallback release matches the original acquisition timestamps. Expired owners
+The scheduler queries due schedules before loading event recipients. Its PostgreSQL
+`CronLock` leases use unique ownership tokens (`owner`) and ownership-checked release
+(`WHERE "jobName" = ... AND "owner" = ...`). Expired owners
 cannot release a replacement lock. On SIGTERM/SIGINT, instrumentation stops cron
 and lets Next.js drain in-flight requests and control process termination.
 
@@ -166,7 +166,7 @@ docker compose -f docker-compose.yml logs --since 10m app
 
 Use the same Compose file selection as the running test stack, then look for `Magic link for` and the test account's email address. The [sample-data guide](sample-data.md) describes `host@test.com` and the populated demo events.
 
-If you use the optional [native WSL development workflow](local-development.md), the app runs outside Docker: read the terminal running `npm run dev` instead. PostgreSQL and Redis logs do not contain application sign-in links.
+If you use the optional [native WSL development workflow](local-development.md), the app runs outside Docker: read the terminal running `npm run dev` instead. PostgreSQL logs do not contain application sign-in links.
 
 **In production**, the fallback deliberately does **not** write recipients, message bodies, or magic-link/RSVP tokens to the logs — codes are also live credentials and must not sit in log storage. Instead it logs only a generic warning that no transport is configured:
 
@@ -441,8 +441,9 @@ Open **Admin → Email**:
 
 Acceptance means that the provider acknowledged the send. Check the receiving
 mailbox for delivery. Diagnostic rows exclude addresses, message content,
-credentials, and raw provider responses. The history uses shared Redis and can
-have gaps if Redis is unavailable. Email sending continues during those gaps.
+credentials, and raw provider responses. The history is stored in PostgreSQL
+(`DeliveryDiagnostic`) for 24 hours (up to 200 rows) and survives container
+restarts; email sending continues even if diagnostics recording fails.
 
 For other operational details, inspect your container logs:
 

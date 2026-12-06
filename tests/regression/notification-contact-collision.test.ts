@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { Prisma } from "@/app/generated/prisma/client";
 vi.mock("@/lib/db", () => ({ db: {} }));
 vi.mock("@/lib/session-user", () => ({ getSessionUser: async () => null }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 import { assertNotificationContactAvailable } from "@/lib/notifications/manage";
 describe("normalized event contact collisions", () => {
   it.each([

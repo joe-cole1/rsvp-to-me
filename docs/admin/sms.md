@@ -170,7 +170,7 @@ or rewrite account identities. An invitation only authorizes a reply or an edit
 link when its current RSVP still has the matching phone and belongs to the same
 event. Changed contacts and cross-event historical links are ignored.
 
-Capacity serialization uses PostgreSQL, including when Redis is unavailable. A
+Capacity serialization uses PostgreSQL advisory locks. A
 database lock/transaction failure saves no response and sends no success
 confirmation; the guest can retry after database service is restored.
 

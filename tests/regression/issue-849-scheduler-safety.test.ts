@@ -4,15 +4,12 @@ vi.mock("@/lib/uploads", () => ({ cleanupOrphanedUploads: vi.fn().mockResolvedVa
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   stop: vi.fn(),
-  eval: vi.fn(),
-  set: vi.fn(),
+  queryRaw: vi.fn(),
+  executeRaw: vi.fn(),
   deleted: vi.fn(),
   user: vi.fn(),
-  locks: vi.fn(),
+  prune: vi.fn(),
   callbacks: new Map<string, () => void | Promise<void>>(),
-}));
-vi.mock("redis", () => ({
-  createClient: () => ({ on: vi.fn(), connect: async () => {}, set: m.set, eval: m.eval }),
 }));
 vi.mock("node-cron", () => ({
   default: {
@@ -26,11 +23,13 @@ vi.mock("node-cron", () => ({
 vi.mock("@/lib/reminders", () => ({ processReminders: async () => {} }));
 vi.mock("@/lib/backup", () => ({ runBackup: async () => {} }));
 vi.mock("@/lib/rateLimit", () => ({ cleanupRateLimits: async () => {} }));
+vi.mock("@/lib/delivery-diagnostics", () => ({ pruneDeliveryDiagnostics: m.prune }));
 vi.mock("@/lib/notifications/lifecycle", () => ({ purgeNotificationChallenges: async () => {} }));
 vi.mock("@/lib/account-deletion", () => ({ performImmediateUserDeletion: m.deleted }));
 vi.mock("@/lib/db", () => ({
   db: {
-    cronLock: { create: async () => {}, deleteMany: m.locks },
+    $queryRaw: m.queryRaw,
+    $executeRaw: m.executeRaw,
     user: { findMany: m.user },
     event: { count: async () => 0 },
     systemConfig: { findUnique: async () => null },
@@ -40,33 +39,31 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.resetModules();
   m.callbacks.clear();
-  m.locks.mockResolvedValue({ count: 1 });
+  m.queryRaw.mockResolvedValue([{ jobName: "mock" }]);
+  m.executeRaw.mockResolvedValue(1);
+  m.prune.mockResolvedValue(0);
   m.user.mockResolvedValue([]);
 });
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
-  const g = globalThis as unknown as { redis?: unknown; redisConnected?: boolean };
-  delete g.redis;
-  delete g.redisConnected;
 });
 describe("#849 scheduler safety", () => {
-  it("uses a distinct token and an atomic compare-delete for stale Redis owners", async () => {
-    const g = globalThis as unknown as { redis?: unknown; redisConnected?: boolean };
-    delete g.redis;
-    delete g.redisConnected;
-    const redis = await import("@/lib/redis");
-    g.redisConnected = true;
-    m.set.mockResolvedValue("OK");
-    m.eval.mockResolvedValue(0);
-    const oldToken = await redis.redisAcquireLock("job", 1);
-    const newToken = await redis.redisAcquireLock("job", 1);
+  it("uses a distinct token and an ownership-checked delete for stale PostgreSQL owners", async () => {
+    const { acquireCronLock, releaseCronLock } = await import("@/lib/cron-lock");
+    m.queryRaw.mockResolvedValue([{ jobName: "job" }]);
+    m.executeRaw.mockResolvedValue(0);
+    const oldToken = await acquireCronLock("job", 1);
+    const newToken = await acquireCronLock("job", 1);
+    expect(oldToken).not.toBeNull();
+    expect(newToken).not.toBeNull();
     expect(oldToken).not.toBe(newToken);
-    await expect(redis.redisReleaseLock("job", oldToken!)).resolves.toBe(false);
-    expect(m.eval).toHaveBeenCalledWith(expect.stringMatching(/get[\s\S]*ARGV\[1\][\s\S]*del/), {
-      keys: ["job"],
-      arguments: [oldToken],
-    });
+    await expect(releaseCronLock("job", oldToken!)).resolves.toBe(false);
+    expect(m.executeRaw).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.stringContaining('WHERE "jobName" =')]),
+      "job",
+      oldToken
+    );
   });
   it("logs account deletion without retaining name or email", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
@@ -78,14 +75,11 @@ describe("#849 scheduler safety", () => {
     await vi.waitFor(() => expect(m.deleted).toHaveBeenCalledWith("erased-user"));
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/erased@example|Erased Person/);
     expect(m.user).toHaveBeenCalledWith(expect.objectContaining({ select: { id: true } }));
-    expect(m.locks).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          jobName: "process_expired_deletions",
-          lockedAt: expect.any(Date),
-          expireAt: expect.any(Date),
-        }),
-      })
+    expect(m.queryRaw).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.stringContaining('INSERT INTO "CronLock"')]),
+      "process_expired_deletions",
+      600,
+      expect.any(String)
     );
     stopInProcessCron();
   });

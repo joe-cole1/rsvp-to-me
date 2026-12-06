@@ -25,11 +25,10 @@ RUN npm run db:generate
 ENV NEXT_TELEMETRY_DISABLED=1
 ARG DISABLE_HSTS
 ENV DISABLE_HSTS=${DISABLE_HSTS}
-# These non-secret placeholders are required while Next.js evaluates server
-# modules during the build. Scope them to this instruction so they are not
+# This non-secret placeholder is required while Next.js evaluates server
+# modules during the build. Scope it to this instruction so it is not
 # persisted as image environment metadata.
 RUN DATABASE_URL=postgresql://build-placeholder:5432/build \
-    REDIS_URL=redis://build-placeholder:6379 \
     npm run build
 
 FROM ${NODE_IMAGE} AS runner

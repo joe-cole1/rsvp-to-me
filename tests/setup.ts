@@ -21,5 +21,3 @@ if (process.env.DATABASE_URL) {
 } else {
   process.env.DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:5432/rsvp_test";
 }
-
-process.env.REDIS_URL = process.env.REDIS_URL || "redis://127.0.0.1:6379";

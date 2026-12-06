@@ -43,12 +43,6 @@ vi.mock("@/lib/activity", () => ({
   logActivity: vi.fn().mockResolvedValue(undefined),
   iconLabel: vi.fn().mockReturnValue(""),
 }));
-vi.mock("@/lib/redis", () => ({
-  redisGet: vi.fn().mockResolvedValue(null),
-  redisSet: vi.fn().mockResolvedValue(undefined),
-  redisDel: vi.fn().mockResolvedValue(undefined),
-  isRedisEnabled: vi.fn().mockReturnValue(false),
-}));
 
 import { addRSVP as submitRsvp, updateRSVP } from "@/app/actions/event";
 import { logActivity } from "@/lib/activity";

@@ -6,7 +6,7 @@ import { getEmailDiagnosticsAction, verifySavedSmtpAction } from "@/app/actions/
 import { appCardStyle } from "@/components/ui/AppPrimitives";
 import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/Feedback";
-import type { EmailDiagnosticHistory } from "@/lib/email-diagnostics";
+import type { EmailDiagnosticHistory } from "@/lib/delivery-diagnostics";
 import { APP_SHELL, APP_SHELL_THEME as T } from "@/lib/theme";
 
 export function SmtpHandshake({ disabled }: { disabled: boolean }) {

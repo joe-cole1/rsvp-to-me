@@ -89,10 +89,7 @@ are later milestones. Inbound provider verification must precede existing event
 authorization and RSVP domain rules. General conversations and authentication
 are not part of this foundation.
 
-The admin email diagnostics in #347 expose a short Redis window of provider
-attempts for troubleshooting. Each row carries an allowlisted category,
-provider, timing, and disposition. The viewer has no recipient identifiers and
-cannot reconstruct a message's delivery history.
+The admin email diagnostics in #347 originally used a Redis list and now store a bounded 24-hour / 200-row window in PostgreSQL (`DeliveryDiagnostic`, see [ADR 0007](0007-postgresql-only-runtime.md)) for troubleshooting. Each row carries an allowlisted category, provider, timing, and disposition. The viewer has no recipient identifiers and cannot reconstruct a message's delivery history.
 
 The Worker email transport checks every resolved address against a public
 unicast policy and connects to a checked address directly. The configured

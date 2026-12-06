@@ -16,7 +16,6 @@ const m = vi.hoisted(() => ({
   recent: vi.fn(),
   email: vi.fn(),
 }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: m.rate }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(m.headers()),

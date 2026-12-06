@@ -16,11 +16,6 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/auth-guards", () => ({ assertHostOrCohost: m.guard }));
-vi.mock("@/lib/redis", () => ({
-  isRedisEnabled: () => false,
-  redisAcquireLock: vi.fn(),
-  redisReleaseLock: vi.fn(),
-}));
 import { getTranslator } from "@/i18n/server";
 import { reminderCopy } from "@/lib/reminders";
 import { getNotificationSchedule } from "@/app/actions/notification-schedule";

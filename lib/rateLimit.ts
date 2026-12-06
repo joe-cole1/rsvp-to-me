@@ -1,5 +1,4 @@
 import { db } from "./db";
-import { isRedisEnabled, redisIncrAndExpire, getRedisClient } from "./redis";
 import { logSafe } from "./logger";
 
 export async function rateLimit(
@@ -7,31 +6,6 @@ export async function rateLimit(
   limit: number,
   windowSeconds: number
 ): Promise<{ success: boolean; limit: number; remaining: number; reset: Date }> {
-  // Try Redis rate limiting if enabled
-  if (isRedisEnabled()) {
-    const points = await redisIncrAndExpire(key, windowSeconds);
-    if (points !== null) {
-      const client = await getRedisClient();
-      let ttl = windowSeconds;
-      if (client) {
-        try {
-          const redisTtl = await client.ttl(key);
-          if (redisTtl > 0) {
-            ttl = redisTtl;
-          }
-        } catch {}
-      }
-
-      const reset = new Date(Date.now() + ttl * 1000);
-      return {
-        success: points <= limit,
-        limit,
-        remaining: Math.max(0, limit - points),
-        reset,
-      };
-    }
-  }
-
   // One statement serializes creation, expired-window reset and increments on
   // the unique key. A read followed by an upsert/update can admit concurrent
   // callers beyond the limit or reset another caller's fresh window.

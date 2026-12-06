@@ -76,7 +76,6 @@ It stops the previous Next.js server on :3000 and its npm wrappers, syncs servic
 `docker-compose.override.yml` disables the Compose app and exposes:
 
 - Postgres `127.0.0.1:5432`
-- Redis `127.0.0.1:6379`
 
 Use:
 
@@ -96,7 +95,7 @@ For raw noninteractive Node/npm/npx/Prisma commands, load:
 
 Use `/tmp`, not inherited Windows temp paths.
 
-Local dev Postgres/Redis, containers, and volumes are disposable.
+Local dev Postgres, containers, and volumes are disposable.
 
 Within the approved task scope, Codex may rebuild/restart/recreate local services and use:
 
@@ -121,7 +120,7 @@ Conventions:
 - route `params` are promises
 - import Prisma models from `@/app/generated/prisma`
 - use singleton `@/lib/db`
-- reuse established access-control, rate-limit, Redis, session, and other helpers
+- reuse established access-control, rate-limit, cron-lock, session, and other helpers
 - keep TypeScript strict
 - avoid `any` without compelling justification
 - use shared route-group layouts for shared navigation
@@ -313,7 +312,7 @@ Preserve active or intentionally retained branches.
 
 ## Project Reference
 
-RSVP to Me uses Next.js 16, TypeScript, Tailwind CSS, PostgreSQL/Prisma, Redis, magic-link authentication, Nodemailer, and optional Twilio SMS.
+RSVP to Me uses Next.js 16, TypeScript, Tailwind CSS, PostgreSQL/Prisma, magic-link authentication, Nodemailer, and optional Twilio SMS.
 
 Important patterns:
 

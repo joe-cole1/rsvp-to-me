@@ -17,8 +17,8 @@ export class UploadQuotaError extends Error {
   }
 }
 
-// Assignment and garbage collection use the same database lock, including when
-// Redis is unavailable or multiple application processes share the upload mount.
+// Assignment and garbage collection use the same PostgreSQL advisory lock so
+// concurrent requests or multiple application processes cannot race on uploads.
 export function withUploadLock<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   return db.$transaction(
     async (tx) => {

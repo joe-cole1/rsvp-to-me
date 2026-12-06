@@ -1,29 +1,29 @@
-// #847 root cause: refreshing EXPIRE on every increment made retries prolong
-// lockouts. The atomic Redis transaction must preserve an existing window.
+// #847 root cause: read/upsert/update races reset or over-admit a rate window.
+// The atomic PostgreSQL ON CONFLICT statement must preserve a live window's
+// expireAt instead of refreshing it on active hits.
 import { expect, it, vi } from "vitest";
-const m = vi.hoisted(() => {
-  const transaction = { incr: vi.fn(), expire: vi.fn(), exec: vi.fn() };
-  transaction.incr.mockReturnValue(transaction);
-  transaction.expire.mockReturnValue(transaction);
-  transaction.exec.mockResolvedValue([2, 0]);
-  return {
-    transaction,
-    client: { multi: vi.fn(() => transaction), on: vi.fn(), connect: vi.fn(async () => {}) },
-  };
-});
-vi.mock("redis", () => ({ createClient: () => m.client }));
-it("uses conditional expiry atomically with increment, preserving a live window", async () => {
-  const globals = globalThis as typeof globalThis & { redis?: unknown; redisConnected?: boolean };
-  const previous = { client: globals.redis, connected: globals.redisConnected };
-  globals.redis = m.client;
-  globals.redisConnected = true;
-  try {
-    const { redisIncrAndExpire } = await import("@/lib/redis");
-    expect(await redisIncrAndExpire("issue-847", 60)).toBe(2);
-    expect(m.transaction.expire).toHaveBeenCalledWith("issue-847", 60, "NX");
-    expect(m.transaction.exec).toHaveBeenCalledOnce();
-  } finally {
-    globals.redis = previous.client;
-    globals.redisConnected = previous.connected;
-  }
+const mockQueryRaw = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/db", () => ({
+  db: { $queryRaw: mockQueryRaw, rateLimit: { deleteMany: vi.fn() } },
+}));
+import { rateLimit } from "@/lib/rateLimit";
+
+it("uses conditional expireAt preservation atomically in PostgreSQL, preserving a live window", async () => {
+  const expireAt = new Date(Date.now() + 60_000);
+  mockQueryRaw.mockResolvedValue([{ points: 2, expireAt }]);
+  const result = await rateLimit("issue-847", 5, 60);
+  expect(result).toEqual({
+    success: true,
+    limit: 5,
+    remaining: 3,
+    reset: expireAt,
+  });
+  expect(mockQueryRaw).toHaveBeenCalledOnce();
+  const [template] = mockQueryRaw.mock.calls[0] as [TemplateStringsArray, ...unknown[]];
+  const sql = template.join("");
+  expect(sql).toContain('ON CONFLICT ("key") DO UPDATE SET');
+  expect(sql).toContain(
+    'WHEN "RateLimit"."expireAt" <= CURRENT_TIMESTAMP THEN EXCLUDED."expireAt"'
+  );
+  expect(sql).toContain('ELSE "RateLimit"."expireAt"');
 });

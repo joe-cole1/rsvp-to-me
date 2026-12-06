@@ -7,7 +7,6 @@ const m = vi.hoisted(() => ({ guard: vi.fn(), deliver: vi.fn() }));
 vi.mock("@/app/actions/event/shared", () => ({ assertHostOrCohost: m.guard, assertHost: m.guard }));
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: async () => {} }));
 vi.mock("@/lib/activity", () => ({ logActivity: async () => {} }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 vi.mock("@/lib/notifications/service", () => ({ deliver: m.deliver }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 import { saveEventDates } from "@/app/actions/event/settings";

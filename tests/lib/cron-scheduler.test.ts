@@ -6,20 +6,20 @@ const {
   mockCronValidate,
   mockProcessReminders,
   mockRunBackup,
+  mockPruneDeliveryDiagnostics,
   mockSystemConfigFindUnique,
-  mockCronLockDeleteMany,
-  mockCronLockCreate,
-  mockCronLockDelete,
+  mockQueryRaw,
+  mockExecuteRaw,
   mockUserFindMany,
 } = vi.hoisted(() => ({
   mockCronSchedule: vi.fn(),
   mockCronValidate: vi.fn().mockReturnValue(true),
   mockProcessReminders: vi.fn().mockResolvedValue(undefined),
   mockRunBackup: vi.fn().mockResolvedValue("backup.sqlite"),
+  mockPruneDeliveryDiagnostics: vi.fn().mockResolvedValue(0),
   mockSystemConfigFindUnique: vi.fn(),
-  mockCronLockDeleteMany: vi.fn().mockResolvedValue({ count: 0 }),
-  mockCronLockCreate: vi.fn().mockResolvedValue({}),
-  mockCronLockDelete: vi.fn().mockResolvedValue({}),
+  mockQueryRaw: vi.fn().mockResolvedValue([{ jobName: "mock_job" }]),
+  mockExecuteRaw: vi.fn().mockResolvedValue(1),
   mockUserFindMany: vi.fn().mockResolvedValue([]),
 }));
 
@@ -42,16 +42,17 @@ vi.mock("@/lib/backup", () => ({
   runBackup: mockRunBackup,
 }));
 
+vi.mock("@/lib/delivery-diagnostics", () => ({
+  pruneDeliveryDiagnostics: mockPruneDeliveryDiagnostics,
+}));
+
 vi.mock("@/lib/db", () => ({
   db: {
     systemConfig: {
       findUnique: mockSystemConfigFindUnique,
     },
-    cronLock: {
-      deleteMany: mockCronLockDeleteMany,
-      create: mockCronLockCreate,
-      delete: mockCronLockDelete,
-    },
+    $queryRaw: mockQueryRaw,
+    $executeRaw: mockExecuteRaw,
     user: {
       findMany: mockUserFindMany,
     },
@@ -66,6 +67,9 @@ beforeEach(async () => {
   startInProcessCron = mod.startInProcessCron;
 
   vi.clearAllMocks();
+  mockQueryRaw.mockResolvedValue([{ jobName: "mock_job" }]);
+  mockExecuteRaw.mockResolvedValue(1);
+  mockPruneDeliveryDiagnostics.mockResolvedValue(0);
   mockSystemConfigFindUnique.mockResolvedValue(null);
   mockCronValidate.mockReturnValue(true);
   mockCronSchedule.mockReturnValue({
@@ -87,10 +91,14 @@ describe("lib/cron-scheduler.ts", () => {
     // Verify node-cron.schedule is called for:
     // 1) Reminders schedule check every 15 minutes (*/15 * * * *)
     // 2) Backup schedule sync check every 5 minutes (*/5 * * * *)
-    // 3) Scheduled database backup job (0 1 * * *)
+    // 3) Daily expired-account sweep & rate-limit cleanup
+    // 4) Hourly delivery diagnostic pruning (0 * * * *)
+    // 5) Scheduled database backup job (0 1 * * *)
     expect(mockCronSchedule).toHaveBeenCalledWith("*/15 * * * *", expect.any(Function));
     expect(mockCronSchedule).toHaveBeenCalledWith("*/5 * * * *", expect.any(Function));
+    expect(mockCronSchedule).toHaveBeenCalledWith("0 * * * *", expect.any(Function));
     expect(mockCronSchedule).toHaveBeenCalledWith("0 1 * * *", expect.any(Function));
+    expect(mockPruneDeliveryDiagnostics).toHaveBeenCalled();
   });
 
   it("executes the cron callbacks when triggered", async () => {
@@ -121,7 +129,7 @@ describe("lib/cron-scheduler.ts", () => {
   it("does not schedule backup when pattern is disabled or false", async () => {
     process.env.BACKUP_SCHEDULE = "disabled";
     await startInProcessCron();
-    expect(mockCronSchedule).toHaveBeenCalledTimes(4); // 15m reminders, 5m backup sync, daily deletion, daily rate limit cleanup
+    expect(mockCronSchedule).toHaveBeenCalledTimes(5); // 15m reminders, 5m backup sync, daily deletion, daily rate limit cleanup, hourly diagnostics pruning
   });
 
   it("stops existing backup task when schedule changes", async () => {
@@ -149,7 +157,7 @@ describe("lib/cron-scheduler.ts", () => {
     process.env.BACKUP_SCHEDULE = "invalid pattern";
 
     await startInProcessCron();
-    expect(mockCronSchedule).toHaveBeenCalledTimes(4); // 15m reminders, 5m backup sync, daily deletion, daily rate limit cleanup
+    expect(mockCronSchedule).toHaveBeenCalledTimes(5); // 15m reminders, 5m backup sync, daily deletion, daily rate limit cleanup, hourly diagnostics pruning
   });
 
   it("handles processReminders errors silently in startup and cron callbacks", async () => {

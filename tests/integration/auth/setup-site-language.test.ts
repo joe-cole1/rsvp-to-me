@@ -17,7 +17,6 @@ vi.mock("@/lib/session", () => ({
 }));
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: vi.fn() }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: async () => ({ success: true }) }));
-vi.mock("@/lib/redis", () => ({ isRedisEnabled: () => false }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: vi.fn(), set: vi.fn() }),
   headers: async () => ({ get: vi.fn() }),

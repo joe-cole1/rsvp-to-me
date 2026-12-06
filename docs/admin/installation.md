@@ -45,11 +45,10 @@ Before you begin, you need:
 
 RSVP to Me runs as a set of Docker containers defined in `docker-compose.release.yml`:
 
-| Container  | Purpose                                                                                                                                                                                                                      |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app`      | The main web server. It handles webpage rendering, responsive image optimization, guest RSVPs, comment boards, and admin actions. It also runs the in-process cron scheduler for reminders and backups. Runs on port `3000`. |
-| `postgres` | PostgreSQL 18 database — stores all users, events, RSVPs, and application data. Reachable only by the other containers on the internal Docker network — it is **not** exposed on a host port.                                |
-| `redis`    | Redis — session caching, rate limiting, and distributed cron locking. Internal-only, like `postgres` — no host port is exposed.                                                                                              |
+| Container  | Purpose                                                                                                                                                                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app`      | The main web server. It handles webpage rendering, responsive image optimization, guest RSVPs, comment boards, and admin actions. It also runs the in-process cron scheduler for reminders and backups. Runs on port `3000`.                |
+| `postgres` | PostgreSQL 18 database — stores all users, events, RSVPs, application data, rate limits, cron locks, and delivery diagnostics. Reachable only by the `app` container on the internal Docker network — it is **not** exposed on a host port. |
 
 ---
 
@@ -146,14 +145,13 @@ Open the `.env` file in a text editor.
 You must set at least these variables before launching:
 
 1. **`POSTGRES_PASSWORD`**: A secure password for the PostgreSQL database container.
-2. **`REDIS_PASSWORD`**: A secure password for the Redis container.
-   > **These two are enforced.** The compose files ship **no default passwords** — if either variable is missing or empty, `docker compose -f docker-compose.release.yml up` refuses to start and prints an error naming the variable (e.g. `POSTGRES_PASSWORD is required - set a strong value in .env`). The database and cache are also not published on host ports, so they are only reachable by the app container on the internal Docker network.
-3. **`SESSION_SECRET`**: A secure, random string (at least 32 characters) used to encrypt user session cookies.
+   > **Enforced.** The compose files ship **no default password** — if this variable is missing or empty, `docker compose -f docker-compose.release.yml up` refuses to start and prints an error (`POSTGRES_PASSWORD is required - set a strong value in .env`). The database is also not published on a host port, so it is only reachable by the app container on the internal Docker network.
+2. **`SESSION_SECRET`**: A secure, random string (at least 32 characters) used to encrypt user session cookies.
    - _CLI (Linux/Mac):_ Run `openssl rand -base64 32` to generate a key.
    - _CLI (Windows PowerShell):_ Run `[Convert]::ToBase64String((1..32 | ForEach-Object { [byte](Get-Random -Max 256) }))`.
    - _Web:_ Generate it via [generate-secret.vercel.app/32](https://generate-secret.vercel.app/32).
-4. **`NEXT_PUBLIC_APP_URL`**: The public URL that users and guests will visit (e.g. `https://rsvp.yourdomain.com`). No trailing slash.
-5. **`INITIAL_ADMIN_EMAIL`**: Your email address. Successfully verifying a sign-in magic link or its paired 6-digit code for
+3. **`NEXT_PUBLIC_APP_URL`**: The public URL that users and guests will visit (e.g. `https://rsvp.yourdomain.com`). No trailing slash.
+4. **`INITIAL_ADMIN_EMAIL`**: Your email address. Successfully verifying a sign-in magic link or its paired 6-digit code for
    this email promotes the account to Administrator only when no administrator exists. Registration,
    existing sessions, profile links, and co-host invitations cannot trigger bootstrap promotion.
 
@@ -193,7 +191,7 @@ docker compose -f docker-compose.release.yml up -d
 
 _What this command does:_
 
-- Downloads and starts the PostgreSQL 18, Redis, and web server containers.
+- Downloads and starts the PostgreSQL 18 and web server containers.
 - Runs database migrations automatically on first startup.
 - Launches all containers in the background.
 
@@ -268,13 +266,13 @@ and reload. `docker compose restart` alone does not reload changed `.env` values
 By default, the application uses **bind mounts** — a Docker feature that links
 folders on your host machine to folders inside the container so data survives
 restarts and upgrades. The samples map `./data/uploads` and `./data/backups` to
-the corresponding application paths. PostgreSQL and Redis keep their own
-separate bind mounts.
+the corresponding application paths. PostgreSQL keeps its own
+separate bind mount.
 
 The startup entrypoint automatically keeps only the mapped uploads and backups
 directories writable by the application account. It never recursively changes
 arbitrary siblings under `/app/data`, so a custom layout can safely keep
-`pg_data`, `redis_data`, uploads, and backups beneath one host parent. The
+`pg_data`, uploads, and backups beneath one host parent. The
 entrypoint permanently drops to UID/GID `10001:10001` before migrations,
 uploads, backups, or the web server run.
 
@@ -314,7 +312,7 @@ docker compose -f docker-compose.release.yml exec -T postgres pg_dump -U postgre
 
 ## Connecting Database Tools
 
-For security, PostgreSQL and Redis are **not published on host ports** — they are only reachable on the stack's internal Docker network. If you previously connected tools to `localhost:5432`, use one of these patterns instead.
+For security, PostgreSQL is **not published on a host port** — it is only reachable on the stack's internal Docker network. If you previously connected tools to `localhost:5432`, use one of these patterns instead.
 
 ### Option A: Run the client inside the container (simplest)
 
@@ -422,8 +420,8 @@ licenses. This is a summary; the
 Run `docker compose -f docker-compose.release.yml logs app` to inspect the logs.
 
 - If you see `SESSION_SECRET must be at least 32 characters`, make sure you generated a long random string.
-- If you see `DATABASE_URL is required` or `REDIS_URL is required`, ensure both are set in your `.env` file.
-- If you see connection errors to Postgres or Redis, ensure both containers are healthy: `docker compose -f docker-compose.release.yml ps`.
+- If you see `DATABASE_URL is required`, ensure `DATABASE_URL` (and `POSTGRES_PASSWORD`) is set in your `.env` file.
+- If you see connection errors to Postgres, ensure the database container is healthy: `docker compose -f docker-compose.release.yml ps`.
 - If port `3000` is already in use by another app, open `docker-compose.release.yml` and change `"3000:3000"` to `"3001:3000"` (or another available port).
 
 ### I didn't receive a magic link email

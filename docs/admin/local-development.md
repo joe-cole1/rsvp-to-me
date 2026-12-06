@@ -9,7 +9,7 @@ order: 15
 # Local Development on Windows and WSL
 
 For the fastest local workflow, run the Next.js application natively inside
-WSL and use Docker Desktop only for PostgreSQL and Redis. Keep the repository
+WSL and use Docker Desktop only for PostgreSQL. Keep the repository
 under your Linux home directory (for example,
 `~/projects/rsvp-to-me`), not under `/mnt/c`.
 
@@ -134,16 +134,15 @@ cp .env.example .env
 ```
 
 Use a disposable local database and development credentials. Set
-`POSTGRES_PASSWORD` and `REDIS_PASSWORD` in `.env`, and generate `SESSION_SECRET`
-with `openssl rand -base64 32`. The native Next.js process also needs explicit
-connection URLs; Compose only constructs those URLs for the containerized app.
-Replace the password placeholders in these values with the matching local
-passwords (URL-encode reserved characters when needed):
+`POSTGRES_PASSWORD` in `.env`, and generate `SESSION_SECRET`
+with `openssl rand -base64 32`. The native Next.js process also needs an explicit
+`DATABASE_URL`; Compose only constructs that URL for the containerized app.
+Replace the password placeholder in this value with the matching local
+password (URL-encode reserved characters when needed):
 
 | Variable              | Local value                                                        |
 | --------------------- | ------------------------------------------------------------------ |
 | `DATABASE_URL`        | `postgresql://postgres:<POSTGRES_PASSWORD>@127.0.0.1:5432/rsvp_db` |
-| `REDIS_URL`           | `redis://:<REDIS_PASSWORD>@127.0.0.1:6379`                         |
 | `NEXT_PUBLIC_APP_URL` | `http://localhost:3000`                                            |
 
 Use a local test address for `INITIAL_ADMIN_EMAIL` and configure email delivery,
@@ -156,18 +155,17 @@ commands from a noninteractive shell, load `$HOME/.nvm/nvm.sh` first. If that
 shell inherited Windows `TEMP` or `TMP`, set `TMPDIR`, `TMP`, and `TEMP` to
 `/tmp` before running Node tooling.
 
-Keep the root `@types/node` dependency on the supported Node 22 major. It now
-uses `^22.20.4`, replacing the Node 26 declarations that could allow APIs absent
-from the deployed runtime. Declaration-package patch numbers do not need to
-match Node's runtime patch number. Dependabot continues checking Node 22 typing
-updates; major typing upgrades require a coordinated runtime change. When
-changing Node's major, review `.nvmrc`, `package.json` engines, the Docker base,
-CI, and the type declarations together, then run type checks and container QC.
+Keep the root `@types/node` dependency on the supported Node 26 major (`^26`),
+matching `.nvmrc` and the Docker base. Declaration-package patch numbers do not need to
+match Node's runtime patch number. Dependabot ignores `@types/node` major
+updates; when changing Node's major, review `.nvmrc`, `package.json` engines,
+the Docker base, CI, and the type declarations together, then run type checks
+and container QC.
 
 Enable Docker Desktop's WSL integration for your Ubuntu distribution. The
 repository's `docker-compose.override.yml` disables the application container,
-publishes Postgres and Redis on loopback-only ports, and stores their local data
-in Docker named volumes.
+publishes Postgres on a loopback-only port, and stores its local data
+in a Docker named volume.
 
 ## Daily workflow
 
@@ -424,8 +422,8 @@ the local `localhost` or `127.0.0.1` URL printed by `npm run db:studio`.
 
 ## Reset disposable development data
 
-This command permanently deletes the **local development** Postgres and Redis
-named volumes, recreates them, applies migrations, and loads sample data only when explicitly enabled:
+This command permanently deletes the **local development** Postgres
+named volume, recreates it, applies migrations, and loads sample data only when explicitly enabled:
 
 ```bash
 npm run dev:reset -- --confirm
@@ -485,7 +483,7 @@ selected branch or tag. The workflow uses checkout's event default and retains
 all npm, Playwright and Next.js caches; PR cache writes stay within the PR's
 merge-ref scope.
 
-Local preflight uses the same format checker, a Redis image resolved from the source
+Local preflight uses the same format checker, a PostgreSQL image resolved from the source
 Compose deployment, and zero Playwright retries. Full preflight and CI seed rich
 fixtures explicitly before E2E; ordinary development and container startup
 honor `SEED_TEST_DATA` from `.env`. No baseline seed or environment invite code

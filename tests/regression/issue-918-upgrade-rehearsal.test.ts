@@ -473,6 +473,8 @@ describe("#918 rehearsal entry point", () => {
 
     const script = readFileSync("scripts/upgrade-rehearsal.sh", "utf8");
     expect(script).toMatch(/probe\(\)\s*\{[\s\S]*?redis-cli FLUSHDB/);
+    expect(script).toContain("stale-rehearsal-password@removed-redis");
+    expect(script).toMatch(/baseline_compose_image\(\)/);
   });
 
   it("isolates every container from real providers and published ports", () => {

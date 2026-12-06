@@ -7,10 +7,9 @@ Task: `01a1dc08`.
 ## Decision
 
 PostgreSQL session rows and the current user role are authoritative on every
-session read. Redis snapshots never establish validity or privileges. Account
-deletion revokes database sessions and removes their known Redis keys through
-`revokeUserSessions`; a failed cache eviction or late cache fill cannot restore
-access. Scheduling deletion signs out existing sessions, but a new verified
+session read (Redis was retired in [ADR 0007](0007-postgresql-only-runtime.md)). Account
+deletion revokes database sessions directly through `revokeUserSessions`.
+Scheduling deletion signs out existing sessions, but a new verified
 sign-in during the grace period can still cancel deletion. Tombstoned accounts
 with neither sign-in contact cannot authenticate.
 
@@ -66,8 +65,8 @@ edit links, signed SMS replies and organizer edits keep their own authorization.
 
 ## Consequences
 
-Session reads require PostgreSQL availability and fail closed on errors. They
-incur a database read even when Redis has a snapshot. Password unlock signatures
+Session reads require PostgreSQL availability and fail closed on errors
+(see [ADR 0007](0007-postgresql-only-runtime.md) for the PostgreSQL-only runtime). Password unlock signatures
 include the current password hash, invalidating old cookies on password change
 and at this upgrade. Stored images use only validated upload paths; malformed
 legacy image URLs render without an image and are never fetched for social
