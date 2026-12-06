@@ -77,8 +77,11 @@ describe("#851 release requires exact-commit validation", () => {
     expect(build.with?.push).toBe(false);
     expect(build.with?.load).toBeUndefined();
     expect(build.with?.provenance).toBe(false);
+    // #978: hosted runners use Docker's classic image store, which loads only
+    // archives with a manifest.json; type=oci writes none and docker load failed.
+    // The docker exporter with OCI media types writes the same OCI layout plus it.
     expect(build.with?.outputs).toMatch(
-      /^type=oci,dest=\$\{\{ runner\.temp \}\}\/candidate\/candidate\.tar,/
+      /^type=docker,oci-mediatypes=true,dest=\$\{\{ runner\.temp \}\}\/candidate\/candidate\.tar,/
     );
     expect(build.with?.labels).toBe("${{ steps.meta.outputs.labels }}");
 

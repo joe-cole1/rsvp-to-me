@@ -123,6 +123,9 @@ jobs:
 
       # Build each selected architecture natively into one OCI archive. Every
       # check below uses that archive, and a release publishes it unchanged.
+      # The docker exporter with OCI media types writes the same OCI image
+      # layout as type=oci plus a manifest.json, which hosted runners' classic
+      # image store needs for docker load. The manifest digest is unchanged.
       - name: Build candidate image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -132,7 +135,7 @@ jobs:
           provenance: false
           sbom: false
           labels: ${{ steps.meta.outputs.labels }}
-          outputs: type=oci,dest=${{ runner.temp }}/candidate/candidate.tar,name=rsvp-container-qc:local
+          outputs: type=docker,oci-mediatypes=true,dest=${{ runner.temp }}/candidate/candidate.tar,name=rsvp-container-qc:local
           cache-from: type=gha,scope=container-qc-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=container-qc-${{ matrix.arch }}
 

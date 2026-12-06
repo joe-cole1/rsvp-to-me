@@ -810,15 +810,18 @@ To repeat the image checks locally on a Docker-enabled machine:
 
 ```bash
 docker buildx build --provenance=false --sbom=false \
-  --output type=oci,dest=/tmp/candidate.tar,name=rsvp-container-qc:local .
+  --output type=docker,oci-mediatypes=true,dest=/tmp/candidate.tar,name=rsvp-container-qc:local .
 docker load --input /tmp/candidate.tar
 # Use arm64 instead of x64 on an ARM64 machine.
 bash scripts/container-smoke.sh rsvp-container-qc:local x64
 bash scripts/container-scan.sh /tmp/candidate.tar rsvp-container-qc:local /tmp/candidate-scan
 ```
 
-`docker buildx build --output type=oci` needs a `docker-container` builder
+Writing the archive to a file needs a `docker-container` builder
 (`docker buildx create --use`) unless Docker uses the containerd image store.
+The archive is an OCI image layout that also carries the `manifest.json` that
+Docker's classic image store needs to load it; plain `type=oci` archives load
+only into the containerd image store.
 
 ### Upgrade rehearsal (#918)
 

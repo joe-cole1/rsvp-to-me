@@ -47,7 +47,9 @@ function writeBlob(layout: string, content: string) {
   return { digest: `sha256:${hex}`, size: Buffer.byteLength(content) };
 }
 
-// A minimal OCI image layout of the shape buildx writes with type=oci.
+// A minimal OCI image layout of the shape buildx writes with
+// type=docker,oci-mediatypes=true: index.json plus the manifest.json that
+// docker load needs on the classic image store.
 function makeCandidate(root: string, arch: string, extraManifest = false) {
   const layout = join(root, `layout-${arch}`);
   mkdirSync(join(layout, "blobs", "sha256"), { recursive: true });
@@ -80,6 +82,12 @@ function makeCandidate(root: string, arch: string, extraManifest = false) {
       mediaType: "application/vnd.oci.image.index.v1+json",
       manifests: extraManifest ? [descriptor, { ...descriptor }] : [descriptor],
     })
+  );
+  writeFileSync(
+    join(layout, "manifest.json"),
+    JSON.stringify([
+      { Config: `blobs/sha256/${config.digest.slice(7)}`, RepoTags: ["rsvp:local"], Layers: [] },
+    ])
   );
   writeFileSync(join(layout, "oci-layout"), '{"imageLayoutVersion":"1.0.0"}');
   const dir = join(root, `candidate-${arch}`);
