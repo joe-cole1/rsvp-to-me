@@ -3,6 +3,7 @@ import { getTranslator } from "@/i18n/server";
 import { decryptConfig } from "./crypto";
 import { isChannelEnabled, getSystemConfigMap } from "./config";
 import { AddRsvpSchema } from "./schemas";
+import { getChannelDescriptor } from "./notifications/channels";
 import { httpFailure, unconfirmed } from "./notifications/transport";
 import type { NotificationAdapter, NotificationMessage } from "./notifications/types";
 
@@ -225,7 +226,7 @@ export async function createSmsNotificationAdapter(): Promise<NotificationAdapte
   const config = await resolveSmsConfig();
   return {
     channel: "sms",
-    kinds: ["event_update", "confirmation", "approval", "host_alert", "connection_verification"],
+    kinds: getChannelDescriptor("sms").adapterKinds,
     available: (await isChannelEnabled("sms")) && !!config.sid && !!config.token && !!config.phone,
     async deliver(message, targets, context) {
       return Promise.all(

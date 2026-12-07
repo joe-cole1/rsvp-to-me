@@ -1,14 +1,9 @@
 import { z } from "zod";
+import { CHANNELS, maskDestination, normalizeDestination, type Channel } from "./channels";
 
-export const CHANNELS = ["email", "sms"] as const;
+export { CHANNELS, maskDestination, normalizeDestination, type Channel };
 export const CATEGORIES = ["updates", "reminders", "confirmations", "host_alerts"] as const;
-export type Channel = (typeof CHANNELS)[number];
 export type Category = (typeof CATEGORIES)[number];
-export function normalizeDestination(channel: string, destination: string) {
-  if (channel === "email") return destination.toLowerCase().trim();
-  if (channel === "sms") return destination.trim().replace(/[\s\-().]/g, "");
-  return destination;
-}
 /** The channels one message type may use, in registry order. */
 export type Policy = { channels: string[] };
 /** A stored row is an explicit choice for that message type; an empty list turns it off. */
@@ -98,13 +93,4 @@ export function applyTableRow(
   return CHANNELS.filter((channel) =>
     offered.includes(channel) ? checked.includes(channel) : previous.includes(channel)
   );
-}
-
-export function maskDestination(channel: string, destination: string) {
-  if (channel === "email") {
-    const [name, domain] = destination.split("@");
-    // Keep the last character too, so two addresses with the same initial stay distinct.
-    return `${name.slice(0, 1)}•••${name.length > 2 ? name.slice(-1) : ""}@${domain}`;
-  }
-  return `•••• ${destination.slice(-4)}`;
 }

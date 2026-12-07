@@ -380,7 +380,10 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 ### Themes, effects, and email
 
 - `lib/notifications/` owns shared outbound notification policy and delivery
-  outcomes. `event-update.ts` resolves the existing event audience and RSVP
+  outcomes. `channels.ts` is the single-source `ChannelDescriptor` registry for
+  registered channels (`CHANNELS`), supported operations, `adapterKinds`,
+  permitted rendered payload fields, destination normalization, and masking
+  (wrapping `email` and `sms` today). `event-update.ts` resolves the existing event audience and RSVP
   contacts; `dispatch.ts` routes through registered channel adapters.
   `transport.ts` bounds provider concurrency and deadlines. Result-bearing
   adapters in `lib/email.ts` and `lib/sms.ts` preserve service-specific rendering
@@ -409,7 +412,8 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   `app/actions/event/blasts.ts` resolve the `updates` preference with the host-selected
   channel as a ceiling, retain their filtered/paged audience, and return aggregate
   dispatcher outcomes. Invitations and authentication retain separate delivery paths.
-  See [ADR 0003](docs/engineering/decisions/0003-unified-notifications.md).
+  See [ADR 0003](docs/engineering/decisions/0003-unified-notifications.md) and
+  [ADR 0008](docs/engineering/decisions/0008-apprise-notifications-and-v3-channels.md).
 - `lib/theme.ts`, `lib/fonts.ts`, and `lib/effects.ts` define web theme options.
   `resolveTheme()` derives every readable text color (card text, `accentText`,
   `status`, and hero text) from the event's own colors using the

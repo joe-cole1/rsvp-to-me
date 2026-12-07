@@ -29,6 +29,7 @@ import { TestEmail } from "@/emails/templates/TestEmail";
 import { CoHostInviteEmail } from "@/emails/templates/CoHostInviteEmail";
 import { formatEventDateTime } from "./calendar";
 import { AddRsvpSchema } from "./schemas";
+import { getChannelDescriptor } from "./notifications/channels";
 import { createTransportContext, httpFailure, unconfirmed } from "./notifications/transport";
 import type {
   AttemptOutcome,
@@ -679,7 +680,7 @@ export async function createEmailNotificationAdapter(
   const smtpReady = !!config.smtp.host;
   const adapter: NotificationAdapter = {
     channel: "email",
-    kinds: ["event_update", "confirmation", "approval", "host_alert", "connection_verification"],
+    kinds: getChannelDescriptor("email").adapterKinds,
     available:
       (options.hostAlerts || (await isChannelEnabled("email"))) &&
       (cloudflare !== null || smtpReady),
