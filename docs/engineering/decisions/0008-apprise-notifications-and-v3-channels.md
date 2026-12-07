@@ -1,0 +1,141 @@
+# ADR 0008: Apprise Notifications and v3.0.0 Channel Boundaries
+
+- **Status:** Accepted
+- **Date:** 2026-12-07
+- **Related:** #767, #989, #992, #993, #994, #995, #996, #997, #998, [ADR 0001](0001-invitation-recipient-identity.md), [ADR 0003](0003-unified-notifications.md), [ADR 0004](0004-account-proof-and-participation.md), [ADR 0007](0007-postgresql-only-runtime.md)
+
+## Context
+
+Through `v2.2.1`, outbound notifications used direct provider code for email (SMTP, Cloudflare Email Worker, Cloudflare Email REST API) and SMS (direct Twilio REST plus an inbound Twilio reply webhook), built on the unified routing, consent, and destination-proof model of [ADR 0003](0003-unified-notifications.md) and the PostgreSQL-only runtime of [ADR 0007](0007-postgresql-only-runtime.md).
+
+`v3.0.0` introduces multi-channel messaging via an opt-in, digest-pinned Apprise API v2.2.0 sidecar (`caronc/apprise:2.2.0`), adds Telegram, Signal, WhatsApp, Apprise Email, and Host/Admin personal push (`apprise`), migrates event contacts to `RsvpContact`, introduces service-qualified account login (`AccountLoginIdentity`), and retires the Cloudflare Email Worker and direct Twilio integration while keeping native SMTP and `cloudflare_api`.
+
+Every `v3.0.0` notification, identity, and contact workflow obeys one core identity invariant:
+
+> Legacy contact data preserves eligibility to request proof; only successful proof establishes verified identity.
+
+## Decision
+
+### 1. Single-source capability and payload registry (`lib/notifications/channels.ts`)
+
+`lib/notifications/channels.ts` is the single source of truth for registered channels (`CHANNELS`), supported operations, `NotificationAdapter.kinds`, permitted rendered payload fields, destination normalization, and destination masking.
+
+- No placeholder union members are added to `NotificationAdapter.kinds` before a channel has a concrete adapter, authorization model, and lifecycle.
+- `web_push` and `guest_message` remain excluded until each has its own lifecycle and authorization model (`v3.1+`).
+
+#### Capability and rendered-payload matrix
+
+The table below defines the target `v3.0.0` capability and permitted rendered-payload boundary per channel and operation. A cell marked **—** is unsupported and must be rejected/skipped without delivery.
+
+| Channel / Gateway                                 | `login`                       | `rsvp_proof`    | `connection_verification`       | `invitation`                                                                    | `confirmation`                                                                                               | `approval`                                               | `updates`                                      | `reminders`                                                 | `host_alerts`                                                                                   |
+| ------------------------------------------------- | ----------------------------- | --------------- | ------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `email` (SMTP / `cloudflare_api` / Apprise Email) | `magic_link`, `one_time_code` | `one_time_code` | `one_time_code`                 | `event_title`, `event_slug`, `event_details`, `guest_name`, `private_rsvp_link` | `event_title`, `event_slug`, `event_details`, `guest_name`, `private_rsvp_link`, `manage_notifications_link` | `event_title`, `event_slug`, `guest_name`, `update_body` | `event_title`, `event_slug`, `update_body`     | `event_title`, `event_slug`, `event_details`, `update_body` | `event_title`, `event_slug`, `guest_name`, `guest_note`, `rsvp_status_counts`, `dashboard_link` |
+| `sms` (Apprise SMS)                               | `magic_link`, `one_time_code` | `one_time_code` | `one_time_code`                 | `event_title`, `event_slug`, `guest_name`, `private_rsvp_link`                  | `event_title`, `event_slug`, `guest_name`, `private_rsvp_link`, `manage_notifications_link`                  | `event_title`, `guest_name`, `update_body`               | `event_title`, `event_slug`, `update_body`     | `event_title`, `event_slug`, `update_body`                  | `event_title`, `event_slug`, `guest_name`, `guest_note`, `rsvp_status_counts`                   |
+| `signal`                                          | `magic_link`, `one_time_code` | `one_time_code` | `one_time_code`                 | `event_title`, `event_slug`, `guest_name`, `private_rsvp_link`                  | `event_title`, `event_slug`, `guest_name`, `private_rsvp_link`, `manage_notifications_link`                  | `event_title`, `guest_name`, `update_body`               | `event_title`, `event_slug`, `update_body`     | `event_title`, `event_slug`, `update_body`                  | `event_title`, `event_slug`, `guest_name`, `guest_note`, `rsvp_status_counts`                   |
+| `whatsapp` (**notice-only**)                      | —                             | —               | —                               | `event_title`, `guest_name`, `next_step_hint`                                   | `event_title`, `guest_name`, `next_step_hint`                                                                | `event_title`, `guest_name`, `next_step_hint`            | `event_title`, `update_body`, `next_step_hint` | `event_title`, `next_step_hint`                             | `event_title`, `rsvp_status_counts`, `next_step_hint`                                           |
+| `telegram` (bot gateway)                          | `magic_link`, `one_time_code` | `one_time_code` | `one_time_code`                 | `event_title`, `event_slug`, `guest_name`, `private_rsvp_link`                  | `event_title`, `event_slug`, `guest_name`, `private_rsvp_link`, `manage_notifications_link`                  | `event_title`, `guest_name`, `update_body`               | `event_title`, `event_slug`, `update_body`     | `event_title`, `event_slug`, `update_body`                  | `event_title`, `event_slug`, `guest_name`, `guest_note`, `rsvp_status_counts`                   |
+| `apprise` (personal push)                         | —                             | —               | `one_time_code` (test / verify) | —                                                                               | —                                                                                                            | —                                                        | —                                              | —                                                           | `isEventTitlePublic()` gated (see below)                                                        |
+
+- **WhatsApp is strictly notice-only:** Rendered WhatsApp messages must never contain `token=`, `editToken`, magic links, private RSVP URLs, or one-time codes, and WhatsApp is excluded from `login`, `rsvp_proof`, and `connection_verification`. Every WhatsApp notice must name a usable next step (such as "open the event page" or "sign in").
+- **Personal Apprise (`apprise`) is limited to host alerts** (plus explicit endpoint verification) and reuses `isEventTitlePublic()` from `lib/event-social.ts` (`status === "PUBLISHED"`, `visibility !== "PRIVATE"`, and `!passwordHash`):
+  - **`PRIVATE` or password-protected (`passwordHash !== null`) events:** Send generic alert text plus a `/dashboard` link only. Never include the event title, event slug, guest display name, guest note, or guest contact.
+  - **Published `PUBLIC` and `UNLISTED` events without a password:** Send event title, RSVP status/counts, and a `/dashboard` link. Never include the event slug (`UNLISTED` slugs are capability URLs), and never include guest display name, note, or contact.
+
+### 2. Endpoint trust boundary and Apprise sidecar SSRF hardening
+
+1. **Opt-in digest-pinned sidecar:**
+   - Compose files (`docker-compose.yml`, `docker-compose.release.yml`, `docker-compose.dev.yml`) define an optional `apprise` service under `profiles: ["apprise"]`, pinned to the immutable multi-arch manifest digest of `caronc/apprise:2.2.0` (`sha256:8a7654c329ce3821848b8052ba915bcf5a3e02dd3ce817c8fa1427fb60bdeae7`), with a local healthcheck on `http://127.0.0.1:8000/status`.
+   - Production Compose files never publish an Apprise host port (`http://apprise:8000` on the private network only). `docker-compose.override.yml` exposes `127.0.0.1:8000:8000` under `profiles: ["apprise"]` for local development only.
+2. **Network isolation:**
+   - A dedicated `notify` Docker network isolates the sidecar: `apprise` joins only `notify`; `app` joins both the default network and `notify`; `postgres` never joins `notify`. A user-supplied notification URL cannot reach PostgreSQL or internal default-network services by Compose service name.
+3. **Stateless and SSRF sidecar configuration:**
+   - `APPRISE_STATEFUL_MODE=disabled`
+   - `APPRISE_API_ONLY=yes`
+   - `APPRISE_REMINDER_ENABLED=no`
+   - `APPRISE_HTTP_REDIRECTS=no` (prevents 3xx redirect SSRF)
+   - `APPRISE_PLUGIN_PATHS=""`
+   - `APPRISE_WORKER_COUNT=${APPRISE_WORKER_COUNT:-1}`
+   - `APPRISE_ATTACH_SIZE=0`
+   - `APPRISE_RECURSION_MAX=0`
+   - `APPRISE_DENY_SERVICES=${APPRISE_DENY_SERVICES:-dbus,gnome,kde,macosx,windows,syslog,growl,lametric,xbmc,kodi,enigma2,json,xml,form}`
+4. **Personal endpoint trust levels (`endpointKind`):**
+   - **`endpointKind = "reviewed_provider"` (Hosts and Admins):** Providers whose HTTPS network origin is fixed by the application from structured form fields (never raw user URLs): Discord, Pushover, ntfy (**`ntfys://ntfy.sh/{topic}` only — never `ntfy://`, which transmits over cleartext HTTP**), Slack, Pushbullet, and Telegram. Bark and any provider whose server hostname is chosen by the user are disallowed for non-admin Hosts.
+   - **`endpointKind = "admin_custom"` (Admins only):** Covers arbitrary URLs, LAN URLs, and self-hosted server providers such as Bark or self-hosted ntfy. Generic HTTP webhook schemes (`json://`, `xml://`, `form://`) are denied by default via parameterized `${APPRISE_DENY_SERVICES:-...}` in Compose; operators who explicitly want Admin generic webhooks override `APPRISE_DENY_SERVICES` in `.env` (documented in `docs/admin/configuration.md`).
+5. **External `apprise_api_url` transport policy:**
+   - `apprise_api_url` (DB over `APPRISE_API_URL` env) requires `https://` whenever the URL host is not loopback, RFC 1918 / ULA, or a single-label Compose service name. Hostnames are classified strictly by their literal string value, never via DNS resolution, eliminating DNS-rebinding ambiguity.
+6. **Post-queue dispatch recheck:**
+   - Every target's `authorize()` callback runs after leaving the `TransportContext` concurrency queue and immediately prior to provider submission. For personal Apprise, this rechecks current `role === "ADMIN"` (for `admin_custom`) or `HOST | ADMIN` (for `reviewed_provider`), current organizer membership (`Event.hostId` or existing `EventCoHost` row), active binding/selection state, and exact `connection.generation`.
+
+### 3. Structural builders, Apprise HTTP client, and outcome mapping
+
+- **Typed structural builders (`lib/apprise/builders.ts`):** Gateway and reviewed-provider URLs are constructed structurally using `URL` and `URLSearchParams` from validated typed fields. Builders enforce a single effective recipient, pin fixed HTTPS origins for every `reviewed_provider` scheme, and reject `cc`, `bcc`, `to`, `redirect`, `verify`, and provider retry query overrides.
+- **Client transport (`lib/apprise/client.ts`):**
+  - Health checks call `GET /status` and `GET /details` with `Accept: application/json` (`APPRISE_API_ONLY=yes` returns `421` without `Accept: application/json`).
+  - Deliveries call single-URL `POST /notify` with `Accept: application/json`, `X-Apprise-Log-Level: warning`, `redirect: "error"`, a 64 KiB response read limit, and the shared `TransportContext` (10 concurrent requests, 30 s deadline).
+  - Sidecar authentication (`apprise_api_auth` / `APPRISE_API_AUTH`) is stored as `"username:password"` and encoded into an HTTP Basic `Authorization` header by the client.
+- **Conservative Apprise API v2.2.0 outcome mapping:**
+
+  | Situation                                                                                                                        | `AttemptOutcome`                                 | Fallback behavior       |
+  | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ----------------------- |
+  | Local pre-submission validation/build error, or Apprise API `401` / `403` rejecting server auth                                  | `{ status: "failed", reason: "rejected" }`       | Fallback allowed        |
+  | Disabled, unconfigured, or opted out                                                                                             | `{ status: "skipped", reason: "unavailable" }`   | Never triggers fallback |
+  | HTTP `200–299` with a valid JSON acknowledgement                                                                                 | `{ status: "accepted" }`                         | Stops fallback          |
+  | Any other non-2xx (`400`, `406`, `408`, `413`, `414`, `424`, `429`, `431`, `5xx`), malformed ack, timeout, or interrupted stream | `{ status: "uncertain", reason: "unconfirmed" }` | Stops fallback          |
+
+  Because provider-level failures (`400`, `424`, `5xx`) map conservatively to `uncertain`, a misconfigured gateway URL never triggers automatic fallback to another channel.
+
+### 4. Telegram bot identity and private-chat enforcement
+
+- **Immutable bot identity (`botId`):** Admin bot-token setup calls Telegram `getMe` and persists the numeric `telegram_bot_id` alongside `telegram_bot_username`.
+  - Rotating the token for the **same `botId`** revalidates credentials and **preserves** existing Telegram enrollments and bindings.
+  - Replacing the token with one from a **different `botId`** transactionally **revokes** all Telegram enrollments and bindings (incrementing `generation`) and expires open Telegram verification challenges.
+- **Private chats only:**
+  - Reject negative group/channel IDs; accept only positive numeric user IDs matching `^[1-9]\d{4,19}$`.
+  - Onboarding is stateless: the UI links to `t.me/<botUsername>` for `/start`, the user supplies their numeric Chat ID, and the server calls Telegram `getChat` requiring `chat.type === "private"` before delivering an 8-digit expiring challenge bound to `(chatId, botId)`.
+  - Before delivering sensitive payloads (`connection_verification`, `confirmation`, and later `login`), the Telegram sender rechecks `getChat` (`chat.type === "private"`).
+
+### 5. Event contacts (`RsvpContact`) and pending `NotificationConnection` lifecycle
+
+- **`RsvpContact` additive dual-write and cutover:**
+  - Phase 3 (`#994`) adds `RsvpContact(id, rsvpId, eventId, channel, destination, createdAt)` with composite FK `(rsvpId, eventId) REFERENCES "RSVP"(id, eventId) ON DELETE CASCADE`, `@@unique([rsvpId, channel])`, and non-unique `@@index([eventId, channel, destination])`, backfilled from `RSVP.guestEmail` (`email`, lower-cased and trimmed) and `RSVP.guestPhone` (`sms`, normalized) and kept synchronized in the same transaction.
+  - Phase 4 (`#995`) switches all readers and writers to `RsvpContact` as the authoritative event-contact store (while mirroring `email`/`sms` back to `RSVP.guestEmail`/`guestPhone` until Phase 7 removes the legacy columns), serializes multi-contact writes in lexicographic lock order (`invitation:${eventId}:${channel}:${normalizedDestination}`), surfaces duplicate `(eventId, channel, destination)` rows as conflicts, and never lets proof on one channel (`sms`, `signal`, `whatsapp`) authorize another.
+- **Pending `NotificationConnection` lifecycle (single secret location):**
+  - Personal Apprise URLs and destination secrets live **only** on `NotificationConnection` (never duplicated on `NotificationChallenge`, which references `pendingConnectionId` with `onDelete: Cascade`).
+  - Enrollment enforces at most 3 `PENDING` and 5 `ACTIVE` personal Apprise connections transactionally under `pg_advisory_xact_lock`, starts new connections with `selected: false`, enforces `CHECK (("status" = 'PENDING') = ("verifiedAt" IS NULL))`, and requires revoking referencing `NotificationBinding` rows in the same transaction before deleting a personal Apprise connection.
+  - For `apprise`, a `NotificationBinding` with `connectionId === null` is never usable.
+
+### 6. Secrets at rest and redaction
+
+- `apprise_api_auth` (`username:password`), `telegram_bot_token`, Phase 4 gateway credentials/URLs, and personal Apprise URLs on `NotificationConnection` are AES-256-GCM v2 encrypted via `lib/crypto.ts` (`v2:...`).
+- Track A registers `apprise_api_auth` and `telegram_bot_token` in `CONFIG_SECRET_KEYS` (`lib/config-secret-migration.ts`) in Phase 2 (`#993`); Phase 4 (`#995`) registers its gateway keys.
+- All encrypted secrets and provider URLs/tokens are redacted from:
+  - application logs (`logSafe`, `X-Apprise-Log-Level: warning`),
+  - `DeliveryDiagnostic` rows (`lib/delivery-diagnostics.ts`, closed Zod allowlists only, generalized to non-email channels in `#994`),
+  - self-service export (`lib/account-export.ts`, exposing only provider and label for personal push), and
+  - `scripts/migrate-config-secrets.ts --check` output.
+
+### 7. PostgreSQL migration transaction and enum rules
+
+- `ALTER TYPE … ADD VALUE` always executes in its own standalone migration file and is never referenced in the same migration file where it is added.
+- Any multi-statement migration requiring atomic rollback on PostgreSQL wraps its SQL body in explicit `BEGIN; … COMMIT;` (Prisma Migrate executes migration files in autocommit mode).
+- `prisma migrate diff --from-migrations prisma/postgres-migrations --to-schema prisma/schema.prisma --exit-code` and explicit SQL checks for partial unique indexes and `CHECK` constraints guard schema parity.
+
+### 8. Upgrade floor and pre-migration readiness guard (`#997`)
+
+The direct `v3.0.0` upgrade floor is **`v2.2.1`** (`v1.5.0 → v2.2.1 → v3.0.0` two-step). Before `prisma migrate deploy`, `scripts/check-v3-readiness.cjs` runs strictly read-only (no DB writes, no outbound network calls) using `_prisma_migrations` names only (never `config_encryption_version`):
+
+| #   | Database state                                                                                              | Result                                                                                                                                                                                                                       |
+| --- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `_prisma_migrations` absent or empty (fresh database)                                                       | **PASS**                                                                                                                                                                                                                     |
+| 2   | Any row with `finished_at IS NULL AND rolled_back_at IS NULL`, or a finished migration unknown to the image | **FAIL CLOSED** (exit 1, DB untouched)                                                                                                                                                                                       |
+| 3   | `V3_MARKER_MIGRATION` finished (already on v3 line)                                                         | **PASS**                                                                                                                                                                                                                     |
+| 4   | `V3_REQUIRED_FLOOR_MIGRATION` not finished and `V2_FIRST_MIGRATION` not finished (`v1.5.x` or older)        | **FAIL CLOSED** (`v1.5.0 → v2.2.1 → v3.0.0` instructions)                                                                                                                                                                    |
+| 5   | `V3_REQUIRED_FLOOR_MIGRATION` not finished (`v2.0.x`, `v2.1.x`, `v2.2.0`)                                   | **FAIL CLOSED** (`v2.2.1` upgrade instructions)                                                                                                                                                                              |
+| 6   | Floor finished, marker not finished (`v2.2.1` or intermediate `main` DB)                                    | **Operator readiness check** (pass if zero active real `ADMIN` rows, or if at least one active real `ADMIN` has a configured non-retired login route using DB-over-env precedence, excluding retired Worker & direct Twilio) |
+
+- **Escape hatch (`RSVP_V3_ACCEPT_NO_ADMIN_ROUTE=1`):** Logs a prominent `WARN` banner and passes **Outcome 6's admin-route check only** (for offline DR/staging restores with delivery env vars stripped). It **never** bypasses Outcomes 2, 4, or 5.
+
+## Consequences
+
+- Channel capability, message-kind, payload-field, normalization, and masking rules live in one audited registry (`lib/notifications/channels.ts`) rather than drifting across adapters, UI forms, and docs.
+- Phase 1 (`#992`) wraps only the existing `email` and `sms` channels with no runtime behavior or schema change; Phases 2–7 (#993–#998) implement the Apprise sidecar, Telegram, `RsvpContact` cutover, service-qualified login, and legacy Worker/Twilio retirement under these boundaries.

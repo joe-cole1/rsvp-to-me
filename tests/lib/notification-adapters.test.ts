@@ -22,6 +22,7 @@ vi.mock("@/lib/worker-email", async () =>
   (await import("@/tests/helpers/worker-email-fixture")).mockWorkerEmailTransport()
 );
 
+import { getChannelDescriptor } from "@/lib/notifications/channels";
 import { createEmailNotificationAdapter } from "@/lib/email";
 import { createSmsNotificationAdapter } from "@/lib/sms";
 
@@ -90,6 +91,15 @@ afterEach(() => {
 });
 
 describe("result-bearing email delivery", () => {
+  it("wires email and sms adapter kinds from the single-source channel registry", async () => {
+    const [email, sms] = await Promise.all([
+      createEmailNotificationAdapter(),
+      createSmsNotificationAdapter(),
+    ]);
+    expect(email.kinds).toEqual(getChannelDescriptor("email").adapterKinds);
+    expect(sms.kinds).toEqual(getChannelDescriptor("sms").adapterKinds);
+  });
+
   it("filters revoked targets inside the provider gate while preserving BCC batching", async () => {
     const adapter = await createEmailNotificationAdapter();
     const outcomes = await adapter.deliver(
