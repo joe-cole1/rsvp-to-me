@@ -49,6 +49,7 @@ RSVP to Me runs as a set of Docker containers defined in `docker-compose.release
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `app`      | The main web server. It handles webpage rendering, responsive image optimization, guest RSVPs, comment boards, and admin actions. It also runs the in-process cron scheduler for reminders and backups. Runs on port `3000`.                |
 | `postgres` | PostgreSQL 18 database — stores all users, events, RSVPs, application data, rate limits, cron locks, and delivery diagnostics. Reachable only by the `app` container on the internal Docker network — it is **not** exposed on a host port. |
+| `apprise`  | Optional notification sidecar (`--profile apprise`, digest-pinned `caronc/apprise`). Runs stateless on an isolated `notify` network with no host port published in production and no network path to `postgres`.                            |
 
 ---
 
@@ -187,6 +188,12 @@ From inside your `rsvp-to-me` directory, start the containers:
 
 ```bash
 docker compose -f docker-compose.release.yml up -d
+```
+
+To also start the optional Apprise notification sidecar (isolated on the `notify` network with `APPRISE_API_URL="http://apprise:8000"`):
+
+```bash
+docker compose -f docker-compose.release.yml --profile apprise up -d
 ```
 
 _What this command does:_

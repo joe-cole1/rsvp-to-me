@@ -51,6 +51,8 @@ async function prepareConfigUpgrade() {
       ["twilio_auth_token", "qc-twilio-fixture"],
       ["cloudflare_worker_api_secret", credential("qc-worker-fixture", true)],
       ["cloudflare_api_token", ""],
+      ["apprise_api_auth", credential("qc-apprise-user:qc-apprise-pass", false)],
+      ["telegram_bot_token", credential("123456789:qc-telegram-fixture-token-000", true)],
     ]) {
       await client.query(
         'INSERT INTO "SystemConfig" (key,value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
@@ -118,6 +120,8 @@ async function main() {
           "twilio_auth_token",
           "cloudflare_worker_api_secret",
           "cloudflare_api_token",
+          "apprise_api_auth",
+          "telegram_bot_token",
           "config_encryption_version",
         ],
       ]
@@ -129,6 +133,8 @@ async function main() {
       ["smtp_pass", "qc-smtp-fixture"],
       ["twilio_auth_token", "qc-twilio-fixture"],
       ["cloudflare_worker_api_secret", "qc-worker-fixture"],
+      ["apprise_api_auth", "qc-apprise-user:qc-apprise-pass"],
+      ["telegram_bot_token", "123456789:qc-telegram-fixture-token-000"],
     ]) {
       const [version, salt, iv, tag, text] = config[name].split(":");
       assert.equal(version, "v2");

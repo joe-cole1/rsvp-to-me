@@ -23,6 +23,11 @@ function maskPII(obj: unknown): unknown {
     "smtpPass",
     "cfWorkerSecret",
     "cfApiToken",
+    "appriseApiAuth",
+    "appriseAuth",
+    "telegramBotToken",
+    "authorization",
+    "urls",
     "to",
     "body",
   ];

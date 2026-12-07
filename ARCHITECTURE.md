@@ -19,6 +19,7 @@ Browser
         -> Server Actions (`app/actions/`)
            -> Prisma singleton (`lib/db.ts`) -> PostgreSQL 18
            -> Email/SMS adapters (`lib/email.ts`, `lib/sms.ts`)
+           -> Optional Apprise sidecar (`lib/apprise/`) on isolated `notify` network
         -> Local uploads/backups (`data/` at runtime)
 
 Optional Cloudflare Email Worker (`worker/`)
@@ -191,7 +192,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   `lib/config-secret-migration.ts` is the only legacy decryption boundary.
   `scripts/migrate-config-secrets.ts` runs before Docker/native production
   startup and during development sync; it backs up and atomically converts the
-  four secret `SystemConfig` settings, then records completion. It also owns
+  secret `SystemConfig` settings (`CONFIG_SECRET_KEYS`), then records completion. It also owns
   read-only checking and credential-only format rollback (which is not a version downgrade path; rolling back v2.0.0 to v1.5.0 requires restoring the pre-upgrade database backup). See [ADR 0002](docs/engineering/decisions/0002-configuration-secret-migration.md).
 
 ### Authentication and access control
@@ -465,6 +466,18 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   while verifying TLS against the configured hostname. Neither the Worker
   transport nor the separate fixed-origin Cloudflare REST transport follows
   redirects.
+- `lib/apprise/` owns transport to the optional, digest-pinned Apprise API v2.2.0
+  sidecar (`profiles: ["apprise"]`, isolated on the `notify` Docker network with
+  no path to PostgreSQL and SSRF-hardening env defaults): `config.ts` enforces
+  DB-over-env precedence, fail-closed Basic Auth encoding, and literal-hostname
+  `https://` policy; `client.ts` runs `GET /status`, `GET /details`
+  (`Accept: application/json`), and single-URL `POST /notify` through the shared
+  `TransportContext` with `X-Apprise-Log-Level: warning`, `redirect: "error"`,
+  a 64 KiB notify response cap, and conservative ADR 0008 outcome mapping;
+  `builders.ts` provides structural single-recipient builders for Telegram
+  (`tgram://`) and the six reviewed fixed-origin personal providers (`discord`,
+  `pushover`, `ntfys://ntfy.sh/{topic}`, `slack`, `pushbullet`, `telegram`)
+  while rejecting `cc`/`bcc`/`to`/`redirect`/`verify`/retry overrides.
 - `lib/sms.ts` owns Twilio delivery. The webhook boundary is
   `app/api/webhooks/twilio/route.ts`.
 - `worker/worker.ts` is a separately deployed optional Cloudflare worker; keep

@@ -26,6 +26,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    networks:
+      - default
+      - notify
 
   postgres:
     image: postgres:18-alpine
@@ -36,9 +39,46 @@ services:
       POSTGRES_DB: rsvp_db
     volumes:
       - ./pg_data:/var/lib/postgresql
+    networks:
+      - default
     healthcheck:
       test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 10s
+
+  apprise:
+    image: caronc/apprise:2.2.0@sha256:8a7654c329ce3821848b8052ba915bcf5a3e02dd3ce817c8fa1427fb60bdeae7
+    profiles:
+      - apprise
+    restart: unless-stopped
+    networks:
+      - notify
+    environment:
+      APPRISE_STATEFUL_MODE: disabled
+      APPRISE_API_ONLY: "yes"
+      APPRISE_REMINDER_ENABLED: "no"
+      APPRISE_HTTP_REDIRECTS: "no"
+      APPRISE_PLUGIN_PATHS: ""
+      APPRISE_WORKER_COUNT: ${APPRISE_WORKER_COUNT:-1}
+      APPRISE_ATTACH_SIZE: "0"
+      APPRISE_RECURSION_MAX: "0"
+      APPRISE_DENY_SERVICES: ${APPRISE_DENY_SERVICES:-dbus,gnome,kde,macosx,windows,syslog,growl,lametric,xbmc,kodi,enigma2,json,xml,form}
+      APPRISE_AUTH_REQUIRED: ${APPRISE_AUTH_REQUIRED:-no}
+      APPRISE_USER: ${APPRISE_USER:-}
+      APPRISE_PASSWORD: ${APPRISE_PASSWORD:-}
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'if [ "$$APPRISE_AUTH_REQUIRED" = yes ] && [ -n "$$APPRISE_USER" ]; then curl -fsS -u "$$APPRISE_USER:$$APPRISE_PASSWORD" -H "Accept: application/json" http://127.0.0.1:8000/status >/dev/null; else curl -fsS -H "Accept: application/json" http://127.0.0.1:8000/status >/dev/null; fi',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+networks:
+  default:
+  notify:

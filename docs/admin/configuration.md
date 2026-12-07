@@ -33,9 +33,10 @@ All configurable settings for **RSVP to Me** live in a single `.env` file in the
    - [Cloudflare REST API Email](#cloudflare-rest-api-email)
    - [INBOUND_FORWARD_TO](#inbound_forward_to)
 4. [SMS Configuration (Twilio)](#sms-configuration-twilio)
-5. [PostgreSQL Configuration](#postgresql-configuration)
-6. [Database Backup Configuration](#database-backup-configuration)
-7. [Quick Reference Table](#quick-reference-table)
+5. [Apprise Notification Sidecar](#apprise-notification-sidecar)
+6. [PostgreSQL Configuration](#postgresql-configuration)
+7. [Database Backup Configuration](#database-backup-configuration)
+8. [Quick Reference Table](#quick-reference-table)
 
 ---
 
@@ -646,6 +647,34 @@ SMS is optional. When enabled, it allows sign-in links and 6-digit codes via SMS
 
 ---
 
+## Apprise Notification Sidecar
+
+An optional, digest-pinned `caronc/apprise` API sidecar can be enabled with Docker Compose profile `apprise` (`docker compose --profile apprise up -d`). The sidecar runs stateless (`APPRISE_STATEFUL_MODE=disabled`, `APPRISE_API_ONLY=yes`), disables HTTP redirects (`APPRISE_HTTP_REDIRECTS=no`), publishes no host ports in production Compose files, and is attached only to an isolated `notify` Docker network so notification URLs cannot reach `postgres`.
+
+### APPRISE_API_URL
+
+- **Required**: No (optional; database setting takes precedence over environment)
+- **Default**: _(none)_ (e.g. `http://apprise:8000` when using the Compose `apprise` profile)
+- **Type**: URL string
+
+**Transport policy:** External Apprise URLs must use `https://`. Plaintext `http://` is accepted only when the literal hostname (without DNS lookup) is loopback (`localhost`, `127.0.0.0/8`, `::1`), RFC 1918 / IPv6 ULA (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), or a single-label Compose service name such as `apprise`.
+
+### APPRISE_API_AUTH
+
+- **Required**: No
+- **Default**: _(none)_
+- **Type**: `"username:password"` string (encrypted at rest with AES-256-GCM v2 when saved in the database)
+
+**What it does:** Optional HTTP Basic Auth credentials sent by the app to the Apprise sidecar. Pair with `APPRISE_AUTH_REQUIRED="yes"`, `APPRISE_USER`, and `APPRISE_PASSWORD` on the `apprise` container if you enable sidecar authentication.
+
+### Sidecar Hardening & Webhook Overrides
+
+- **`APPRISE_WORKER_COUNT`**: Sidecar worker threads (default `1`).
+- **`APPRISE_AUTH_REQUIRED`**, **`APPRISE_USER`**, **`APPRISE_PASSWORD`**: Optional HTTP Basic Auth enforcement on the sidecar container (default `APPRISE_AUTH_REQUIRED="no"`).
+- **`APPRISE_DENY_SERVICES`**: Defaults to `dbus,gnome,kde,macosx,windows,syslog,growl,lametric,xbmc,kodi,enigma2,json,xml,form`, blocking local desktop schemes and generic HTTP webhook schemes (`json://`, `xml://`, `form://`) by default. Operators who explicitly want Admin generic webhooks can override `APPRISE_DENY_SERVICES` in `.env` and recreate the `apprise` container.
+
+---
+
 ## PostgreSQL Configuration
 
 PostgreSQL 18 is the only supported database. Managed PostgreSQL hosting (e.g., Supabase, Neon, AWS RDS) or the bundled `docker-compose.yml` Postgres container are both supported.
@@ -745,6 +774,11 @@ a backup tool you already run. See
 | `TWILIO_ACCOUNT_SID`           | Yes (if SMS)    | _(none)_            | Twilio Account identifier.                                                                                      |
 | `TWILIO_AUTH_TOKEN`            | Yes (if SMS)    | _(none)_            | Twilio API authentication token.                                                                                |
 | `TWILIO_PHONE_NUMBER`          | Yes (if SMS)    | _(none)_            | Twilio phone number in E.164 format.                                                                            |
+| `APPRISE_API_URL`              | No              | _(none)_            | Apprise sidecar base URL (e.g. `http://apprise:8000`; external hosts require `https://`).                       |
+| `APPRISE_API_AUTH`             | No              | _(none)_            | Optional `"username:password"` Basic Auth credential for the Apprise sidecar.                                   |
+| `APPRISE_WORKER_COUNT`         | No              | `"1"`               | Worker count for the optional `apprise` sidecar container.                                                      |
+| `APPRISE_AUTH_REQUIRED`        | No              | `"no"`              | Set `"yes"` with `APPRISE_USER`/`APPRISE_PASSWORD` to require Basic Auth on the sidecar.                        |
+| `APPRISE_DENY_SERVICES`        | No              | _(hardened list)_   | Comma-separated Apprise schemes denied by the sidecar; override in `.env` to permit `json`/`xml`/`form`.        |
 
 ## Upload storage and cleanup
 

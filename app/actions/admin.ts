@@ -35,6 +35,8 @@ import {
 import { assertAdmin } from "@/lib/auth-guards";
 import { isValidFontId } from "@/lib/fonts";
 import { getSystemConfigMap } from "@/lib/config";
+import { CONFIG_SECRET_KEYS } from "@/lib/config-secret-migration";
+import { encodeAppriseBasicAuth, validateAppriseApiUrl } from "@/lib/apprise/config";
 
 export async function getAdminStats() {
   await assertAdmin();
@@ -350,18 +352,22 @@ export async function getSystemConfig() {
     configMap["twilio_phone_number"] = process.env.TWILIO_PHONE_NUMBER ?? "";
   }
 
+  // Apprise Sidecar & Telegram Bot Config
+  if (!configMap.hasOwnProperty("apprise_api_url")) {
+    configMap["apprise_api_url"] = process.env.APPRISE_API_URL ?? "";
+  }
+  if (!configMap.hasOwnProperty("apprise_api_auth")) {
+    configMap["apprise_api_auth"] = process.env.APPRISE_API_AUTH ?? "";
+  }
+  if (!configMap.hasOwnProperty("telegram_bot_token")) {
+    configMap["telegram_bot_token"] = "";
+  }
+
   // Mask sensitive values before returning to client/UI
-  if (configMap["smtp_pass"]) {
-    configMap["smtp_pass"] = "••••••••";
-  }
-  if (configMap["cloudflare_worker_api_secret"]) {
-    configMap["cloudflare_worker_api_secret"] = "••••••••";
-  }
-  if (configMap["cloudflare_api_token"]) {
-    configMap["cloudflare_api_token"] = "••••••••";
-  }
-  if (configMap["twilio_auth_token"]) {
-    configMap["twilio_auth_token"] = "••••••••";
+  for (const secretKey of CONFIG_SECRET_KEYS) {
+    if (configMap[secretKey]) {
+      configMap[secretKey] = "••••••••";
+    }
   }
 
   return configMap;
@@ -376,24 +382,36 @@ export async function updateSystemConfig(key: string, value: string) {
     throw new Error(tr("Ui.Errors.Admin.unsupportedDefaultLanguage"));
   }
 
-  if (
-    (key === "cloudflare_worker_api_secret" ||
-      key === "smtp_pass" ||
-      key === "cloudflare_api_token" ||
-      key === "twilio_auth_token") &&
-    value === "••••••••"
-  ) {
+  const isSecretKey = (CONFIG_SECRET_KEYS as readonly string[]).includes(key);
+  if (isSecretKey && value === "••••••••") {
     return { success: true };
   }
 
   let finalValue = value;
-  if (
-    key === "cloudflare_worker_api_secret" ||
-    key === "smtp_pass" ||
-    key === "cloudflare_api_token" ||
-    key === "twilio_auth_token"
-  ) {
-    finalValue = encryptConfig(value);
+  if (key === "apprise_api_url") {
+    const trimmed = value.trim();
+    if (trimmed === "") {
+      finalValue = "";
+    } else {
+      const validated = validateAppriseApiUrl(trimmed);
+      if (!validated.ok) {
+        throw new Error(
+          validated.reason === "insecure_url"
+            ? "External Apprise URLs must use https://."
+            : "Invalid Apprise API URL."
+        );
+      }
+      finalValue = validated.url;
+    }
+  } else if (key === "apprise_api_auth" && value !== "") {
+    const encoded = encodeAppriseBasicAuth(value);
+    if (!encoded.ok) {
+      throw new Error("Apprise Basic Auth must be in username:password format.");
+    }
+  }
+
+  if (isSecretKey) {
+    finalValue = encryptConfig(finalValue);
   }
 
   await db.systemConfig.upsert({

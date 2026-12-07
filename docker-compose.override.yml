@@ -10,5 +10,11 @@ services:
     volumes:
       - dev-postgres-data:/var/lib/postgresql
 
+  apprise:
+    profiles:
+      - apprise
+    ports:
+      - "127.0.0.1:8000:8000"
+
 volumes:
   dev-postgres-data:

@@ -1,0 +1,94 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const { load } = createRequire(import.meta.url)("js-yaml") as {
+  load: (yaml: string) => unknown;
+};
+
+type ComposeService = {
+  image?: string;
+  profiles?: string[];
+  ports?: string[];
+  networks?: string[];
+  environment?: Record<string, unknown>;
+  healthcheck?: { test?: unknown };
+};
+
+type ComposeFile = {
+  services: Record<string, ComposeService>;
+  networks?: Record<string, unknown>;
+};
+
+const PROD_COMPOSE_FILES = [
+  "docker-compose.yml",
+  "docker-compose.release.yml",
+  "docker-compose.dev.yml",
+] as const;
+
+function readYaml<T>(relativePath: string): T {
+  return load(readFileSync(resolve(relativePath), "utf8")) as T;
+}
+
+describe("Apprise Compose sidecar and Dependabot configuration", () => {
+  it("pins the same immutable caronc/apprise digest across all production Compose files", () => {
+    const images: string[] = [];
+
+    for (const file of PROD_COMPOSE_FILES) {
+      const compose = readYaml<ComposeFile>(file);
+      const apprise = compose.services.apprise;
+      expect(apprise, `${file} must define apprise`).toBeDefined();
+      expect(apprise.profiles).toEqual(["apprise"]);
+      expect(apprise.ports).toBeUndefined();
+      expect(apprise.image).toMatch(/^caronc\/apprise:[^@\s]+@sha256:[0-9a-f]{64}$/);
+      images.push(apprise.image!);
+
+      expect(apprise.networks).toEqual(["notify"]);
+      expect(compose.services.postgres.networks).toEqual(["default"]);
+      expect(compose.services.app.networks).toEqual(["default", "notify"]);
+      expect(compose.networks).toHaveProperty("default");
+      expect(compose.networks).toHaveProperty("notify");
+
+      expect(apprise.environment).toMatchObject({
+        APPRISE_STATEFUL_MODE: "disabled",
+        APPRISE_API_ONLY: "yes",
+        APPRISE_REMINDER_ENABLED: "no",
+        APPRISE_HTTP_REDIRECTS: "no",
+        APPRISE_PLUGIN_PATHS: "",
+        APPRISE_ATTACH_SIZE: "0",
+        APPRISE_RECURSION_MAX: "0",
+      });
+
+      const denied = String(apprise.environment?.APPRISE_DENY_SERVICES ?? "");
+      for (const scheme of ["json", "xml", "form", "dbus"]) {
+        expect(denied).toContain(scheme);
+      }
+      expect(JSON.stringify(apprise.healthcheck?.test)).toContain("127.0.0.1:8000/status");
+    }
+
+    expect(new Set(images).size).toBe(1);
+  });
+
+  it("exposes Apprise on loopback only in docker-compose.override.yml under the apprise profile", () => {
+    const override = readYaml<ComposeFile>("docker-compose.override.yml");
+    expect(override.services.apprise.profiles).toEqual(["apprise"]);
+    expect(override.services.apprise.ports).toEqual(["127.0.0.1:8000:8000"]);
+  });
+
+  it("tracks caronc/apprise updates in .github/dependabot.yml", () => {
+    const dependabot = readYaml<{
+      updates: Array<{
+        "package-ecosystem": string;
+        directory: string;
+        allow?: Array<{ "dependency-name": string }>;
+      }>;
+    }>(".github/dependabot.yml");
+
+    const composeJob = dependabot.updates.find(
+      (job) => job["package-ecosystem"] === "docker-compose" && job.directory === "/"
+    );
+    expect(composeJob).toBeDefined();
+    expect(composeJob?.allow).toEqual([{ "dependency-name": "caronc/apprise" }]);
+  });
+});

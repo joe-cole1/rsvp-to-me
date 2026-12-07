@@ -30,10 +30,11 @@ Ask for subagents or parallel agent work when you want to delegate a task.
 ## Dependency maintenance
 
 `.github/dependabot.yml` is the source of truth for dependency automation.
-Dependabot checks the application, optional email worker, and GitHub Actions
-every Monday at 09:00 Asia/Seoul. Each job batches available patch and minor
+Dependabot checks the application, optional email worker, GitHub Actions, and
+the digest-pinned `caronc/apprise` sidecar image in Compose every Monday at
+09:00 Asia/Seoul. Each job batches available patch and minor
 updates into one routine PR, after a seven-day release cooldown. This targets
-three routine batches per week when updates are available, rather than a PR
+four routine batches per week when updates are available, rather than a PR
 for every package release. A release can wait until the next weekly check after
 its cooldown ends.
 

@@ -377,6 +377,8 @@ describe("app/actions/admin.ts", () => {
         { key: "cloudflare_worker_api_secret", value: "worker-api-token" },
         { key: "cloudflare_api_token", value: "cf-api-token" },
         { key: "twilio_auth_token", value: "iv:tag:encrypted-twilio-token" },
+        { key: "apprise_api_auth", value: "v2:salt:iv:tag:cipher" },
+        { key: "telegram_bot_token", value: "v2:salt:iv:tag:cipher" },
       ]);
       const config = await getSystemConfig();
       expect(config.open_registration).toBe("true");
@@ -386,6 +388,8 @@ describe("app/actions/admin.ts", () => {
       // L-5: the Twilio auth token must never reach the admin client — neither
       // decrypted nor as raw ciphertext.
       expect(config.twilio_auth_token).toBe("••••••••");
+      expect(config.apprise_api_auth).toBe("••••••••");
+      expect(config.telegram_bot_token).toBe("••••••••");
     });
 
     it("masks the Twilio auth token even when it comes from the env fallback (L-5)", async () => {
@@ -452,6 +456,35 @@ describe("app/actions/admin.ts", () => {
       mockSystemConfigUpsert.mockClear();
       const res = await updateSystemConfig("smtp_pass", "••••••••");
       expect(res.success).toBe(true);
+      expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
+    });
+
+    it("validates apprise_api_url and encrypts Track A Apprise/Telegram secrets", async () => {
+      mockSystemConfigUpsert.mockClear();
+      await expect(
+        updateSystemConfig("apprise_api_url", "http://public.example.com")
+      ).rejects.toThrow("https://");
+      await expect(updateSystemConfig("apprise_api_auth", "missing-colon")).rejects.toThrow(
+        "username:password"
+      );
+      expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
+
+      await updateSystemConfig("apprise_api_url", "http://apprise:8000/");
+      expect(mockSystemConfigUpsert).toHaveBeenCalledWith({
+        where: { key: "apprise_api_url" },
+        update: { value: "http://apprise:8000" },
+        create: { key: "apprise_api_url", value: "http://apprise:8000" },
+      });
+
+      mockSystemConfigUpsert.mockClear();
+      await updateSystemConfig("apprise_api_auth", "user:secret");
+      const authUpsert = mockSystemConfigUpsert.mock.calls[0][0];
+      expect(authUpsert.where.key).toBe("apprise_api_auth");
+      expect(authUpsert.create.value).toMatch(/^v2:/);
+
+      mockSystemConfigUpsert.mockClear();
+      await updateSystemConfig("apprise_api_auth", "••••••••");
+      await updateSystemConfig("telegram_bot_token", "••••••••");
       expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
     });
 
