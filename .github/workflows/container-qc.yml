@@ -74,10 +74,13 @@ jobs:
         run: |
           fixture=$(mktemp -d)
           trap 'rm -rf "$fixture"' EXIT
-          cp docker-compose.release.yml "$fixture/"
+          cp docker-compose.yml docker-compose.release.yml docker-compose.dev.yml "$fixture/"
           cp .env.example "$fixture/.env"
           docker compose -f "$fixture/docker-compose.release.yml" config --format json > "$fixture/config.json"
-          node - "$fixture/config.json" <<'NODE'
+          for file in docker-compose.yml docker-compose.release.yml docker-compose.dev.yml; do
+            docker compose -f "$fixture/$file" --profile apprise config --format json > "$fixture/${file}.apprise.json"
+          done
+          node - "$fixture/config.json" "$fixture/docker-compose.yml.apprise.json" "$fixture/docker-compose.release.yml.apprise.json" "$fixture/docker-compose.dev.yml.apprise.json" <<'NODE'
           const assert = require("node:assert/strict");
           const { services } = require(process.argv[2]);
           assert.equal(services.app.image, "ghcr.io/joe-cole1/rsvp-to-me:latest");
@@ -87,7 +90,39 @@ jobs:
           assert.equal(services.app.environment.OPEN_REGISTRATION, "false");
           assert.equal(services.postgres.ports, undefined);
           assert.equal(services.redis, undefined);
-          console.log("Download-only production Compose configuration passed");
+          assert.equal(services.apprise, undefined);
+
+          const appriseImages = [];
+          for (const filePath of process.argv.slice(3)) {
+            const cfg = require(filePath);
+            const { apprise, postgres, app } = cfg.services;
+            assert.ok(apprise, `${filePath} must define apprise under profile`);
+            assert.ok(apprise.profiles.includes("apprise"), `${filePath} apprise must be opt-in`);
+            assert.equal(apprise.ports, undefined, `${filePath} must not publish apprise ports`);
+            assert.match(
+              apprise.image,
+              /^caronc\/apprise:[^@\s]+@sha256:[0-9a-f]{64}$/,
+              `${filePath} apprise image must be digest-pinned`
+            );
+            appriseImages.push(apprise.image);
+            assert.deepEqual(Object.keys(apprise.networks), ["notify"]);
+            assert.deepEqual(Object.keys(postgres.networks), ["default"]);
+            assert.deepEqual(Object.keys(app.networks).sort(), ["default", "notify"]);
+            assert.equal(apprise.environment.APPRISE_STATEFUL_MODE, "disabled");
+            assert.equal(apprise.environment.APPRISE_API_ONLY, "yes");
+            assert.equal(apprise.environment.APPRISE_REMINDER_ENABLED, "no");
+            assert.equal(apprise.environment.APPRISE_HTTP_REDIRECTS, "no");
+            assert.equal(apprise.environment.APPRISE_ATTACH_SIZE, "0");
+            assert.equal(apprise.environment.APPRISE_RECURSION_MAX, "0");
+            for (const denied of ["json", "xml", "form"]) {
+              assert.ok(
+                String(apprise.environment.APPRISE_DENY_SERVICES || "").split(",").includes(denied),
+                `${filePath} must deny ${denied} by default`
+              );
+            }
+          }
+          assert.equal(new Set(appriseImages).size, 1, "All production Compose files must pin the same apprise image");
+          console.log("Download-only production and Apprise Compose configuration passed");
           NODE
 
       - name: Set up QEMU
@@ -188,6 +223,34 @@ jobs:
         env:
           EXPECTED_NODE_ARCH: ${{ matrix.arch == 'arm64' && 'arm64' || 'x64' }}
         run: bash scripts/container-smoke.sh rsvp-container-qc:local "$EXPECTED_NODE_ARCH"
+
+      - name: Smoke-test Apprise sidecar
+        timeout-minutes: 5
+        run: |
+          apprise_image=$(
+            docker compose -f docker-compose.yml --profile apprise config --no-interpolate --no-env-resolution --format json \
+              | node -e 'const c=JSON.parse(require("node:fs").readFileSync(0,"utf8")); console.log(c.services.apprise.image);'
+          )
+          cid=""
+          trap 'if [ -n "$cid" ]; then docker rm -f "$cid" >/dev/null 2>&1 || true; fi' EXIT
+          cid=$(docker run -d --network none \
+            -e APPRISE_STATEFUL_MODE=disabled \
+            -e APPRISE_API_ONLY=yes \
+            -e APPRISE_REMINDER_ENABLED=no \
+            -e APPRISE_HTTP_REDIRECTS=no \
+            "$apprise_image")
+          ready=0
+          for _ in $(seq 1 30); do
+            if docker exec "$cid" curl -fsS -H "Accept: application/json" http://127.0.0.1:8000/status >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" -eq 1
+          test "$(docker exec "$cid" curl -sS -o /dev/null -w "%{http_code}" "http://127.0.0.1:8000/details?format=json")" = "421"
+          test "$(docker exec "$cid" curl -sS -o /dev/null -w "%{http_code}" -H "Accept: application/json" "http://127.0.0.1:8000/details")" = "200"
+          echo "Apprise sidecar (${{ matrix.arch }}) smoke check passed"
 
       # Pre-release upgrade check: only manual runs and the Release gate (a
       # workflow_call keeps the caller's "release" event). PRs skip it.

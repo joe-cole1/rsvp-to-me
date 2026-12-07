@@ -107,4 +107,30 @@ describe("configuration secret upgrade", () => {
     expect(await setting("smtp_pass")).toBe(stored);
     expect(await setting(CONFIG_ENCRYPTION_MARKER)).toBeUndefined();
   });
+
+  it("checks and redacts Track A Apprise and Telegram secrets in --check CLI output", async () => {
+    const appriseSecret = "apprise-user:apprise-secret-fixture";
+    const telegramSecret = "123456789:telegram-secret-fixture";
+    await db.systemConfig.createMany({
+      data: [
+        { key: "apprise_api_auth", value: legacyConfig(appriseSecret) },
+        { key: "telegram_bot_token", value: legacyConfig(telegramSecret) },
+      ],
+    });
+    const check = spawnSync(
+      process.execPath,
+      ["--import", "tsx", "scripts/migrate-config-secrets.ts", "--check"],
+      {
+        env: { ...process.env, ENCRYPTION_KEY: TEST_CONFIG_KEY },
+        encoding: "utf8",
+        timeout: 15000,
+      }
+    );
+    expect(check.status).toBe(0);
+    expect(check.stdout).toContain(
+      "[config-secrets] check: 2 pending, 0 verified; legacy/pending."
+    );
+    expect(check.stdout + check.stderr).not.toContain(appriseSecret);
+    expect(check.stdout + check.stderr).not.toContain(telegramSecret);
+  });
 });

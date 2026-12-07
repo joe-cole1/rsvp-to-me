@@ -8,6 +8,8 @@ export const CONFIG_SECRET_KEYS = [
   "cloudflare_worker_api_secret",
   "cloudflare_api_token",
   "twilio_auth_token",
+  "apprise_api_auth",
+  "telegram_bot_token",
 ] as const;
 export const CONFIG_ENCRYPTION_MARKER = "config_encryption_version";
 export type MigrationMode = "migrate" | "check" | "rollback";

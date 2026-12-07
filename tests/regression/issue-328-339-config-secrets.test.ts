@@ -120,6 +120,8 @@ describe("one-time secret migration", () => {
     const { client, tx, values } = database({
       smtp_pass: legacyConfig("smtp-fixture"),
       twilio_auth_token: "twilio-fixture",
+      apprise_api_auth: legacyConfig("apprise-user:apprise-pass"),
+      telegram_bot_token: legacyConfig("123456:telegram-fixture-token"),
       cloudflare_api_token: "",
       email_from: "person@example.invalid",
     });
@@ -127,18 +129,20 @@ describe("one-time secret migration", () => {
       expect(tx.systemConfig.update).not.toHaveBeenCalled();
     });
     expect(await migrateConfigSecrets(client, "migrate", backup)).toMatchObject({
-      converted: 2,
+      converted: 4,
       complete: true,
     });
     expect(backup).toHaveBeenCalledOnce();
     expect(decryptConfig(values.get("smtp_pass")!)).toBe("smtp-fixture");
     expect(decryptConfig(values.get("twilio_auth_token")!)).toBe("twilio-fixture");
+    expect(decryptConfig(values.get("apprise_api_auth")!)).toBe("apprise-user:apprise-pass");
+    expect(decryptConfig(values.get("telegram_bot_token")!)).toBe("123456:telegram-fixture-token");
     expect(values.get("cloudflare_api_token")).toBe("");
     expect(values.get("email_from")).toBe("person@example.invalid");
     const snapshot = new Map(values);
     expect(await migrateConfigSecrets(client, "migrate", backup)).toMatchObject({
       converted: 0,
-      verified: 2,
+      verified: 4,
     });
     expect(values).toEqual(snapshot);
     expect(backup).toHaveBeenCalledOnce();
