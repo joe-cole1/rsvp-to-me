@@ -891,7 +891,8 @@
         "passwordRequiredNoInvites": "Wachtwoord vereist — geen uitnodigingen",
         "privateInfoOnlyNeedsPassword": "Informatieve privé-evenementen vereisen een wachtwoord voordat bezoekers de link kunnen openen.",
         "privateInfoOnlyShareWithPassword": "Dit evenement is privé. Deel zowel de link als het wachtwoord met iedereen die het mag openen.",
-        "shareInfoOnlyEventLink": "Deel de evenementlink of QR-code."
+        "shareInfoOnlyEventLink": "Deel de evenementlink of QR-code.",
+        "telegram": "Telegram"
       },
       "GuestListFilter": {
         "all": "Iedereen",
@@ -1773,7 +1774,8 @@
         "providers": {
           "smtp": "SMTP",
           "cloudflare": "Cloudflare Worker",
-          "cloudflare_api": "Cloudflare REST API"
+          "cloudflare_api": "Cloudflare REST API",
+          "apprise": "Apprise"
         },
         "categories": {
           "account": "Aanmelden en account",
@@ -1852,7 +1854,82 @@
       "defaultLanguage": "Standaardtaal",
       "defaultLanguageHint": "Gebruikt voor pagina's, e-mails en sms'jes als iemand geen taal heeft gekozen. Wie een taal heeft gekozen, houdt die, en evenementdetails blijven zoals ze zijn geschreven.",
       "defaultLanguageSaved": "De standaardtaal is nu {language}.",
-      "defaultLanguageSaveFailed": "De standaardtaal kon niet worden opgeslagen. Die is nog steeds {language}."
+      "defaultLanguageSaveFailed": "De standaardtaal kon niet worden opgeslagen. Die is nog steeds {language}.",
+      "notificationsSettings": "Meldingen",
+      "Notifications": {
+        "appriseTitle": "Apprise-server",
+        "appriseDescription": "Verbind de optionele Apprise API v2.2.0-sidecar voor meldingen buiten e-mail.",
+        "appriseUrlLabel": "Apprise API-URL",
+        "appriseUrlHint": "Gebruik http://apprise:8000 voor de ingebouwde Compose-sidecar of een https://-URL voor een externe server.",
+        "appriseAuthLabel": "Apprise Basic Auth",
+        "appriseAuthHint": "Optionele gebruikersnaam:wachtwoord-gegevens wanneer je Apprise-server HTTP Basic Auth vereist.",
+        "appriseUrlChangeClearsAuth": "Als je de Apprise-server-URL wijzigt, worden opgeslagen inloggegevens gewist. Voer ze opnieuw in als de nieuwe server verificatie vereist.",
+        "appriseSaved": "Instellingen voor Apprise-server opgeslagen.",
+        "appriseSavedCredentialsCleared": "Apprise-server-URL opgeslagen en eerdere inloggegevens gewist.",
+        "saveServerSettings": "Serverinstellingen opslaan",
+        "checkHealth": "Serverstatus controleren",
+        "checkingHealth": "Controleren…",
+        "healthChipHealthy": "Gezond",
+        "healthChipIssue": "Controle mislukt",
+        "healthChipConfigured": "Ingesteld",
+        "healthChipUnconfigured": "Niet ingesteld",
+        "healthOk": "Apprise API is bereikbaar (versie {version}, {schemas} schemas).",
+        "healthErrors": {
+          "unconfigured": "Stel eerst een Apprise API-URL in.",
+          "invalid_url": "De Apprise API-URL is ongeldig.",
+          "insecure_url": "Externe Apprise-servers moeten https:// gebruiken.",
+          "invalid_auth": "De Apprise-inloggegevens zijn ongeldig of kunnen niet worden ontsleuteld.",
+          "auth_rejected": "Apprise heeft de ingestelde Basic Auth-gegevens geweigerd.",
+          "http_error": "Apprise gaf een onverwachte HTTP-status terug.",
+          "invalid_response": "Apprise gaf een onverwacht statusantwoord terug.",
+          "unreachable": "Kan de Apprise-server niet bereiken.",
+          "rate_limited": "Te veel statuscontroles. Wacht even voordat je het opnieuw probeert."
+        },
+        "telegramToggleLabel": "Telegram-meldingen",
+        "telegramToggleHint": "Indien ingeschakeld kunnen geverifieerde Telegram-privéchats updates, herinneringen en organisatormeldingen ontvangen.",
+        "telegramEnabledDone": "Telegram-meldingen ingeschakeld.",
+        "telegramDisabledDone": "Telegram-meldingen uitgeschakeld.",
+        "telegramToggleFailed": "Kan Telegram-status niet bijwerken. De vorige instelling blijft van kracht.",
+        "telegramBotTitle": "Telegram-bot",
+        "telegramBotDescription": "Verifieer een Telegram-bottoken van @BotFather. De bot-ID wordt gekoppeld aan het geverifieerde token.",
+        "botVerifiedChip": "Geverifieerd",
+        "botUnconfiguredChip": "Niet ingesteld",
+        "botUsernameLabel": "Botgebruikersnaam",
+        "botIdLabel": "Bot-ID",
+        "botTokenLabel": "Telegram-bottoken",
+        "botTokenHint": "Versleuteld opgeslagen. Tokenrotatie voor dezelfde bot behoudt bestaande koppelingen; wisselen naar een andere bot trekt ze in.",
+        "saveBotToken": "Bottoken opslaan",
+        "removeBot": "Bot verwijderen",
+        "botConfigured": "Telegram-bot @{username} geverifieerd en opgeslagen.",
+        "botRotated": "Token geroteerd voor @{username}. Bestaande Telegram-koppelingen blijven actief.",
+        "botReplaced": "Gewisseld naar @{username}. {connections} accountkoppelingen en {bindings} afspraakkoppelingen ingetrokken.",
+        "botRemoved": "Telegram-botconfiguratie verwijderd.",
+        "replaceBotTitle": "Telegram-bot vervangen?",
+        "replaceBotMessage": "Als je een token van een andere bot opslaat, worden alle bestaande Telegram-koppelingen en afspraakkoppelingen ingetrokken.",
+        "replaceBotConfirm": "Bot vervangen",
+        "removeBotTitle": "Telegram-bot verwijderen?",
+        "removeBotMessage": "Het verwijderen van de bot wist het token en laat openstaande Telegram-verificatiecodes verlopen.",
+        "removeBotConfirm": "Bot verwijderen",
+        "testTitle": "Testbericht sturen",
+        "testDescription": "Controleer de bezorging via Apprise naar een Telegram-privéchat die de bot al heeft gestart.",
+        "openBotLink": "@{username} openen",
+        "testChatIdLabel": "Privé Telegram-chat-ID",
+        "sendTest": "Testbericht sturen",
+        "testSent": "Testbericht verzonden via Apprise.",
+        "testErrors": {
+          "apprise_unconfigured": "Stel eerst een geldige Apprise-server-URL in voordat je een test stuurt.",
+          "bot_unconfigured": "Sla eerst een Telegram-bottoken op en verifieer het.",
+          "invalid_chat_id": "Voer een geldig positief numeriek privé Telegram-chat-ID in.",
+          "not_private": "Alleen privéchats met gebruikers zijn toegestaan. Groepen en kanalen worden geweigerd.",
+          "chat_not_started": "Dit Telegram-account heeft nog geen privéchat met de bot gestart.",
+          "auth_rejected": "Telegram heeft het ingestelde bottoken geweigerd.",
+          "unreachable": "Kan Telegram niet bereiken om de privéchat te controleren.",
+          "send_failed": "Apprise kon de bezorging van het testbericht niet bevestigen.",
+          "rate_limited": "Te veel testberichten. Wacht even voordat je het opnieuw probeert."
+        },
+        "diagnosticsTitle": "Recente Telegram-bezorgpogingen",
+        "diagnosticsEmpty": "Geen Telegram-bezorgpogingen vastgelegd in de afgelopen 24 uur."
+      }
     },
     "Dashboard": {
       "eventDetails": "Evenementgegevens",
@@ -2109,7 +2186,7 @@
         "proofRequired": "Verifieer de geselecteerde adressen of nummers voordat je deze bezorging inschakelt.",
         "settingsChanged": "De instellingen zijn gewijzigd. Laad opnieuw voordat je opslaat.",
         "invalidPreferences": "Kies geldige kanalen.",
-        "invalidDestination": "Voer een geldig e-mailadres of internationaal telefoonnummer in.",
+        "invalidDestination": "Voer een geldig e-mailadres, internationaal telefoonnummer of Telegram-chat-ID in.",
         "rateLimited": "Te veel verificatieverzoeken. Wacht voordat je het opnieuw probeert.",
         "verificationUnavailable": "De verificatie kon niet worden verzonden. Controleer of berichten beschikbaar zijn.",
         "invalidProof": "De code is ongeldig, verlopen of niet meer bruikbaar. Vraag een nieuwe code aan.",
@@ -2117,8 +2194,15 @@
         "useProfileConnections": "Beheer herbruikbare verbindingen in je profiel.",
         "saveFailed": "Opslaan is mislukt. Laad opnieuw en probeer het nogmaals.",
         "loadFailed": "Deze instellingen konden niet worden geladen.",
-        "staleClient": "Deze pagina is verouderd. Laad hem opnieuw om verder te gaan."
-      }
+        "staleClient": "Deze pagina is verouderd. Laad hem opnieuw om verder te gaan.",
+        "telegramPrivateChatOnly": "Voer een privéchat-ID van een gebruiker in. Groepen en kanalen zijn niet toegestaan.",
+        "telegramStartRequired": "Open eerst een privéchat met de Telegram-bot en tik op Start voordat je verifieert."
+      },
+      "telegram": "Telegram",
+      "newTelegram": "Telegram-chat-ID",
+      "telegramStartHint": "Open eerst de privéchat met de bot van de site en tik op Start.",
+      "telegramOpenBot": "@{username} openen in Telegram",
+      "telegramChatIdHint": "Voer je positieve numerieke Telegram-chat-ID in. Groeps- en kanaal-IDs zijn niet toegestaan."
     }
   },
   "Email": {
@@ -2317,5 +2401,21 @@
     "verificationBody": "Je verificatiecode voor meldingen is {code}. De code verloopt na 15 minuten. Dit logt je niet in en schakelt geen meldingen in.",
     "rsvpVerificationSubject": "Verifieer je RSVP-contact",
     "rsvpVerificationBody": "Je RSVP-verificatiecode is {code}. De code verloopt na 15 minuten. Hiermee wordt geen RSVP opgeslagen en word je niet ingelogd. Heb je deze code niet aangevraagd? Negeer dit bericht dan."
+  },
+  "Telegram": {
+    "test": "Testbericht van RSVP to Me. Je Apprise- en Telegram-instellingen werken!",
+    "confirmation": "{guestName}, je staat op {status} voor {eventTitle}! Pas je RSVP aan: {editUrl}",
+    "blast": "{hostName} ({eventTitle}): {message} {eventUrl}",
+    "approval": "{guestName}, je RSVP voor {eventTitle} is {decision}.{message}",
+    "approved": "goedgekeurd ✓",
+    "declined": "afgewezen",
+    "hostMessage": " Bericht van de organisator: \"{message}\"",
+    "counts": "Aanwezig: {going}, Misschien: {maybe}, Kan niet: {no}",
+    "hostAlert": "{guestName}{plusStr} antwoordde {status} voor {eventTitle}.{note}\n{counts}\n{guestListUrl}",
+    "status": {
+      "GOING": "Gaat",
+      "MAYBE": "Misschien",
+      "NO": "Kan niet"
+    }
   }
 }

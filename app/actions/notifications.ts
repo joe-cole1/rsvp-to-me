@@ -2,8 +2,9 @@
 
 import { getRequestTranslator } from "@/i18n/server";
 import { assertCaptcha } from "@/lib/captcha";
-import { normalizeDestination, CHANNELS } from "@/lib/notifications/preferences";
+import { normalizeDestination, CHANNELS, type Channel } from "@/lib/notifications/preferences";
 import { organizerEligibility } from "@/lib/notifications/service";
+import { upsertRsvpContact } from "@/lib/rsvp-contacts";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session-user";
 import {
@@ -31,6 +32,8 @@ async function result<T>(operation: () => Promise<T>) {
       "invalidProof",
       "contactConflict",
       "useProfileConnections",
+      "telegramPrivateChatOnly",
+      "telegramStartRequired",
     ] as const;
     const key = keys.find((key) => error instanceof Error && key === error.message);
     // Unexpected failures were invisible to operators. Log the error's kind only: messages
@@ -94,17 +97,40 @@ export async function bindNotificationConnection(scope: unknown, connectionId: s
       throw new Error("unauthorized");
     await db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
-      const connection = await tx.notificationConnection.findFirst({
+      const initialConnection = await tx.notificationConnection.findFirst({
         where: { id: connectionId, userId: user.id, revokedAt: null },
       });
-      if (!connection || !(CHANNELS as readonly string[]).includes(connection.channel))
+      if (
+        !initialConnection ||
+        !(CHANNELS as readonly string[]).includes(initialConnection.channel)
+      )
         throw new Error("proofRequired");
+      let activeConnection = initialConnection;
+      if (activeConnection.channel === "telegram") {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended('telegram:bot-config', 0))`;
+        const freshConnection = await tx.notificationConnection.findFirst({
+          where: { id: activeConnection.id, userId: user.id, revokedAt: null },
+        });
+        const botRows = await tx.systemConfig.findMany({
+          where: { key: { in: ["telegram_bot_id", "telegram_bot_token", "telegram_enabled"] } },
+        });
+        const botMap = Object.fromEntries(botRows.map((r) => [r.key, r.value]));
+        const activeBotId =
+          botMap.telegram_enabled !== "false" && botMap.telegram_bot_token
+            ? (botMap.telegram_bot_id || "").trim()
+            : null;
+        if (!freshConnection || !activeBotId || freshConnection.botId !== activeBotId) {
+          throw new Error("proofRequired");
+        }
+        activeConnection = freshConnection;
+      }
       const binding = {
-        destination: connection.destination,
-        verifiedAt: connection.verifiedAt,
+        destination: activeConnection.destination,
+        botId: activeConnection.botId ?? null,
+        verifiedAt: activeConnection.verifiedAt,
         revokedAt: null,
-        connectionId: connection.id,
-        connectionGeneration: connection.generation,
+        connectionId: activeConnection.id,
+        connectionGeneration: activeConnection.generation,
       };
       if (context.event) {
         // Creating the personal row keeps the eligibility this organizer already had.
@@ -119,19 +145,35 @@ export async function bindNotificationConnection(scope: unknown, connectionId: s
           },
         });
         await tx.notificationBinding.upsert({
-          where: { settingsId_channel: { settingsId: context.id, channel: connection.channel } },
-          create: { settingsId: context.id, channel: connection.channel, ...binding },
+          where: {
+            settingsId_channel: { settingsId: context.id, channel: activeConnection.channel },
+          },
+          create: { settingsId: context.id, channel: activeConnection.channel, ...binding },
           update: binding,
         });
         return;
       }
-      const current = await tx.rSVP.findUniqueOrThrow({ where: { id: context.rsvp!.id } });
-      const old = connection.channel === "email" ? current.guestEmail : current.guestPhone;
+      const current = await tx.rSVP.findUniqueOrThrow({
+        where: { id: context.rsvp!.id },
+        include: { contacts: true },
+      });
+      const old =
+        activeConnection.channel === "email"
+          ? current.guestEmail
+          : activeConnection.channel === "sms"
+            ? current.guestPhone
+            : (current.contacts.find((c) => c.channel === activeConnection.channel)?.destination ??
+              null);
       for (const contact of [
         ...new Set(
-          [old, connection.destination]
+          [old, activeConnection.destination]
             .filter((value): value is string => !!value)
-            .map((value) => normalizeDestination(connection.channel, value))
+            .map((value) => {
+              const normalized = normalizeDestination(activeConnection.channel, value);
+              return activeConnection.channel === "telegram"
+                ? `telegram:${normalized}`
+                : normalized;
+            })
         ),
       ].sort())
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"invitation:" + current.eventId}), hashtext(${contact}))`;
@@ -139,20 +181,28 @@ export async function bindNotificationConnection(scope: unknown, connectionId: s
         tx,
         current.eventId,
         current.id,
-        connection.channel,
-        connection.destination
+        activeConnection.channel,
+        activeConnection.destination
       );
-      await tx.rSVP.update({
-        where: { id: current.id },
-        data:
-          connection.channel === "email"
-            ? { guestEmail: connection.destination }
-            : { guestPhone: connection.destination },
+      if (activeConnection.channel === "email" || activeConnection.channel === "sms") {
+        await tx.rSVP.update({
+          where: { id: current.id },
+          data:
+            activeConnection.channel === "email"
+              ? { guestEmail: activeConnection.destination }
+              : { guestPhone: activeConnection.destination },
+        });
+      }
+      await upsertRsvpContact(tx, {
+        rsvpId: current.id,
+        eventId: current.eventId,
+        channel: activeConnection.channel as Channel,
+        destination: activeConnection.destination,
       });
       await tx.notificationBinding.upsert({
-        where: { rsvpId_channel: { rsvpId: current.id, channel: connection.channel } },
+        where: { rsvpId_channel: { rsvpId: current.id, channel: activeConnection.channel } },
         update: binding,
-        create: { rsvpId: current.id, channel: connection.channel, ...binding },
+        create: { rsvpId: current.id, channel: activeConnection.channel, ...binding },
       });
     });
     return readManagement(scope);

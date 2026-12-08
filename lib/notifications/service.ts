@@ -1,8 +1,11 @@
 import { db } from "@/lib/db";
+import { getActiveTelegramBotId } from "@/lib/apprise/telegram";
 import { createEmailNotificationAdapter } from "@/lib/email";
 import { createSmsNotificationAdapter } from "@/lib/sms";
+import { createTelegramNotificationAdapter } from "./apprise-adapter";
 import { resolveLocale, type Locale } from "@/i18n/config";
 import { getEventFallbackLocale } from "@/i18n/event-locale";
+import { getChannelDescriptor } from "./channels";
 import { dispatchNotification } from "./dispatch";
 import {
   CHANNELS,
@@ -29,9 +32,25 @@ import type {
 } from "./types";
 
 export async function deliver(message: NotificationMessage, recipients: NotificationRecipient[]) {
+  const needsTelegram = recipients.some(
+    (recipient) =>
+      recipient.policy.channels.includes("telegram") && !!recipient.destinations.telegram
+  );
   const adapters = await Promise.all([
     createEmailNotificationAdapter({ hostAlerts: message.kind === "host_alert" }),
     createSmsNotificationAdapter(),
+    needsTelegram
+      ? createTelegramNotificationAdapter()
+      : Promise.resolve({
+          channel: "telegram" as const,
+          available: false,
+          kinds: getChannelDescriptor("telegram").adapterKinds,
+          deliver: async (_msg: NotificationMessage, targets: { length: number }) =>
+            Array.from({ length: targets.length }, () => ({
+              status: "skipped" as const,
+              reason: "unavailable" as const,
+            })),
+        }),
   ]);
   return dispatchNotification(message, recipients, adapters);
 }
@@ -41,6 +60,7 @@ export async function offeredChannels(options: { hostAlerts?: boolean } = {}): P
   const adapters = await Promise.all([
     createEmailNotificationAdapter(options),
     createSmsNotificationAdapter(),
+    createTelegramNotificationAdapter(),
   ]);
   return CHANNELS.filter((channel) =>
     adapters.some((adapter) => adapter.channel === channel && adapter.available)
@@ -63,7 +83,7 @@ export async function notifyRsvp(
 /** The event's old alert switches are eligibility for account contacts, never a route. */
 export function organizerEligibility(event: { hostAlertEmail: boolean; hostAlertSms: boolean }) {
   return CHANNELS.filter((channel) =>
-    channel === "email" ? event.hostAlertEmail : event.hostAlertSms
+    channel === "email" ? event.hostAlertEmail : channel === "sms" ? event.hostAlertSms : false
   );
 }
 
@@ -99,7 +119,11 @@ async function loadOrganizerContext(eventId: string) {
       include: { connection: true },
     }),
   ]);
-  return { event, users, settings, connections, bindings };
+  const needsTelegramBotId =
+    connections.some((c) => c.channel === "telegram") ||
+    bindings.some((b) => b.channel === "telegram");
+  const activeTelegramBotId = needsTelegramBotId ? await getActiveTelegramBotId() : null;
+  return { event, users, settings, connections, bindings, activeTelegramBotId };
 }
 
 type OrganizerContext = NonNullable<Awaited<ReturnType<typeof loadOrganizerContext>>>;
@@ -114,26 +138,44 @@ function organizerRoute(context: OrganizerContext, user: OrganizerContext["users
   const policy: Policy = resolvePreference("host_alerts", profile, personal as Settings);
   const states = {} as RouteStates;
   for (const channel of CHANNELS) {
-    const account = channel === "email" ? user.email : user.phone;
+    const account = channel === "email" ? user.email : channel === "sms" ? user.phone : null;
     const binding = context.bindings.find(
       (row) => row.settingsId === id && row.channel === channel
     );
-    if (binding && !(binding.connectionId && bindingUsable(binding, binding.destination))) {
+    if (
+      binding &&
+      !(
+        binding.connectionId &&
+        bindingUsable(binding, binding.destination, context.activeTelegramBotId)
+      )
+    ) {
       states[channel] = { state: "paused", destination: binding.destination };
       continue;
     }
-    const destination = binding?.destination ?? account;
+    const telegramConnection =
+      channel === "telegram"
+        ? context.connections.find(
+            (row) =>
+              row.userId === user.id &&
+              row.channel === "telegram" &&
+              !!context.activeTelegramBotId &&
+              row.botId === context.activeTelegramBotId
+          )
+        : undefined;
+    const destination = binding?.destination ?? account ?? telegramConnection?.destination ?? null;
     if (!destination) {
       states[channel] = { state: "missing" };
       continue;
     }
     const proved =
-      !!binding ||
+      (!!binding && bindingUsable(binding, destination, context.activeTelegramBotId)) ||
       context.connections.some(
         (row) =>
           row.userId === user.id &&
           row.channel === channel &&
-          row.destination === normalizeDestination(channel, destination)
+          row.destination === normalizeDestination(channel, destination) &&
+          (channel !== "telegram" ||
+            (!!context.activeTelegramBotId && row.botId === context.activeTelegramBotId))
       );
     // Account contacts may come from unverified claims; only the event's old switches
     // vouch for them, and unproved contacts share one message (see deliveryRoutes).

@@ -16,7 +16,7 @@ import {
   Share2,
 } from "lucide-react";
 import { APP_SHELL, chromeTheme, type ResolvedTheme } from "@/lib/theme";
-import { sendBlast, sendSmsBlast, saveEventSettings } from "@/app/actions/event";
+import { sendBlast, sendSmsBlast, sendTelegramBlast, saveEventSettings } from "@/app/actions/event";
 import Image from "@/components/ui/UploadedImage";
 import QRCode from "qrcode";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
@@ -46,6 +46,7 @@ export function HostBar({
   theme: t,
   visibility: initialVisibility,
   channelConfig = { email: true, sms: true },
+  telegramEnabled = false,
   rsvpEnabled = true,
   hasPassword = false,
 }: {
@@ -54,6 +55,7 @@ export function HostBar({
   theme: ResolvedTheme;
   visibility: Visibility;
   channelConfig?: { email: boolean; sms: boolean };
+  telegramEnabled?: boolean;
   rsvpEnabled?: boolean;
   hasPassword?: boolean;
 }) {
@@ -104,6 +106,12 @@ export function HostBar({
   const [blastSummary, setBlastSummary] = useState<DeliverySummary | null>(null);
   const [sendEmail, setSendEmail] = useState(true);
   const [sendSms, setSendSms] = useState(false);
+  const [sendTelegram, setSendTelegram] = useState(false);
+  const anyMessageChannelOn = channelConfig.email || channelConfig.sms || telegramEnabled;
+  const anyChannelSelected =
+    (channelConfig.email && sendEmail) ||
+    (channelConfig.sms && sendSms) ||
+    (telegramEnabled && sendTelegram);
   const [recipientFilters, setRecipientFilters] = useState<
     ("ALL" | "INVITED" | "GOING" | "MAYBE" | "NO")[]
   >(["ALL"]);
@@ -196,12 +204,7 @@ export function HostBar({
   };
 
   const handleSendMessage = async () => {
-    if (
-      !messageText.trim() ||
-      isSending ||
-      (!sendEmail && !sendSms) ||
-      recipientFilters.length === 0
-    )
+    if (!messageText.trim() || isSending || !anyChannelSelected || recipientFilters.length === 0)
       return;
     setBlastSummary(null);
     setIsSending(true);
@@ -210,10 +213,14 @@ export function HostBar({
     const summary: DeliverySummary = { accepted: 0, skipped: 0, failed: 0, uncertain: 0 };
     let completed = false;
     let processingFailed = false;
-    for (const [selected, send] of [
+    const runners: (readonly [boolean, typeof sendBlast])[] = [
       [channelConfig.email && sendEmail, sendBlast],
       [channelConfig.sms && sendSms, sendSmsBlast],
-    ] as const) {
+    ];
+    if (telegramEnabled && sendTelegram) {
+      runners.push([true, sendTelegramBlast]);
+    }
+    for (const [selected, send] of runners) {
       if (!selected) continue;
       try {
         const result = await runWithCaptcha("message_send", (token) =>
@@ -498,7 +505,7 @@ export function HostBar({
           }}
           title={translate("messageGuests")}
         >
-          {!channelConfig.email && !channelConfig.sms ? (
+          {!anyMessageChannelOn ? (
             <div
               style={{
                 padding: "24px 0",
@@ -546,10 +553,12 @@ export function HostBar({
               )}
 
               {/* Channel selection */}
-              {(channelConfig.email || channelConfig.sms) && (
+              {anyMessageChannelOn && (
                 <div style={{ marginBottom: "16px" }}>
                   <Label theme={ct}>{translate("deliveryChannels")}</Label>
-                  <div style={{ display: "flex", gap: "20px", alignItems: "center" }}>
+                  <div
+                    style={{ display: "flex", flexWrap: "wrap", gap: "20px", alignItems: "center" }}
+                  >
                     {channelConfig.email && (
                       <label
                         style={{
@@ -586,6 +595,25 @@ export function HostBar({
                           onChange={(e) => setSendSms(e.target.checked)}
                         />
                         <span>{translate("sms")}</span>
+                      </label>
+                    )}
+                    {telegramEnabled && (
+                      <label
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          fontSize: "14px",
+                          cursor: "pointer",
+                          color: ct.textPrimary,
+                        }}
+                      >
+                        <CheckBox
+                          theme={ct}
+                          checked={sendTelegram}
+                          onChange={(e) => setSendTelegram(e.target.checked)}
+                        />
+                        <span>{translate("telegram")}</span>
                       </label>
                     )}
                   </div>
@@ -628,7 +656,7 @@ export function HostBar({
                 disabled={
                   !messageText.trim() ||
                   isSending ||
-                  (!sendEmail && !sendSms) ||
+                  !anyChannelSelected ||
                   recipientFilters.length === 0
                 }
                 style={{ marginTop: "8px" }}

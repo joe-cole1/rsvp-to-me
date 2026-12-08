@@ -11,6 +11,7 @@ import { EventPage } from "@/components/event/EventPage";
 import { PasswordGate } from "@/components/event/PasswordGate";
 import { AppShell } from "@/components/ui/AppShell";
 import { getChannelConfig } from "@/lib/config";
+import { isTelegramOffered } from "@/lib/apprise/telegram";
 import { invitedGuestsForViewer, stripHostOnlyEventData } from "@/lib/guestList";
 import { isGuestRowShown, resolveGuestRsvpDisplay } from "@/lib/guestRsvpDisplay";
 import { buildEventSocialMetadata } from "@/lib/event-social";
@@ -259,6 +260,7 @@ export default async function EventRoute(props: PageProps<"/e/[slug]">) {
   const effect = await resolveEventEffect(event.theme);
 
   const channelConfig = await getChannelConfig();
+  const telegramEnabled = isHost ? await isTelegramOffered() : false;
   const pollVoterTokenHash = await readPollVoterTokenHash();
 
   const mySubmissionRaw =
@@ -387,6 +389,7 @@ export default async function EventRoute(props: PageProps<"/e/[slug]">) {
       guestRsvp={guestRsvp ?? null}
       sessionUser={sessionUser}
       channelConfig={channelConfig}
+      telegramEnabled={telegramEnabled}
       initialVoterName={initialVoterName}
       initialQuestionnaireSubmission={initialQuestionnaireSubmission}
       hasPassword={hasPassword}

@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@/tests/components/render";
+import { NotificationsTab } from "@/app/(app)/admin/tabs/NotificationsTab";
+
+const m = vi.hoisted(() => ({
+  saveApprise: vi.fn(),
+  checkHealth: vi.fn(),
+  saveBot: vi.fn(),
+  testTelegram: vi.fn(),
+  updateSystemConfig: vi.fn(),
+  getDiagnostics: vi.fn(),
+}));
+
+vi.mock("@/app/actions/admin", () => ({
+  saveAppriseConfigAction: m.saveApprise,
+  checkAppriseHealthAction: m.checkHealth,
+  saveTelegramBotAction: m.saveBot,
+  testTelegramConfigAction: m.testTelegram,
+  updateSystemConfig: m.updateSystemConfig,
+  getDeliveryDiagnosticsAction: m.getDiagnostics,
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  m.getDiagnostics.mockResolvedValue({ available: true, entries: [] });
+  m.saveApprise.mockResolvedValue({
+    success: true,
+    url: "https://apprise.example.com",
+    credentialsCleared: true,
+    hasAuth: false,
+  });
+  m.checkHealth.mockResolvedValue({ ok: true, version: "2.2.0", schemaCount: 112 });
+  m.saveBot.mockResolvedValue({
+    success: true,
+    status: "replaced",
+    botId: "987654321",
+    botUsername: "new_bot",
+    revokedConnections: 2,
+    revokedBindings: 3,
+  });
+  m.testTelegram.mockResolvedValue({ success: true });
+  m.updateSystemConfig.mockResolvedValue({ success: true });
+});
+
+afterEach(cleanup);
+
+describe("Admin NotificationsTab", () => {
+  it("warns and clears masked Basic Auth locally when changing Apprise URL, checks health, and manages Telegram bot", async () => {
+    const onConfigChange = vi.fn();
+    render(
+      <NotificationsTab
+        config={{
+          apprise_api_url: "http://apprise:8000",
+          apprise_api_auth: "••••••••",
+          telegram_enabled: "false",
+          telegram_bot_id: "123456789",
+          telegram_bot_username: "old_bot",
+          telegram_bot_token: "••••••••",
+        }}
+        onConfigChange={onConfigChange}
+      />
+    );
+
+    await screen.findByText(/No Telegram delivery attempts recorded/);
+
+    // Changing Apprise URL clears masked Basic Auth locally and shows notice.
+    const urlInput = screen.getByLabelText(/Apprise API URL/) as HTMLInputElement;
+    const authInput = screen.getByLabelText(/Apprise Basic Auth/) as HTMLInputElement;
+    expect(authInput.value).toBe("••••••••");
+    fireEvent.change(urlInput, { target: { value: "https://apprise.example.com" } });
+    expect(authInput.value).toBe("");
+    expect(
+      screen.getByText(/Changing the Apprise server URL clears saved credentials/)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save server settings" }));
+    await waitFor(() =>
+      expect(m.saveApprise).toHaveBeenCalledWith({
+        url: "https://apprise.example.com",
+        auth: "",
+      })
+    );
+    expect(
+      await screen.findByText("Apprise server URL saved and previous credentials cleared.")
+    ).toBeInTheDocument();
+
+    // Check health button renders strict health summary (wait for transition from save to finish).
+    const checkHealthButton = screen.getByRole("button", { name: "Check server health" });
+    await waitFor(() => expect(checkHealthButton).toBeEnabled());
+    fireEvent.click(checkHealthButton);
+    await waitFor(() => expect(m.checkHealth).toHaveBeenCalled());
+    expect(
+      await screen.findByText("Apprise API is reachable (version 2.2.0, 112 schemas).")
+    ).toBeInTheDocument();
+
+    // Toggle Telegram enabled.
+    fireEvent.click(screen.getByRole("switch", { name: /Telegram notifications/ }));
+    await waitFor(() =>
+      expect(m.updateSystemConfig).toHaveBeenCalledWith("telegram_enabled", "true")
+    );
+
+    // Replacing bot with a different bot ID opens confirm dialog before saving.
+    const tokenInput = screen.getByLabelText(/Telegram bot token/) as HTMLInputElement;
+    fireEvent.change(tokenInput, {
+      target: { value: "987654321:CCDifferentBotTokenValueForReplacement12" },
+    });
+    const saveBotButton = screen.getByRole("button", { name: "Save bot token" });
+    await waitFor(() => expect(saveBotButton).toBeEnabled());
+    fireEvent.click(saveBotButton);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Replace bot" }));
+    await waitFor(() =>
+      expect(m.saveBot).toHaveBeenCalledWith("987654321:CCDifferentBotTokenValueForReplacement12")
+    );
+    expect(
+      await screen.findByText(
+        "Switched to @new_bot. Revoked 2 account connections and 3 event bindings."
+      )
+    ).toBeInTheDocument();
+
+    // Inline test send submits numeric chat ID and refreshes diagnostics.
+    fireEvent.change(screen.getByLabelText(/Private Telegram chat ID/), {
+      target: { value: "555666777" },
+    });
+    const sendTestButton = screen.getByRole("button", { name: "Send test message" });
+    await waitFor(() => expect(sendTestButton).toBeEnabled());
+    fireEvent.click(sendTestButton);
+    await waitFor(() => expect(m.testTelegram).toHaveBeenCalledWith("555666777"));
+    expect(await screen.findByText("Test message sent via Apprise.")).toBeInTheDocument();
+  });
+});

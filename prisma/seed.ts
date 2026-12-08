@@ -926,6 +926,17 @@ async function seedRsvpsAndRelatedData(
         createdAt: new Date(event.createdAt.getTime() + (i + 1) * 60 * 60 * 1000), // Seeded over a timeline
       },
     });
+    if (guestUser.email) {
+      await db.rsvpContact.create({
+        data: {
+          rsvpId: rsvp.id,
+          eventId: event.id,
+          channel: "email",
+          destination: guestUser.email.toLowerCase().trim(),
+          createdAt: rsvp.createdAt,
+        },
+      });
+    }
     rsvps.push(rsvp);
 
     // Seed PlusOneGuest records if plusOneCount > 0
@@ -1054,6 +1065,28 @@ async function seedRsvpsAndRelatedData(
         createdAt: new Date(event.createdAt.getTime() + (numGuests + i + 1) * 60 * 60 * 1000),
       },
     });
+    if (guestUser.email) {
+      await db.rsvpContact.create({
+        data: {
+          rsvpId: rsvp.id,
+          eventId: event.id,
+          channel: "email",
+          destination: guestUser.email.toLowerCase().trim(),
+          createdAt: rsvp.createdAt,
+        },
+      });
+    }
+    if (rsvp.guestPhone) {
+      await db.rsvpContact.create({
+        data: {
+          rsvpId: rsvp.id,
+          eventId: event.id,
+          channel: "sms",
+          destination: rsvp.guestPhone,
+          createdAt: rsvp.createdAt,
+        },
+      });
+    }
     rsvps.push(rsvp);
 
     await db.invitation.create({

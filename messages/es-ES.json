@@ -891,7 +891,8 @@
         "passwordRequiredNoInvites": "Requiere contraseña — sin invitaciones",
         "privateInfoOnlyNeedsPassword": "Los eventos privados solo informativos requieren una contraseña antes de que los visitantes puedan abrir el enlace.",
         "privateInfoOnlyShareWithPassword": "Este evento es privado. Comparte tanto el enlace como la contraseña con quien quieras que lo abra.",
-        "shareInfoOnlyEventLink": "Comparte el enlace del evento o el código QR."
+        "shareInfoOnlyEventLink": "Comparte el enlace del evento o el código QR.",
+        "telegram": "Telegram"
       },
       "GuestListFilter": {
         "all": "Todos",
@@ -1773,7 +1774,8 @@
         "providers": {
           "smtp": "SMTP",
           "cloudflare": "Cloudflare Worker",
-          "cloudflare_api": "API REST de Cloudflare"
+          "cloudflare_api": "API REST de Cloudflare",
+          "apprise": "Apprise"
         },
         "categories": {
           "account": "Inicio de sesión y cuenta",
@@ -1852,7 +1854,82 @@
       "defaultLanguage": "Idioma predeterminado",
       "defaultLanguageHint": "Se usa en páginas, correos y SMS cuando alguien no ha elegido un idioma. Quien eligió un idioma lo conserva, y los detalles de los eventos se mantienen tal como se escribieron.",
       "defaultLanguageSaved": "El idioma predeterminado ahora es {language}.",
-      "defaultLanguageSaveFailed": "No se ha podido guardar el idioma predeterminado. Sigue siendo {language}."
+      "defaultLanguageSaveFailed": "No se ha podido guardar el idioma predeterminado. Sigue siendo {language}.",
+      "notificationsSettings": "Notificaciones",
+      "Notifications": {
+        "appriseTitle": "Servidor Apprise",
+        "appriseDescription": "Conecta el sidecar opcional Apprise API v2.2.0 para enviar notificaciones fuera del correo.",
+        "appriseUrlLabel": "URL de Apprise API",
+        "appriseUrlHint": "Usa http://apprise:8000 para el sidecar incluido en Compose o una URL https:// para un servidor externo.",
+        "appriseAuthLabel": "Autenticación básica de Apprise",
+        "appriseAuthHint": "Credenciales opcionales usuario:contraseña si tu servidor Apprise requiere HTTP Basic Auth.",
+        "appriseUrlChangeClearsAuth": "Al cambiar la URL del servidor Apprise se borran las credenciales guardadas. Vuelve a introducirlas si el nuevo servidor las requiere.",
+        "appriseSaved": "Configuración del servidor Apprise guardada.",
+        "appriseSavedCredentialsCleared": "URL de Apprise guardada y credenciales anteriores eliminadas.",
+        "saveServerSettings": "Guardar servidor",
+        "checkHealth": "Comprobar estado",
+        "checkingHealth": "Comprobando…",
+        "healthChipHealthy": "Disponible",
+        "healthChipIssue": "Error al comprobar",
+        "healthChipConfigured": "Configurado",
+        "healthChipUnconfigured": "Sin configurar",
+        "healthOk": "Apprise API responde correctamente (versión {version}, {schemas} esquemas).",
+        "healthErrors": {
+          "unconfigured": "Configura primero una URL de Apprise API.",
+          "invalid_url": "La URL de Apprise API no es válida.",
+          "insecure_url": "Los servidores Apprise externos deben usar https://.",
+          "invalid_auth": "Las credenciales de Apprise no son válidas o no se pueden descifrar.",
+          "auth_rejected": "Apprise rechazó las credenciales Basic Auth configuradas.",
+          "http_error": "Apprise devolvió un estado HTTP inesperado.",
+          "invalid_response": "Apprise devolvió una respuesta de estado inesperada.",
+          "unreachable": "No se pudo conectar con el servidor Apprise.",
+          "rate_limited": "Demasiadas comprobaciones. Espera un momento antes de volver a intentarlo."
+        },
+        "telegramToggleLabel": "Notificaciones por Telegram",
+        "telegramToggleHint": "Al activarlo, los chats privados verificados de Telegram pueden recibir avisos, recordatorios y alertas de anfitrión.",
+        "telegramEnabledDone": "Notificaciones por Telegram activadas.",
+        "telegramDisabledDone": "Notificaciones por Telegram desactivadas.",
+        "telegramToggleFailed": "No se pudo actualizar Telegram. La configuración anterior sigue vigente.",
+        "telegramBotTitle": "Bot de Telegram",
+        "telegramBotDescription": "Verifica un token de bot de @BotFather. El ID del bot queda vinculado al token verificado.",
+        "botVerifiedChip": "Verificado",
+        "botUnconfiguredChip": "Sin configurar",
+        "botUsernameLabel": "Usuario del bot",
+        "botIdLabel": "ID del bot",
+        "botTokenLabel": "Token del bot de Telegram",
+        "botTokenHint": "Guardado cifrado. Rotar el token del mismo bot conserva los vínculos actuales; cambiar a otro bot los revoca.",
+        "saveBotToken": "Guardar token del bot",
+        "removeBot": "Quitar bot",
+        "botConfigured": "Bot de Telegram @{username} verificado y guardado.",
+        "botRotated": "Token rotado para @{username}. Los vínculos actuales de Telegram siguen activos.",
+        "botReplaced": "Cambiado a @{username}. Se revocaron {connections} conexiones de cuenta y {bindings} vínculos de evento.",
+        "botRemoved": "Configuración del bot de Telegram eliminada.",
+        "replaceBotTitle": "¿Reemplazar bot de Telegram?",
+        "replaceBotMessage": "Guardar un token de otro bot revocará todas las conexiones y vínculos de evento existentes en Telegram.",
+        "replaceBotConfirm": "Reemplazar bot",
+        "removeBotTitle": "¿Quitar bot de Telegram?",
+        "removeBotMessage": "Al quitar el bot se elimina el token y caducan los códigos de verificación pendientes de Telegram.",
+        "removeBotConfirm": "Quitar bot",
+        "testTitle": "Enviar mensaje de prueba",
+        "testDescription": "Comprueba la entrega mediante Apprise a un chat privado de Telegram que ya haya iniciado el bot.",
+        "openBotLink": "Abrir @{username}",
+        "testChatIdLabel": "ID de chat privado de Telegram",
+        "sendTest": "Enviar prueba",
+        "testSent": "Mensaje de prueba enviado mediante Apprise.",
+        "testErrors": {
+          "apprise_unconfigured": "Configura una URL válida del servidor Apprise antes de enviar una prueba.",
+          "bot_unconfigured": "Guarda y verifica primero un token de bot de Telegram.",
+          "invalid_chat_id": "Introduce un ID numérico positivo válido de chat privado de Telegram.",
+          "not_private": "Solo se permiten chats privados de usuario. Se rechazan grupos y canales.",
+          "chat_not_started": "Esta cuenta de Telegram aún no ha iniciado un chat privado con el bot.",
+          "auth_rejected": "Telegram rechazó el token del bot configurado.",
+          "unreachable": "No se pudo conectar con Telegram para comprobar el chat privado.",
+          "send_failed": "Apprise no pudo confirmar el envío del mensaje de prueba.",
+          "rate_limited": "Demasiados mensajes de prueba. Espera antes de volver a intentarlo."
+        },
+        "diagnosticsTitle": "Intentos recientes de envío por Telegram",
+        "diagnosticsEmpty": "No hay intentos de envío por Telegram en las últimas 24 horas."
+      }
     },
     "Dashboard": {
       "eventDetails": "Detalles del evento",
@@ -2109,7 +2186,7 @@
         "proofRequired": "Verifica los destinos seleccionados antes de activar estos envíos.",
         "settingsChanged": "Los ajustes cambiaron. Recarga antes de guardar.",
         "invalidPreferences": "Elige canales válidos.",
-        "invalidDestination": "Introduce un correo válido o un número internacional.",
+        "invalidDestination": "Introduce un correo válido, un número internacional o un ID de chat de Telegram.",
         "rateLimited": "Demasiadas solicitudes. Espera antes de intentarlo de nuevo.",
         "verificationUnavailable": "No se pudo enviar la verificación. Comprueba la disponibilidad de mensajería.",
         "invalidProof": "El código es inválido, ha caducado o ya no se puede usar. Solicita otro.",
@@ -2117,8 +2194,15 @@
         "useProfileConnections": "Gestiona las conexiones reutilizables en tu perfil.",
         "saveFailed": "No se pudo guardar. Recarga e inténtalo de nuevo.",
         "loadFailed": "No se pudieron cargar estos ajustes.",
-        "staleClient": "Esta página está desactualizada. Recárgala para continuar."
-      }
+        "staleClient": "Esta página está desactualizada. Recárgala para continuar.",
+        "telegramPrivateChatOnly": "Introduce un ID de chat privado de usuario. No se permiten grupos ni canales.",
+        "telegramStartRequired": "Abre un chat privado con el bot de Telegram y pulsa Iniciar antes de verificar."
+      },
+      "telegram": "Telegram",
+      "newTelegram": "ID de chat de Telegram",
+      "telegramStartHint": "Primero abre el chat privado con el bot del sitio y pulsa Iniciar.",
+      "telegramOpenBot": "Abrir @{username} en Telegram",
+      "telegramChatIdHint": "Introduce tu ID numérico positivo de Telegram. No se permiten IDs de grupos ni canales."
     }
   },
   "Email": {
@@ -2317,5 +2401,21 @@
     "verificationBody": "Tu código de verificación es {code}. Caduca en 15 minutos. No inicia sesión ni activa notificaciones.",
     "rsvpVerificationSubject": "Verifica tu contacto para responder",
     "rsvpVerificationBody": "Tu código de verificación para responder es {code}. Caduca en 15 minutos. Esto no guarda ninguna respuesta ni inicia sesión. Si no lo has solicitado, ignora este mensaje."
+  },
+  "Telegram": {
+    "test": "Mensaje de prueba de RSVP to Me. ¡Tu configuración de Apprise y Telegram funciona!",
+    "confirmation": "{guestName}, tu respuesta para {eventTitle} es {status}. Actualiza tu asistencia: {editUrl}",
+    "blast": "{hostName} ({eventTitle}): {message} {eventUrl}",
+    "approval": "{guestName}, tu respuesta para {eventTitle} fue {decision}.{message}",
+    "approved": "aprobada ✓",
+    "declined": "rechazada",
+    "hostMessage": " Mensaje del anfitrión: \"{message}\"",
+    "counts": "Asistirán: {going}, Tal vez: {maybe}, No asistirán: {no}",
+    "hostAlert": "{guestName}{plusStr} respondió {status} en {eventTitle}.{note}\n{counts}\n{guestListUrl}",
+    "status": {
+      "GOING": "Asistiré",
+      "MAYBE": "Tal vez",
+      "NO": "No podré ir"
+    }
   }
 }

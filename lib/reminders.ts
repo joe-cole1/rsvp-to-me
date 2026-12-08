@@ -76,6 +76,7 @@ export async function processReminders(): Promise<void> {
                   .filter((row) => row.status === "INVITED" && !row.responded)
                   .map((row) => ({
                     ...row,
+                    contacts: [],
                     guestEmail: event.invitations.some(
                       (invite) =>
                         invite.rsvpId === row.id &&
@@ -133,6 +134,7 @@ export async function processReminders(): Promise<void> {
                 theme: event.theme,
                 body: t(emailKey, values),
                 smsBody: t(smsKey, values),
+                operation: "reminders",
               },
               recipients.filter((recipient) => recipient.locale === locale)
             );

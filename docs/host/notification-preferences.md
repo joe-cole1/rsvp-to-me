@@ -22,7 +22,8 @@ opened it.
 
 The **Notifications** card is a table. Each row is a kind of message: **Event
 updates**, **Reminders and nudges**, **RSVP confirmations and decisions** and
-**Host alerts**. Each column is a channel: **Email** and **Text**.
+**Host alerts**. Each column is a channel the site offers, such as **Email**,
+**Text** and **Telegram**.
 
 Check a box to get that message on that channel. Each message goes to every channel
 you check. Uncheck every box in a row to stop that message.
@@ -53,14 +54,21 @@ underneath.
 
 ## Contact info
 
-**Contact info** lists your verified addresses under **Email** and **Text**.
+**Contact info** lists your verified addresses under each offered channel (**Email**,
+**Text**, **Telegram**).
 
-To add one, select **+ Add** at the top of the card. Choose **Email** or **Text** if
-both are available, enter the address and select **Send code**. Enter the
+To add one, select **+ Add** at the top of the card. Choose the channel if more than
+one is available, enter the destination and select **Send code**. For **Telegram**,
+open the site bot link first and tap **Start** in a private chat, then enter your
+positive numeric Telegram chat ID (group and channel IDs are rejected). Enter the
 eight-digit code within 15 minutes; five attempts are allowed. Wait at least one
 minute between requests. **+ Add** offers only channels that don't have an address
 yet: you can have one verified address per channel. To replace one, remove it and
 add the new one.
+
+If an administrator replaces the site's Telegram bot with a different bot, earlier
+Telegram connections and event bindings are paused until you verify against the new
+bot; rotating the token for the same bot keeps them active.
 
 Verifying lets you reuse the address for events. It does not turn notifications on,
 change how you sign in, or replace contacts on existing events.

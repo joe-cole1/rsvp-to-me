@@ -382,27 +382,34 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 
 - `lib/notifications/` owns shared outbound notification policy and delivery
   outcomes. `channels.ts` is the single-source `ChannelDescriptor` registry for
-  registered channels (`CHANNELS`), supported operations, `adapterKinds`,
-  permitted rendered payload fields, destination normalization, and masking
-  (wrapping `email` and `sms` today). `event-update.ts` resolves the existing event audience and RSVP
-  contacts; `dispatch.ts` routes through registered channel adapters.
+  registered channels (`CHANNELS`: `email`, `sms`, `telegram`), supported operations,
+  `adapterKinds`, permitted rendered payload fields (`projectPayloadFields()`),
+  destination normalization, and masking. `event-update.ts` resolves the existing
+  event audience and `RsvpContact` records; `dispatch.ts` routes through registered
+  channel adapters.
   `transport.ts` bounds provider concurrency and deadlines. Result-bearing
-  adapters in `lib/email.ts` and `lib/sms.ts` preserve service-specific rendering
-  and stop fallback after accepted or uncertain submissions. Only aggregate
-  feedback crosses the host action boundary. `preferences.ts` resolves which
-  channels each message type may use (event row, then profile row, then profile
-  default) and `deliveryRoutes()`: every proved destination gets its own copy and
-  unproved ones share one message. `resolve.ts` treats event RSVP contacts as
-  eligible, pauses contacts whose proof was revoked, and reports which
-  destinations are proved. `service.ts` handles RSVP confirmations/decisions and organizer alerts
-  (organizer eligibility comes from the event's alert switches), and reports
-  which channels the site offers. `lib/reminders.ts` queries due channel-neutral
-  schedules before loading recipients and consumes each occurrence before dispatch.
+  adapters in `lib/email.ts`, `lib/sms.ts`, and `lib/notifications/apprise-adapter.ts`
+  preserve service-specific rendering, enforce per-operation payload-field projection
+  at the renderer boundary, and stop fallback after accepted or uncertain
+  submissions. Only aggregate feedback crosses the host action boundary.
+  `lib/rsvp-contacts.ts` dual-writes `RSVP.guestEmail`/`guestPhone` and normalized
+  `RsvpContact` rows inside the same transaction during the compatibility period.
+  `preferences.ts` resolves which channels each message type may use (event row, then
+  profile row, then profile default) and `deliveryRoutes()`: every proved destination
+  gets its own copy and unproved ones share one message. `resolve.ts` treats event
+  RSVP contacts as eligible (requiring active bot proof for `telegram`), pauses
+  contacts whose proof was revoked or bound to an earlier `botId`, and reports which
+  destinations are proved. `service.ts` handles RSVP confirmations/decisions and
+  organizer alerts (organizer eligibility comes from the event's alert switches and
+  verified connections), and reports which channels the site offers. `lib/reminders.ts`
+  queries due channel-neutral schedules before loading recipients and consumes each
+  occurrence before dispatch.
   Date edits, schedule edits and claims share a per-event advisory lock; start-time
   edits rearm future offsets and consume elapsed ones. Ordinary reminders target
   approved Going/Maybe guests; nudges retain unanswered-invitation contact rules. `manage.ts` owns account/RSVP-token
-  authorization, versioned preference writes, destination challenges and
-  connection removal, and builds its read model from the same resolvers producers
+  authorization, versioned preference writes, destination challenges (including
+  stateless Telegram `/start` + `getChat` private-chat verification bound to `botId`)
+  and connection removal, and builds its read model from the same resolvers producers
   use. `lifecycle.ts` retires proof on sign-in contact changes and purges old
   challenges. Connections never confer event access.
   `app/actions/notifications.ts` exposes minimal, masked management DTOs;
@@ -456,10 +463,11 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   content and administrator overrides remain verbatim.
 - `lib/delivery-diagnostics.ts` records bounded, best-effort provider outcomes
   in PostgreSQL (`DeliveryDiagnostic`, 24-hour / 200-row window, fire-and-forget
-  `750ms`/`250ms` transaction timeouts, hourly pruning), including legacy sends,
-  notification batches, and test sends.
-  The admin Email tab reads only typed diagnostic metadata through an admin
-  action. A separate admin action checks saved SMTP settings over TLS without
+  `750ms`/`250ms` transaction timeouts, hourly pruning, `AT TIME ZONE 'UTC'`
+  projection on reads), covering `email` and `telegram` (`apprise`) across legacy
+  sends, notification batches, and admin/host test sends.
+  The admin Email and Notifications tabs read only typed diagnostic metadata through
+  admin actions. A separate admin action checks saved SMTP settings over TLS without
   sending a message.
 - `lib/worker-email.ts` is the network boundary for configured Worker email
   sends and admin test sends. It uses a checked public DNS address for HTTPS
@@ -479,7 +487,11 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   `builders.ts` provides structural single-recipient builders for Telegram
   (`tgram://`) and the six reviewed fixed-origin personal providers (`discord`,
   `pushover`, `ntfys://ntfy.sh/{topic}`, `slack`, `pushbullet`, `telegram`)
-  while rejecting `cc`/`bcc`/`to`/`redirect`/`verify`/retry overrides.
+  while rejecting `cc`/`bcc`/`to`/`redirect`/`verify`/retry overrides;
+  `telegram.ts` owns `getMe` bot identity locking (`telegram_bot_id` /
+  `telegram_bot_username`), same-`botId` token rotation vs. different-`botId`
+  enrollment/binding revocation, `getChat` (`chat.type === "private"`) enforcement,
+  and admin test delivery (surfaced in `app/(app)/admin/tabs/NotificationsTab.tsx`).
 - `lib/sms.ts` owns Twilio delivery. The webhook boundary is
   `app/api/webhooks/twilio/route.ts`.
 - `worker/worker.ts` is a separately deployed optional Cloudflare worker; keep
@@ -528,7 +540,7 @@ The Prisma schema is organized around:
 - identity and access: `User`, `MagicToken`, `Session`, `HostInviteCode`;
 - events and presentation: `Event`, `EventCoHost`, `EventTheme`, `ThemePreset`,
   `EventInfoSection`, `EventReminderSettings`;
-- attendance: `RSVP`, `PlusOneGuest`, `RSVPField`, `RSVPAnswer`,
+- attendance: `RSVP`, `RsvpContact`, `PlusOneGuest`, `RSVPField`, `RSVPAnswer`,
   `QuestionnaireSubmission`, `QuestionnaireAnswer`, `Invitation`;
 - collaboration: `EventUpdate`, `Comment`, `PotluckItem`, `PotluckClaim`,
   `Poll`, `PollOption`, `PollVote`;

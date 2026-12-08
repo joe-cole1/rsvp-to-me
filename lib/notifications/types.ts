@@ -19,6 +19,8 @@ export type EventUpdateMessage = {
   body: string;
   /** Shorter text-message copy for the same occurrence, when the producer has one. */
   smsBody?: string;
+  /** Explicit operation for capability/payload projection ("updates" vs "reminders"). */
+  operation?: "updates" | "reminders";
   hostName: string | null;
   replyTo?: string;
   theme?: EmailThemeInput | null;

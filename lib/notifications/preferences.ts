@@ -46,7 +46,7 @@ export function legacySettings(
         : user?.notificationChannel === "SMS"
           ? ["sms"]
           : ["email", "sms"],
-    blockedChannels: CHANNELS.filter(
+    blockedChannels: (["email", "sms"] as const).filter(
       (channel) => user?.[channel === "email" ? "emailNotifications" : "smsNotifications"] === false
     ),
     categories: [],

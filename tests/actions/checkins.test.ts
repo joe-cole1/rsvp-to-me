@@ -36,6 +36,7 @@ vi.mock("@/lib/db", () => ({
       deleteMany: mocks.checkInDeleteMany,
     },
     user: { upsert: mocks.userUpsert },
+    rsvpContact: { upsert: vi.fn(), deleteMany: vi.fn() },
     activityEvent: { create: mocks.activityCreate },
     $transaction: mocks.transaction,
   },
@@ -194,6 +195,7 @@ describe("event check-in actions", () => {
       callback({
         rSVP: { create: vi.fn().mockResolvedValue(rsvp) },
         checkIn: { create: vi.fn().mockResolvedValue(checkIn) },
+        rsvpContact: { upsert: vi.fn(), deleteMany: vi.fn() },
       })
     );
 

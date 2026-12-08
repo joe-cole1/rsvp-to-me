@@ -119,11 +119,39 @@ export const CHANNEL_REGISTRY = {
     normalizeDestination: (destination) => destination.trim().replace(/[\s\-().]/g, ""),
     maskDestination: (destination) => `•••• ${destination.slice(-4)}`,
   },
+  telegram: {
+    id: "telegram",
+    operations: NOTIFICATION_OPERATIONS,
+    adapterKinds: ACTIVE_ADAPTER_KINDS,
+    payloadFields: {
+      login: ["magic_link", "one_time_code"],
+      rsvp_proof: ["one_time_code"],
+      connection_verification: ["one_time_code"],
+      invitation: ["event_title", "event_slug", "guest_name", "private_rsvp_link"],
+      confirmation: [
+        "event_title",
+        "event_slug",
+        "guest_name",
+        "private_rsvp_link",
+        "manage_notifications_link",
+      ],
+      approval: ["event_title", "guest_name", "update_body"],
+      updates: ["event_title", "event_slug", "update_body"],
+      reminders: ["event_title", "event_slug", "update_body"],
+      host_alerts: ["event_title", "event_slug", "guest_name", "guest_note", "rsvp_status_counts"],
+    },
+    normalizeDestination: (destination) => destination.trim(),
+    maskDestination: (destination) => {
+      const trimmed = destination.trim();
+      return trimmed.length > 4 ? `•••• ${trimmed.slice(-4)}` : "••••";
+    },
+  },
 } as const satisfies Record<string, ChannelDescriptor>;
 
 export const CHANNELS = [
   "email",
   "sms",
+  "telegram",
 ] as const satisfies readonly (keyof typeof CHANNEL_REGISTRY)[];
 export type Channel = (typeof CHANNELS)[number];
 
@@ -161,6 +189,30 @@ export function channelPermitsPayloadField(
     >
   )[operation];
   return fields ? fields.includes(field) : false;
+}
+
+/**
+ * Strip any payload fields not permitted for `(channel, operation)` per ADR 0008.
+ */
+export function projectPayloadFields<T extends Partial<Record<PayloadField, unknown>>>(
+  channel: Channel,
+  operation: NotificationOperation,
+  payload: T
+): Partial<T> {
+  if (!channelSupportsOperation(channel, operation)) {
+    return {};
+  }
+  const projected: Partial<T> = {};
+  for (const key of PAYLOAD_FIELDS) {
+    if (
+      key in payload &&
+      payload[key] !== undefined &&
+      channelPermitsPayloadField(channel, operation, key)
+    ) {
+      projected[key] = payload[key];
+    }
+  }
+  return projected;
 }
 
 export function normalizeDestination(channel: string, destination: string): string {

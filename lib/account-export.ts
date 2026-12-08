@@ -64,6 +64,7 @@ export async function buildAccountExport(userId: string) {
       plusOneGuests: { orderBy: { order: "asc" }, select: { name: true } },
       checkIn: { select: { checkedInAt: true } },
       notificationBindings: BINDING,
+      contacts: { select: { channel: true, destination: true } },
     },
   });
   const rsvpIds = rsvps.map((rsvp) => rsvp.id);
@@ -199,6 +200,7 @@ export async function buildAccountExport(userId: string) {
         value: answer.value,
       })),
       checkedInAt: rsvp.checkIn?.checkedInAt ?? null,
+      contacts: rsvp.contacts,
       notificationContacts: rsvp.notificationBindings,
       createdAt: rsvp.createdAt,
       updatedAt: rsvp.updatedAt,

@@ -4,13 +4,12 @@ import { z } from "zod";
 import { db } from "./db";
 import type { AttemptOutcome } from "./notifications/types";
 
-// #991: PostgreSQL-backed delivery diagnostics (Phase 0B keeps channel=["email"];
-// #994 widens this closed allowlist to non-email Apprise channels).
+// #991 / #994: PostgreSQL-backed delivery diagnostics with closed Zod allowlists.
 const LIMIT = 200;
 const RETENTION_HOURS = 24;
 
-export const deliveryChannelSchema = z.enum(["email"]);
-export const deliveryProviderSchema = z.enum(["smtp", "cloudflare", "cloudflare_api"]);
+export const deliveryChannelSchema = z.enum(["email", "telegram"]);
+export const deliveryProviderSchema = z.enum(["smtp", "cloudflare", "cloudflare_api", "apprise"]);
 export const deliveryCategorySchema = z.enum([
   "account",
   "verification",
@@ -47,6 +46,8 @@ export type DeliveryDiagnosticOutcome = z.infer<typeof deliveryOutcomeSchema>;
 export type DeliveryDiagnosticReason = z.infer<typeof deliveryReasonSchema>;
 
 export type DeliveryDiagnostic = z.infer<typeof entrySchema>;
+export type DeliveryDiagnosticHistory =
+  { available: true; entries: DeliveryDiagnostic[] } | { available: false };
 export type EmailDiagnostic = Omit<DeliveryDiagnostic, "channel">;
 export type EmailDiagnosticCategory = DeliveryDiagnosticCategory;
 export type EmailDiagnosticReason = DeliveryDiagnosticReason;

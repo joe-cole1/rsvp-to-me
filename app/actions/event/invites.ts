@@ -32,6 +32,7 @@ import {
 import type { InvitationSendResult, ReviewedInvitationRecipient } from "@/lib/invitation-types";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { InvitationStateError } from "@/lib/invitation-recipients";
+import { syncRsvpLegacyContacts } from "@/lib/rsvp-contacts";
 
 async function unnamedGuestLabel() {
   return (await getRequestTranslator())("Ui.Event.InvitationComposer.unnamedGuest");
@@ -64,7 +65,7 @@ async function prepareInvitationRsvpInTransaction(
   recipient: InvitationRecipient,
   resolved: ResolvedInvitationRecipient,
   approved: boolean,
-  client: Pick<Prisma.TransactionClient, "rSVP" | "invitation" | "user">,
+  client: Pick<Prisma.TransactionClient, "rSVP" | "invitation" | "user" | "rsvpContact">,
   fallbackLocale: Locale
 ) {
   if (resolved.preview.disposition === "conflict") {
@@ -116,6 +117,12 @@ async function prepareInvitationRsvpInTransaction(
         approved,
         userId: user.id,
       },
+    });
+    await syncRsvpLegacyContacts(client, {
+      rsvpId: rsvp.id,
+      eventId,
+      guestEmail: rsvp.guestEmail,
+      guestPhone: rsvp.guestPhone,
     });
   }
   if (resolved.invitationIds.length === 0) {

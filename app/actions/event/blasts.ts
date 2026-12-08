@@ -9,6 +9,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { createEmailNotificationAdapter } from "@/lib/email";
 import { createSmsNotificationAdapter } from "@/lib/sms";
+import { createTelegramNotificationAdapter } from "@/lib/notifications/apprise-adapter";
 import { logger } from "@/lib/logger";
 import { notifyEventUpdate } from "@/lib/notifications/event-update";
 import { dispatchNotification } from "@/lib/notifications/dispatch";
@@ -19,8 +20,8 @@ import { buildRsvpStatusFilter, type BlastStatusFilter } from "@/lib/blastFilter
 import { assertHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
 
-// Hosts and co-hosts share the event quota; selecting both channels uses one of each.
-async function validateBlast(eventId: string, channel: "email" | "sms", message: string) {
+// Hosts and co-hosts share the event quota; selecting multiple channels uses one of each.
+async function validateBlast(eventId: string, channel: Channel, message: string) {
   if (
     !z
       .string()
@@ -56,6 +57,15 @@ export async function sendSmsBlast(
   return sendManualBlast(eventId, message, filters, "sms", captchaToken);
 }
 
+export async function sendTelegramBlast(
+  eventId: string,
+  message: string,
+  filters: BlastStatusFilter[],
+  captchaToken?: string | null
+) {
+  return sendManualBlast(eventId, message, filters, "telegram", captchaToken);
+}
+
 async function sendManualBlast(
   eventId: string,
   message: string,
@@ -87,13 +97,19 @@ async function sendManualBlast(
     const adapter =
       channel === "email"
         ? await createEmailNotificationAdapter()
-        : await createSmsNotificationAdapter();
+        : channel === "sms"
+          ? await createSmsNotificationAdapter()
+          : await createTelegramNotificationAdapter();
     const CHUNK_SIZE = 500;
     for (let skip = 0; ; skip += CHUNK_SIZE) {
       const rsvps = await db.rSVP.findMany({
         where: {
           eventId,
-          ...(channel === "email" ? { guestEmail: { not: null } } : { guestPhone: { not: null } }),
+          ...(channel === "email"
+            ? { guestEmail: { not: null } }
+            : channel === "sms"
+              ? { guestPhone: { not: null } }
+              : { contacts: { some: { channel: "telegram" } } }),
           ...buildRsvpStatusFilter(filters),
         },
         select: recipientSelect,

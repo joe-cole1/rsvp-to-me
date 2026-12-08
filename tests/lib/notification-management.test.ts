@@ -29,13 +29,17 @@ const m = vi.hoisted(() => {
     notificationConnection: model(),
     notificationChallenge: model(),
     notificationCategoryPreference: model(),
+    rsvpContact: model(),
     lock: vi.fn(),
   };
 });
 vi.mock("@/lib/db", () => ({
   db: {
     // #984: the site language lookup (i18n/installation.ts).
-    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+    systemConfig: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     ...m,
     $executeRaw: m.lock,
     async $transaction<T>(action: (tx: unknown) => Promise<T>) {
@@ -44,7 +48,10 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/session-user", () => ({ getSessionUser: m.session }));
-vi.mock("@/lib/config", () => ({ getChannelConfig: m.config }));
+vi.mock("@/lib/config", () => ({
+  getChannelConfig: m.config,
+  getSystemConfigMap: async () => ({}),
+}));
 vi.mock("@/lib/clientIp", () => ({
   isTrustedIpConfigured: () => true,
   getClientIp: async () => "127.0.0.1",
@@ -450,5 +457,48 @@ describe("destination proof and revocation", () => {
     await verifyDestinationProof(profile, { challengeId: "challenge", code: "12345678" });
     expect(m.notificationBinding.updateMany).not.toHaveBeenCalled();
     expect(m.notificationConnection.upsert).not.toHaveBeenCalled();
+  });
+  it("dual-writes RsvpContact on RSVP proof verification and rejects mismatched Telegram botId", async () => {
+    m.notificationChallenge.findUnique.mockResolvedValue({
+      id: "challenge-tg",
+      userId: "user",
+      rsvpId: null,
+      channel: "telegram",
+      destination: "123456789",
+      botId: "11111",
+      expiresAt: new Date(Date.now() + 60000),
+      attempts: 0,
+      usedAt: null,
+      secretHash: hashToken("12345678"),
+    });
+    const { db } = await import("@/lib/db");
+    vi.mocked(db.systemConfig.findMany).mockResolvedValueOnce([
+      { key: "telegram_enabled", value: "true" },
+      { key: "telegram_bot_token", value: "v2:enc" },
+      { key: "telegram_bot_id", value: "22222" },
+    ]);
+    await expect(
+      verifyDestinationProof(profile, { challengeId: "challenge-tg", code: "12345678" })
+    ).rejects.toThrow("invalidProof");
+
+    m.notificationChallenge.findUnique.mockResolvedValue({
+      id: "challenge-email",
+      userId: null,
+      rsvpId: "rsvp",
+      channel: "email",
+      destination: "new@example.com",
+      originalDestination: "event@example.com",
+      expiresAt: new Date(Date.now() + 60000),
+      attempts: 0,
+      usedAt: null,
+      secretHash: hashToken("12345678"),
+    });
+    m.rSVP.findMany.mockResolvedValue([]);
+    await verifyDestinationProof(rsvpScope, { challengeId: "challenge-email", code: "12345678" });
+    expect(m.rsvpContact.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { rsvpId_channel: { rsvpId: "rsvp", channel: "email" } },
+      })
+    );
   });
 });

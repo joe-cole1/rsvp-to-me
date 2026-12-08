@@ -77,6 +77,7 @@ vi.mock("@/lib/db", () => ({
       updateMany: mocks.historyUpdate,
     },
     checkIn: { deleteMany: mocks.checkInDelete },
+    rsvpContact: { upsert: vi.fn(), deleteMany: vi.fn() },
     plusOneGuest: { deleteMany: vi.fn(), createMany: vi.fn() },
     // #982: answer writes re-read the event's questions under the RSVP lock.
     rSVPField: { findMany: vi.fn().mockResolvedValue([]) },

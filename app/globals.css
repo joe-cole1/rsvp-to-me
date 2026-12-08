@@ -71,7 +71,7 @@ select {
 
 .rsvp-pref-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(var(--rsvp-pref-cols, 2), var(--rsvp-pref-col, 72px));
+  grid-template-columns: minmax(0, 1fr) repeat(var(--rsvp-pref-cols, 2), var(--rsvp-pref-col, 78px));
   column-gap: var(--rsvp-pref-gap, 0);
   align-items: center;
   padding: 10px 0;

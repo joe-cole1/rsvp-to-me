@@ -45,6 +45,7 @@ import { EmailTab } from "./tabs/EmailTab";
 import { EventsTab } from "./tabs/EventsTab";
 import { InvitesTab } from "./tabs/InvitesTab";
 import { OverviewTab } from "./tabs/OverviewTab";
+import { NotificationsTab } from "./tabs/NotificationsTab";
 import { SmsTab } from "./tabs/SmsTab";
 import { ThemePresetModal } from "./tabs/ThemePresetModal";
 import { ThemesTab } from "./tabs/ThemesTab";
@@ -954,6 +955,10 @@ export default function AdminClient({
       title: tr("smsSettings"),
       description: tr("configureTwilioForSmsNotificationsAndAlerts"),
     },
+    notifications: {
+      title: tr("notificationsSettings"),
+      description: tr("Notifications.appriseDescription"),
+    },
     themes: {
       title: tr("themePresets2"),
       description: tr("manageThePresetThemesHostsCanPickFromIn"),
@@ -1190,6 +1195,14 @@ export default function AdminClient({
                 isPending={isPending}
                 isTestingSms={isTestingSms}
                 handleTestSmsConfig={handleTestSmsConfig}
+              />
+            )}
+
+            {/* PANEL: NOTIFICATIONS & APPRISE */}
+            {activeTab === "notifications" && (
+              <NotificationsTab
+                config={config}
+                onConfigChange={(patch) => setConfig((prev) => ({ ...prev, ...patch }))}
               />
             )}
 

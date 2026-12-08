@@ -13,6 +13,7 @@ import { notifyRsvp, notifyHostAlert } from "@/lib/notifications/service";
 import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
 import { readRsvpContactProofs, rsvpContacts } from "@/lib/rsvp-contact-proof";
+import { syncRsvpLegacyContacts } from "@/lib/rsvp-contacts";
 import { resolveInvitationRecipients } from "@/lib/invitation-recipients";
 import { isFieldVisibleForRsvpStatus, validateRsvpFieldAnswer } from "@/lib/rsvp-fields";
 
@@ -394,6 +395,14 @@ export async function createGuestRsvp(
             userId: user?.id,
           },
         });
+    if (!invited) {
+      await syncRsvpLegacyContacts(tx, {
+        rsvpId: rsvp.id,
+        eventId: event.id,
+        guestEmail: rsvp.guestEmail,
+        guestPhone: rsvp.guestPhone,
+      });
+    }
     await saveAnswers(tx, rsvp.id, event, data, !invited);
     await savePlusOnes(tx, rsvp.id, data, !!invited);
     if (contacts.length) {

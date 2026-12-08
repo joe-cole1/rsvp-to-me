@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonProps } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import type { ResolvedTheme } from "@/lib/theme";
 import type { Channel } from "@/lib/notifications/preferences";
@@ -20,6 +20,7 @@ export function DestinationVerifier({
   scope,
   channel,
   theme,
+  telegramBotUsername,
   onVerified,
   onError,
   onCancel,
@@ -27,6 +28,7 @@ export function DestinationVerifier({
   scope: ManagementScope;
   channel: Channel;
   theme: ResolvedTheme;
+  telegramBotUsername?: string | null;
   onVerified: (data: ManagementData) => void;
   onError: (message: string, code?: string) => void;
   onCancel: () => void;
@@ -46,21 +48,46 @@ export function DestinationVerifier({
       {t("cancel")}
     </Button>
   );
+  const isEmail = channel === "email";
+  const isTelegram = channel === "telegram";
   if (!challengeId)
     return (
       <>
+        {isTelegram && (
+          <p
+            style={{
+              margin: 0,
+              fontSize: "13px",
+              lineHeight: "19px",
+              color: theme.textSecondary,
+            }}
+          >
+            {t("telegramStartHint")}{" "}
+            {telegramBotUsername && (
+              <a
+                href={`https://t.me/${encodeURIComponent(telegramBotUsername)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                {...buttonProps(theme, { variant: "link" })}
+              >
+                {t("telegramOpenBot", { username: telegramBotUsername })}
+              </a>
+            )}
+          </p>
+        )}
         <Field
           theme={theme}
-          label={t(channel === "email" ? "newEmail" : "newPhone")}
-          hint={t("sendHint")}
+          label={t(isEmail ? "newEmail" : isTelegram ? "newTelegram" : "newPhone")}
+          hint={isTelegram ? t("telegramChatIdHint") : t("sendHint")}
         >
           <Input
             theme={theme}
-            type={channel === "email" ? "email" : "tel"}
-            autoComplete={channel === "email" ? "email" : "tel"}
+            type={isEmail ? "email" : isTelegram ? "text" : "tel"}
+            inputMode={isTelegram ? "numeric" : undefined}
+            autoComplete={isEmail ? "email" : isTelegram ? "off" : "tel"}
             value={destination}
             onChange={(event) => setDestination(event.target.value)}
-            placeholder={channel === "email" ? "you@example.com" : "+15551234567"}
+            placeholder={isEmail ? "you@example.com" : isTelegram ? "123456789" : "+15551234567"}
           />
         </Field>
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
