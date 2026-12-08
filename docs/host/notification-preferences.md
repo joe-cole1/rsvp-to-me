@@ -36,14 +36,14 @@ How many messages arrive depends on whether the address is verified:
   a service may already have accepted the message, we stop, so an unverified address
   never gets a surprise duplicate.
 
-So if you check both and verify both, you get both. If you verify neither, you get
-one message, as before.
+So if you check multiple channels and verify each of them, each verified channel
+gets its own copy. If you verify none, you get one message, as before.
 
 For a manual host message, the host also chooses which channels to send. You receive
 only channels both you and the host selected; we never switch to an unselected channel.
-If the host selects both, each selected and permitted channel is submitted separately,
-including contacts marked **On file**. Uncheck both **Event updates** boxes to stop
-manual host messages and posted-update notifications.
+Each selected and permitted channel is submitted separately, including contacts marked
+**On file**. Uncheck every **Event updates** box to stop manual host messages and
+posted-update notifications.
 
 Only the channels this site offers appear. For example, if the site does not send
 text messages, there is no **Text** column. If the administrator adds a service

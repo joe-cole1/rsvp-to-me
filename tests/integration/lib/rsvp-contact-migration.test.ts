@@ -51,14 +51,16 @@ beforeAll(async () => {
     );
   `);
 
-  // Populate legacy RSVPs including mixed-case emails, formatted phones, blanks,
-  // and duplicate contacts on a single event (v2 compatibility case).
+  // Populate legacy RSVPs including mixed-case emails, tab/newline/NBSP whitespace,
+  // formatted phones, blanks, and duplicate contacts on a single event (v2 compatibility case).
   await client.query(`
     INSERT INTO "RSVP" ("id", "eventId", "guestName", "guestEmail", "guestPhone") VALUES
       ('rsvp-1', 'event-1', 'Alice', '  Alice@Example.COM  ', ' +1 (555) 123-4567 '),
       ('rsvp-2', 'event-1', 'Alice Dup', 'alice@example.com', '+15551234567'),
       ('rsvp-3', 'event-1', 'Blank Only', '   ', ' - () . '),
-      ('rsvp-4', 'event-2', 'Bob', NULL, '+44 20 7946 0958')
+      ('rsvp-4', 'event-2', 'Bob', NULL, '+44 20 7946 0958'),
+      ('rsvp-5', 'event-2', 'TabBlank', E'\t\r\n\u00a0', E'\t\n '),
+      ('rsvp-6', 'event-2', 'Carol', E'\t\u00a0Carol@Example.COM\r\n', E'\t+1\u00a0(555)\n123-4567')
   `);
 
   await client.query(MIGRATION_SQL);
@@ -82,6 +84,8 @@ describe("20261208160000_rsvp_contact_and_telegram_bot_id migration", () => {
       { rsvpId: "rsvp-2", eventId: "event-1", channel: "email", destination: "alice@example.com" },
       { rsvpId: "rsvp-2", eventId: "event-1", channel: "sms", destination: "+15551234567" },
       { rsvpId: "rsvp-4", eventId: "event-2", channel: "sms", destination: "+442079460958" },
+      { rsvpId: "rsvp-6", eventId: "event-2", channel: "email", destination: "carol@example.com" },
+      { rsvpId: "rsvp-6", eventId: "event-2", channel: "sms", destination: "+15551234567" },
     ]);
 
     const legacy = await client.query(

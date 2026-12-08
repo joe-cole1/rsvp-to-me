@@ -1910,6 +1910,12 @@
         "removeBotTitle": "Telegram-Bot entfernen?",
         "removeBotMessage": "Durch das Entfernen wird das Token gelöscht und offene Telegram-Bestätigungscodes verfallen.",
         "removeBotConfirm": "Bot entfernen",
+        "botErrors": {
+          "invalid_token": "Gib ein gültiges Telegram-Bot-Token von @BotFather ein.",
+          "auth_rejected": "Telegram hat dieses Bot-Token abgelehnt.",
+          "unreachable": "Telegram konnte zur Prüfung des Bot-Tokens nicht erreicht werden.",
+          "save_failed": "Das Telegram-Bot-Token konnte nicht gespeichert werden."
+        },
         "testTitle": "Testnachricht senden",
         "testDescription": "Prüfe die Zustellung über Apprise an einen privaten Telegram-Chat, der den Bot gestartet hat.",
         "openBotLink": "@{username} öffnen",
@@ -2404,14 +2410,14 @@
   },
   "Telegram": {
     "test": "Testnachricht von RSVP to Me. Deine Apprise- und Telegram-Konfiguration funktioniert!",
-    "confirmation": "{guestName}, du hast für {eventTitle} mit {status} geantwortet! RSVP bearbeiten: {editUrl}",
-    "blast": "{hostName} ({eventTitle}): {message} {eventUrl}",
+    "confirmation": "{guestName}, dein RSVP für {eventTitle} wurde bestätigt! RSVP bearbeiten: {editUrl}",
+    "blast": "{eventTitle}: {message} {eventUrl}",
     "approval": "{guestName}, dein RSVP für {eventTitle} wurde {decision}.{message}",
     "approved": "bestätigt ✓",
     "declined": "abgelehnt",
     "hostMessage": " Nachricht der Gastgeber: \"{message}\"",
-    "counts": "Dabei: {going}, Vielleicht: {maybe}, Abgesagt: {no}",
-    "hostAlert": "{guestName}{plusStr} hat für {eventTitle} mit {status} geantwortet.{note}\n{counts}\n{guestListUrl}",
+    "counts": "{status}{plusStr} — Dabei: {going}, Vielleicht: {maybe}, Abgesagt: {no}",
+    "hostAlert": "{guestName} für {eventTitle}.{note}\n{counts}\n{guestListUrl}",
     "status": {
       "GOING": "Dabei",
       "MAYBE": "Vielleicht",

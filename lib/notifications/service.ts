@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { getActiveTelegramBotId } from "@/lib/apprise/telegram";
+import { getActiveTelegramBotId, resolveFreshTelegramBotConfig } from "@/lib/apprise/telegram";
 import { createEmailNotificationAdapter } from "@/lib/email";
 import { createSmsNotificationAdapter } from "@/lib/sms";
 import { createTelegramNotificationAdapter } from "./apprise-adapter";
@@ -97,7 +97,7 @@ export function organizerBaseline(event: { hostAlertEmail: boolean; hostAlertSms
   };
 }
 
-async function loadOrganizerContext(eventId: string) {
+async function loadOrganizerContext(eventId: string, fresh = false) {
   const event = await db.event.findUnique({
     where: { id: eventId },
     include: { host: true, coHosts: { include: { user: true } } },
@@ -122,7 +122,13 @@ async function loadOrganizerContext(eventId: string) {
   const needsTelegramBotId =
     connections.some((c) => c.channel === "telegram") ||
     bindings.some((b) => b.channel === "telegram");
-  const activeTelegramBotId = needsTelegramBotId ? await getActiveTelegramBotId() : null;
+  const activeTelegramBotId = needsTelegramBotId
+    ? fresh
+      ? await resolveFreshTelegramBotConfig().then((cfg) =>
+          cfg.status === "configured" ? cfg.botId : null
+        )
+      : await getActiveTelegramBotId()
+    : null;
   return { event, users, settings, connections, bindings, activeTelegramBotId };
 }
 
@@ -167,54 +173,105 @@ function organizerRoute(context: OrganizerContext, user: OrganizerContext["users
       states[channel] = { state: "missing" };
       continue;
     }
-    const proved =
-      (!!binding && bindingUsable(binding, destination, context.activeTelegramBotId)) ||
-      context.connections.some(
-        (row) =>
-          row.userId === user.id &&
-          row.channel === channel &&
-          row.destination === normalizeDestination(channel, destination) &&
-          (channel !== "telegram" ||
-            (!!context.activeTelegramBotId && row.botId === context.activeTelegramBotId))
-      );
+    const usableBinding =
+      binding &&
+      binding.connectionId &&
+      bindingUsable(binding, binding.destination, context.activeTelegramBotId)
+        ? binding
+        : undefined;
+    const matchingConnection = destination
+      ? context.connections.find(
+          (row) =>
+            row.userId === user.id &&
+            row.channel === channel &&
+            row.destination === normalizeDestination(channel, destination) &&
+            (channel !== "telegram" ||
+              (!!context.activeTelegramBotId && row.botId === context.activeTelegramBotId))
+        )
+      : undefined;
+    const proved = !!usableBinding || !!matchingConnection;
     // Account contacts may come from unverified claims; only the event's old switches
     // vouch for them, and unproved contacts share one message (see deliveryRoutes).
     const eligible = proved || personal.legacyChannels.includes(channel);
-    states[channel] = { state: eligible ? "ready" : "unverified", destination, proved };
+    const botId =
+      channel === "telegram" ? (usableBinding?.botId ?? matchingConnection?.botId ?? null) : null;
+    const connectionGeneration = usableBinding?.connectionId
+      ? (usableBinding.connection?.generation ?? usableBinding.connectionGeneration ?? null)
+      : (matchingConnection?.generation ?? null);
+    states[channel] = {
+      state: eligible ? "ready" : "unverified",
+      destination,
+      proved,
+      ...(botId != null ? { botId } : {}),
+      ...(connectionGeneration != null ? { connectionGeneration } : {}),
+    };
   }
   return { policy, states };
+}
+
+async function resolveHostRecipientEntries(
+  eventId: string,
+  recheck = true,
+  fresh = false
+): Promise<{ recipient: NotificationRecipient; states: RouteStates }[]> {
+  const context = await loadOrganizerContext(eventId, fresh);
+  if (!context) return [];
+  const fallbackLocale = await getEventFallbackLocale(eventId);
+  return context.users.map((user) => {
+    const { policy, states } = organizerRoute(context, user);
+    return {
+      states,
+      recipient: {
+        id: user.id,
+        locale: resolveLocale(user.preferredLocale, fallbackLocale),
+        ...readyRoutes(states),
+        policy,
+        ...(recheck
+          ? {
+              canSend: async (
+                channel: string,
+                destination: string,
+                runtime?: { botId?: string }
+              ) => {
+                const current = (await resolveHostRecipientEntries(eventId, false, true)).find(
+                  (row) => row.recipient.id === user.id
+                );
+                if (
+                  !current ||
+                  !current.recipient.policy.channels.includes(channel) ||
+                  current.recipient.destinations[channel] !== destination
+                ) {
+                  return false;
+                }
+                const initialState = states[channel as Channel];
+                const currentState = current.states[channel as Channel];
+                if (channel === "telegram") {
+                  const expectedBotId = initialState?.botId ?? null;
+                  const currentBotId = currentState?.botId ?? null;
+                  if (!expectedBotId || currentBotId !== expectedBotId) return false;
+                  if (runtime?.botId && runtime.botId !== expectedBotId) return false;
+                }
+                if (
+                  initialState?.connectionGeneration != null &&
+                  currentState?.connectionGeneration !== initialState.connectionGeneration
+                ) {
+                  return false;
+                }
+                return true;
+              },
+            }
+          : {}),
+      },
+    };
+  });
 }
 
 export async function resolveHostRecipients(
   eventId: string,
   recheck = true
 ): Promise<NotificationRecipient[]> {
-  const context = await loadOrganizerContext(eventId);
-  if (!context) return [];
-  const fallbackLocale = await getEventFallbackLocale(eventId);
-  return context.users.map((user): NotificationRecipient => {
-    const { policy, states } = organizerRoute(context, user);
-    return {
-      id: user.id,
-      locale: resolveLocale(user.preferredLocale, fallbackLocale),
-      ...readyRoutes(states),
-      policy,
-      ...(recheck
-        ? {
-            canSend: async (channel: string, destination: string) => {
-              const current = (await resolveHostRecipients(eventId, false)).find(
-                (row) => row.id === user.id
-              );
-              return (
-                !!current &&
-                current.policy.channels.includes(channel) &&
-                current.destinations[channel] === destination
-              );
-            },
-          }
-        : {}),
-    };
-  });
+  const entries = await resolveHostRecipientEntries(eventId, recheck);
+  return entries.map((entry) => entry.recipient);
 }
 
 /** What one organizer's alerts would do now; null when the event's alerts are off. */

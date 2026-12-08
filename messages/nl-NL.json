@@ -1910,6 +1910,12 @@
         "removeBotTitle": "Telegram-bot verwijderen?",
         "removeBotMessage": "Het verwijderen van de bot wist het token en laat openstaande Telegram-verificatiecodes verlopen.",
         "removeBotConfirm": "Bot verwijderen",
+        "botErrors": {
+          "invalid_token": "Voer een geldig Telegram-bottoken van @BotFather in.",
+          "auth_rejected": "Telegram heeft dit bottoken geweigerd.",
+          "unreachable": "Kan Telegram niet bereiken om het bottoken te verifiëren.",
+          "save_failed": "Kan het Telegram-bottoken niet opslaan."
+        },
         "testTitle": "Testbericht sturen",
         "testDescription": "Controleer de bezorging via Apprise naar een Telegram-privéchat die de bot al heeft gestart.",
         "openBotLink": "@{username} openen",
@@ -2404,14 +2410,14 @@
   },
   "Telegram": {
     "test": "Testbericht van RSVP to Me. Je Apprise- en Telegram-instellingen werken!",
-    "confirmation": "{guestName}, je staat op {status} voor {eventTitle}! Pas je RSVP aan: {editUrl}",
-    "blast": "{hostName} ({eventTitle}): {message} {eventUrl}",
+    "confirmation": "{guestName}, je RSVP voor {eventTitle} is bevestigd! Pas je RSVP aan: {editUrl}",
+    "blast": "{eventTitle}: {message} {eventUrl}",
     "approval": "{guestName}, je RSVP voor {eventTitle} is {decision}.{message}",
     "approved": "goedgekeurd ✓",
     "declined": "afgewezen",
     "hostMessage": " Bericht van de organisator: \"{message}\"",
-    "counts": "Aanwezig: {going}, Misschien: {maybe}, Kan niet: {no}",
-    "hostAlert": "{guestName}{plusStr} antwoordde {status} voor {eventTitle}.{note}\n{counts}\n{guestListUrl}",
+    "counts": "{status}{plusStr} — Aanwezig: {going}, Misschien: {maybe}, Kan niet: {no}",
+    "hostAlert": "{guestName} voor {eventTitle}.{note}\n{counts}\n{guestListUrl}",
     "status": {
       "GOING": "Gaat",
       "MAYBE": "Misschien",

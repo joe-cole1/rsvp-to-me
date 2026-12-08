@@ -15,6 +15,7 @@ import { getBrowserLocale } from "@/i18n/server";
 import { TELEGRAM_PRIVATE_CHAT_ID_PATTERN } from "@/lib/apprise/builders";
 import {
   getActiveTelegramBotId,
+  resolveFreshTelegramBotConfig,
   resolveTelegramBotConfig,
   verifyTelegramPrivateChat,
 } from "@/lib/apprise/telegram";
@@ -345,7 +346,7 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
     const trimmed = input.destination.trim();
     if (/^-\d+$/.test(trimmed)) throw new Error("telegramPrivateChatOnly");
     if (!TELEGRAM_PRIVATE_CHAT_ID_PATTERN.test(trimmed)) throw new Error("invalidDestination");
-    const telegramConfig = await resolveTelegramBotConfig();
+    const telegramConfig = await resolveFreshTelegramBotConfig();
     if (telegramConfig.status !== "configured") throw new Error("verificationUnavailable");
     const chatCheck = await verifyTelegramPrivateChat(telegramConfig.botToken, trimmed);
     if (!chatCheck.ok) {
@@ -378,6 +379,20 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
   const code = randomInt(10000000, 100000000).toString();
   const row = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
+    if (input.channel === "telegram") {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended('telegram:bot-config', 0))`;
+      const botRows = await tx.systemConfig.findMany({
+        where: { key: { in: ["telegram_bot_id", "telegram_bot_token", "telegram_enabled"] } },
+      });
+      const botMap = Object.fromEntries(botRows.map((r) => [r.key, r.value]));
+      const activeBotId =
+        botMap.telegram_enabled !== "false" && botMap.telegram_bot_token
+          ? (botMap.telegram_bot_id || "").trim()
+          : null;
+      if (!activeBotId || activeBotId !== botId) {
+        throw new Error("verificationUnavailable");
+      }
+    }
     const owner = context.rsvp ? { rsvpId: context.rsvp.id } : { userId: context.user!.id };
     if (
       await tx.notificationChallenge.findFirst({
@@ -424,6 +439,42 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
       locale,
       policy: { channels: [input.channel] },
       destinations: { [input.channel]: destination },
+      canSend: async (channel, _dest, runtime) => {
+        if (channel !== input.channel) return false;
+        if (channel === "telegram") {
+          const [freshChallenge, freshBot] = await Promise.all([
+            db.notificationChallenge.findUnique({ where: { id: row.id } }),
+            resolveFreshTelegramBotConfig(),
+          ]);
+          if (
+            !freshChallenge ||
+            freshChallenge.usedAt !== null ||
+            freshChallenge.expiresAt <= new Date() ||
+            freshBot.status !== "configured" ||
+            freshBot.botId !== botId ||
+            freshChallenge.botId !== botId
+          ) {
+            return false;
+          }
+          if (runtime?.botId && runtime.botId !== botId) {
+            return false;
+          }
+          return true;
+        }
+        if (typeof db.notificationChallenge.findUnique === "function") {
+          const freshChallenge = await db.notificationChallenge.findUnique({
+            where: { id: row.id },
+          });
+          if (
+            !freshChallenge ||
+            freshChallenge.usedAt !== null ||
+            freshChallenge.expiresAt <= new Date()
+          ) {
+            return false;
+          }
+        }
+        return true;
+      },
     },
   ]);
   if (!report.summary.accepted && !report.summary.uncertain)
@@ -440,7 +491,17 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
   const valid = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`proof:${challengeId}`}, 0))`;
-    const row = await tx.notificationChallenge.findUnique({ where: { id: challengeId } });
+    const initialRow = await tx.notificationChallenge.findUnique({ where: { id: challengeId } });
+    if (!initialRow) return false;
+    if (initialRow.channel === "telegram") {
+      // Acquire shared bot-config lock BEFORE writing to NotificationChallenge so concurrent
+      // bot replacement (exclusive bot-config -> challenge update) never deadlocks.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended('telegram:bot-config', 0))`;
+    }
+    const row =
+      initialRow.channel === "telegram"
+        ? await tx.notificationChallenge.findUnique({ where: { id: challengeId } })
+        : initialRow;
     if (
       !row ||
       row.usedAt ||
@@ -451,15 +512,7 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
         : row.userId !== context.user?.id || row.rsvpId !== null)
     )
       return false;
-    await tx.notificationChallenge.update({
-      where: { id: row.id },
-      data: { attempts: { increment: 1 } },
-    });
-    if (!timingSafeEqual(Buffer.from(row.secretHash), Buffer.from(hashToken(code)))) return false;
     if (row.channel === "telegram") {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended('telegram:bot-config', 0))`;
-      const freshRow = await tx.notificationChallenge.findUnique({ where: { id: row.id } });
-      if (!freshRow || freshRow.usedAt || freshRow.expiresAt < new Date()) return false;
       const botRows = await tx.systemConfig.findMany({
         where: { key: { in: ["telegram_bot_id", "telegram_bot_token", "telegram_enabled"] } },
       });
@@ -468,8 +521,13 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
         botMap.telegram_enabled !== "false" && botMap.telegram_bot_token
           ? (botMap.telegram_bot_id || "").trim()
           : null;
-      if (!activeBotId || freshRow.botId !== activeBotId) return false;
+      if (!activeBotId || row.botId !== activeBotId) return false;
     }
+    await tx.notificationChallenge.update({
+      where: { id: row.id },
+      data: { attempts: { increment: 1 } },
+    });
+    if (!timingSafeEqual(Buffer.from(row.secretHash), Buffer.from(hashToken(code)))) return false;
     await tx.notificationChallenge.update({ where: { id: row.id }, data: { usedAt: new Date() } });
     if (context.rsvp) {
       // Same lock namespace/order as invitation preparation; recheck contact authority.

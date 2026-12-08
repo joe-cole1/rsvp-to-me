@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@/lib/config", () => ({
   getSystemConfigMap: async () => state.config,
+  getFreshSystemConfigMap: async () => state.config,
 }));
 
 vi.mock("@/lib/delivery-diagnostics", () => ({
@@ -125,7 +126,8 @@ describe("lib/notifications/apprise-adapter", () => {
       },
     };
     const hostBody = (await renderTelegramMessage(hostAlert, "en-US")).body;
-    expect(hostBody).toContain("Ada +1");
+    expect(hostBody).toContain("Ada");
+    expect(hostBody).toContain("Going +1");
     expect(hostBody).toContain("Bringing pie");
     expect(hostBody).toContain("Going: 3");
     // ADR 0008 §1: telegram/host_alerts excludes dashboard_link.
@@ -137,12 +139,14 @@ describe("lib/notifications/apprise-adapter", () => {
       eventSlug: "garden-party",
       eventTitle: "Garden Party",
       body: "Doors open at 6",
-      hostName: "Host",
+      hostName: "Secret Host Name Should Not Leak",
       operation: "reminders",
     };
     const updateBody = (await renderTelegramMessage(update, "en-US")).body;
     expect(updateBody).toContain("Doors open at 6");
     expect(updateBody).toContain("/e/garden-party");
+    // ADR 0008 §1: telegram/updates and telegram/reminders only permit event_title, event_slug, update_body.
+    expect(updateBody).not.toContain("Secret Host Name Should Not Leak");
   });
 
   it("rejects negative/invalid chat IDs, enforces post-queue authorize(), and rechecks getChat before verification/confirmation", async () => {
@@ -255,5 +259,84 @@ describe("lib/notifications/apprise-adapter", () => {
         createTransportContext()
       )
     ).toEqual([{ status: "uncertain", reason: "unconfirmed" }]);
+  });
+
+  it("re-checks authorize() and fresh bot credentials after getChat before /notify", async () => {
+    const adapter = await createTelegramNotificationAdapter();
+    const ROTATED_TOKEN = "123456789:BBRotatedTokenValueForSameBotId123456";
+    const OTHER_TOKEN = "987654321:CCReplacedBotTokenValueDuringGetChat1";
+
+    const msg: VerificationMessage = {
+      kind: "connection_verification",
+      id: "v-race",
+      code: "99887766",
+    };
+
+    // 1. authorize() becomes false during getChat -> skipped before /notify
+    let authCalls = 0;
+    const fetchAuthRace = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        Response.json({ ok: true, result: { id: 555666777, type: "private" } })
+      );
+    expect(
+      await adapter.deliver(
+        msg,
+        [
+          {
+            recipientId: "u-auth-race",
+            destination: "555666777",
+            locale: "en-US",
+            authorize: async () => ++authCalls === 1,
+          },
+        ],
+        createTransportContext()
+      )
+    ).toEqual([{ status: "skipped", reason: "unavailable" }]);
+    expect(fetchAuthRace).toHaveBeenCalledTimes(1);
+
+    vi.restoreAllMocks();
+
+    // 2. Bot replaced with a different botId during getChat -> aborted before /notify
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(async () => {
+      state.config.telegram_bot_id = "987654321";
+      state.config.telegram_bot_token = encryptConfig(OTHER_TOKEN);
+      state.config.telegram_bot_username = "new_bot";
+      return Response.json({ ok: true, result: { id: 555666777, type: "private" } });
+    });
+    expect(
+      await adapter.deliver(
+        msg,
+        [{ recipientId: "u-bot-race", destination: "555666777", locale: "en-US" }],
+        createTransportContext()
+      )
+    ).toEqual([{ status: "skipped", reason: "unavailable" }]);
+
+    vi.restoreAllMocks();
+    state.config.telegram_bot_id = "123456789";
+    state.config.telegram_bot_token = encryptConfig(BOT_TOKEN);
+    state.config.telegram_bot_username = "rsvp_test_bot";
+
+    // 3. Same-botId token rotation during getChat uses the rotated token for /notify
+    const fetchRotateRace = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(async () => {
+        state.config.telegram_bot_token = encryptConfig(ROTATED_TOKEN);
+        return Response.json({ ok: true, result: { id: 555666777, type: "private" } });
+      })
+      .mockResolvedValueOnce(Response.json({ error: null, details: ["OK"] }));
+
+    expect(
+      await adapter.deliver(
+        msg,
+        [{ recipientId: "u-rot", destination: "555666777", locale: "en-US" }],
+        createTransportContext()
+      )
+    ).toEqual([{ status: "accepted" }]);
+    expect(fetchRotateRace).toHaveBeenCalledTimes(2);
+    const notifyBody = JSON.parse(String(fetchRotateRace.mock.calls[1]?.[1]?.body)) as {
+      urls: string;
+    };
+    expect(notifyBody.urls).toBe(`tgram://${ROTATED_TOKEN}/555666777`);
   });
 });

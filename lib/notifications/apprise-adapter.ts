@@ -14,6 +14,7 @@ import {
 import { sendAppriseNotificationWithSignal } from "@/lib/apprise/client";
 import { resolveAppriseConfig } from "@/lib/apprise/config";
 import {
+  resolveFreshTelegramAndAppriseConfig,
   resolveTelegramBotConfig,
   verifyTelegramPrivateChatWithSignal,
 } from "@/lib/apprise/telegram";
@@ -58,8 +59,6 @@ export async function renderTelegramMessage(
 
   if (message.kind === "confirmation") {
     const { options } = message;
-    const statusLabel =
-      t(`Telegram.status.${options.status}`) + (options.status === "GOING" ? " ✓" : "");
     const projected = projectPayloadFields("telegram", "confirmation", {
       event_title: options.eventTitle,
       event_slug: options.eventSlug,
@@ -69,7 +68,6 @@ export async function renderTelegramMessage(
     });
     const base = t("Telegram.confirmation", {
       guestName: projected.guest_name ?? "",
-      status: statusLabel,
       eventTitle: projected.event_title ?? "",
       editUrl: projected.private_rsvp_link ?? "",
     });
@@ -110,6 +108,8 @@ export async function renderTelegramMessage(
       ? ` "${trimmedNote.slice(0, 60)}${trimmedNote.length > 60 ? "…" : ""}"`
       : "";
     const rawCounts = t("Telegram.counts", {
+      status: statusLabel,
+      plusStr,
       going: options.goingCount,
       maybe: options.maybeCount,
       no: options.noCount,
@@ -125,8 +125,6 @@ export async function renderTelegramMessage(
     return {
       body: t("Telegram.hostAlert", {
         guestName: projected.guest_name ?? "",
-        plusStr,
-        status: statusLabel,
         eventTitle: projected.event_title ?? "",
         note: projected.guest_note ?? "",
         counts: projected.rsvp_status_counts ?? "",
@@ -143,7 +141,6 @@ export async function renderTelegramMessage(
   });
   return {
     body: t("Telegram.blast", {
-      hostName: message.hostName ?? t("Email.yourHost"),
       eventTitle: projected.event_title ?? "",
       message: projected.update_body ?? "",
       eventUrl: projected.event_slug ? `${APP_URL}/e/${projected.event_slug}` : "",
@@ -154,7 +151,8 @@ export async function renderTelegramMessage(
 /**
  * Create the Telegram notification adapter backed by the Apprise sidecar.
  * Enforces positive private chat IDs, `getChat` private-chat rechecks on sensitive
- * messages, post-queue `authorize()`, payload projection, and diagnostics logging.
+ * messages, fresh pre-submission `authorize({ botId })`, payload projection, and
+ * diagnostics logging.
  */
 export async function createTelegramNotificationAdapter(): Promise<NotificationAdapter> {
   let map: Record<string, string>;
@@ -191,31 +189,26 @@ export async function createTelegramNotificationAdapter(): Promise<NotificationA
             return { status: "skipped" as const, reason: "invalid_destination" as const };
           }
 
-          let urls: string;
-          try {
-            urls = buildTelegramGatewayUrl({
-              botToken: telegramConfig.botToken,
-              chatId,
-            });
-          } catch (error) {
-            if (error instanceof AppriseBuilderError) {
-              return { status: "failed" as const, reason: "rejected" as const };
-            }
-            throw error;
-          }
-
           const { body } = await renderTelegramMessage(message, target.locale);
           const finishDiagnostic = startDeliveryDiagnostic("telegram", category, "apprise");
 
           const outcome = await context.run(async (signal) => {
-            if (target.authorize && !(await target.authorize())) {
+            const { appriseConfig: appriseBefore, telegramConfig: botBefore } =
+              await resolveFreshTelegramAndAppriseConfig();
+            if (appriseBefore.status !== "configured" || botBefore.status !== "configured") {
+              return { status: "skipped" as const, reason: "unavailable" as const };
+            }
+            if (target.authorize && !(await target.authorize({ botId: botBefore.botId }))) {
               return { status: "skipped" as const, reason: "unavailable" as const };
             }
             if (signal.aborted) return unconfirmed();
 
+            let activeApprise = appriseBefore;
+            let activeBot = botBefore;
+
             if (recheckChat) {
               const chatCheck = await verifyTelegramPrivateChatWithSignal(
-                telegramConfig.botToken,
+                botBefore.botToken,
                 chatId,
                 signal
               );
@@ -223,10 +216,42 @@ export async function createTelegramNotificationAdapter(): Promise<NotificationA
                 return { status: "failed" as const, reason: "rejected" as const };
               }
               if (signal.aborted) return unconfirmed();
+
+              const freshAfter = await resolveFreshTelegramAndAppriseConfig();
+              if (
+                freshAfter.appriseConfig.status !== "configured" ||
+                freshAfter.telegramConfig.status !== "configured" ||
+                freshAfter.telegramConfig.botId !== botBefore.botId
+              ) {
+                return { status: "skipped" as const, reason: "unavailable" as const };
+              }
+              if (
+                target.authorize &&
+                !(await target.authorize({ botId: freshAfter.telegramConfig.botId }))
+              ) {
+                return { status: "skipped" as const, reason: "unavailable" as const };
+              }
+              if (signal.aborted) return unconfirmed();
+
+              activeApprise = freshAfter.appriseConfig;
+              activeBot = freshAfter.telegramConfig;
+            }
+
+            let urls: string;
+            try {
+              urls = buildTelegramGatewayUrl({
+                botToken: activeBot.botToken,
+                chatId,
+              });
+            } catch (error) {
+              if (error instanceof AppriseBuilderError) {
+                return { status: "failed" as const, reason: "rejected" as const };
+              }
+              throw error;
             }
 
             return sendAppriseNotificationWithSignal(
-              appriseConfig,
+              activeApprise,
               { urls, body, format: "text" },
               signal
             );

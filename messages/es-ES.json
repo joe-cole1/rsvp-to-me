@@ -1910,6 +1910,12 @@
         "removeBotTitle": "¿Quitar bot de Telegram?",
         "removeBotMessage": "Al quitar el bot se elimina el token y caducan los códigos de verificación pendientes de Telegram.",
         "removeBotConfirm": "Quitar bot",
+        "botErrors": {
+          "invalid_token": "Introduce un token válido de bot de Telegram de @BotFather.",
+          "auth_rejected": "Telegram rechazó este token de bot.",
+          "unreachable": "No se pudo conectar con Telegram para verificar el token del bot.",
+          "save_failed": "No se pudo guardar el token del bot de Telegram."
+        },
         "testTitle": "Enviar mensaje de prueba",
         "testDescription": "Comprueba la entrega mediante Apprise a un chat privado de Telegram que ya haya iniciado el bot.",
         "openBotLink": "Abrir @{username}",
@@ -2404,14 +2410,14 @@
   },
   "Telegram": {
     "test": "Mensaje de prueba de RSVP to Me. ¡Tu configuración de Apprise y Telegram funciona!",
-    "confirmation": "{guestName}, tu respuesta para {eventTitle} es {status}. Actualiza tu asistencia: {editUrl}",
-    "blast": "{hostName} ({eventTitle}): {message} {eventUrl}",
+    "confirmation": "{guestName}, tu confirmación para {eventTitle} está registrada. Actualiza tu asistencia: {editUrl}",
+    "blast": "{eventTitle}: {message} {eventUrl}",
     "approval": "{guestName}, tu respuesta para {eventTitle} fue {decision}.{message}",
     "approved": "aprobada ✓",
     "declined": "rechazada",
     "hostMessage": " Mensaje del anfitrión: \"{message}\"",
-    "counts": "Asistirán: {going}, Tal vez: {maybe}, No asistirán: {no}",
-    "hostAlert": "{guestName}{plusStr} respondió {status} en {eventTitle}.{note}\n{counts}\n{guestListUrl}",
+    "counts": "{status}{plusStr} — Asistirán: {going}, Tal vez: {maybe}, No asistirán: {no}",
+    "hostAlert": "{guestName} en {eventTitle}.{note}\n{counts}\n{guestListUrl}",
     "status": {
       "GOING": "Asistiré",
       "MAYBE": "Tal vez",

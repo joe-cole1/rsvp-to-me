@@ -389,11 +389,12 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   channel adapters.
   `transport.ts` bounds provider concurrency and deadlines. Result-bearing
   adapters in `lib/email.ts`, `lib/sms.ts`, and `lib/notifications/apprise-adapter.ts`
-  preserve service-specific rendering, enforce per-operation payload-field projection
-  at the renderer boundary, and stop fallback after accepted or uncertain
-  submissions. Only aggregate feedback crosses the host action boundary.
-  `lib/rsvp-contacts.ts` dual-writes `RSVP.guestEmail`/`guestPhone` and normalized
-  `RsvpContact` rows inside the same transaction during the compatibility period.
+  preserve service-specific rendering, and `lib/notifications/apprise-adapter.ts`
+  enforces per-operation payload-field projection at the Telegram renderer boundary;
+  all adapters stop fallback after accepted or uncertain submissions. Only aggregate
+  feedback crosses the host action boundary. `lib/rsvp-contacts.ts` and `prisma/seed.ts`
+  dual-write `RSVP.guestEmail`/`guestPhone` and normalized `RsvpContact` rows inside
+  the same transaction during the compatibility period.
   `preferences.ts` resolves which channels each message type may use (event row, then
   profile row, then profile default) and `deliveryRoutes()`: every proved destination
   gets its own copy and unproved ones share one message. `resolve.ts` treats event

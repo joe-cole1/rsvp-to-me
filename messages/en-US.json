@@ -1910,6 +1910,12 @@
         "removeBotTitle": "Remove Telegram bot?",
         "removeBotMessage": "Removing the bot clears the token and expires pending Telegram verification codes.",
         "removeBotConfirm": "Remove bot",
+        "botErrors": {
+          "invalid_token": "Enter a valid Telegram bot token from @BotFather.",
+          "auth_rejected": "Telegram rejected this bot token.",
+          "unreachable": "Could not reach Telegram to verify the bot token.",
+          "save_failed": "Could not save the Telegram bot token."
+        },
         "testTitle": "Send a test message",
         "testDescription": "Confirm end-to-end delivery through Apprise to a private Telegram chat that has started the bot.",
         "openBotLink": "Open @{username}",
@@ -2404,14 +2410,14 @@
   },
   "Telegram": {
     "test": "Test message from RSVP to Me. Your Apprise and Telegram configuration is working!",
-    "confirmation": "{guestName}, youre {status} for {eventTitle}! Update your RSVP: {editUrl}",
-    "blast": "{hostName} ({eventTitle}): {message} {eventUrl}",
+    "confirmation": "{guestName}, your RSVP for {eventTitle} is confirmed! Update your RSVP: {editUrl}",
+    "blast": "{eventTitle}: {message} {eventUrl}",
     "approval": "{guestName}, your RSVP for {eventTitle} was {decision}.{message}",
     "approved": "approved ✓",
     "declined": "declined",
     "hostMessage": " Message from host: \"{message}\"",
-    "counts": "Going: {going}, Maybe: {maybe}, Cant go: {no}",
-    "hostAlert": "{guestName}{plusStr} answered {status} for {eventTitle}.{note}\n{counts}\n{guestListUrl}",
+    "counts": "{status}{plusStr} — Going: {going}, Maybe: {maybe}, Can't go: {no}",
+    "hostAlert": "{guestName} for {eventTitle}.{note}\n{counts}\n{guestListUrl}",
     "status": {
       "GOING": "Going",
       "MAYBE": "Maybe",

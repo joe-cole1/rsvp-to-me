@@ -245,6 +245,8 @@ import {
   resetAllEmailTemplatesAction,
   getEmailTemplatesAdmin,
   previewEmailTemplateAction,
+  saveAppriseConfigAction,
+  saveTelegramBotAction,
 } from "@/app/actions/admin";
 import { resolveEmailTheme } from "@/lib/email-theme";
 
@@ -605,6 +607,78 @@ describe("app/actions/admin.ts", () => {
       await updateSystemConfig("apprise_api_auth", "••••••••");
       await updateSystemConfig("telegram_bot_token", "••••••••");
       expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
+    });
+
+    it("saveAppriseConfigAction reports credentialsCleared=true when changing URL with empty auth after local clear", async () => {
+      mockSystemConfigFindUnique.mockImplementation(
+        async ({ where }: { where: { key: string } }) => {
+          if (where.key === "apprise_api_url") {
+            return { key: "apprise_api_url", value: "http://apprise:8000" };
+          }
+          if (where.key === "apprise_api_auth") {
+            return { key: "apprise_api_auth", value: encryptConfig("user:secret") };
+          }
+          return null;
+        }
+      );
+
+      const res = await saveAppriseConfigAction({
+        url: "https://apprise.example.com",
+        auth: "",
+      });
+      expect(res).toEqual({
+        success: true,
+        url: "https://apprise.example.com",
+        credentialsCleared: true,
+        hasAuth: false,
+      });
+      expect(mockSystemConfigDeleteMany).toHaveBeenCalledWith({
+        where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
+      });
+    });
+
+    it("saveTelegramBotAction returns structured errorCode and enforces server-side replacement confirmation", async () => {
+      expect(await saveTelegramBotAction("not-a-token")).toEqual({
+        success: false,
+        errorCode: "invalid_token",
+      });
+
+      mockSystemConfigFindMany.mockResolvedValue([
+        { key: "telegram_bot_id", value: "123456789" },
+        { key: "telegram_bot_username", value: "old_bot" },
+      ]);
+
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+        Response.json({
+          ok: true,
+          result: { id: 987654321, is_bot: true, username: "new_bot" },
+        })
+      );
+
+      try {
+        // Without confirmReplace, stale browser state cannot bypass replacement confirmation.
+        expect(
+          await saveTelegramBotAction("987654321:CCDifferentBotTokenValueForReplacement12")
+        ).toEqual({
+          success: false,
+          errorCode: "replace_confirmation_required",
+          currentBotId: "123456789",
+          currentBotUsername: "old_bot",
+        });
+
+        expect(
+          await saveTelegramBotAction("987654321:CCDifferentBotTokenValueForReplacement12", {
+            confirmReplace: true,
+          })
+        ).toMatchObject({
+          success: true,
+          status: "replaced",
+          botId: "987654321",
+          botUsername: "new_bot",
+        });
+      } finally {
+        fetchSpy.mockRestore();
+      }
     });
 
     it("resetAllEmailTemplatesAction clears every email_template_ override", async () => {

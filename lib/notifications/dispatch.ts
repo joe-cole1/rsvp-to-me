@@ -70,8 +70,12 @@ export async function dispatchNotification(
           destination: recipient.destinations[adapter.channel],
           ...(recipient.canSend
             ? {
-                authorize: () =>
-                  recipient.canSend!(adapter.channel, recipient.destinations[adapter.channel]),
+                authorize: (runtime?: { botId?: string }) =>
+                  recipient.canSend!(
+                    adapter.channel,
+                    recipient.destinations[adapter.channel],
+                    runtime
+                  ),
               }
             : {}),
         }));

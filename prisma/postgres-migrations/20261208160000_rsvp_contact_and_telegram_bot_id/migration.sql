@@ -24,32 +24,54 @@ ALTER TABLE "NotificationConnection" ADD COLUMN "botId" TEXT;
 ALTER TABLE "NotificationBinding" ADD COLUMN "botId" TEXT;
 ALTER TABLE "NotificationChallenge" ADD COLUMN "botId" TEXT;
 
--- Backfill RSVP.guestEmail (lower-cased and trimmed, matching linkRsvpsToUser())
+-- Backfill RSVP.guestEmail (lower-cased and JS-\s trimmed, matching linkRsvpsToUser() / normalizeDestination())
 INSERT INTO "RsvpContact" ("id", "rsvpId", "eventId", "channel", "destination", "createdAt")
 SELECT
     'rc:email:' || "id",
     "id",
     "eventId",
     'email',
-    LOWER(BTRIM("guestEmail")),
+    LOWER(
+        REGEXP_REPLACE(
+            "guestEmail",
+            E'^[ \t\n\r\f\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[ \t\n\r\f\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$',
+            '',
+            'g'
+        )
+    ),
     "createdAt"
 FROM "RSVP"
 WHERE "guestEmail" IS NOT NULL
-  AND BTRIM("guestEmail") <> ''
+  AND REGEXP_REPLACE(
+      "guestEmail",
+      E'^[ \t\n\r\f\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[ \t\n\r\f\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$',
+      '',
+      'g'
+  ) <> ''
 ON CONFLICT ("rsvpId", "channel") DO NOTHING;
 
--- Backfill RSVP.guestPhone (normalized matching normalizePhone())
+-- Backfill RSVP.guestPhone (locale-independent JS-\s and punctuation stripping matching normalizePhone())
 INSERT INTO "RsvpContact" ("id", "rsvpId", "eventId", "channel", "destination", "createdAt")
 SELECT
     'rc:sms:' || "id",
     "id",
     "eventId",
     'sms',
-    REGEXP_REPLACE(BTRIM("guestPhone"), '[[:space:]().-]+', '', 'g'),
+    REGEXP_REPLACE(
+        "guestPhone",
+        E'[ \t\n\r\f\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff().-]+',
+        '',
+        'g'
+    ),
     "createdAt"
 FROM "RSVP"
 WHERE "guestPhone" IS NOT NULL
-  AND REGEXP_REPLACE(BTRIM("guestPhone"), '[[:space:]().-]+', '', 'g') <> ''
+  AND REGEXP_REPLACE(
+      "guestPhone",
+      E'[ \t\n\r\f\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff().-]+',
+      '',
+      'g'
+  ) <> ''
 ON CONFLICT ("rsvpId", "channel") DO NOTHING;
 
 COMMIT;

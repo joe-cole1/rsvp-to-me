@@ -112,7 +112,9 @@ describe("Admin NotificationsTab", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Replace bot" }));
     await waitFor(() =>
-      expect(m.saveBot).toHaveBeenCalledWith("987654321:CCDifferentBotTokenValueForReplacement12")
+      expect(m.saveBot).toHaveBeenCalledWith("987654321:CCDifferentBotTokenValueForReplacement12", {
+        confirmReplace: true,
+      })
     );
     expect(
       await screen.findByText(
@@ -129,5 +131,55 @@ describe("Admin NotificationsTab", () => {
     fireEvent.click(sendTestButton);
     await waitFor(() => expect(m.testTelegram).toHaveBeenCalledWith("555666777"));
     expect(await screen.findByText("Test message sent via Apprise.")).toBeInTheDocument();
+  });
+
+  it("defaults Telegram switch to enabled when unset, surfaces localized bot errors, and handles server replacement prompt", async () => {
+    render(<NotificationsTab config={{}} onConfigChange={vi.fn()} />);
+
+    await screen.findByText(/No Telegram delivery attempts recorded/);
+    expect(screen.getByRole("switch", { name: /Telegram notifications/ })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+
+    const tokenInput = screen.getByLabelText(/Telegram bot token/) as HTMLInputElement;
+    fireEvent.change(tokenInput, {
+      target: { value: "987654321:CCBadTokenRejectedByTelegramAPI1234567" },
+    });
+    m.saveBot.mockResolvedValueOnce({ success: false, errorCode: "auth_rejected" });
+    fireEvent.click(screen.getByRole("button", { name: "Save bot token" }));
+    expect(await screen.findByText("Telegram rejected this bot token.")).toBeInTheDocument();
+
+    // If another admin saved a bot since page load, server replace_confirmation_required prompts ConfirmDialog.
+    m.saveBot.mockResolvedValueOnce({
+      success: false,
+      errorCode: "replace_confirmation_required",
+      currentBotId: "111222333",
+      currentBotUsername: "stale_bot",
+    });
+    m.saveBot.mockResolvedValueOnce({
+      success: true,
+      status: "replaced",
+      botId: "987654321",
+      botUsername: "new_bot",
+      revokedConnections: 1,
+      revokedBindings: 0,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save bot token" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Replace bot" }));
+    await waitFor(() =>
+      expect(m.saveBot).toHaveBeenLastCalledWith(
+        "987654321:CCBadTokenRejectedByTelegramAPI1234567",
+        {
+          confirmReplace: true,
+        }
+      )
+    );
+    expect(
+      await screen.findByText(
+        "Switched to @new_bot. Revoked 1 account connections and 0 event bindings."
+      )
+    ).toBeInTheDocument();
   });
 });

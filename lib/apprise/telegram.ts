@@ -1,7 +1,7 @@
 import "server-only";
 import type { Locale } from "@/i18n/config";
 import { getTranslator } from "@/i18n/server";
-import { getSystemConfigMap } from "@/lib/config";
+import * as configModule from "@/lib/config";
 import { decryptConfigStrict, encryptConfig } from "@/lib/crypto";
 import { startDeliveryDiagnostic } from "@/lib/delivery-diagnostics";
 import { db } from "@/lib/db";
@@ -36,6 +36,27 @@ export type TelegramPrivateChatCheckResult =
       ok: false;
       reason: "not_private" | "chat_not_started" | "auth_rejected" | "unreachable";
     };
+
+export type TelegramBotSaveErrorCode =
+  "invalid_token" | "auth_rejected" | "unreachable" | "replace_confirmation_required";
+
+export class TelegramBotSaveError extends Error {
+  readonly code: TelegramBotSaveErrorCode;
+  readonly currentBotId?: string;
+  readonly currentBotUsername?: string | null;
+
+  constructor(
+    code: TelegramBotSaveErrorCode,
+    message: string,
+    extra?: { currentBotId?: string; currentBotUsername?: string | null }
+  ) {
+    super(message);
+    this.name = "TelegramBotSaveError";
+    this.code = code;
+    this.currentBotId = extra?.currentBotId;
+    this.currentBotUsername = extra?.currentBotUsername;
+  }
+}
 
 export type SaveTelegramBotResult =
   | {
@@ -163,16 +184,34 @@ function resolveTelegramBotCredentials(
   return { status: "configured", botToken, botId, botUsername };
 }
 
+function isMissingMockExport(err: unknown, exportName: string): boolean {
+  return err instanceof Error && err.message.includes(`No "${exportName}" export`);
+}
+
 async function safeGetSystemConfigMap(
   configMap?: Record<string, string>
 ): Promise<Record<string, string>> {
   if (configMap) return configMap;
   try {
-    return await getSystemConfigMap();
+    return await configModule.getSystemConfigMap();
   } catch (err) {
     // Allow partial unit/integration test mocks of `@/lib/config` that only stub `getChannelConfig`.
-    if (err instanceof Error && err.message.includes('No "getSystemConfigMap" export')) {
+    if (isMissingMockExport(err, "getSystemConfigMap")) {
       return {};
+    }
+    throw err;
+  }
+}
+
+async function safeGetFreshSystemConfigMap(
+  configMap?: Record<string, string>
+): Promise<Record<string, string>> {
+  if (configMap) return configMap;
+  try {
+    return await configModule.getFreshSystemConfigMap();
+  } catch (err) {
+    if (isMissingMockExport(err, "getFreshSystemConfigMap")) {
+      return safeGetSystemConfigMap();
     }
     throw err;
   }
@@ -187,6 +226,24 @@ export async function resolveTelegramBotConfig(
 ): Promise<ResolvedTelegramBotConfig> {
   const map = await safeGetSystemConfigMap(configMap);
   return resolveTelegramBotCredentials(map, true);
+}
+
+/** Uncached Telegram bot config lookup for post-queue / post-IO authorization rechecks. */
+export async function resolveFreshTelegramBotConfig(
+  configMap?: Record<string, string>
+): Promise<ResolvedTelegramBotConfig> {
+  const map = await safeGetFreshSystemConfigMap(configMap);
+  return resolveTelegramBotCredentials(map, true);
+}
+
+/** Uncached combined Apprise + Telegram config read for per-attempt dispatch. */
+export async function resolveFreshTelegramAndAppriseConfig(configMap?: Record<string, string>) {
+  const map = await safeGetFreshSystemConfigMap(configMap);
+  const [appriseConfig, telegramConfig] = await Promise.all([
+    resolveAppriseConfig(map),
+    Promise.resolve(resolveTelegramBotCredentials(map, true)),
+  ]);
+  return { appriseConfig, telegramConfig };
 }
 
 export async function getActiveTelegramBotId(
@@ -323,6 +380,19 @@ export async function verifyTelegramPrivateChatWithSignal(
     return { ok: false, reason: "auth_rejected" };
   }
 
+  if (response.status === 400 || response.status === 403) {
+    const json = await readBoundedTelegramJson(response);
+    if (json.ok && (json.data.error_code === 401 || json.data.error_code === 404)) {
+      return { ok: false, reason: "auth_rejected" };
+    }
+    return { ok: false, reason: "chat_not_started" };
+  }
+
+  if (response.status < 200 || response.status >= 300) {
+    await response.body?.cancel().catch(() => {});
+    return { ok: false, reason: "unreachable" };
+  }
+
   const json = await readBoundedTelegramJson(response);
   if (!json.ok) {
     return { ok: false, reason: "unreachable" };
@@ -333,12 +403,7 @@ export async function verifyTelegramPrivateChatWithSignal(
     if (errorCode === 401 || errorCode === 404) {
       return { ok: false, reason: "auth_rejected" };
     }
-    if (
-      errorCode === 400 ||
-      errorCode === 403 ||
-      response.status === 400 ||
-      response.status === 403
-    ) {
+    if (errorCode === 400 || errorCode === 403) {
       return { ok: false, reason: "chat_not_started" };
     }
     return { ok: false, reason: "unreachable" };
@@ -386,7 +451,7 @@ export async function verifyTelegramPrivateChat(
  */
 export async function saveTelegramBotToken(
   rawToken: string,
-  options?: { context?: TransportContext; apiBaseUrl?: string }
+  options?: { context?: TransportContext; apiBaseUrl?: string; requireConfirmOnReplace?: boolean }
 ): Promise<SaveTelegramBotResult> {
   const trimmed = rawToken.trim();
 
@@ -411,28 +476,40 @@ export async function saveTelegramBotToken(
   }
 
   if (!TELEGRAM_BOT_TOKEN_PATTERN.test(trimmed)) {
-    throw new Error("Invalid Telegram bot token format.");
+    throw new TelegramBotSaveError("invalid_token", "Invalid Telegram bot token format.");
   }
 
   const identity = await fetchTelegramBotIdentity(trimmed, options);
   if (!identity.ok) {
     if (identity.error === "invalid_token") {
-      throw new Error("Invalid Telegram bot token format.");
+      throw new TelegramBotSaveError("invalid_token", "Invalid Telegram bot token format.");
     }
     if (identity.error === "auth_rejected") {
-      throw new Error("Telegram rejected the bot token.");
+      throw new TelegramBotSaveError("auth_rejected", "Telegram rejected the bot token.");
     }
-    throw new Error("Could not verify the Telegram bot token.");
+    throw new TelegramBotSaveError("unreachable", "Could not verify the Telegram bot token.");
   }
 
   const encryptedToken = encryptConfig(trimmed);
 
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('telegram:bot-config', 0))`;
-    const existingBotIdRow = await tx.systemConfig.findUnique({
-      where: { key: "telegram_bot_id" },
+    const existingRows = await tx.systemConfig.findMany({
+      where: { key: { in: ["telegram_bot_id", "telegram_bot_username"] } },
     });
-    const existingBotId = existingBotIdRow?.value?.trim() || null;
+    const existingMap = Object.fromEntries(existingRows.map((r) => [r.key, r.value]));
+    const existingBotId = existingMap.telegram_bot_id?.trim() || null;
+    const existingBotUsername = existingMap.telegram_bot_username?.trim() || null;
+    const botChanged = !!existingBotId && existingBotId !== identity.botId;
+
+    if (botChanged && options?.requireConfirmOnReplace) {
+      throw new TelegramBotSaveError(
+        "replace_confirmation_required",
+        "Confirm replacing the existing Telegram bot before saving.",
+        { currentBotId: existingBotId, currentBotUsername: existingBotUsername }
+      );
+    }
+
     const now = new Date();
 
     const mismatchWhere = {
@@ -450,7 +527,6 @@ export async function saveTelegramBotToken(
       data: { revokedAt: now },
     });
 
-    const botChanged = !!existingBotId && existingBotId !== identity.botId;
     if (botChanged || revokedConnections.count > 0 || revokedBindings.count > 0) {
       await tx.notificationChallenge.updateMany({
         where: { channel: "telegram", usedAt: null },
@@ -497,7 +573,7 @@ export async function sendTelegramAdminTest(
     return { success: false, errorCode: "invalid_chat_id" };
   }
 
-  const map = await getSystemConfigMap();
+  const map = await safeGetFreshSystemConfigMap();
   const appriseConfig = await resolveAppriseConfig(map);
   if (appriseConfig.status !== "configured") {
     return { success: false, errorCode: "apprise_unconfigured" };

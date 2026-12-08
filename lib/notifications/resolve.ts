@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { getActiveTelegramBotId } from "@/lib/apprise/telegram";
+import { getActiveTelegramBotId, resolveFreshTelegramBotConfig } from "@/lib/apprise/telegram";
 import { resolveLocale, type Locale } from "@/i18n/config";
 import { eventFallbackLocales } from "@/i18n/event-locale";
 import {
@@ -55,7 +55,13 @@ export const recipientSelect = {
 export type RouteState = "ready" | "missing" | "paused" | "unverified";
 export type RouteStates = Record<
   Channel,
-  { state: RouteState; destination?: string; proved?: boolean }
+  {
+    state: RouteState;
+    destination?: string;
+    proved?: boolean;
+    botId?: string | null;
+    connectionGeneration?: number | null;
+  }
 >;
 
 type BindingRow = {
@@ -73,6 +79,7 @@ type ConnectionRow = {
   channel: string;
   destination: string;
   botId?: string | null;
+  generation?: number;
 };
 
 export function bindingUsable(
@@ -129,7 +136,7 @@ export function rsvpRouteStates(
       states[channel] = { state: "paused", destination };
       continue;
     }
-    const matchingConnection = connections.some(
+    const matchingConnectionRow = connections.find(
       (connection) =>
         connection.userId === row.userId &&
         connection.channel === channel &&
@@ -137,18 +144,32 @@ export function rsvpRouteStates(
         (channel !== "telegram" ||
           (!!activeTelegramBotId && connection.botId === activeTelegramBotId))
     );
-    const proved =
-      (!!binding && bindingUsable(binding, destination, activeTelegramBotId)) || matchingConnection;
+    const usableBinding =
+      binding && bindingUsable(binding, destination, activeTelegramBotId) ? binding : undefined;
+    const proved = !!usableBinding || !!matchingConnectionRow;
     if (channel === "telegram" && !proved) {
       states[channel] = { state: "paused", destination };
       continue;
     }
-    states[channel] = { state: "ready", destination, proved };
+    const botId =
+      channel === "telegram"
+        ? (usableBinding?.botId ?? matchingConnectionRow?.botId ?? null)
+        : null;
+    const connectionGeneration = usableBinding?.connectionId
+      ? (usableBinding.connection?.generation ?? usableBinding.connectionGeneration ?? null)
+      : (matchingConnectionRow?.generation ?? null);
+    states[channel] = {
+      state: "ready",
+      destination,
+      proved,
+      ...(botId != null ? { botId } : {}),
+      ...(connectionGeneration != null ? { connectionGeneration } : {}),
+    };
   }
   return states;
 }
 
-async function loadRecipientContext(rows: RecipientRow[]) {
+async function loadRecipientContext(rows: RecipientRow[], fresh = false) {
   const userIds = rows.flatMap((row) => (row.userId ? [row.userId] : []));
   const [settings, connections, bindings] = await Promise.all([
     db.notificationSettings.findMany({
@@ -169,7 +190,13 @@ async function loadRecipientContext(rows: RecipientRow[]) {
     rows.some((row) => row.contacts?.some((c) => c.channel === "telegram")) ||
     connections.some((c) => c.channel === "telegram") ||
     bindings.some((b) => b.channel === "telegram");
-  const activeTelegramBotId = needsTelegramBotId ? await getActiveTelegramBotId() : null;
+  const activeTelegramBotId = needsTelegramBotId
+    ? fresh
+      ? await resolveFreshTelegramBotConfig().then((cfg) =>
+          cfg.status === "configured" ? cfg.botId : null
+        )
+      : await getActiveTelegramBotId()
+    : null;
   return {
     byId: new Map(settings.map((row) => [row.id, row as Settings])),
     connections,
@@ -210,6 +237,81 @@ export function readyRoutes(states: RouteStates) {
   return { destinations, proved };
 }
 
+async function resolveRecipientEntries(
+  category: Category,
+  rows: RecipientRow[],
+  ceiling?: string[],
+  recheck = true,
+  // The responding guest's browser choice, used only below a saved account language.
+  browserLocale?: Locale | null,
+  fresh = false
+): Promise<{ recipient: NotificationRecipient; states: RouteStates }[]> {
+  const [context, fallbackLocale] = await Promise.all([
+    loadRecipientContext(rows, fresh),
+    eventFallbackLocales(rows.map((row) => row.eventId)),
+  ]);
+  return rows.map((row) => {
+    const { policy, states } = routeFor(category, row, context, ceiling);
+    return {
+      states,
+      recipient: {
+        id: row.id,
+        // Account language, then the responding browser's, then the event's, then the site's.
+        locale: resolveLocale(
+          row.user?.preferredLocale,
+          browserLocale ?? fallbackLocale(row.eventId)
+        ),
+        ...readyRoutes(states),
+        policy,
+        ...(recheck
+          ? {
+              canSend: async (
+                channel: string,
+                destination: string,
+                runtime?: { botId?: string }
+              ) => {
+                const freshRow = await db.rSVP.findUnique({
+                  where: { id: row.id },
+                  select: recipientSelect,
+                });
+                if (!freshRow) return false;
+                const [current] = await resolveRecipientEntries(
+                  category,
+                  [freshRow],
+                  ceiling,
+                  false,
+                  undefined,
+                  true
+                );
+                if (
+                  !current.recipient.policy.channels.includes(channel) ||
+                  current.recipient.destinations[channel] !== destination
+                ) {
+                  return false;
+                }
+                const initialState = states[channel as Channel];
+                const currentState = current.states[channel as Channel];
+                if (channel === "telegram") {
+                  const expectedBotId = initialState?.botId ?? null;
+                  const currentBotId = currentState?.botId ?? null;
+                  if (!expectedBotId || currentBotId !== expectedBotId) return false;
+                  if (runtime?.botId && runtime.botId !== expectedBotId) return false;
+                }
+                if (
+                  initialState?.connectionGeneration != null &&
+                  currentState?.connectionGeneration !== initialState.connectionGeneration
+                ) {
+                  return false;
+                }
+                return true;
+              },
+            }
+          : {}),
+      },
+    };
+  });
+}
+
 export async function resolveRecipients(
   category: Category,
   rows: RecipientRow[],
@@ -218,39 +320,8 @@ export async function resolveRecipients(
   // The responding guest's browser choice, used only below a saved account language.
   browserLocale?: Locale | null
 ): Promise<NotificationRecipient[]> {
-  const [context, fallbackLocale] = await Promise.all([
-    loadRecipientContext(rows),
-    eventFallbackLocales(rows.map((row) => row.eventId)),
-  ]);
-  return rows.map((row) => {
-    const { policy, states } = routeFor(category, row, context, ceiling);
-    return {
-      id: row.id,
-      // Account language, then the responding browser's, then the event's, then the site's.
-      locale: resolveLocale(
-        row.user?.preferredLocale,
-        browserLocale ?? fallbackLocale(row.eventId)
-      ),
-      ...readyRoutes(states),
-      policy,
-      ...(recheck
-        ? {
-            canSend: async (channel: string, destination: string) => {
-              const fresh = await db.rSVP.findUnique({
-                where: { id: row.id },
-                select: recipientSelect,
-              });
-              if (!fresh) return false;
-              const [current] = await resolveRecipients(category, [fresh], ceiling, false);
-              return (
-                current.policy.channels.includes(channel) &&
-                current.destinations[channel] === destination
-              );
-            },
-          }
-        : {}),
-    };
-  });
+  const entries = await resolveRecipientEntries(category, rows, ceiling, recheck, browserLocale);
+  return entries.map((entry) => entry.recipient);
 }
 
 /** The same resolution producers use, for showing a guest what would happen now. */
@@ -259,7 +330,12 @@ export async function describeRsvpRoutes(rsvpId: string, categories: readonly Ca
   if (!row) return null;
   const context = await loadRecipientContext([row]);
   return {
-    contacts: rsvpRouteStates(row, context.bindings, context.connections),
+    contacts: rsvpRouteStates(
+      row,
+      context.bindings,
+      context.connections,
+      context.activeTelegramBotId
+    ),
     routes: categories.map((category) => ({ category, ...routeFor(category, row, context) })),
   };
 }

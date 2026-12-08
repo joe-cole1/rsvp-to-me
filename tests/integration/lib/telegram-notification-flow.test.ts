@@ -48,6 +48,7 @@ import {
 } from "@/lib/notifications/manage";
 import { bindNotificationConnection } from "@/app/actions/notifications";
 import { notifyEventUpdate } from "@/lib/notifications/event-update";
+import { describeRsvpRoutes } from "@/lib/notifications/resolve";
 import { notifyHostAlert, notifyRsvp } from "@/lib/notifications/service";
 import { processReminders } from "@/lib/reminders";
 import { createGuestRsvp } from "@/lib/rsvp-service";
@@ -338,6 +339,13 @@ describe("Telegram end-to-end notification flow (real Postgres + Apprise capture
     });
     expect(tgContact?.destination).toBe(PRIVATE_CHAT_ID);
 
+    const described = await describeRsvpRoutes(rsvp.id, ["updates"]);
+    expect(described?.contacts.telegram).toMatchObject({
+      state: "ready",
+      destination: PRIVATE_CHAT_ID,
+      proved: true,
+    });
+
     // Consent toggle: confirm Telegram is offered and enabled, then toggle updates off/on
     const mgmt = await readManagement({ kind: "profile" });
     expect(mgmt.offered).toContain("telegram");
@@ -390,12 +398,16 @@ describe("Telegram end-to-end notification flow (real Postgres + Apprise capture
         recipientRouting: true,
       },
     });
+    const remBefore = captured.length;
     await processReminders();
     expect(
-      captured.some(
-        (c) =>
-          c.urls === `tgram://${BOT_A_TOKEN}/${PRIVATE_CHAT_ID}` && c.body.includes("Telegram Gala")
-      )
+      captured
+        .slice(remBefore)
+        .some(
+          (c) =>
+            c.urls === `tgram://${BOT_A_TOKEN}/${PRIVATE_CHAT_ID}` &&
+            c.body.includes("Telegram Gala")
+        )
     ).toBe(true);
 
     const confBefore = captured.length;
@@ -461,6 +473,7 @@ describe("Telegram end-to-end notification flow (real Postgres + Apprise capture
     // 6. Same-botId token rotation preserves enrollments & bindings and uses the rotated token
     const rot = await saveTelegramBotToken(BOT_A_ROTATED);
     expect(rot).toMatchObject({ status: "rotated", revokedConnections: 0, revokedBindings: 0 });
+    const diagSentAt = Date.now();
     const afterRotBefore = captured.length;
     await notifyEventUpdate(event.id, event.slug, "upd-rot", "Rotated bot token works");
     expect(captured.length).toBe(afterRotBefore + 1);
@@ -502,11 +515,11 @@ describe("Telegram end-to-end notification flow (real Postgres + Apprise capture
     expect(postReplaceSummary.accepted).toBe(0);
     expect(captured.length).toBe(blockedAfterReplace);
 
-    // 8. Verify DeliveryDiagnostic recorded Telegram/Apprise entries and survives non-UTC PostgreSQL TimeZone
+    // 8. Verify DeliveryDiagnostic recorded Telegram/Apprise entries and survives non-UTC PostgreSQL TimeZone on one connection
     await new Promise((r) => setTimeout(r, 100));
-    await db.$executeRaw`SET TIME ZONE 'Asia/Seoul'`;
-    try {
-      const diagHistory = await recentDeliveryDiagnostics("telegram");
+    await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL TIME ZONE 'Asia/Seoul'`;
+      const diagHistory = await recentDeliveryDiagnostics("telegram", tx);
       expect(diagHistory.available).toBe(true);
       if (diagHistory.available) {
         expect(diagHistory.entries.length).toBeGreaterThan(0);
@@ -515,9 +528,37 @@ describe("Telegram end-to-end notification flow (real Postgres + Apprise capture
           provider: "apprise",
           outcome: "accepted",
         });
+        expect(Math.abs(diagHistory.entries[0].at - diagSentAt)).toBeLessThan(15_000);
       }
-    } finally {
-      await db.$executeRaw`SET TIME ZONE 'UTC'`;
+    });
+  });
+
+  it("serializes concurrent verifyDestinationProof and saveTelegramBotToken replacement without deadlock", async () => {
+    const user = await db.user.create({
+      data: { email: "race@example.test", name: "Race", role: "GUEST" },
+    });
+    await saveTelegramBotToken(BOT_A_TOKEN);
+    mocks.sessionUser.mockResolvedValue({ id: user.id, role: "GUEST" });
+    const challenge = await requestDestinationProof(
+      { kind: "profile" },
+      { channel: "telegram", destination: PRIVATE_CHAT_ID }
+    );
+    const code = await latestChallengeCode({ userId: user.id });
+
+    const [verifyOutcome, replaceOutcome] = await Promise.allSettled([
+      verifyDestinationProof({ kind: "profile" }, { challengeId: challenge.challengeId, code }),
+      saveTelegramBotToken(BOT_B_TOKEN),
+    ]);
+
+    expect(replaceOutcome.status).toBe("fulfilled");
+    if (verifyOutcome.status === "rejected") {
+      expect(verifyOutcome.reason).toBeInstanceOf(Error);
+      expect((verifyOutcome.reason as Error).message).not.toMatch(/40P01|deadlock/i);
     }
+
+    const activeConn = await db.notificationConnection.findFirst({
+      where: { userId: user.id, channel: "telegram", revokedAt: null },
+    });
+    expect(activeConn).toBeNull();
   });
 });

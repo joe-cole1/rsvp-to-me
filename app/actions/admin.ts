@@ -611,8 +611,7 @@ export async function saveAppriseConfigAction(data: { url: string; auth: string 
   let credentialsCleared = false;
 
   if (finalUrl === "" || data.auth === "" || (urlChanged && keepExistingAuth)) {
-    credentialsCleared =
-      urlChanged && keepExistingAuth && (!!existingAuth?.value || envAuthDropped);
+    credentialsCleared = urlChanged && (!!existingAuth?.value || envAuthDropped);
     await db.$transaction([
       db.systemConfig.upsert({
         where: { key: "apprise_api_url" },
@@ -709,20 +708,32 @@ export async function checkAppriseHealthAction() {
   };
 }
 
-export async function saveTelegramBotAction(token: string) {
+export async function saveTelegramBotAction(token: string, options?: { confirmReplace?: boolean }) {
   await assertAdmin();
   if (token === "••••••••") {
     return { success: true as const, status: "unchanged" as const };
   }
-  const { saveTelegramBotToken } = await import("@/lib/apprise/telegram");
+  const { saveTelegramBotToken, TelegramBotSaveError } = await import("@/lib/apprise/telegram");
   try {
-    const result = await saveTelegramBotToken(token);
+    const result = await saveTelegramBotToken(token, {
+      requireConfirmOnReplace: !options?.confirmReplace,
+    });
     revalidatePath("/admin");
     return { success: true as const, ...result };
   } catch (err) {
+    if (err instanceof TelegramBotSaveError) {
+      return {
+        success: false as const,
+        errorCode: err.code,
+        ...(err.currentBotId ? { currentBotId: err.currentBotId } : {}),
+        ...(err.currentBotUsername !== undefined
+          ? { currentBotUsername: err.currentBotUsername }
+          : {}),
+      };
+    }
     return {
       success: false as const,
-      error: err instanceof Error ? err.message : "Could not save Telegram bot token.",
+      errorCode: "save_failed" as const,
     };
   }
 }

@@ -15,6 +15,7 @@ const state = vi.hoisted(() => {
 
 vi.mock("@/lib/config", () => ({
   getSystemConfigMap: async () => Object.fromEntries(state.config.entries()),
+  getFreshSystemConfigMap: async () => Object.fromEntries(state.config.entries()),
 }));
 
 vi.mock("@/lib/delivery-diagnostics", () => ({
@@ -27,6 +28,12 @@ vi.mock("@/lib/db", () => {
     $transaction: async <T>(fn: (tx: Record<string, unknown>) => Promise<T>) =>
       fn(db as unknown as Record<string, unknown>),
     systemConfig: {
+      findMany: async ({ where }: { where?: { key?: { in?: string[] } } } = {}) => {
+        const keys = where?.key?.in ?? [...state.config.keys()];
+        return keys
+          .filter((key) => state.config.has(key))
+          .map((key) => ({ key, value: state.config.get(key)! }));
+      },
       findUnique: async ({ where }: { where: { key: string } }) =>
         state.config.has(where.key)
           ? { key: where.key, value: state.config.get(where.key)! }
@@ -64,6 +71,7 @@ import {
   resolveTelegramBotConfig,
   saveTelegramBotToken,
   sendTelegramAdminTest,
+  TelegramBotSaveError,
   verifyTelegramPrivateChat,
 } from "@/lib/apprise/telegram";
 
@@ -140,6 +148,9 @@ describe("lib/apprise/telegram", () => {
         )
       )
       .mockResolvedValueOnce(
+        Response.json({ ok: true, result: { id: 555666777, type: "private" } }, { status: 500 })
+      )
+      .mockResolvedValueOnce(
         Response.json({ ok: true, result: { id: 555666777, type: "private" } })
       );
 
@@ -150,6 +161,10 @@ describe("lib/apprise/telegram", () => {
     expect(await verifyTelegramPrivateChat(TOKEN_A, "555666777")).toEqual({
       ok: false,
       reason: "chat_not_started",
+    });
+    expect(await verifyTelegramPrivateChat(TOKEN_A, "555666777")).toEqual({
+      ok: false,
+      reason: "unreachable",
     });
     expect(await verifyTelegramPrivateChat(TOKEN_A, " 555666777 ")).toEqual({
       ok: true,
@@ -169,6 +184,12 @@ describe("lib/apprise/telegram", () => {
         Response.json({
           ok: true,
           result: { id: 123456789, is_bot: true, username: "rsvp_bot_a_renamed" },
+        })
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          ok: true,
+          result: { id: 987654321, is_bot: true, username: "rsvp_bot_b" },
         })
       )
       .mockResolvedValueOnce(
@@ -203,6 +224,18 @@ describe("lib/apprise/telegram", () => {
     });
     expect(decryptConfigStrict(state.config.get("telegram_bot_token")!)).toBe(TOKEN_A_ROTATED);
     expect(state.mockChallengeUpdateMany).not.toHaveBeenCalled();
+
+    // 2b. requireConfirmOnReplace rejects different-botId replacement before mutating
+    await expect(
+      saveTelegramBotToken(TOKEN_B, { requireConfirmOnReplace: true })
+    ).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof TelegramBotSaveError &&
+        err.code === "replace_confirmation_required" &&
+        err.currentBotId === "123456789" &&
+        err.currentBotUsername === "rsvp_bot_a_renamed"
+    );
+    expect(state.config.get("telegram_bot_id")).toBe("123456789");
 
     // 3. Different-botId replacement revokes connections (incrementing generation), bindings, and open challenges
     state.mockConnectionUpdateMany.mockResolvedValueOnce({ count: 3 });

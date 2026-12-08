@@ -135,13 +135,14 @@ interface RawDiagnosticRow {
 }
 
 export async function recentDeliveryDiagnostics(
-  channel?: DeliveryDiagnosticChannel
+  channel?: DeliveryDiagnosticChannel,
+  client: Pick<typeof db, "$queryRaw"> = db
 ): Promise<{ available: true; entries: DeliveryDiagnostic[] } | { available: false }> {
   try {
     // @prisma/adapter-pg rewrites TIMESTAMPTZ offsets to +00:00, so project
     // `at` to UTC in SQL (`AT TIME ZONE 'UTC'`) for non-UTC session zones.
     const rows = channel
-      ? await db.$queryRaw<RawDiagnosticRow[]>`
+      ? await client.$queryRaw<RawDiagnosticRow[]>`
           SELECT id, (at AT TIME ZONE 'UTC') AS at, "elapsedMs", channel, provider, category, outcome, reason
           FROM "DeliveryDiagnostic"
           WHERE at > CURRENT_TIMESTAMP - INTERVAL '24 hours'
@@ -149,7 +150,7 @@ export async function recentDeliveryDiagnostics(
           ORDER BY at DESC, id DESC
           LIMIT ${LIMIT}
         `
-      : await db.$queryRaw<RawDiagnosticRow[]>`
+      : await client.$queryRaw<RawDiagnosticRow[]>`
           SELECT id, (at AT TIME ZONE 'UTC') AS at, "elapsedMs", channel, provider, category, outcome, reason
           FROM "DeliveryDiagnostic"
           WHERE at > CURRENT_TIMESTAMP - INTERVAL '24 hours'

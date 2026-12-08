@@ -23,6 +23,19 @@ type HealthResult = Awaited<ReturnType<typeof checkAppriseHealthAction>>;
 
 const DIAGNOSTIC_COLUMNS = ["time", "provider", "category", "outcome", "duration"] as const;
 
+type BotErrorTranslationKey =
+  | "botErrors.invalid_token"
+  | "botErrors.auth_rejected"
+  | "botErrors.unreachable"
+  | "botErrors.save_failed";
+
+function botErrorKey(code: string): BotErrorTranslationKey {
+  if (code === "invalid_token" || code === "auth_rejected" || code === "unreachable") {
+    return `botErrors.${code}`;
+  }
+  return "botErrors.save_failed";
+}
+
 export function NotificationsTab({
   config,
   onConfigChange,
@@ -49,8 +62,8 @@ export function NotificationsTab({
   const [savingApprise, startSavingApprise] = useTransition();
   const [checkingHealth, startCheckingHealth] = useTransition();
 
-  // Telegram bot state
-  const [telegramEnabled, setTelegramEnabled] = useState(config.telegram_enabled === "true");
+  // Telegram bot state (absent setting defaults to enabled, matching server behavior)
+  const [telegramEnabled, setTelegramEnabled] = useState(config.telegram_enabled !== "false");
   const [toggleStatus, setToggleStatus] = useState<{
     tone: "success" | "error";
     message: string;
@@ -160,6 +173,44 @@ export function NotificationsTab({
     });
   };
 
+  const applySavedBotResult = (
+    res: Extract<Awaited<ReturnType<typeof saveTelegramBotAction>>, { success: true }>
+  ) => {
+    if (res.status === "unchanged") return;
+
+    const nextId = res.botId ?? "";
+    const nextUsername = res.botUsername ?? "";
+    setBotId(nextId);
+    setBotUsername(nextUsername);
+    setBotToken(nextId ? "••••••••" : "");
+    onConfigChange({
+      telegram_bot_token: nextId ? "••••••••" : "",
+      telegram_bot_id: nextId,
+      telegram_bot_username: nextUsername,
+    });
+
+    if (res.status === "replaced") {
+      setBotStatus({
+        tone: "success",
+        message: t("botReplaced", {
+          username: nextUsername,
+          connections: res.revokedConnections,
+          bindings: res.revokedBindings,
+        }),
+      });
+    } else if (res.status === "rotated") {
+      setBotStatus({
+        tone: "success",
+        message: t("botRotated", { username: nextUsername }),
+      });
+    } else {
+      setBotStatus({
+        tone: "success",
+        message: t("botConfigured", { username: nextUsername }),
+      });
+    }
+  };
+
   const handleSaveBotToken = async (e: React.FormEvent) => {
     e.preventDefault();
     setBotStatus(null);
@@ -174,54 +225,43 @@ export function NotificationsTab({
     }
 
     const candidateBotId = trimmed.split(":")[0];
+    let confirmReplace = false;
     if (botId && candidateBotId && candidateBotId !== botId) {
-      const ok = await confirm({
+      confirmReplace = await confirm({
         title: t("replaceBotTitle"),
         message: t("replaceBotMessage"),
         confirmLabel: t("replaceBotConfirm"),
       });
-      if (!ok) return;
+      if (!confirmReplace) return;
     }
 
     startSavingBot(async () => {
-      const res = await saveTelegramBotAction(trimmed);
+      const res = await saveTelegramBotAction(
+        trimmed,
+        confirmReplace ? { confirmReplace: true } : undefined
+      );
       if (!res.success) {
-        setBotStatus({ tone: "error", message: res.error });
+        if (res.errorCode === "replace_confirmation_required") {
+          if (res.currentBotId) setBotId(res.currentBotId);
+          if (res.currentBotUsername !== undefined) setBotUsername(res.currentBotUsername ?? "");
+          const confirmed = await confirm({
+            title: t("replaceBotTitle"),
+            message: t("replaceBotMessage"),
+            confirmLabel: t("replaceBotConfirm"),
+          });
+          if (!confirmed) return;
+          const retry = await saveTelegramBotAction(trimmed, { confirmReplace: true });
+          if (!retry.success) {
+            setBotStatus({ tone: "error", message: t(botErrorKey(retry.errorCode)) });
+            return;
+          }
+          applySavedBotResult(retry);
+          return;
+        }
+        setBotStatus({ tone: "error", message: t(botErrorKey(res.errorCode)) });
         return;
       }
-      if (res.status === "unchanged") return;
-
-      const nextId = res.botId ?? "";
-      const nextUsername = res.botUsername ?? "";
-      setBotId(nextId);
-      setBotUsername(nextUsername);
-      setBotToken(nextId ? "••••••••" : "");
-      onConfigChange({
-        telegram_bot_token: nextId ? "••••••••" : "",
-        telegram_bot_id: nextId,
-        telegram_bot_username: nextUsername,
-      });
-
-      if (res.status === "replaced") {
-        setBotStatus({
-          tone: "success",
-          message: t("botReplaced", {
-            username: nextUsername,
-            connections: res.revokedConnections,
-            bindings: res.revokedBindings,
-          }),
-        });
-      } else if (res.status === "rotated") {
-        setBotStatus({
-          tone: "success",
-          message: t("botRotated", { username: nextUsername }),
-        });
-      } else {
-        setBotStatus({
-          tone: "success",
-          message: t("botConfigured", { username: nextUsername }),
-        });
-      }
+      applySavedBotResult(res);
     });
   };
 
@@ -237,7 +277,7 @@ export function NotificationsTab({
     startSavingBot(async () => {
       const res = await saveTelegramBotAction("");
       if (!res.success) {
-        setBotStatus({ tone: "error", message: res.error });
+        setBotStatus({ tone: "error", message: t(botErrorKey(res.errorCode)) });
         return;
       }
       setBotId("");
