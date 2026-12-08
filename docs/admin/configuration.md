@@ -657,7 +657,15 @@ An optional, digest-pinned `caronc/apprise` API sidecar can be enabled with Dock
 - **Default**: _(none)_ (e.g. `http://apprise:8000` when using the Compose `apprise` profile)
 - **Type**: URL string
 
-**Transport policy:** External Apprise URLs must use `https://`. Plaintext `http://` is accepted only when the literal hostname (without DNS lookup) is loopback (`localhost`, `127.0.0.0/8`, `::1`), RFC 1918 / IPv6 ULA (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), or a single-label Compose service name such as `apprise`.
+**Transport policy:** External Apprise URLs must use `https://`. Plaintext `http://` is accepted only when the literal hostname (without DNS lookup) is loopback (`localhost`, `127.0.0.0/8`, `::1`), RFC 1918 / IPv6 ULA (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), the built-in `apprise` Compose service name, or a single-label hostname explicitly listed in `APPRISE_TRUSTED_PLAINTEXT_HOSTS`.
+
+### APPRISE_TRUSTED_PLAINTEXT_HOSTS
+
+- **Required**: No
+- **Default**: _(none)_
+- **Type**: Comma-separated single-label hostname list (e.g. `apprise-sidecar`)
+
+**What it does:** Allows additional single-label internal hostnames to use plaintext `http://` in `APPRISE_API_URL` / `apprise_api_url`. Multi-label domains are ignored.
 
 ### APPRISE_API_AUTH
 
@@ -665,12 +673,13 @@ An optional, digest-pinned `caronc/apprise` API sidecar can be enabled with Dock
 - **Default**: _(none)_
 - **Type**: `"username:password"` string (encrypted at rest with AES-256-GCM v2 when saved in the database)
 
-**What it does:** Optional HTTP Basic Auth credentials sent by the app to the Apprise sidecar. Pair with `APPRISE_AUTH_REQUIRED="yes"`, `APPRISE_USER`, and `APPRISE_PASSWORD` on the `apprise` container if you enable sidecar authentication.
+**What it does:** Optional HTTP Basic Auth credentials sent by the app to the Apprise sidecar. Pair with `APPRISE_AUTH_REQUIRED="yes"`, a non-empty `APPRISE_USER`, and `APPRISE_PASSWORD` on the `apprise` container if you enable sidecar authentication. Credentials are bound to the normalized active URL: changing `apprise_api_url` in the database atomically clears stored `apprise_api_auth`, and environment `APPRISE_API_AUTH` is attached only when the active URL matches `APPRISE_API_URL`.
 
 ### Sidecar Hardening & Webhook Overrides
 
 - **`APPRISE_WORKER_COUNT`**: Sidecar worker threads (default `1`).
-- **`APPRISE_AUTH_REQUIRED`**, **`APPRISE_USER`**, **`APPRISE_PASSWORD`**: Optional HTTP Basic Auth enforcement on the sidecar container (default `APPRISE_AUTH_REQUIRED="no"`).
+- **`LOG_LEVEL=ERROR` (pinned)**: Hardcoded on the `apprise` container so warning-level plugin logs are suppressed and never expose rejected credentials.
+- **`APPRISE_AUTH_REQUIRED`**, **`APPRISE_USER`**, **`APPRISE_PASSWORD`**: Optional HTTP Basic Auth enforcement on the sidecar container (default `APPRISE_AUTH_REQUIRED="no"`). Both `APPRISE_USER` (non-empty) and `APPRISE_PASSWORD` are required when `APPRISE_AUTH_REQUIRED="yes"` (or any truthy value such as `true` or `1`).
 - **`APPRISE_DENY_SERVICES`**: Defaults to `dbus,gnome,kde,macosx,windows,syslog,growl,lametric,xbmc,kodi,enigma2,json,xml,form`, blocking local desktop schemes and generic HTTP webhook schemes (`json://`, `xml://`, `form://`) by default. Operators who explicitly want Admin generic webhooks can override `APPRISE_DENY_SERVICES` in `.env` and recreate the `apprise` container.
 
 ---
@@ -743,42 +752,43 @@ a backup tool you already run. See
 
 ## Quick Reference Table
 
-| Variable                       | Required        | Default             | Description                                                                                                     |
-| ------------------------------ | --------------- | ------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                 | Yes             | _(none)_            | PostgreSQL 18 connection URL (e.g. `postgresql://user:pass@host:5432/db`).                                      |
-| `BACKUP_SCHEDULE`              | No              | `disabled`          | Cron expression (e.g. `0 0 * * *`) to schedule automated database backups.                                      |
-| `BACKUP_KEEP_COUNT`            | No              | `7`                 | Maximum number of backup files to retain before rotating.                                                       |
-| `SESSION_SECRET`               | Yes             | _(none)_            | Random string (32+ chars) for signing session cookies.                                                          |
-| `TRUSTED_IP_HEADER`            | No              | _(none)_            | Trusted proxy header for client IP (e.g. CF-Connecting-IP). Unset = headers not trusted; set it behind a proxy. |
-| `TURNSTILE_SITE_KEY`           | No              | _(none)_            | Public key for a Cloudflare Turnstile Managed widget; set with the secret key to enable protection.             |
-| `TURNSTILE_SECRET_KEY`         | No              | _(none)_            | Server-only Turnstile verification key; set with the site key and never expose it publicly.                     |
-| `HEALTH_CHECK_TOKEN`           | No              | _(none)_            | Token for the `x-health-token` header that unlocks the detailed `/api/health` body (migration state).           |
-| `ENCRYPTION_KEY`               | No              | _(falls back)_      | Encryption key for database-stored credentials.                                                                 |
-| `NEXT_PUBLIC_APP_URL`          | Yes             | _(none)_            | Base URL for accessing the application.                                                                         |
-| `INITIAL_ADMIN_EMAIL`          | No              | _(none)_            | Email promoted after verified LOGIN link/code use if no other admins exist.                                     |
-| `OPEN_REGISTRATION`            | No              | `"false"`           | If `"true"`, allows host signups without invite codes.                                                          |
-| `HOST_INVITE_CODE`             | Retired         | Ignored             | Manage database invite codes through the Admin Panel.                                                           |
-| `SEED_TEST_DATA`               | No              | `"false"`           | If `"true"`, seeds mock test events on first run.                                                               |
-| `LOG_LEVEL`                    | No              | `"info"`            | Logging verbosity (`debug`, `info`, `warn`, `error`).                                                           |
-| `EMAIL_FROM`                   | No              | _(noreply address)_ | From header display name and email address.                                                                     |
-| `SMTP_HOST`                    | Yes (if SMTP)   | _(none)_            | Outgoing SMTP mail server hostname.                                                                             |
-| `SMTP_PORT`                    | No              | `"587"`             | Outgoing SMTP mail server port.                                                                                 |
-| `SMTP_SECURE`                  | No              | `"false"`           | Set `"true"` for port 465, `"false"` for port 587.                                                              |
-| `SMTP_USER`                    | Yes (if SMTP)   | _(none)_            | Outgoing SMTP username.                                                                                         |
-| `SMTP_PASS`                    | Yes (if SMTP)   | _(none)_            | Outgoing SMTP password or App Password.                                                                         |
-| `CLOUDFLARE_WORKER_EMAIL_URL`  | Yes (if Worker) | _(none)_            | HTTPS URL of your deployed Cloudflare Worker.                                                                   |
-| `CLOUDFLARE_WORKER_API_SECRET` | Yes (if Worker) | _(none)_            | Shared secret token to authorize Worker requests.                                                               |
-| `CLOUDFLARE_ACCOUNT_ID`        | Yes (if CF API) | _(none)_            | Cloudflare Account ID.                                                                                          |
-| `CLOUDFLARE_API_TOKEN`         | Yes (if CF API) | _(none)_            | Cloudflare API Token with Email Sending permissions.                                                            |
-| `INBOUND_FORWARD_TO`           | No              | _(none)_            | Fallback catch-all email address for direct replies.                                                            |
-| `TWILIO_ACCOUNT_SID`           | Yes (if SMS)    | _(none)_            | Twilio Account identifier.                                                                                      |
-| `TWILIO_AUTH_TOKEN`            | Yes (if SMS)    | _(none)_            | Twilio API authentication token.                                                                                |
-| `TWILIO_PHONE_NUMBER`          | Yes (if SMS)    | _(none)_            | Twilio phone number in E.164 format.                                                                            |
-| `APPRISE_API_URL`              | No              | _(none)_            | Apprise sidecar base URL (e.g. `http://apprise:8000`; external hosts require `https://`).                       |
-| `APPRISE_API_AUTH`             | No              | _(none)_            | Optional `"username:password"` Basic Auth credential for the Apprise sidecar.                                   |
-| `APPRISE_WORKER_COUNT`         | No              | `"1"`               | Worker count for the optional `apprise` sidecar container.                                                      |
-| `APPRISE_AUTH_REQUIRED`        | No              | `"no"`              | Set `"yes"` with `APPRISE_USER`/`APPRISE_PASSWORD` to require Basic Auth on the sidecar.                        |
-| `APPRISE_DENY_SERVICES`        | No              | _(hardened list)_   | Comma-separated Apprise schemes denied by the sidecar; override in `.env` to permit `json`/`xml`/`form`.        |
+| Variable                          | Required        | Default             | Description                                                                                                     |
+| --------------------------------- | --------------- | ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                    | Yes             | _(none)_            | PostgreSQL 18 connection URL (e.g. `postgresql://user:pass@host:5432/db`).                                      |
+| `BACKUP_SCHEDULE`                 | No              | `disabled`          | Cron expression (e.g. `0 0 * * *`) to schedule automated database backups.                                      |
+| `BACKUP_KEEP_COUNT`               | No              | `7`                 | Maximum number of backup files to retain before rotating.                                                       |
+| `SESSION_SECRET`                  | Yes             | _(none)_            | Random string (32+ chars) for signing session cookies.                                                          |
+| `TRUSTED_IP_HEADER`               | No              | _(none)_            | Trusted proxy header for client IP (e.g. CF-Connecting-IP). Unset = headers not trusted; set it behind a proxy. |
+| `TURNSTILE_SITE_KEY`              | No              | _(none)_            | Public key for a Cloudflare Turnstile Managed widget; set with the secret key to enable protection.             |
+| `TURNSTILE_SECRET_KEY`            | No              | _(none)_            | Server-only Turnstile verification key; set with the site key and never expose it publicly.                     |
+| `HEALTH_CHECK_TOKEN`              | No              | _(none)_            | Token for the `x-health-token` header that unlocks the detailed `/api/health` body (migration state).           |
+| `ENCRYPTION_KEY`                  | No              | _(falls back)_      | Encryption key for database-stored credentials.                                                                 |
+| `NEXT_PUBLIC_APP_URL`             | Yes             | _(none)_            | Base URL for accessing the application.                                                                         |
+| `INITIAL_ADMIN_EMAIL`             | No              | _(none)_            | Email promoted after verified LOGIN link/code use if no other admins exist.                                     |
+| `OPEN_REGISTRATION`               | No              | `"false"`           | If `"true"`, allows host signups without invite codes.                                                          |
+| `HOST_INVITE_CODE`                | Retired         | Ignored             | Manage database invite codes through the Admin Panel.                                                           |
+| `SEED_TEST_DATA`                  | No              | `"false"`           | If `"true"`, seeds mock test events on first run.                                                               |
+| `LOG_LEVEL`                       | No              | `"info"`            | Logging verbosity (`debug`, `info`, `warn`, `error`).                                                           |
+| `EMAIL_FROM`                      | No              | _(noreply address)_ | From header display name and email address.                                                                     |
+| `SMTP_HOST`                       | Yes (if SMTP)   | _(none)_            | Outgoing SMTP mail server hostname.                                                                             |
+| `SMTP_PORT`                       | No              | `"587"`             | Outgoing SMTP mail server port.                                                                                 |
+| `SMTP_SECURE`                     | No              | `"false"`           | Set `"true"` for port 465, `"false"` for port 587.                                                              |
+| `SMTP_USER`                       | Yes (if SMTP)   | _(none)_            | Outgoing SMTP username.                                                                                         |
+| `SMTP_PASS`                       | Yes (if SMTP)   | _(none)_            | Outgoing SMTP password or App Password.                                                                         |
+| `CLOUDFLARE_WORKER_EMAIL_URL`     | Yes (if Worker) | _(none)_            | HTTPS URL of your deployed Cloudflare Worker.                                                                   |
+| `CLOUDFLARE_WORKER_API_SECRET`    | Yes (if Worker) | _(none)_            | Shared secret token to authorize Worker requests.                                                               |
+| `CLOUDFLARE_ACCOUNT_ID`           | Yes (if CF API) | _(none)_            | Cloudflare Account ID.                                                                                          |
+| `CLOUDFLARE_API_TOKEN`            | Yes (if CF API) | _(none)_            | Cloudflare API Token with Email Sending permissions.                                                            |
+| `INBOUND_FORWARD_TO`              | No              | _(none)_            | Fallback catch-all email address for direct replies.                                                            |
+| `TWILIO_ACCOUNT_SID`              | Yes (if SMS)    | _(none)_            | Twilio Account identifier.                                                                                      |
+| `TWILIO_AUTH_TOKEN`               | Yes (if SMS)    | _(none)_            | Twilio API authentication token.                                                                                |
+| `TWILIO_PHONE_NUMBER`             | Yes (if SMS)    | _(none)_            | Twilio phone number in E.164 format.                                                                            |
+| `APPRISE_API_URL`                 | No              | _(none)_            | Apprise sidecar base URL (e.g. `http://apprise:8000`; external hosts require `https://`).                       |
+| `APPRISE_TRUSTED_PLAINTEXT_HOSTS` | No              | _(none)_            | Comma-separated single-label Compose hostnames permitted to use plaintext `http://`.                            |
+| `APPRISE_API_AUTH`                | No              | _(none)_            | Optional `"username:password"` Basic Auth credential for the Apprise sidecar (paired to env URL).               |
+| `APPRISE_WORKER_COUNT`            | No              | `"1"`               | Worker count for the optional `apprise` sidecar container.                                                      |
+| `APPRISE_AUTH_REQUIRED`           | No              | `"no"`              | Set `"yes"` with non-empty `APPRISE_USER` and `APPRISE_PASSWORD` to require Basic Auth on the sidecar.          |
+| `APPRISE_DENY_SERVICES`           | No              | _(hardened list)_   | Comma-separated Apprise schemes denied by the sidecar; override in `.env` to permit `json`/`xml`/`form`.        |
 
 ## Upload storage and cleanup
 

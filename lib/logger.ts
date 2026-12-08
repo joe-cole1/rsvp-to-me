@@ -9,32 +9,44 @@ const LOG_LEVELS: Record<LogLevel, number> = {
 
 const CURRENT_LEVEL: LogLevel = (process.env.LOG_LEVEL as LogLevel) || "info";
 
+const KEYS_TO_MASK = new Set([
+  "email",
+  "phone",
+  "token",
+  "password",
+  "smtppass",
+  "cfworkersecret",
+  "cfapitoken",
+  "appriseapiauth",
+  "appriseauth",
+  "telegrambottoken",
+  "authorization",
+  "authheader",
+  "url",
+  "urls",
+  "to",
+  "body",
+  "bottoken",
+  "webhooktoken",
+  "accesstoken",
+  "apitoken",
+  "userkey",
+  "secret",
+  "apikey",
+  "webhookurl",
+  "refreshtoken",
+]);
+
 function maskPII(obj: unknown): unknown {
   if (!obj || typeof obj !== "object") return obj;
   // Arrays (such as stack frames) stay arrays instead of becoming index-keyed objects.
   if (Array.isArray(obj)) return obj.map(maskPII);
 
   const masked = { ...(obj as Record<string, unknown>) };
-  const keysToMask = [
-    "email",
-    "phone",
-    "token",
-    "password",
-    "smtpPass",
-    "cfWorkerSecret",
-    "cfApiToken",
-    "appriseApiAuth",
-    "appriseAuth",
-    "telegramBotToken",
-    "authorization",
-    "urls",
-    "to",
-    "body",
-  ];
 
   for (const key of Object.keys(masked)) {
     const val = masked[key];
-    if (keysToMask.includes(key)) {
+    if (KEYS_TO_MASK.has(key.toLowerCase())) {
       masked[key] = "••••••••";
     } else if (val && typeof val === "object") {
       masked[key] = maskPII(val);

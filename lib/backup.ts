@@ -6,7 +6,11 @@ import { db } from "./db";
 import { listPreMigrationBackups } from "../scripts/pre-migration-backups.cjs";
 
 const execFileAsync = promisify(execFile);
-const BACKUPS_DIR = path.join(process.cwd(), "data", "backups");
+export const BACKUP_TIMEOUT_MS = 540_000;
+
+function getBackupsDir(): string {
+  return path.join(process.cwd(), "data", "backups");
+}
 
 export interface BackupFile {
   filename: string;
@@ -31,17 +35,18 @@ export async function getBackupKeepCount(): Promise<number> {
 }
 
 export async function listBackups(): Promise<BackupFile[]> {
-  if (!fs.existsSync(BACKUPS_DIR)) {
+  const backupsDir = getBackupsDir();
+  if (!fs.existsSync(backupsDir)) {
     return [];
   }
 
   try {
-    const files = fs.readdirSync(BACKUPS_DIR);
+    const files = fs.readdirSync(backupsDir);
     const backups: BackupFile[] = [];
 
     for (const file of files) {
       if (file.startsWith("backup_") && file.endsWith(".sql")) {
-        const filePath = path.join(BACKUPS_DIR, file);
+        const filePath = path.join(backupsDir, file);
         const stats = fs.statSync(filePath);
         backups.push({
           filename: file,
@@ -68,14 +73,15 @@ export async function listBackups(): Promise<BackupFile[]> {
 }
 
 export async function runBackup(): Promise<string> {
-  if (!fs.existsSync(BACKUPS_DIR)) {
-    fs.mkdirSync(BACKUPS_DIR, { recursive: true });
+  const backupsDir = getBackupsDir();
+  if (!fs.existsSync(backupsDir)) {
+    fs.mkdirSync(backupsDir, { recursive: true });
   }
 
   const url = (process.env.DATABASE_URL ?? "").trim();
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
   const filename = `backup_${timestamp}.sql`;
-  const outputPath = path.join(BACKUPS_DIR, filename);
+  const outputPath = path.join(backupsDir, filename);
 
   console.log("[backup] Starting PostgreSQL backup to %s...", filename);
 
@@ -96,7 +102,11 @@ export async function runBackup(): Promise<string> {
     await execFileAsync(
       "pg_dump",
       ["-h", host, "-p", port, "-U", username, "-f", outputPath, database],
-      { env: { ...process.env, PGPASSWORD: password } }
+      {
+        env: { ...process.env, PGPASSWORD: password },
+        timeout: BACKUP_TIMEOUT_MS,
+        killSignal: "SIGKILL",
+      }
     );
     console.log(`[backup] PostgreSQL backup successful: ${filename}`);
   } catch (err) {
@@ -127,9 +137,10 @@ async function rotateBackups(): Promise<void> {
   const list = (await listBackups()).filter((backup) => !backup.kind);
   if (list.length <= keepCount) return;
 
+  const backupsDir = getBackupsDir();
   const toDelete = list.slice(keepCount);
   for (const item of toDelete) {
-    const filePath = path.join(BACKUPS_DIR, item.filename);
+    const filePath = path.join(backupsDir, item.filename);
     try {
       if (fs.existsSync(filePath)) {
         fs.unlinkSync(filePath);
@@ -144,7 +155,7 @@ async function rotateBackups(): Promise<void> {
 export async function deleteBackup(filename: string): Promise<boolean> {
   if (filename !== path.basename(filename) || filename.startsWith("pre-migration")) return false;
   const safeFilename = path.basename(filename);
-  const filePath = path.join(BACKUPS_DIR, safeFilename);
+  const filePath = path.join(getBackupsDir(), safeFilename);
 
   try {
     if (fs.existsSync(filePath)) {

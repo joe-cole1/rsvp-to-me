@@ -20,6 +20,7 @@ const {
   mockHostInviteCodeDelete,
   mockHostInviteCodeFindUnique,
   mockSystemConfigFindMany,
+  mockSystemConfigFindUnique,
   mockSystemConfigUpsert,
   mockSystemConfigDeleteMany,
   mockGetSession,
@@ -61,6 +62,7 @@ const {
   mockHostInviteCodeDelete: vi.fn(),
   mockHostInviteCodeFindUnique: vi.fn(),
   mockSystemConfigFindMany: vi.fn(),
+  mockSystemConfigFindUnique: vi.fn(),
   mockSystemConfigUpsert: vi.fn(),
   mockSystemConfigDeleteMany: vi.fn(),
   mockGetSession: vi.fn(),
@@ -141,7 +143,7 @@ vi.mock("@/lib/db", () => ({
       findMany: mockSystemConfigFindMany,
       upsert: mockSystemConfigUpsert,
       deleteMany: mockSystemConfigDeleteMany,
-      findUnique: vi.fn(),
+      findUnique: mockSystemConfigFindUnique,
     },
     themePreset: {
       findMany: mockThemePresetFindMany,
@@ -459,28 +461,83 @@ describe("app/actions/admin.ts", () => {
       expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
     });
 
-    it("validates apprise_api_url and encrypts Track A Apprise/Telegram secrets", async () => {
+    it("validates apprise_api_url, binds apprise_api_auth to the normalized URL, and encrypts Track A secrets", async () => {
       mockSystemConfigUpsert.mockClear();
+      mockSystemConfigDeleteMany.mockClear();
+      mockSystemConfigFindUnique.mockResolvedValue(null);
+      delete process.env.APPRISE_API_URL;
+
       await expect(
         updateSystemConfig("apprise_api_url", "http://public.example.com")
       ).rejects.toThrow("https://");
       await expect(updateSystemConfig("apprise_api_auth", "missing-colon")).rejects.toThrow(
         "username:password"
       );
+      await expect(updateSystemConfig("apprise_api_auth", "user:secret")).rejects.toThrow(
+        "Configure a valid Apprise API URL"
+      );
+      await expect(updateSystemConfig("telegram_bot_token", "invalid-token")).rejects.toThrow(
+        "Invalid Telegram bot token format."
+      );
       expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
 
+      // Changing apprise_api_url atomically clears stored apprise_api_auth + apprise_api_auth_url.
       await updateSystemConfig("apprise_api_url", "http://apprise:8000/");
       expect(mockSystemConfigUpsert).toHaveBeenCalledWith({
         where: { key: "apprise_api_url" },
         update: { value: "http://apprise:8000" },
         create: { key: "apprise_api_url", value: "http://apprise:8000" },
       });
+      expect(mockSystemConfigDeleteMany).toHaveBeenCalledWith({
+        where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
+      });
 
+      // Re-saving the same normalized URL preserves stored auth.
+      mockSystemConfigUpsert.mockClear();
+      mockSystemConfigDeleteMany.mockClear();
+      mockSystemConfigFindUnique.mockResolvedValue({
+        key: "apprise_api_url",
+        value: "http://apprise:8000",
+      });
+      await updateSystemConfig("apprise_api_url", "http://apprise:8000/");
+      expect(mockSystemConfigDeleteMany).not.toHaveBeenCalled();
+
+      // Saving apprise_api_auth binds apprise_api_auth_url to the normalized URL.
       mockSystemConfigUpsert.mockClear();
       await updateSystemConfig("apprise_api_auth", "user:secret");
-      const authUpsert = mockSystemConfigUpsert.mock.calls[0][0];
-      expect(authUpsert.where.key).toBe("apprise_api_auth");
+      const authUpsert = mockSystemConfigUpsert.mock.calls.find(
+        (c) => c[0]?.where?.key === "apprise_api_auth"
+      )?.[0];
+      const authUrlUpsert = mockSystemConfigUpsert.mock.calls.find(
+        (c) => c[0]?.where?.key === "apprise_api_auth_url"
+      )?.[0];
       expect(authUpsert.create.value).toMatch(/^v2:/);
+      expect(authUrlUpsert.create.value).toBe("http://apprise:8000");
+
+      // Clearing apprise_api_auth deletes both auth and bound URL.
+      mockSystemConfigDeleteMany.mockClear();
+      await updateSystemConfig("apprise_api_auth", "");
+      expect(mockSystemConfigDeleteMany).toHaveBeenCalledWith({
+        where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
+      });
+
+      mockSystemConfigUpsert.mockClear();
+      await updateSystemConfig(
+        "telegram_bot_token",
+        " 123456789:AAHfiqksKZ8WmR2zSjiQ7_v4TMAKdiHm9T0 "
+      );
+      const telegramUpsert = mockSystemConfigUpsert.mock.calls[0][0];
+      expect(telegramUpsert.where.key).toBe("telegram_bot_token");
+      expect(telegramUpsert.create.value).toMatch(/^v2:/);
+
+      // Whitespace-only telegram_bot_token clears the key cleanly instead of throwing.
+      mockSystemConfigUpsert.mockClear();
+      mockSystemConfigDeleteMany.mockClear();
+      await updateSystemConfig("telegram_bot_token", "   ");
+      expect(mockSystemConfigDeleteMany).toHaveBeenCalledWith({
+        where: { key: "telegram_bot_token" },
+      });
+      expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
 
       mockSystemConfigUpsert.mockClear();
       await updateSystemConfig("apprise_api_auth", "••••••••");

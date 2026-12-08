@@ -37,9 +37,14 @@ describe("lib/apprise/client.ts", () => {
   it("probes GET /status and GET /details with Accept: application/json and Basic Auth", async () => {
     fetchMock
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ degraded: false, status: { details: ["OK"] } }), {
-          status: 200,
-        })
+        new Response(
+          JSON.stringify({
+            degraded: false,
+            stateless_enabled: true,
+            status: { details: ["OK"] },
+          }),
+          { status: 200 }
+        )
       )
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ version: "2.3.0", schemas: [{ service_name: "tgram" }] }), {
@@ -73,6 +78,61 @@ describe("lib/apprise/client.ts", () => {
         Authorization: CONFIG.authHeader,
       },
     });
+  });
+
+  it("rejects empty, plain-text, incomplete, or degraded /status and incomplete /details responses", async () => {
+    for (const badStatus of [
+      "OK",
+      JSON.stringify("OK"),
+      "[]",
+      "{}",
+      JSON.stringify({ unrelated: true }),
+      JSON.stringify({ degraded: false }),
+      JSON.stringify({ degraded: false, stateless_enabled: true }),
+      JSON.stringify({ degraded: true, stateless_enabled: true, status: { details: ["OK"] } }),
+      JSON.stringify({ degraded: false, stateless_enabled: false, status: { details: ["OK"] } }),
+      JSON.stringify({ degraded: false, stateless_enabled: true, status: { details: [] } }),
+      JSON.stringify({
+        degraded: false,
+        stateless_enabled: true,
+        status: { details: ["OK", "ERROR"] },
+      }),
+    ]) {
+      fetchMock.mockResolvedValueOnce(new Response(badStatus, { status: 200 }));
+      await expect(checkAppriseStatus(CONFIG)).resolves.toEqual({
+        ok: false,
+        status: 200,
+        error: "invalid_response",
+      });
+    }
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          degraded: false,
+          stateless_enabled: true,
+          status: { details: ["OK"] },
+        }),
+        { status: 200 }
+      )
+    );
+    await expect(checkAppriseStatus(CONFIG)).resolves.toEqual({ ok: true, status: 200 });
+
+    for (const badDetails of [
+      "{}",
+      "[]",
+      JSON.stringify({ version: "2.2.0" }),
+      JSON.stringify({ schemas: [] }),
+      JSON.stringify({ version: "", schemas: [] }),
+      JSON.stringify({ version: "   ", schemas: [] }),
+    ]) {
+      fetchMock.mockResolvedValueOnce(new Response(badDetails, { status: 200 }));
+      await expect(checkAppriseDetails(CONFIG)).resolves.toEqual({
+        ok: false,
+        status: 200,
+        error: "invalid_response",
+      });
+    }
   });
 
   it("reports auth rejection and HTTP 421 on /details", async () => {
@@ -135,7 +195,7 @@ describe("lib/apprise/client.ts", () => {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
-        "X-Apprise-Log-Level": "warning",
+        "X-Apprise-Log-Level": "error",
         Authorization: CONFIG.authHeader,
       },
     });
@@ -163,16 +223,21 @@ describe("lib/apprise/client.ts", () => {
     }
   );
 
-  it("maps malformed ack, error-bearing 200 ack, oversized ack, and network/redirect errors to uncertain", async () => {
+  it("maps malformed ack, non-Apprise 200 JSON, error-bearing 200 ack, oversized ack, and network/redirect errors to uncertain", async () => {
     fetchMock
       .mockResolvedValueOnce(new Response("not-json", { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "partial" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: null }), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "partial", details: [] }), { status: 200 })
+      )
       .mockResolvedValueOnce(
         new Response("x".repeat(APPRISE_MAX_NOTIFY_RESPONSE_BYTES + 1), { status: 200 })
       )
       .mockRejectedValueOnce(new TypeError("redirect error"));
 
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 7; i++) {
       await expect(sendAppriseNotification(CONFIG, NOTIFY_REQ)).resolves.toEqual({
         status: "uncertain",
         reason: "unconfirmed",

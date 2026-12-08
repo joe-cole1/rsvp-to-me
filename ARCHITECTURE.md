@@ -468,12 +468,14 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   redirects.
 - `lib/apprise/` owns transport to the optional, digest-pinned Apprise API v2.2.0
   sidecar (`profiles: ["apprise"]`, isolated on the `notify` Docker network with
-  no path to PostgreSQL and SSRF-hardening env defaults): `config.ts` enforces
-  DB-over-env precedence, fail-closed Basic Auth encoding, and literal-hostname
-  `https://` policy; `client.ts` runs `GET /status`, `GET /details`
+  no path to PostgreSQL and SSRF-hardening env defaults including pinned
+  `LOG_LEVEL: ERROR`): `config.ts` enforces DB-over-env precedence, endpoint-bound
+  Basic Auth credentials (bound to the normalized active URL), and
+  literal-hostname `https://` policy; `client.ts` runs `GET /status`, `GET /details`
   (`Accept: application/json`), and single-URL `POST /notify` through the shared
-  `TransportContext` with `X-Apprise-Log-Level: warning`, `redirect: "error"`,
-  a 64 KiB notify response cap, and conservative ADR 0008 outcome mapping;
+  `TransportContext` with `X-Apprise-Log-Level: error`, `redirect: "error"`,
+  a 64 KiB notify response cap, strict response envelope validation, and
+  conservative ADR 0008 outcome mapping;
   `builders.ts` provides structural single-recipient builders for Telegram
   (`tgram://`) and the six reviewed fixed-origin personal providers (`discord`,
   `pushover`, `ntfys://ntfy.sh/{topic}`, `slack`, `pushbullet`, `telegram`)

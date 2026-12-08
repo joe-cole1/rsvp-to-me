@@ -124,13 +124,7 @@ function isValidAppriseNotifyAck(text: string): boolean {
     return false;
   }
   const record = parsed as Record<string, unknown>;
-  if ("error" in record && record.error !== null && record.error !== undefined) {
-    return false;
-  }
-  if ("details" in record && !Array.isArray(record.details)) {
-    return false;
-  }
-  return true;
+  return "error" in record && record.error === null && Array.isArray(record.details);
 }
 
 /**
@@ -175,13 +169,24 @@ export async function checkAppriseStatus(
       }
 
       const trimmed = read.text.trim();
-      if (trimmed === "OK") {
-        return { ok: true, status: response.status };
-      }
       try {
         const parsed = JSON.parse(trimmed);
-        if (parsed === "OK" || (parsed && typeof parsed === "object")) {
-          return { ok: true, status: response.status };
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          const record = parsed as Record<string, unknown>;
+          const statusObj = record.status;
+          const details =
+            statusObj && typeof statusObj === "object" && !Array.isArray(statusObj)
+              ? (statusObj as Record<string, unknown>).details
+              : null;
+          if (
+            record.degraded === false &&
+            record.stateless_enabled === true &&
+            Array.isArray(details) &&
+            details.length > 0 &&
+            details.every((entry) => entry === "OK")
+          ) {
+            return { ok: true, status: response.status };
+          }
         }
       } catch {
         // Fall through to invalid_response.
@@ -239,11 +244,18 @@ export async function checkAppriseDetails(
           return { ok: false, status: response.status, error: "invalid_response" };
         }
         const record = parsed as Record<string, unknown>;
+        if (
+          typeof record.version !== "string" ||
+          record.version.trim().length === 0 ||
+          !Array.isArray(record.schemas)
+        ) {
+          return { ok: false, status: response.status, error: "invalid_response" };
+        }
         return {
           ok: true,
           status: response.status,
-          ...(typeof record.version === "string" ? { version: record.version } : {}),
-          ...(Array.isArray(record.schemas) ? { schemaCount: record.schemas.length } : {}),
+          version: record.version,
+          schemaCount: record.schemas.length,
         };
       } catch {
         return { ok: false, status: response.status, error: "invalid_response" };
@@ -289,7 +301,7 @@ export async function sendAppriseNotification(
       headers: buildHeaders(config, {
         Accept: "application/json",
         "Content-Type": "application/json",
-        "X-Apprise-Log-Level": "warning",
+        "X-Apprise-Log-Level": "error",
       }),
       body: JSON.stringify(payload),
     });

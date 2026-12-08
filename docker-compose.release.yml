@@ -67,11 +67,12 @@ services:
       APPRISE_AUTH_REQUIRED: ${APPRISE_AUTH_REQUIRED:-no}
       APPRISE_USER: ${APPRISE_USER:-}
       APPRISE_PASSWORD: ${APPRISE_PASSWORD:-}
+      LOG_LEVEL: ERROR
     healthcheck:
       test:
         [
           "CMD-SHELL",
-          'if [ "$$APPRISE_AUTH_REQUIRED" = yes ] && [ -n "$$APPRISE_USER" ]; then curl -fsS -u "$$APPRISE_USER:$$APPRISE_PASSWORD" -H "Accept: application/json" http://127.0.0.1:8000/status >/dev/null; else curl -fsS -H "Accept: application/json" http://127.0.0.1:8000/status >/dev/null; fi',
+          'case "$$APPRISE_AUTH_REQUIRED" in [Yy]*|[Tt]*|1) [ -n "$$APPRISE_USER" ] && curl -fsS -u "$$APPRISE_USER:$$APPRISE_PASSWORD" -H "Accept: application/json" http://127.0.0.1:8000/status >/dev/null ;; *) curl -fsS -H "Accept: application/json" http://127.0.0.1:8000/status >/dev/null ;; esac',
         ]
       interval: 10s
       timeout: 5s

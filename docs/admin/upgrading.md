@@ -1190,6 +1190,25 @@ build; app writes to those tables wait until they are done.
 Rolling back to v2.2.0 needs no database change: see
 [Rolling back v2.2.1 to v2.2.0](#rolling-back-v221-to-v220).
 
+### PostgreSQL-only Runtime and Timestamp Migrations (#991)
+
+The `20261206210000_postgresql_only_runtime` migration sets `RateLimit` to `UNLOGGED`,
+adds `CronLock.owner`, and creates `DeliveryDiagnostic` and its index. Its statements
+execute outside an explicit transaction (`BEGIN; ... COMMIT;`), so if a deployment is
+interrupted mid-migration, earlier DDL can persist while `_prisma_migrations` marks
+the migration failed. To recover, either restore the automatic pre-migration snapshot
+from `data/backups/pre-migration/` or inspect which statements completed, finish or
+revert them cleanly, and run `prisma migrate resolve --rolled-back 20261206210000_postgresql_only_runtime`
+(or `--applied 20261206210000_postgresql_only_runtime` if all statements succeeded)
+before restarting the container.
+
+The follow-up `20261208120000_rate_limit_cron_lock_timestamptz` migration runs
+atomically inside `BEGIN; ... COMMIT;`. It truncates ephemeral `UNLOGGED` `RateLimit`
+rows, caps existing `CronLock` expiries at `600` seconds, and converts `RateLimit.expireAt`,
+`CronLock.lockedAt`, and `CronLock.expireAt` from `TIMESTAMP(3)` to `TIMESTAMPTZ(3)`
+(while keeping `RateLimit` `UNLOGGED`) so non-UTC PostgreSQL session `TimeZone`
+settings cannot truncate active rate-limit windows or skew cron leases.
+
 ### If a Migration Fails
 
 If a migration fails on startup:

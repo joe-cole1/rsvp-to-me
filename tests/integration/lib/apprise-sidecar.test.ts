@@ -1,8 +1,9 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildReviewedProviderUrl, type ReviewedProviderInput } from "@/lib/apprise/builders";
 import {
   checkAppriseDetails,
   checkAppriseStatus,
@@ -16,7 +17,11 @@ const { load } = createRequire(import.meta.url)("js-yaml") as {
 
 type ComposeYaml = {
   services: {
-    apprise: { image: string; environment: Record<string, string> };
+    apprise: {
+      image: string;
+      environment: Record<string, string>;
+      healthcheck: { test: string[] };
+    };
     postgres: { image: string };
   };
 };
@@ -28,7 +33,32 @@ const RUN_ID = `${Date.now()}-${process.pid}`;
 const AUTH_USER = "qc-user";
 const AUTH_PASS = "SENTINEL_AUTH_PASS_993";
 const SENTINEL_URL_TOKEN = "SENTINEL_BOT_TOKEN_993";
+const SENTINEL_SLACK_TOKEN = "SENTINELSLACKTOKENSEGMENT993";
+const SENTINEL_TGRAM_TOKEN = "999999:SENTINEL_TGRAM_REJECTED_993";
 const SENTINEL_BODY = "SENTINEL_MSG_BODY_993";
+
+function expandComposeEnv(rawValue: unknown): string {
+  const str = String(rawValue ?? "");
+  const match = /^\$\{([A-Z0-9_]+):-([^}]*)\}$/.exec(str);
+  return match ? match[2] : str;
+}
+
+function buildComposeAppriseEnvFlags(): string[] {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(COMPOSE.services.apprise.environment)) {
+    env[key] = expandComposeEnv(value);
+  }
+  env.APPRISE_AUTH_REQUIRED = "yes";
+  env.APPRISE_USER = AUTH_USER;
+  env.APPRISE_PASSWORD = AUTH_PASS;
+  return Object.entries(env).flatMap(([key, value]) => ["-e", `${key}=${value}`]);
+}
+
+function getComposeHealthcheckShell(): string {
+  const testCmd = COMPOSE.services.apprise.healthcheck.test;
+  const raw = Array.isArray(testCmd) ? (testCmd[1] ?? "") : "";
+  return raw.replaceAll("$$", "$");
+}
 
 const MOCK_SERVER_SCRIPT = String.raw`
 import http.server, json, threading
@@ -100,7 +130,7 @@ describe("Apprise live sidecar integration", () => {
 
     defaultNet = `rsvp-apprise-default-${RUN_ID}`;
     notifyNet = `rsvp-apprise-notify-${RUN_ID}`;
-    docker(["network", "create", defaultNet]);
+    docker(["network", "create", "--internal", defaultNet]);
     docker(["network", "create", notifyNet]);
 
     postgresId = docker([
@@ -138,32 +168,15 @@ describe("Apprise live sidecar integration", () => {
       "-d",
       "--network",
       notifyNet,
+      "--dns",
+      "127.0.0.1",
+      "--add-host",
+      "hooks.slack.com:127.0.0.1",
+      "--add-host",
+      "api.telegram.org:127.0.0.1",
       "-p",
       "127.0.0.1::8000",
-      "-e",
-      "APPRISE_STATEFUL_MODE=disabled",
-      "-e",
-      "APPRISE_API_ONLY=yes",
-      "-e",
-      "APPRISE_REMINDER_ENABLED=no",
-      "-e",
-      "APPRISE_HTTP_REDIRECTS=no",
-      "-e",
-      "APPRISE_PLUGIN_PATHS=",
-      "-e",
-      "APPRISE_WORKER_COUNT=1",
-      "-e",
-      "APPRISE_ATTACH_SIZE=0",
-      "-e",
-      "APPRISE_RECURSION_MAX=0",
-      "-e",
-      "APPRISE_DENY_SERVICES=dbus,gnome,kde,macosx,windows,syslog,growl,lametric,xbmc,kodi,enigma2,json,xml,form",
-      "-e",
-      "APPRISE_AUTH_REQUIRED=yes",
-      "-e",
-      `APPRISE_USER=${AUTH_USER}`,
-      "-e",
-      `APPRISE_PASSWORD=${AUTH_PASS}`,
+      ...buildComposeAppriseEnvFlags(),
       APPRISE_IMAGE,
     ]);
 
@@ -308,19 +321,124 @@ describe("Apprise live sidecar integration", () => {
       })
     ).resolves.toEqual({ status: "uncertain", reason: "unconfirmed" });
 
+    // 6. Genuine parser-rejected (HTTP 400) Slack and Telegram URLs must map to
+    // uncertain and never leak credentials on stdout or stderr
+    const rejectedFixtures = [
+      `slack://bad/${SENTINEL_SLACK_TOKEN}`,
+      `tgram://not-a-bot-id:${SENTINEL_TGRAM_TOKEN}/987654321`,
+    ];
+    for (const urls of rejectedFixtures) {
+      const rawRes = await fetch(`${appriseBaseUrl}/notify`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          "X-Apprise-Log-Level": "error",
+          Authorization: authConfig.status === "configured" ? authConfig.authHeader! : "",
+        },
+        body: JSON.stringify({ urls, body: SENTINEL_BODY }),
+      });
+      expect(rawRes.status).toBe(400);
+
+      await expect(
+        sendAppriseNotification(authConfig, { urls, body: SENTINEL_BODY })
+      ).resolves.toEqual({ status: "uncertain", reason: "unconfirmed" });
+    }
+
     const hits = inspectMockHits();
     expect(hits.filter((h) => h.includes("/ok-test"))).toHaveLength(1);
     expect(hits.some((h) => h.includes("/fail-test"))).toBe(true);
     expect(hits.some((h) => h.includes("/redirect-test"))).toBe(true);
     expect(hits.some((h) => h.includes("/followed"))).toBe(false);
 
-    const logs = execFileSync("docker", ["logs", appriseId], { encoding: "utf8" });
-    expect(logs).not.toContain(AUTH_PASS);
-    expect(logs).not.toContain(SENTINEL_URL_TOKEN);
-    expect(logs).not.toContain(SENTINEL_BODY);
+    const logResult = spawnSync("docker", ["logs", appriseId], { encoding: "utf8" });
+    expect(logResult.status).toBe(0);
+    const combinedLogs = `${logResult.stdout ?? ""}\n${logResult.stderr ?? ""}`;
+    for (const secret of [
+      AUTH_PASS,
+      SENTINEL_URL_TOKEN,
+      SENTINEL_SLACK_TOKEN,
+      SENTINEL_TGRAM_TOKEN,
+      SENTINEL_BODY,
+    ]) {
+      expect(combinedLogs).not.toContain(secret);
+    }
   }, 60_000);
 
-  it("isolates the Apprise sidecar from postgres:5432 on the default network", () => {
+  it("runs the Compose healthcheck command under auth and rejects blank APPRISE_USER", () => {
+    const healthcheckShell = getComposeHealthcheckShell();
+    expect(healthcheckShell).toContain("APPRISE_AUTH_REQUIRED");
+    expect(() => docker(["exec", appriseId, "sh", "-c", healthcheckShell])).not.toThrow();
+    expect(() =>
+      docker(["exec", "-e", "APPRISE_AUTH_REQUIRED=true", appriseId, "sh", "-c", healthcheckShell])
+    ).not.toThrow();
+    expect(() =>
+      docker(["exec", "-e", "APPRISE_USER=", appriseId, "sh", "-c", healthcheckShell])
+    ).toThrow();
+    expect(() =>
+      docker([
+        "exec",
+        "-e",
+        "APPRISE_AUTH_REQUIRED=true",
+        "-e",
+        "APPRISE_USER=",
+        appriseId,
+        "sh",
+        "-c",
+        healthcheckShell,
+      ])
+    ).toThrow();
+  });
+
+  it("parses all 6 reviewed personal provider builder URLs in Apprise 2.2.0", () => {
+    const providerInputs: ReviewedProviderInput[] = [
+      {
+        provider: "discord",
+        webhookId: "123456789012345678",
+        webhookToken: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+      },
+      {
+        provider: "pushover",
+        userKey: "uQiRzpo4DXghDmr9QzzfQu27cmVRsG",
+        apiToken: "azGDORePK8gMaC0QOYAMyEEuzJnyUi",
+        device: "pixel-9",
+      },
+      {
+        provider: "ntfy",
+        topic: "rsvp_alerts",
+        token: "tk_abcdefghijklmnop",
+      },
+      {
+        provider: "slack",
+        tokenA: "T00000000",
+        tokenB: "B00000000",
+        tokenC: "XXXXXXXXXXXXXXXXXXXXXXXX",
+      },
+      {
+        provider: "pushbullet",
+        accessToken: "o.1234567890abcdef1234567890",
+        deviceId: "device-1",
+      },
+      {
+        provider: "telegram",
+        botToken: "123456789:AAHfiqksKZ8WmR2zSjiQ7_v4TMAKdiHm9T0",
+        chatId: "987654321",
+      },
+    ];
+
+    const urls = providerInputs.map((input) => buildReviewedProviderUrl(input));
+    const pyCheck =
+      "import json, sys, apprise; urls = json.loads(sys.argv[1]); a = apprise.Apprise(); " +
+      "assert all(a.add(u) for u in urls) and len(a) == len(urls); " +
+      "rendered = [p.url() for p in a]; " +
+      "assert any('pixel-9' in r for r in rendered); " +
+      "assert any('device-1' in r for r in rendered)";
+    expect(() =>
+      docker(["exec", appriseId, "python3", "-c", pyCheck, JSON.stringify(urls)])
+    ).not.toThrow();
+  });
+
+  it("isolates the Apprise sidecar from postgres:5432 on the default network by name and IP", () => {
     expect(() =>
       docker([
         "exec",
@@ -328,6 +446,23 @@ describe("Apprise live sidecar integration", () => {
         "python3",
         "-c",
         "import socket; socket.create_connection(('postgres', 5432), 2)",
+      ])
+    ).toThrow();
+
+    const postgresIp = docker([
+      "inspect",
+      "-f",
+      "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
+      postgresId,
+    ]);
+    expect(postgresIp).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
+    expect(() =>
+      docker([
+        "exec",
+        appriseId,
+        "python3",
+        "-c",
+        `import socket; socket.create_connection((${JSON.stringify(postgresIp)}, 5432), 2)`,
       ])
     ).toThrow();
   });

@@ -43,15 +43,14 @@ function adapter(
 afterEach(() => vi.useRealTimers());
 
 describe("channel-neutral dispatch", () => {
-  it("accepts a third adapter without a new routing branch or Prisma enum", async () => {
+  it("skips unregistered channels as unsupported even if an adapter is supplied", async () => {
     const telegram = adapter("telegram");
     const report = await dispatchNotification(message, [recipient(["telegram"])], [telegram]);
-    expect(report.summary).toEqual({ accepted: 1, failed: 0, skipped: 0, uncertain: 0 });
-    expect(telegram.deliver).toHaveBeenCalledWith(
-      message,
-      [{ recipientId: "guest-1", destination: "opaque-chat-id", locale: "en-US" }],
-      expect.anything()
-    );
+    expect(report.summary).toEqual({ accepted: 0, failed: 0, skipped: 1, uncertain: 0 });
+    expect(report.deliveries[0].attempts).toEqual([
+      { channel: "telegram", outcome: { status: "skipped", reason: "unsupported" } },
+    ]);
+    expect(telegram.deliver).not.toHaveBeenCalled();
   });
 
   it("falls back after explicit rejection and counts only the final acceptance", async () => {

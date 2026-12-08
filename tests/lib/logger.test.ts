@@ -54,4 +54,47 @@ describe("logSafe", () => {
 
     expect(logSpy).toHaveBeenCalled();
   });
+
+  it("masks secret keys case-insensitively including headers and provider credential fields", async () => {
+    vi.stubEnv("LOG_LEVEL", "info");
+    const logSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { logger } = await import("@/lib/logger");
+
+    logger.warn("test.redaction", {
+      headers: { Authorization: "Basic secret-auth" },
+      URL: "https://secret.example.com/hook",
+      authHeader: "Basic secret-header",
+      botToken: "123456:secret-bot-token",
+      webhookToken: "secret-webhook-token",
+      accessToken: "secret-access-token",
+      apiToken: "secret-api-token",
+      userKey: "secret-user-key",
+      secret: "secret-generic-value",
+      apiKey: "secret-api-key",
+      webhookUrl: "https://hooks.example.com/secret-webhook",
+      refreshToken: "secret-refresh-token",
+    });
+
+    const line = String(logSpy.mock.calls[0]?.[0] ?? "");
+    for (const secret of [
+      "secret-auth",
+      "https://secret.example.com/hook",
+      "secret-header",
+      "secret-bot-token",
+      "secret-webhook-token",
+      "secret-access-token",
+      "secret-api-token",
+      "secret-user-key",
+      "secret-generic-value",
+      "secret-api-key",
+      "https://hooks.example.com/secret-webhook",
+      "secret-refresh-token",
+    ]) {
+      expect(line).not.toContain(secret);
+    }
+    const parsed = JSON.parse(line);
+    expect(parsed.meta.headers.Authorization).toBe("••••••••");
+    expect(parsed.meta.URL).toBe("••••••••");
+    expect(parsed.meta.botToken).toBe("••••••••");
+  });
 });

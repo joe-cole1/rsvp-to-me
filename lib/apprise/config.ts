@@ -5,6 +5,20 @@ import { decryptConfigStrict } from "@/lib/crypto";
 import { logger, safeErrorFields } from "@/lib/logger";
 
 const SINGLE_LABEL_SERVICE_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const DEFAULT_TRUSTED_PLAINTEXT_HOSTS = new Set(["localhost", "apprise"]);
+
+function getTrustedPlaintextHosts(): Set<string> {
+  const hosts = new Set(DEFAULT_TRUSTED_PLAINTEXT_HOSTS);
+  const rawExtra = process.env.APPRISE_TRUSTED_PLAINTEXT_HOSTS;
+  if (!rawExtra) return hosts;
+  for (const entry of rawExtra.split(",")) {
+    const normalized = entry.trim().toLowerCase();
+    if (normalized && SINGLE_LABEL_SERVICE_PATTERN.test(normalized)) {
+      hosts.add(normalized);
+    }
+  }
+  return hosts;
+}
 
 const allowedPlaintextIpv4 = new BlockList();
 allowedPlaintextIpv4.addSubnet("127.0.0.0", 8, "ipv4");
@@ -33,14 +47,13 @@ export type ResolvedAppriseConfig =
 
 /**
  * Classify a URL hostname strictly by its literal string value (never DNS),
- * permitting plaintext `http://` only for loopback, RFC 1918 / ULA, or
- * single-label Docker Compose service names.
+ * permitting plaintext `http://` only for loopback, RFC 1918 / ULA, `apprise`,
+ * or single-label hostnames explicitly listed in `APPRISE_TRUSTED_PLAINTEXT_HOSTS`.
  */
 export function isAllowedPlaintextAppriseHost(hostname: string): boolean {
   const lower = hostname.trim().toLowerCase();
   const unwrapped = lower.startsWith("[") && lower.endsWith("]") ? lower.slice(1, -1) : lower;
   if (!unwrapped) return false;
-  if (unwrapped === "localhost") return true;
 
   const ipFamily = isIP(unwrapped);
   if (ipFamily === 4) {
@@ -49,7 +62,7 @@ export function isAllowedPlaintextAppriseHost(hostname: string): boolean {
   if (ipFamily === 6) {
     return allowedPlaintextIpv6.check(unwrapped, "ipv6");
   }
-  return SINGLE_LABEL_SERVICE_PATTERN.test(unwrapped);
+  return getTrustedPlaintextHosts().has(unwrapped);
 }
 
 /**
@@ -106,7 +119,9 @@ export async function resolveAppriseConfig(
   configMap?: Record<string, string>
 ): Promise<ResolvedAppriseConfig> {
   const map = configMap ?? (await getSystemConfigMap());
-  const rawUrl = (map.apprise_api_url || process.env.APPRISE_API_URL || "").trim();
+  const dbRawUrl = (map.apprise_api_url || "").trim();
+  const envRawUrl = (process.env.APPRISE_API_URL || "").trim();
+  const rawUrl = dbRawUrl || envRawUrl;
   if (!rawUrl) {
     return { status: "unconfigured" };
   }
@@ -125,8 +140,16 @@ export async function resolveAppriseConfig(
       logger.warn("apprise.config.invalid_auth", safeErrorFields(error));
       return { status: "invalid", reason: "invalid_auth" };
     }
+    const boundRawUrl = (map.apprise_api_auth_url || "").trim();
+    const boundUrlResult = boundRawUrl ? validateAppriseApiUrl(boundRawUrl) : null;
+    if (!boundUrlResult?.ok || boundUrlResult.url !== urlResult.url) {
+      rawAuth = "";
+    }
   } else {
-    rawAuth = process.env.APPRISE_API_AUTH || "";
+    const envUrlResult = envRawUrl ? validateAppriseApiUrl(envRawUrl) : null;
+    const urlMatchesEnv =
+      !dbRawUrl || (envUrlResult?.ok === true && envUrlResult.url === urlResult.url);
+    rawAuth = urlMatchesEnv ? process.env.APPRISE_API_AUTH || "" : "";
   }
 
   if (!rawAuth) {

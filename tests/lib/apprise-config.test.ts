@@ -20,6 +20,7 @@ describe("lib/apprise/config.ts", () => {
     vi.stubEnv("ENCRYPTION_KEY", "apprise-config-test-key-at-least-32-chars");
     vi.stubEnv("APPRISE_API_URL", "");
     vi.stubEnv("APPRISE_API_AUTH", "");
+    vi.stubEnv("APPRISE_TRUSTED_PLAINTEXT_HOSTS", "");
   });
 
   afterEach(() => {
@@ -42,7 +43,6 @@ describe("lib/apprise/config.ts", () => {
       "fc00::1",
       "fd12:3456:789a::1",
       "apprise",
-      "apprise-api",
     ])("allows plaintext HTTP for %s", (host) => {
       expect(isAllowedPlaintextAppriseHost(host)).toBe(true);
     });
@@ -51,6 +51,9 @@ describe("lib/apprise/config.ts", () => {
       "",
       "example.com",
       "apprise.local",
+      "apprise-api",
+      "evil",
+      "metadata",
       "localhost.",
       "127.0.0.1.nip.io",
       "169.254.169.254",
@@ -64,6 +67,17 @@ describe("lib/apprise/config.ts", () => {
       "-bad-service",
     ])("rejects plaintext HTTP for %s", (host) => {
       expect(isAllowedPlaintextAppriseHost(host)).toBe(false);
+    });
+
+    it("permits only valid single-label hostnames explicitly listed in APPRISE_TRUSTED_PLAINTEXT_HOSTS", () => {
+      vi.stubEnv(
+        "APPRISE_TRUSTED_PLAINTEXT_HOSTS",
+        "apprise-api, notify-sidecar, evil.example.com"
+      );
+      expect(isAllowedPlaintextAppriseHost("apprise-api")).toBe(true);
+      expect(isAllowedPlaintextAppriseHost("notify-sidecar")).toBe(true);
+      expect(isAllowedPlaintextAppriseHost("evil.example.com")).toBe(false);
+      expect(isAllowedPlaintextAppriseHost("other-host")).toBe(false);
     });
   });
 
@@ -158,6 +172,7 @@ describe("lib/apprise/config.ts", () => {
       configState.map = {
         apprise_api_url: "https://db-apprise.example.com/",
         apprise_api_auth: encryptConfig("dbuser:dbpass"),
+        apprise_api_auth_url: "https://db-apprise.example.com",
       };
 
       await expect(resolveAppriseConfig()).resolves.toEqual({
@@ -197,6 +212,65 @@ describe("lib/apprise/config.ts", () => {
       await expect(resolveAppriseConfig()).resolves.toEqual({
         status: "invalid",
         reason: "insecure_url",
+      });
+    });
+
+    it("does not forward env APPRISE_API_AUTH when DB apprise_api_url overrides to a different host or env URL is unset", async () => {
+      vi.stubEnv("APPRISE_API_URL", "http://apprise:8000");
+      vi.stubEnv("APPRISE_API_AUTH", "envuser:envpass");
+      configState.map = {
+        apprise_api_url: "https://other-apprise.example.com",
+      };
+
+      await expect(resolveAppriseConfig()).resolves.toEqual({
+        status: "configured",
+        url: "https://other-apprise.example.com",
+      });
+
+      vi.stubEnv("APPRISE_API_URL", "");
+      configState.map = {
+        apprise_api_url: "https://db-only.example.com",
+      };
+      await expect(resolveAppriseConfig()).resolves.toEqual({
+        status: "configured",
+        url: "https://db-only.example.com",
+      });
+    });
+
+    it("retains env APPRISE_API_AUTH when DB apprise_api_url normalizes to the same URL as env APPRISE_API_URL", async () => {
+      vi.stubEnv("APPRISE_API_URL", "http://apprise:8000");
+      vi.stubEnv("APPRISE_API_AUTH", "envuser:envpass");
+      configState.map = {
+        apprise_api_url: "http://apprise:8000/",
+      };
+
+      await expect(resolveAppriseConfig()).resolves.toEqual({
+        status: "configured",
+        url: "http://apprise:8000",
+        authHeader: `Basic ${Buffer.from("envuser:envpass").toString("base64")}`,
+      });
+    });
+
+    it("drops stored DB apprise_api_auth when apprise_api_auth_url is missing or bound to another endpoint", async () => {
+      configState.map = {
+        apprise_api_url: "https://new-apprise.example.com",
+        apprise_api_auth: encryptConfig("dbuser:dbpass"),
+        apprise_api_auth_url: "https://old-apprise.example.com",
+      };
+
+      await expect(resolveAppriseConfig()).resolves.toEqual({
+        status: "configured",
+        url: "https://new-apprise.example.com",
+      });
+
+      configState.map = {
+        apprise_api_url: "https://new-apprise.example.com",
+        apprise_api_auth: encryptConfig("dbuser:dbpass"),
+      };
+
+      await expect(resolveAppriseConfig()).resolves.toEqual({
+        status: "configured",
+        url: "https://new-apprise.example.com",
       });
     });
   });

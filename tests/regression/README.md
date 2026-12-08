@@ -674,3 +674,12 @@ runtime replacement for Redis: `RateLimit` `UNLOGGED` table persistence (`pg_cla
 fire-and-forget bounded `lock_timeout` under `ACCESS EXCLUSIVE` contention, and
 `pg_dump`/`psql` schema-plus-data round-trip fidelity (preserving `RateLimit`
 `relpersistence = 'u'` and `DeliveryDiagnostic` rows).
+
+Issue #991 (`3cf8c20e`): `issue-991-rate-limit-timezone.integration.ts` (loaded by
+`tests/integration/lib/rate-limit-timezone.test.ts`) verifies that `RateLimit`
+and `CronLock` `TIMESTAMPTZ(3)` timestamps, SQL `CURRENT_TIMESTAMP` cleanup,
+`AT TIME ZONE 'UTC'` projection (`rateLimit()` and `recentDeliveryDiagnostics()`),
+and the `20261208120000_rate_limit_cron_lock_timestamptz` migration SQL
+preserve active rate-limit windows, accurate `Retry-After` / diagnostic
+timestamps, `UNLOGGED` persistence, and cross-zone cron lock exclusion under
+non-UTC PostgreSQL session `TimeZone` values (`America/New_York` and `Asia/Seoul`).

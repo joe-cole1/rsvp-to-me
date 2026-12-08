@@ -89,17 +89,36 @@ describe("lib/apprise/builders.ts", () => {
       })
     ).toBe("pover://uQiRzpo4DXghDmr9QzzfQu27cmVRsG@azGDORePK8gMaC0QOYAMyEEuzJnyUi/pixel-9");
 
-    expect(
+    expect(() =>
       buildPushoverPersonalUrl({
         userKey: "uQiRzpo4DXghDmr9QzzfQu27cmVRsG",
         apiToken: "azGDORePK8gMaC0QOYAMyEEuzJnyUi",
+        device: "",
       })
-    ).toBe("pover://uQiRzpo4DXghDmr9QzzfQu27cmVRsG@azGDORePK8gMaC0QOYAMyEEuzJnyUi");
+    ).toThrow(AppriseBuilderError);
+    expect(() =>
+      buildPushoverPersonalUrl({
+        userKey: "uQiRzpo4DXghDmr9QzzfQu27cmVRsG",
+        apiToken: "azGDORePK8gMaC0QOYAMyEEuzJnyUi",
+      } as unknown as Parameters<typeof buildPushoverPersonalUrl>[0])
+    ).toThrow(AppriseBuilderError);
+    for (const allDevices of ["ALL_DEVICES", "all_devices"]) {
+      expect(() =>
+        buildPushoverPersonalUrl({
+          userKey: "uQiRzpo4DXghDmr9QzzfQu27cmVRsG",
+          apiToken: "azGDORePK8gMaC0QOYAMyEEuzJnyUi",
+          device: allDevices,
+        })
+      ).toThrow(AppriseBuilderError);
+    }
 
     expect(buildNtfyPersonalUrl({ topic: "rsvp_alerts" })).toBe("ntfys://ntfy.sh/rsvp_alerts");
     expect(buildNtfyPersonalUrl({ topic: "rsvp_alerts", token: "tk_abcdefghijklmnop" })).toBe(
       "ntfys://tk_abcdefghijklmnop@ntfy.sh/rsvp_alerts"
     );
+    expect(() =>
+      buildNtfyPersonalUrl({ topic: "rsvp_alerts", token: "non_tk_token_123456" })
+    ).toThrow(AppriseBuilderError);
 
     expect(
       buildSlackPersonalUrl({
@@ -115,6 +134,25 @@ describe("lib/apprise/builders.ts", () => {
         deviceId: "device-1",
       })
     ).toBe("pbul://o.1234567890abcdef1234567890/device-1");
+    expect(() =>
+      buildPushbulletPersonalUrl({
+        accessToken: "o.1234567890abcdef1234567890",
+        deviceId: "",
+      })
+    ).toThrow(AppriseBuilderError);
+    expect(() =>
+      buildPushbulletPersonalUrl({
+        accessToken: "o.1234567890abcdef1234567890",
+      } as unknown as Parameters<typeof buildPushbulletPersonalUrl>[0])
+    ).toThrow(AppriseBuilderError);
+    for (const allDevices of ["ALL_DEVICES", "all_devices"]) {
+      expect(() =>
+        buildPushbulletPersonalUrl({
+          accessToken: "o.1234567890abcdef1234567890",
+          deviceId: allDevices,
+        })
+      ).toThrow(AppriseBuilderError);
+    }
   });
 
   it("dispatches reviewed providers via buildReviewedProviderUrl and rejects unreviewed providers like bark", () => {

@@ -58,13 +58,17 @@ describe("Apprise Compose sidecar and Dependabot configuration", () => {
         APPRISE_PLUGIN_PATHS: "",
         APPRISE_ATTACH_SIZE: "0",
         APPRISE_RECURSION_MAX: "0",
+        LOG_LEVEL: "ERROR",
       });
 
       const denied = String(apprise.environment?.APPRISE_DENY_SERVICES ?? "");
       for (const scheme of ["json", "xml", "form", "dbus"]) {
         expect(denied).toContain(scheme);
       }
-      expect(JSON.stringify(apprise.healthcheck?.test)).toContain("127.0.0.1:8000/status");
+      const healthcheck = JSON.stringify(apprise.healthcheck?.test);
+      expect(healthcheck).toContain("127.0.0.1:8000/status");
+      expect(healthcheck).toContain("[Yy]*|[Tt]*|1");
+      expect(healthcheck).toContain('[ -n \\"$$APPRISE_USER\\" ]');
     }
 
     expect(new Set(images).size).toBe(1);

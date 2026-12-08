@@ -1,3 +1,4 @@
+import { channelSupportsKind, isRegisteredChannel } from "./channels";
 import { deliveryRoutes } from "./preferences";
 import { createTransportContext, unconfirmed } from "./transport";
 import type {
@@ -43,7 +44,12 @@ export async function dispatchNotification(
       const adapter = registry.get(channel);
       const destination = job.recipient.destinations[channel];
       let skipped: AttemptOutcome | undefined;
-      if (!adapter || !adapter.kinds.includes(message.kind))
+      if (
+        !isRegisteredChannel(channel) ||
+        !channelSupportsKind(channel, message.kind) ||
+        !adapter ||
+        !adapter.kinds.includes(message.kind)
+      )
         skipped = { status: "skipped", reason: "unsupported" };
       else if (!adapter.available || !destination)
         skipped = { status: "skipped", reason: "unavailable" };
