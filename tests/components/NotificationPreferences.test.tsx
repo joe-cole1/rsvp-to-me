@@ -225,3 +225,69 @@ describe("event preferences", () => {
     expect(screen.getByRole("button", { name: "Add" })).toBeTruthy();
   });
 });
+
+describe("telegram channel preferences and onboarding", () => {
+  it("renders Telegram column and stateless /start + numeric chat ID verification flow", async () => {
+    use(
+      profileFixture({
+        offered: ["email", "sms", "telegram"],
+        telegramBotUsername: "rsvp_test_bot",
+        rows: (["updates", "reminders", "confirmations", "host_alerts"] as const).map(
+          (category) => ({ category, channels: ["email", "sms", "telegram"] })
+        ),
+        connections: [
+          { id: "c1", channel: "email", destination: "r•••s@example.test", bound: false },
+          { id: "c2", channel: "sms", destination: "•••• 2222", bound: false },
+        ],
+      })
+    );
+    m.begin.mockResolvedValue({ success: true, data: { challengeId: "tg-challenge" } });
+    m.complete.mockResolvedValue({
+      success: true,
+      data: profileFixture({
+        offered: ["email", "sms", "telegram"],
+        telegramBotUsername: "rsvp_test_bot",
+        connections: [
+          { id: "c1", channel: "email", destination: "r•••s@example.test", bound: false },
+          { id: "c2", channel: "sms", destination: "•••• 2222", bound: false },
+          { id: "c3", channel: "telegram", destination: "•••• 6789", bound: false },
+        ],
+      }),
+    });
+
+    render(<NotificationPreferences scope={profile} />);
+    const table = await screen.findByRole("table", { name: "What you get and where" });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent)
+    ).toEqual(["Message", "Email", "Text", "Telegram"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    const botLink = await screen.findByRole("link", { name: "Open @rsvp_test_bot in Telegram" });
+    expect(botLink.getAttribute("href")).toBe("https://t.me/rsvp_test_bot");
+
+    fireEvent.change(screen.getByLabelText(/Telegram chat ID/), {
+      target: { value: "555666789" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+    await waitFor(() =>
+      expect(m.begin).toHaveBeenCalledWith(
+        profile,
+        { channel: "telegram", destination: "555666789" },
+        "fixture-captcha"
+      )
+    );
+
+    const codeInput = await screen.findByLabelText(/Verification code/);
+    fireEvent.change(codeInput, { target: { value: "12345678" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify" }));
+    await waitFor(() =>
+      expect(m.complete).toHaveBeenCalledWith(profile, {
+        challengeId: "tg-challenge",
+        code: "12345678",
+      })
+    );
+    expect(await screen.findByText("Verified.")).toBeTruthy();
+  });
+});

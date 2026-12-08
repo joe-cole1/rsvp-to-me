@@ -27,6 +27,7 @@ export function AdminSidebar({
           { id: "invites", label: tr("hostSettings") },
           { id: "email", label: tr("emailSettings") },
           { id: "sms", label: tr("smsSettings") },
+          { id: "notifications", label: tr("notificationsSettings") },
           { id: "themes", label: tr("themePresets2") },
           { id: "backups", label: tr("databaseBackups") },
           { id: "docs", label: tr("documentation") },

@@ -447,6 +447,7 @@ function ProfileContacts({ data, theme, scope, m }: EditorProps) {
             scope={scope}
             channel={channel}
             theme={theme}
+            telegramBotUsername={data.telegramBotUsername}
             onVerified={(next) => {
               setAdding(false);
               m.replace("contacts", next, t("verifiedDone"));
@@ -540,6 +541,7 @@ function EventContacts({ data, theme, scope, m, embedded }: EditorProps & { embe
                   scope={scope}
                   channel={row.channel}
                   theme={theme}
+                  telegramBotUsername={data.telegramBotUsername}
                   onVerified={(next) => {
                     setEditing(null);
                     m.replace("contacts", next, t("verifiedDone"));

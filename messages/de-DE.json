@@ -891,7 +891,8 @@
         "passwordRequiredNoInvites": "Passwort erforderlich — keine Gästeeinladungen",
         "privateInfoOnlyNeedsPassword": "Private Info-Events benötigen ein Event-Passwort, bevor Besucher den Link öffnen können.",
         "privateInfoOnlyShareWithPassword": "Dieses Event ist privat. Teile sowohl den Link als auch das Event-Passwort mit allen, die es öffnen sollen.",
-        "shareInfoOnlyEventLink": "Teile den Event-Link oder QR-Code."
+        "shareInfoOnlyEventLink": "Teile den Event-Link oder QR-Code.",
+        "telegram": "Telegram"
       },
       "GuestListFilter": {
         "all": "Alle",
@@ -1773,7 +1774,8 @@
         "providers": {
           "smtp": "SMTP",
           "cloudflare": "Cloudflare Worker",
-          "cloudflare_api": "Cloudflare REST API"
+          "cloudflare_api": "Cloudflare REST API",
+          "apprise": "Apprise"
         },
         "categories": {
           "account": "Anmeldung und Konto",
@@ -1852,7 +1854,88 @@
       "defaultLanguage": "Standardsprache",
       "defaultLanguageHint": "Gilt für Seiten, E-Mails und SMS, wenn jemand keine Sprache gewählt hat. Wer eine Sprache gewählt hat, behält sie, und Veranstaltungsdetails bleiben so, wie sie geschrieben wurden.",
       "defaultLanguageSaved": "Die Standardsprache ist jetzt {language}.",
-      "defaultLanguageSaveFailed": "Die Standardsprache konnte nicht gespeichert werden. Sie ist weiterhin {language}."
+      "defaultLanguageSaveFailed": "Die Standardsprache konnte nicht gespeichert werden. Sie ist weiterhin {language}.",
+      "notificationsSettings": "Benachrichtigungen",
+      "Notifications": {
+        "appriseTitle": "Apprise-Server",
+        "appriseDescription": "Verbinde den optionalen Apprise-API-v2.2.0-Sidecar für Benachrichtigungen außerhalb von E-Mail.",
+        "appriseUrlLabel": "Apprise-API-URL",
+        "appriseUrlHint": "Verwende http://apprise:8000 für den integrierten Compose-Sidecar oder eine https://-URL für einen externen Server.",
+        "appriseAuthLabel": "Apprise Basic Auth",
+        "appriseAuthHint": "Optionale Zugangsdaten im Format Benutzername:Passwort, falls dein Apprise-Server HTTP Basic Auth verlangt.",
+        "appriseUrlChangeClearsAuth": "Beim Ändern der Apprise-Server-URL werden gespeicherte Zugangsdaten gelöscht. Gib sie erneut ein, falls der neue Server eine Anmeldung erfordert.",
+        "appriseSaved": "Apprise-Servereinstellungen gespeichert.",
+        "appriseSavedCredentialsCleared": "Apprise-Server-URL gespeichert und frühere Zugangsdaten gelöscht.",
+        "saveServerSettings": "Servereinstellungen speichern",
+        "checkHealth": "Serverstatus prüfen",
+        "checkingHealth": "Prüfe…",
+        "healthChipHealthy": "Bereit",
+        "healthChipIssue": "Prüfung fehlgeschlagen",
+        "healthChipConfigured": "Konfiguriert",
+        "healthChipUnconfigured": "Nicht konfiguriert",
+        "healthOk": "Apprise-API erreichbar (Version {version}, {schemas} Schemas).",
+        "healthErrors": {
+          "unconfigured": "Konfiguriere zuerst eine Apprise-API-URL.",
+          "invalid_url": "Die Apprise-API-URL ist ungültig.",
+          "insecure_url": "Externe Apprise-Server müssen https:// verwenden.",
+          "invalid_auth": "Die Apprise-Zugangsdaten sind ungültig oder nicht entschlüsselbar.",
+          "auth_rejected": "Apprise hat die konfigurierten Basic-Auth-Zugangsdaten abgelehnt.",
+          "http_error": "Apprise hat einen unerwarteten HTTP-Status zurückgegeben.",
+          "invalid_response": "Apprise hat eine unerwartete Statusantwort geliefert.",
+          "unreachable": "Der Apprise-Server konnte nicht erreicht werden.",
+          "rate_limited": "Zu viele Statusprüfungen. Warte kurz, bevor du es erneut versuchst."
+        },
+        "telegramToggleLabel": "Telegram-Benachrichtigungen",
+        "telegramToggleHint": "Wenn aktiviert, können verifizierte private Telegram-Chats Event-Updates, Erinnerungen und Gastgeber-Hinweise erhalten.",
+        "telegramEnabledDone": "Telegram-Benachrichtigungen aktiviert.",
+        "telegramDisabledDone": "Telegram-Benachrichtigungen deaktiviert.",
+        "telegramToggleFailed": "Telegram-Status konnte nicht aktualisiert werden. Die vorherige Einstellung gilt weiterhin.",
+        "telegramBotTitle": "Telegram-Bot",
+        "telegramBotDescription": "Verifiziere ein Telegram-Bot-Token von @BotFather. Die Bot-ID wird an das verifizierte Token gebunden.",
+        "botVerifiedChip": "Verifiziert",
+        "botUnconfiguredChip": "Nicht konfiguriert",
+        "botUsernameLabel": "Bot-Benutzername",
+        "botIdLabel": "Bot-ID",
+        "botTokenLabel": "Telegram-Bot-Token",
+        "botTokenHint": "Verschlüsselt gespeichert. Ein Token-Wechsel für denselben Bot behält bestehende Verknüpfungen; ein anderer Bot widerruft sie.",
+        "saveBotToken": "Bot-Token speichern",
+        "removeBot": "Bot entfernen",
+        "botConfigured": "Telegram-Bot @{username} verifiziert und gespeichert.",
+        "botRotated": "Token für @{username} rotiert. Bestehende Telegram-Verknüpfungen bleiben aktiv.",
+        "botReplaced": "Zu @{username} gewechselt. {connections} Kontoverknüpfungen und {bindings} Event-Bindungen widerrufen.",
+        "botRemoved": "Telegram-Bot-Konfiguration entfernt.",
+        "replaceBotTitle": "Telegram-Bot ersetzen?",
+        "replaceBotMessage": "Das Speichern eines Tokens von einem anderen Bot widerruft alle bestehenden Telegram-Verknüpfungen und Event-Bindungen.",
+        "replaceBotConfirm": "Bot ersetzen",
+        "removeBotTitle": "Telegram-Bot entfernen?",
+        "removeBotMessage": "Durch das Entfernen wird das Token gelöscht und offene Telegram-Bestätigungscodes verfallen.",
+        "removeBotConfirm": "Bot entfernen",
+        "botErrors": {
+          "invalid_token": "Gib ein gültiges Telegram-Bot-Token von @BotFather ein.",
+          "auth_rejected": "Telegram hat dieses Bot-Token abgelehnt.",
+          "unreachable": "Telegram konnte zur Prüfung des Bot-Tokens nicht erreicht werden.",
+          "save_failed": "Das Telegram-Bot-Token konnte nicht gespeichert werden."
+        },
+        "testTitle": "Testnachricht senden",
+        "testDescription": "Prüfe die Zustellung über Apprise an einen privaten Telegram-Chat, der den Bot gestartet hat.",
+        "openBotLink": "@{username} öffnen",
+        "testChatIdLabel": "Private Telegram-Chat-ID",
+        "sendTest": "Testnachricht senden",
+        "testSent": "Testnachricht über Apprise gesendet.",
+        "testErrors": {
+          "apprise_unconfigured": "Konfiguriere zuerst eine gültige Apprise-Server-URL.",
+          "bot_unconfigured": "Speichere und verifiziere zuerst ein Telegram-Bot-Token.",
+          "invalid_chat_id": "Gib eine gültige positive numerische private Telegram-Chat-ID ein.",
+          "not_private": "Es sind nur private Benutzerchats zulässig. Gruppen- und Kanal-IDs werden abgelehnt.",
+          "chat_not_started": "Dieses Telegram-Konto hat noch keinen privaten Chat mit dem Bot gestartet.",
+          "auth_rejected": "Telegram hat das konfigurierte Bot-Token abgelehnt.",
+          "unreachable": "Telegram konnte zur Prüfung des privaten Chats nicht erreicht werden.",
+          "send_failed": "Apprise konnte die Zustellung der Testnachricht nicht bestätigen.",
+          "rate_limited": "Zu viele Testnachrichten. Bitte warte kurz."
+        },
+        "diagnosticsTitle": "Letzte Telegram-Zustellversuche",
+        "diagnosticsEmpty": "In den letzten 24 Stunden wurden keine Telegram-Zustellversuche erfasst."
+      }
     },
     "Dashboard": {
       "eventDetails": "Veranstaltungsdetails",
@@ -2109,7 +2192,7 @@
         "proofRequired": "Bestätige die ausgewählten Ziele, bevor du diesen Versand aktivierst.",
         "settingsChanged": "Einstellungen wurden geändert. Lade die Seite vor dem Speichern neu.",
         "invalidPreferences": "Wähle gültige Kanäle.",
-        "invalidDestination": "Gib eine gültige E-Mail-Adresse oder internationale Telefonnummer ein.",
+        "invalidDestination": "Gib eine gültige E-Mail-Adresse, internationale Telefonnummer oder Telegram-Chat-ID ein.",
         "rateLimited": "Zu viele Bestätigungsanfragen. Warte vor einem weiteren Versuch.",
         "verificationUnavailable": "Bestätigung konnte nicht gesendet werden. Prüfe die Nachrichtenverfügbarkeit.",
         "invalidProof": "Der Code ist ungültig, abgelaufen oder nicht mehr nutzbar. Fordere einen neuen an.",
@@ -2117,8 +2200,15 @@
         "useProfileConnections": "Verwalte wiederverwendbare Verbindungen im Profil.",
         "saveFailed": "Speichern fehlgeschlagen. Lade neu und versuche es erneut.",
         "loadFailed": "Diese Einstellungen konnten nicht geladen werden.",
-        "staleClient": "Diese Seite ist veraltet. Lade sie neu, um fortzufahren."
-      }
+        "staleClient": "Diese Seite ist veraltet. Lade sie neu, um fortzufahren.",
+        "telegramPrivateChatOnly": "Gib eine private Benutzer-Chat-ID ein. Gruppen- und Kanalchats sind nicht zulässig.",
+        "telegramStartRequired": "Öffne zuerst einen privaten Chat mit dem Telegram-Bot und tippe auf Start."
+      },
+      "telegram": "Telegram",
+      "newTelegram": "Telegram-Chat-ID",
+      "telegramStartHint": "Öffne zuerst den privaten Chat mit dem Bot der Website und tippe auf Start.",
+      "telegramOpenBot": "@{username} in Telegram öffnen",
+      "telegramChatIdHint": "Gib deine positive numerische Telegram-Chat-ID ein. Gruppen- und Kanal-IDs sind nicht zulässig."
     }
   },
   "Email": {
@@ -2317,5 +2407,21 @@
     "verificationBody": "Dein Bestätigungscode für Benachrichtigungen lautet {code}. Er gilt 15 Minuten. Du wirst damit nicht angemeldet und Benachrichtigungen werden nicht aktiviert.",
     "rsvpVerificationSubject": "Bestätige deinen Kontakt für die Antwort",
     "rsvpVerificationBody": "Dein Bestätigungscode für die Antwort lautet {code}. Er läuft nach 15 Minuten ab. Dadurch wird keine Antwort gespeichert und du wirst nicht angemeldet. Wenn du ihn nicht angefordert hast, ignoriere diese Nachricht."
+  },
+  "Telegram": {
+    "test": "Testnachricht von RSVP to Me. Deine Apprise- und Telegram-Konfiguration funktioniert!",
+    "confirmation": "{guestName}, dein RSVP für {eventTitle} wurde bestätigt! RSVP bearbeiten: {editUrl}",
+    "blast": "{eventTitle}: {message} {eventUrl}",
+    "approval": "{guestName}, dein RSVP für {eventTitle} wurde {decision}.{message}",
+    "approved": "bestätigt ✓",
+    "declined": "abgelehnt",
+    "hostMessage": " Nachricht der Gastgeber: \"{message}\"",
+    "counts": "{status}{plusStr} — Dabei: {going}, Vielleicht: {maybe}, Abgesagt: {no}",
+    "hostAlert": "{guestName} für {eventTitle}.{note}\n{counts}\n{guestListUrl}",
+    "status": {
+      "GOING": "Dabei",
+      "MAYBE": "Vielleicht",
+      "NO": "Kann nicht"
+    }
   }
 }

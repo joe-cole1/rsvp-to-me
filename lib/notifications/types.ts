@@ -19,6 +19,8 @@ export type EventUpdateMessage = {
   body: string;
   /** Shorter text-message copy for the same occurrence, when the producer has one. */
   smsBody?: string;
+  /** Explicit operation for capability/payload projection ("updates" vs "reminders"). */
+  operation?: "updates" | "reminders";
   hostName: string | null;
   replyTo?: string;
   theme?: EmailThemeInput | null;
@@ -59,14 +61,18 @@ export type NotificationRecipient = {
   policy: { channels: readonly string[] };
   /** Channels whose destination is proved: each gets its own copy. The rest share one. */
   proved?: readonly string[];
-  canSend?: (channel: string, destination: string) => Promise<boolean>;
+  canSend?: (
+    channel: string,
+    destination: string,
+    runtime?: { botId?: string }
+  ) => Promise<boolean>;
 };
 
 export type DeliveryTarget = {
   recipientId: string;
   destination: string;
   locale: Locale;
-  authorize?: () => Promise<boolean>;
+  authorize?: (runtime?: { botId?: string }) => Promise<boolean>;
 };
 
 export interface TransportContext {

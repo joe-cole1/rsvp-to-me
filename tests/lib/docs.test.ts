@@ -22,6 +22,7 @@ describe("lib/docs.ts", () => {
       "installation",
       "local-development",
       "localization",
+      "notifications",
       "sample-data",
       "sms",
       "upgrading",

@@ -891,7 +891,8 @@
         "passwordRequiredNoInvites": "Password required — no guest invitations",
         "privateInfoOnlyNeedsPassword": "Private info-only events require an event password before visitors can open the link.",
         "privateInfoOnlyShareWithPassword": "This event is private. Share both the link and the event password with anyone you'd like to open it.",
-        "shareInfoOnlyEventLink": "Share the event link or QR code."
+        "shareInfoOnlyEventLink": "Share the event link or QR code.",
+        "telegram": "Telegram"
       },
       "GuestListFilter": {
         "all": "All",
@@ -1773,7 +1774,8 @@
         "providers": {
           "smtp": "SMTP",
           "cloudflare": "Cloudflare Worker",
-          "cloudflare_api": "Cloudflare REST API"
+          "cloudflare_api": "Cloudflare REST API",
+          "apprise": "Apprise"
         },
         "categories": {
           "account": "Sign-in and account",
@@ -1852,7 +1854,88 @@
       "defaultLanguage": "Default language",
       "defaultLanguageHint": "Used for pages, emails and texts when someone hasn't chosen a language. People who chose a language keep it, and event details stay as written.",
       "defaultLanguageSaved": "The default language is now {language}.",
-      "defaultLanguageSaveFailed": "We couldn't save the default language. It is still {language}."
+      "defaultLanguageSaveFailed": "We couldn't save the default language. It is still {language}.",
+      "notificationsSettings": "Notifications",
+      "Notifications": {
+        "appriseTitle": "Apprise server",
+        "appriseDescription": "Connect the optional Apprise API v2.2.0 sidecar used to deliver non-email notifications.",
+        "appriseUrlLabel": "Apprise API URL",
+        "appriseUrlHint": "Use http://apprise:8000 for the built-in Compose sidecar or an https:// URL for an external server.",
+        "appriseAuthLabel": "Apprise Basic Auth",
+        "appriseAuthHint": "Optional username:password credentials when your Apprise server requires HTTP Basic Auth.",
+        "appriseUrlChangeClearsAuth": "Changing the Apprise server URL clears saved credentials. Re-enter credentials if the new server requires authentication.",
+        "appriseSaved": "Apprise server settings saved.",
+        "appriseSavedCredentialsCleared": "Apprise server URL saved and previous credentials cleared.",
+        "saveServerSettings": "Save server settings",
+        "checkHealth": "Check server health",
+        "checkingHealth": "Checking…",
+        "healthChipHealthy": "Healthy",
+        "healthChipIssue": "Check failed",
+        "healthChipConfigured": "Configured",
+        "healthChipUnconfigured": "Not configured",
+        "healthOk": "Apprise API is reachable (version {version}, {schemas} schemas).",
+        "healthErrors": {
+          "unconfigured": "Configure an Apprise API URL first.",
+          "invalid_url": "The Apprise API URL is invalid.",
+          "insecure_url": "External Apprise servers must use https://.",
+          "invalid_auth": "Apprise credentials are invalid or undecryptable.",
+          "auth_rejected": "Apprise rejected the configured Basic Auth credentials.",
+          "http_error": "Apprise returned an unexpected HTTP status.",
+          "invalid_response": "Apprise returned an unexpected health response.",
+          "unreachable": "Could not reach the Apprise server.",
+          "rate_limited": "Too many health checks. Wait a moment before trying again."
+        },
+        "telegramToggleLabel": "Telegram notifications",
+        "telegramToggleHint": "When on, verified Telegram private chats can receive event notifications, reminders, and host alerts.",
+        "telegramEnabledDone": "Telegram notifications enabled.",
+        "telegramDisabledDone": "Telegram notifications disabled.",
+        "telegramToggleFailed": "Could not update Telegram availability. The previous setting is still in effect.",
+        "telegramBotTitle": "Telegram bot",
+        "telegramBotDescription": "Verify a Telegram bot token from @BotFather. The bot ID is locked to the verified token.",
+        "botVerifiedChip": "Verified",
+        "botUnconfiguredChip": "Not configured",
+        "botUsernameLabel": "Bot username",
+        "botIdLabel": "Bot ID",
+        "botTokenLabel": "Telegram bot token",
+        "botTokenHint": "Stored encrypted at rest. Rotating the token for the same bot keeps existing enrollments; switching to a different bot revokes them.",
+        "saveBotToken": "Save bot token",
+        "removeBot": "Remove bot",
+        "botConfigured": "Telegram bot @{username} verified and saved.",
+        "botRotated": "Token rotated for @{username}. Existing Telegram enrollments remain active.",
+        "botReplaced": "Switched to @{username}. Revoked {connections} account connections and {bindings} event bindings.",
+        "botRemoved": "Telegram bot configuration removed.",
+        "replaceBotTitle": "Replace Telegram bot?",
+        "replaceBotMessage": "Saving a token from a different bot revokes all existing Telegram enrollments and event bindings.",
+        "replaceBotConfirm": "Replace bot",
+        "removeBotTitle": "Remove Telegram bot?",
+        "removeBotMessage": "Removing the bot clears the token and expires pending Telegram verification codes.",
+        "removeBotConfirm": "Remove bot",
+        "botErrors": {
+          "invalid_token": "Enter a valid Telegram bot token from @BotFather.",
+          "auth_rejected": "Telegram rejected this bot token.",
+          "unreachable": "Could not reach Telegram to verify the bot token.",
+          "save_failed": "Could not save the Telegram bot token."
+        },
+        "testTitle": "Send a test message",
+        "testDescription": "Confirm end-to-end delivery through Apprise to a private Telegram chat that has started the bot.",
+        "openBotLink": "Open @{username}",
+        "testChatIdLabel": "Private Telegram chat ID",
+        "sendTest": "Send test message",
+        "testSent": "Test message sent via Apprise.",
+        "testErrors": {
+          "apprise_unconfigured": "Configure a valid Apprise server URL before sending a Telegram test.",
+          "bot_unconfigured": "Save and verify a Telegram bot token first.",
+          "invalid_chat_id": "Enter a valid positive numeric private Telegram chat ID.",
+          "not_private": "Only private user chats are allowed. Group and channel IDs are rejected.",
+          "chat_not_started": "This Telegram account has not started a private chat with the bot yet.",
+          "auth_rejected": "Telegram rejected the configured bot token.",
+          "unreachable": "Could not reach Telegram to verify the private chat.",
+          "send_failed": "Apprise could not confirm delivery of the test message.",
+          "rate_limited": "Too many test messages. Wait before trying again."
+        },
+        "diagnosticsTitle": "Recent Telegram delivery attempts",
+        "diagnosticsEmpty": "No Telegram delivery attempts recorded in the last 24 hours."
+      }
     },
     "Dashboard": {
       "eventDetails": "Event Details",
@@ -2109,7 +2192,7 @@
         "proofRequired": "Verify the selected destinations before enabling these deliveries.",
         "settingsChanged": "Settings changed. Reload before saving again.",
         "invalidPreferences": "Choose valid channels.",
-        "invalidDestination": "Enter a valid email address or international phone number.",
+        "invalidDestination": "Enter a valid email address, international phone number, or Telegram chat ID.",
         "rateLimited": "Too many verification requests. Wait before trying again.",
         "verificationUnavailable": "Verification could not be submitted. Check site messaging availability.",
         "invalidProof": "The code is invalid, expired, or no longer usable. Request a new code.",
@@ -2117,8 +2200,15 @@
         "useProfileConnections": "Manage reusable connections in your profile.",
         "saveFailed": "Could not save. Reload and try again.",
         "loadFailed": "Could not load these settings.",
-        "staleClient": "This page is out of date. Reload to continue."
-      }
+        "staleClient": "This page is out of date. Reload to continue.",
+        "telegramPrivateChatOnly": "Enter a private user Telegram chat ID. Group and channel chats are not allowed.",
+        "telegramStartRequired": "Open a private chat with the Telegram bot and tap Start before verifying."
+      },
+      "telegram": "Telegram",
+      "newTelegram": "Telegram chat ID",
+      "telegramStartHint": "Open your private chat with the site bot and tap Start first.",
+      "telegramOpenBot": "Open @{username} in Telegram",
+      "telegramChatIdHint": "Enter your positive numeric Telegram chat ID. Group and channel IDs are not allowed."
     }
   },
   "Email": {
@@ -2317,5 +2407,21 @@
     "verificationBody": "Your notification verification code is {code}. It expires in 15 minutes. This does not sign you in or enable notifications.",
     "rsvpVerificationSubject": "Verify your RSVP contact",
     "rsvpVerificationBody": "Your RSVP verification code is {code}. It expires in 15 minutes. This does not save an RSVP or sign you in. If you did not request it, ignore this message."
+  },
+  "Telegram": {
+    "test": "Test message from RSVP to Me. Your Apprise and Telegram configuration is working!",
+    "confirmation": "{guestName}, your RSVP for {eventTitle} is confirmed! Update your RSVP: {editUrl}",
+    "blast": "{eventTitle}: {message} {eventUrl}",
+    "approval": "{guestName}, your RSVP for {eventTitle} was {decision}.{message}",
+    "approved": "approved ✓",
+    "declined": "declined",
+    "hostMessage": " Message from host: \"{message}\"",
+    "counts": "{status}{plusStr} — Going: {going}, Maybe: {maybe}, Can't go: {no}",
+    "hostAlert": "{guestName} for {eventTitle}.{note}\n{counts}\n{guestListUrl}",
+    "status": {
+      "GOING": "Going",
+      "MAYBE": "Maybe",
+      "NO": "Cant Go"
+    }
   }
 }

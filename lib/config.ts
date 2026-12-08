@@ -8,6 +8,12 @@ export const getSystemConfigMap = cache(async (): Promise<Record<string, string>
   return Object.fromEntries(rows.map((r) => [r.key, r.value]));
 });
 
+/** Uncached system config read for post-queue / post-IO authorization rechecks. */
+export async function getFreshSystemConfigMap(): Promise<Record<string, string>> {
+  const rows = await db.systemConfig.findMany();
+  return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+}
+
 export const getChannelConfig = cache(async (): Promise<ChannelConfig> => {
   const map = await getSystemConfigMap();
 

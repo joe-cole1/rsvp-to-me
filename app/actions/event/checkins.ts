@@ -12,6 +12,7 @@ import { normalizePhone } from "@/lib/auth";
 import { AddWalkInSchema } from "@/lib/schemas";
 import { assertHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
+import { syncRsvpLegacyContacts } from "@/lib/rsvp-contacts";
 
 type EligibleRsvp = {
   id: string;
@@ -233,6 +234,12 @@ export async function addWalkIn(rawInput: unknown, captchaToken?: string | null)
         rsvpId: rsvp.id,
         checkedInBy: session.email,
       },
+    });
+    await syncRsvpLegacyContacts(tx, {
+      rsvpId: rsvp.id,
+      eventId: data.eventId,
+      guestEmail: rsvp.guestEmail,
+      guestPhone: rsvp.guestPhone,
     });
     return { rsvp, checkIn };
   });

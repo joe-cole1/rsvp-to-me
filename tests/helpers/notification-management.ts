@@ -15,6 +15,7 @@ export function managementFixture(overrides: Partial<ManagementData> = {}): Mana
     title: "Fixture event",
     revision: 0,
     offered: ["email", "sms"],
+    telegramBotUsername: null,
     linked: true,
     hostAlertsEnabled: null,
     own: false,

@@ -380,8 +380,25 @@ model RSVP {
   notificationSettings   NotificationSettings?
   notificationBindings   NotificationBinding[]
   notificationChallenges NotificationChallenge[]
+  contacts               RsvpContact[]
   pollVotes              PollVote[]
   potluckClaims          PotluckClaim[]
+
+  @@unique([id, eventId])
+}
+
+model RsvpContact {
+  id          String   @id @default(cuid())
+  rsvpId      String
+  eventId     String
+  channel     String
+  destination String
+  createdAt   DateTime @default(now())
+
+  rsvp RSVP @relation(fields: [rsvpId, eventId], references: [id, eventId], onDelete: Cascade)
+
+  @@unique([rsvpId, channel])
+  @@index([eventId, channel, destination])
 }
 
 // Channel IDs are adapter registry keys, deliberately independent of providers.
@@ -419,6 +436,7 @@ model NotificationConnection {
   userId      String
   channel     String
   destination String
+  botId       String?
   generation  Int                   @default(1)
   verifiedAt  DateTime
   revokedAt   DateTime?
@@ -434,6 +452,7 @@ model NotificationBinding {
   settingsId           String?
   channel              String
   destination          String
+  botId                String?
   verifiedAt           DateTime
   revokedAt            DateTime?
   connectionId         String?
@@ -471,6 +490,7 @@ model NotificationChallenge {
   rsvpId              String?
   channel             String
   destination         String
+  botId               String?
   originalDestination String?
   secretHash          String
   expiresAt           DateTime

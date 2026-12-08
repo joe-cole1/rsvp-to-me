@@ -12,6 +12,14 @@ import { resolveLocale } from "@/i18n/config";
 import { getInstallationLocale } from "@/i18n/installation";
 import { getEventFallbackLocale } from "@/i18n/event-locale";
 import { getBrowserLocale } from "@/i18n/server";
+import { TELEGRAM_PRIVATE_CHAT_ID_PATTERN } from "@/lib/apprise/builders";
+import {
+  getActiveTelegramBotId,
+  resolveFreshTelegramBotConfig,
+  resolveTelegramBotConfig,
+  verifyTelegramPrivateChat,
+} from "@/lib/apprise/telegram";
+import { upsertRsvpContact } from "@/lib/rsvp-contacts";
 import { deliver, describeOrganizerRoutes, offeredChannels, organizerEligibility } from "./service";
 import { describeRsvpRoutes, type RouteStates } from "./resolve";
 import {
@@ -84,15 +92,29 @@ export async function authorizeManagement(raw: unknown) {
       ...(scope.token ? { editToken: scope.token } : { id: scope.rsvpId, userId: user!.id }),
       event: { slug: scope.slug, status: { not: "DELETED" }, rsvpEnabled: true },
     },
-    include: { event: { select: { id: true, title: true } }, user: true },
+    include: { event: { select: { id: true, title: true } }, user: true, contacts: true },
   });
   if (!rsvp) throw new Error("unauthorized");
   if (!scope.token) {
     const connections = await db.notificationConnection.findMany({
       where: { userId: user!.id, revokedAt: null, channel: { in: [...CHANNELS] } },
     });
+    const activeTelegramBotId = connections.some((c) => c.channel === "telegram")
+      ? await getActiveTelegramBotId()
+      : null;
     const proof = connections.find((connection) => {
-      const contact = connection.channel === "email" ? rsvp.guestEmail : rsvp.guestPhone;
+      if (
+        connection.channel === "telegram" &&
+        (!activeTelegramBotId || connection.botId !== activeTelegramBotId)
+      ) {
+        return false;
+      }
+      const contact =
+        connection.channel === "email"
+          ? rsvp.guestEmail
+          : connection.channel === "sms"
+            ? rsvp.guestPhone
+            : (rsvp.contacts.find((c) => c.channel === connection.channel)?.destination ?? null);
       return (
         contact && normalizeDestination(connection.channel, contact) === connection.destination
       );
@@ -145,6 +167,10 @@ export async function readManagement(raw: unknown) {
       : [],
     offeredChannels({ hostAlerts: kind === "organizer" }),
   ]);
+  const telegramConfig = offered.includes("telegram") ? await resolveTelegramBotConfig() : null;
+  const activeTelegramBotId = telegramConfig?.status === "configured" ? telegramConfig.botId : null;
+  const telegramBotUsername =
+    telegramConfig?.status === "configured" ? telegramConfig.botUsername : null;
   const base = (profile as Settings | null) ?? legacySettings(context.user);
   const scoped = kind === "profile" ? null : (stored as Settings | null);
   const categories = scopeCategories(kind);
@@ -185,6 +211,7 @@ export async function readManagement(raw: unknown) {
     title: context.title,
     revision: stored?.revision ?? 0,
     offered,
+    telegramBotUsername,
     linked: kind !== "rsvp" || !!context.rsvp!.userId,
     hostAlertsEnabled: context.event
       ? context.event.hostAlertEmail || context.event.hostAlertSms
@@ -197,7 +224,12 @@ export async function readManagement(raw: unknown) {
     rows,
     contacts,
     connections: connections
-      .filter((row) => offered.includes(row.channel as Channel))
+      .filter(
+        (row) =>
+          offered.includes(row.channel as Channel) &&
+          (row.channel !== "telegram" ||
+            (!!activeTelegramBotId && row.botId === activeTelegramBotId))
+      )
       .map((row) => ({
         id: row.id,
         channel: row.channel as Channel,
@@ -283,7 +315,9 @@ export async function saveManagement(rawScope: unknown, rawData: unknown) {
         categories
           .find((row) => row.category === category)!
           .channels.filter((channel) => !blockedChannels.includes(channel));
-      const updates = effective("updates");
+      const updates = effective("updates").filter(
+        (channel) => channel === "email" || channel === "sms"
+      );
       const reminders = effective("reminders");
       await tx.user.update({
         where: { id: context.user!.id },
@@ -305,11 +339,19 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
   const context = await authorizeManagement(rawScope);
   const input = challengeInput.parse(rawInput);
   if (context.scope.kind === "organizer") throw new Error("useProfileConnections");
-  const parsed = (
-    input.channel === "email" ? AddRsvpSchema.shape.guestEmail : AddRsvpSchema.shape.guestPhone
-  ).safeParse(input.destination);
-  if (!parsed.success || !parsed.data) throw new Error("invalidDestination");
-  const destination = normalizeDestination(input.channel, parsed.data);
+
+  let destination: string;
+  if (input.channel === "telegram") {
+    destination = input.destination.trim();
+    if (/^-\d+$/.test(destination)) throw new Error("telegramPrivateChatOnly");
+    if (!TELEGRAM_PRIVATE_CHAT_ID_PATTERN.test(destination)) throw new Error("invalidDestination");
+  } else {
+    const parsed = (
+      input.channel === "email" ? AddRsvpSchema.shape.guestEmail : AddRsvpSchema.shape.guestPhone
+    ).safeParse(input.destination);
+    if (!parsed.success || !parsed.data) throw new Error("invalidDestination");
+    destination = normalizeDestination(input.channel, parsed.data);
+  }
   const keys = [`owner:${context.id}`, `destination:${hashToken(destination)}`];
   if (isTrustedIpConfigured()) keys.push(`ip:${await getClientIp()}`);
   for (const key of keys) {
@@ -323,9 +365,37 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
     },
   });
   if (recent) throw new Error("rateLimited");
+
+  let botId: string | null = null;
+  if (input.channel === "telegram") {
+    const telegramConfig = await resolveFreshTelegramBotConfig();
+    if (telegramConfig.status !== "configured") throw new Error("verificationUnavailable");
+    const chatCheck = await verifyTelegramPrivateChat(telegramConfig.botToken, destination);
+    if (!chatCheck.ok) {
+      if (chatCheck.reason === "not_private") throw new Error("telegramPrivateChatOnly");
+      if (chatCheck.reason === "chat_not_started") throw new Error("telegramStartRequired");
+      throw new Error("verificationUnavailable");
+    }
+    botId = telegramConfig.botId;
+  }
+
   const code = randomInt(10000000, 100000000).toString();
   const row = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
+    if (input.channel === "telegram") {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended('telegram:bot-config', 0))`;
+      const botRows = await tx.systemConfig.findMany({
+        where: { key: { in: ["telegram_bot_id", "telegram_bot_token", "telegram_enabled"] } },
+      });
+      const botMap = Object.fromEntries(botRows.map((r) => [r.key, r.value]));
+      const activeBotId =
+        botMap.telegram_enabled !== "false" && botMap.telegram_bot_token
+          ? (botMap.telegram_bot_id || "").trim()
+          : null;
+      if (!activeBotId || activeBotId !== botId) {
+        throw new Error("verificationUnavailable");
+      }
+    }
     const owner = context.rsvp ? { rsvpId: context.rsvp.id } : { userId: context.user!.id };
     if (
       await tx.notificationChallenge.findFirst({
@@ -342,10 +412,14 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
         ...owner,
         channel: input.channel,
         destination,
+        botId,
         originalDestination: context.rsvp
           ? input.channel === "email"
             ? context.rsvp.guestEmail
-            : context.rsvp.guestPhone
+            : input.channel === "sms"
+              ? context.rsvp.guestPhone
+              : (context.rsvp.contacts?.find((c) => c.channel === input.channel)?.destination ??
+                null)
           : null,
         secretHash: hashToken(code),
         expiresAt: new Date(Date.now() + 15 * 60000),
@@ -368,6 +442,42 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
       locale,
       policy: { channels: [input.channel] },
       destinations: { [input.channel]: destination },
+      canSend: async (channel, _dest, runtime) => {
+        if (channel !== input.channel) return false;
+        if (channel === "telegram") {
+          const [freshChallenge, freshBot] = await Promise.all([
+            db.notificationChallenge.findUnique({ where: { id: row.id } }),
+            resolveFreshTelegramBotConfig(),
+          ]);
+          if (
+            !freshChallenge ||
+            freshChallenge.usedAt !== null ||
+            freshChallenge.expiresAt <= new Date() ||
+            freshBot.status !== "configured" ||
+            freshBot.botId !== botId ||
+            freshChallenge.botId !== botId
+          ) {
+            return false;
+          }
+          if (runtime?.botId && runtime.botId !== botId) {
+            return false;
+          }
+          return true;
+        }
+        if (typeof db.notificationChallenge.findUnique === "function") {
+          const freshChallenge = await db.notificationChallenge.findUnique({
+            where: { id: row.id },
+          });
+          if (
+            !freshChallenge ||
+            freshChallenge.usedAt !== null ||
+            freshChallenge.expiresAt <= new Date()
+          ) {
+            return false;
+          }
+        }
+        return true;
+      },
     },
   ]);
   if (!report.summary.accepted && !report.summary.uncertain)
@@ -384,7 +494,17 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
   const valid = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`proof:${challengeId}`}, 0))`;
-    const row = await tx.notificationChallenge.findUnique({ where: { id: challengeId } });
+    const initialRow = await tx.notificationChallenge.findUnique({ where: { id: challengeId } });
+    if (!initialRow) return false;
+    if (initialRow.channel === "telegram") {
+      // Acquire shared bot-config lock BEFORE writing to NotificationChallenge so concurrent
+      // bot replacement (exclusive bot-config -> challenge update) never deadlocks.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended('telegram:bot-config', 0))`;
+    }
+    const row =
+      initialRow.channel === "telegram"
+        ? await tx.notificationChallenge.findUnique({ where: { id: challengeId } })
+        : initialRow;
     if (
       !row ||
       row.usedAt ||
@@ -395,6 +515,17 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
         : row.userId !== context.user?.id || row.rsvpId !== null)
     )
       return false;
+    if (row.channel === "telegram") {
+      const botRows = await tx.systemConfig.findMany({
+        where: { key: { in: ["telegram_bot_id", "telegram_bot_token", "telegram_enabled"] } },
+      });
+      const botMap = Object.fromEntries(botRows.map((r) => [r.key, r.value]));
+      const activeBotId =
+        botMap.telegram_enabled !== "false" && botMap.telegram_bot_token
+          ? (botMap.telegram_bot_id || "").trim()
+          : null;
+      if (!activeBotId || row.botId !== activeBotId) return false;
+    }
     await tx.notificationChallenge.update({
       where: { id: row.id },
       data: { attempts: { increment: 1 } },
@@ -403,14 +534,25 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
     await tx.notificationChallenge.update({ where: { id: row.id }, data: { usedAt: new Date() } });
     if (context.rsvp) {
       // Same lock namespace/order as invitation preparation; recheck contact authority.
-      const current = await tx.rSVP.findUniqueOrThrow({ where: { id: context.rsvp.id } });
-      const old = row.channel === "email" ? current.guestEmail : current.guestPhone;
+      const current = await tx.rSVP.findUniqueOrThrow({
+        where: { id: context.rsvp.id },
+        include: { contacts: true },
+      });
+      const old =
+        row.channel === "email"
+          ? current.guestEmail
+          : row.channel === "sms"
+            ? current.guestPhone
+            : (current.contacts.find((c) => c.channel === row.channel)?.destination ?? null);
       if (old !== row.originalDestination) return false;
       for (const contact of [
         ...new Set(
           [old, row.destination]
             .filter((value): value is string => !!value)
-            .map((value) => normalizeDestination(row.channel, value))
+            .map((value) => {
+              const normalized = normalizeDestination(row.channel, value);
+              return row.channel === "telegram" ? `telegram:${normalized}` : normalized;
+            })
         ),
       ].sort())
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"invitation:" + current.eventId}), hashtext(${contact}))`;
@@ -421,12 +563,20 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
         row.channel,
         row.destination
       );
-      await tx.rSVP.update({
-        where: { id: current.id },
-        data:
-          row.channel === "email"
-            ? { guestEmail: row.destination }
-            : { guestPhone: row.destination },
+      if (row.channel === "email" || row.channel === "sms") {
+        await tx.rSVP.update({
+          where: { id: current.id },
+          data:
+            row.channel === "email"
+              ? { guestEmail: row.destination }
+              : { guestPhone: row.destination },
+        });
+      }
+      await upsertRsvpContact(tx, {
+        rsvpId: current.id,
+        eventId: current.eventId,
+        channel: row.channel as Channel,
+        destination: row.destination,
       });
       await tx.notificationBinding.upsert({
         where: { rsvpId_channel: { rsvpId: current.id, channel: row.channel } },
@@ -434,10 +584,12 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
           rsvpId: current.id,
           channel: row.channel,
           destination: row.destination,
+          botId: row.botId ?? null,
           verifiedAt: new Date(),
         },
         update: {
           destination: row.destination,
+          botId: row.botId ?? null,
           verifiedAt: new Date(),
           revokedAt: null,
           connectionId: null,
@@ -448,7 +600,12 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
       const existing = await tx.notificationConnection.findUnique({
         where: { userId_channel: { userId: context.user!.id, channel: row.channel } },
       });
-      if (existing && !existing.revokedAt && existing.destination === row.destination) {
+      if (
+        existing &&
+        !existing.revokedAt &&
+        existing.destination === row.destination &&
+        (row.channel !== "telegram" || existing.botId === row.botId)
+      ) {
         // Re-proving the same active address keeps the events already using it.
         await tx.notificationConnection.update({
           where: { id: existing.id },
@@ -467,10 +624,12 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
           userId: context.user!.id,
           channel: row.channel,
           destination: row.destination,
+          botId: row.botId ?? null,
           verifiedAt: new Date(),
         },
         update: {
           destination: row.destination,
+          botId: row.botId ?? null,
           generation: { increment: 1 },
           verifiedAt: new Date(),
           revokedAt: null,
@@ -515,13 +674,27 @@ export async function removeConnection(rawScope: unknown, rawChannel: unknown) {
 
 /** Call while holding the normalized event/contact invitation locks. */
 export async function assertNotificationContactAvailable(
-  client: Pick<Prisma.TransactionClient, "rSVP">,
+  client: Pick<Prisma.TransactionClient, "rSVP" | "rsvpContact">,
   eventId: string,
   rsvpId: string,
   channel: string,
   destination: string
 ) {
   const supported = z.enum(CHANNELS).parse(channel);
+  const normalizedTarget = normalizeDestination(supported, destination);
+  if (supported === "telegram") {
+    const conflict = await client.rsvpContact.findFirst({
+      where: {
+        eventId,
+        rsvpId: { not: rsvpId },
+        channel: supported,
+        destination: normalizedTarget,
+      },
+      select: { id: true },
+    });
+    if (conflict) throw new Error("contactConflict");
+    return;
+  }
   const rows = await client.rSVP.findMany({
     where: { eventId, id: { not: rsvpId } },
     select: { guestEmail: true, guestPhone: true },
@@ -529,10 +702,7 @@ export async function assertNotificationContactAvailable(
   if (
     rows.some((row) => {
       const contact = supported === "email" ? row.guestEmail : row.guestPhone;
-      return (
-        contact &&
-        normalizeDestination(supported, contact) === normalizeDestination(supported, destination)
-      );
+      return contact && normalizeDestination(supported, contact) === normalizedTarget;
     })
   )
     throw new Error("contactConflict");

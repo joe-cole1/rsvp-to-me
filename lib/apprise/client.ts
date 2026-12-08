@@ -266,13 +266,13 @@ export async function checkAppriseDetails(
 }
 
 /**
- * Submit a single-URL notification to Apprise `POST /notify` and map the result
- * conservatively per ADR 0008.
+ * Submit a single-URL notification to Apprise `POST /notify` using an existing
+ * `AbortSignal` (for adapters already holding a `TransportContext` slot).
  */
-export async function sendAppriseNotification(
+export async function sendAppriseNotificationWithSignal(
   config: ResolvedAppriseConfig,
   request: AppriseNotifyRequest,
-  context?: TransportContext
+  signal: AbortSignal
 ): Promise<AttemptOutcome> {
   if (config.status === "unconfigured") {
     return { status: "skipped", reason: "unavailable" };
@@ -292,34 +292,57 @@ export async function sendAppriseNotification(
   if (request.type) payload.type = request.type;
   if (request.format) payload.format = request.format;
 
-  const transport = context ?? createTransportContext();
-  return transport.run<AttemptOutcome>(async (signal) => {
-    const response = await fetch(`${config.url}/notify`, {
-      method: "POST",
-      redirect: "error",
-      signal,
-      headers: buildHeaders(config, {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        "X-Apprise-Log-Level": "error",
-      }),
-      body: JSON.stringify(payload),
-    });
+  const response = await fetch(`${config.url}/notify`, {
+    method: "POST",
+    redirect: "error",
+    signal,
+    headers: buildHeaders(config, {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-Apprise-Log-Level": "error",
+    }),
+    body: JSON.stringify(payload),
+  });
 
-    if (response.status === 401 || response.status === 403) {
-      await response.body?.cancel().catch(() => {});
-      return { status: "failed", reason: "rejected" };
-    }
-
-    if (response.status >= 200 && response.status < 300) {
-      const read = await readBoundedText(response, APPRISE_MAX_NOTIFY_RESPONSE_BYTES);
-      if (!read.ok) {
-        return unconfirmed();
-      }
-      return isValidAppriseNotifyAck(read.text) ? { status: "accepted" } : unconfirmed();
-    }
-
+  if (response.status === 401 || response.status === 403) {
     await response.body?.cancel().catch(() => {});
-    return unconfirmed();
-  }, unconfirmed);
+    return { status: "failed", reason: "rejected" };
+  }
+
+  if (response.status >= 200 && response.status < 300) {
+    const read = await readBoundedText(response, APPRISE_MAX_NOTIFY_RESPONSE_BYTES);
+    if (!read.ok) {
+      return unconfirmed();
+    }
+    return isValidAppriseNotifyAck(read.text) ? { status: "accepted" } : unconfirmed();
+  }
+
+  await response.body?.cancel().catch(() => {});
+  return unconfirmed();
+}
+
+/**
+ * Submit a single-URL notification to Apprise `POST /notify` and map the result
+ * conservatively per ADR 0008.
+ */
+export async function sendAppriseNotification(
+  config: ResolvedAppriseConfig,
+  request: AppriseNotifyRequest,
+  context?: TransportContext
+): Promise<AttemptOutcome> {
+  if (config.status === "unconfigured") {
+    return { status: "skipped", reason: "unavailable" };
+  }
+  if (config.status === "invalid") {
+    return { status: "failed", reason: "rejected" };
+  }
+  if (!isValidSingleNotifyUrl(request.urls) || !request.body) {
+    return { status: "failed", reason: "rejected" };
+  }
+
+  const transport = context ?? createTransportContext();
+  return transport.run<AttemptOutcome>(
+    (signal) => sendAppriseNotificationWithSignal(config, request, signal),
+    unconfirmed
+  );
 }

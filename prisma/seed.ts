@@ -14,6 +14,7 @@ import {
   type EffectSpeed,
 } from "../lib/effects";
 import { isValidFontId } from "../lib/fonts";
+import { syncRsvpLegacyContacts } from "../lib/rsvp-contacts";
 
 interface EventTemplate {
   title: string;
@@ -911,20 +912,29 @@ async function seedRsvpsAndRelatedData(
       }
     }
 
-    // Create RSVP
-    const rsvp = await db.rSVP.create({
-      data: {
+    // Create RSVP and RsvpContact atomically in one transaction
+    const rsvp = await db.$transaction(async (tx) => {
+      const created = await tx.rSVP.create({
+        data: {
+          eventId: event.id,
+          guestName: guestUser.name ?? "Guest",
+          guestEmail: guestUser.email,
+          status,
+          plusOneCount,
+          approved: !(eventTemp.approvalRequired && i < 2),
+          responded: true,
+          note,
+          userId: guestUser.id,
+          createdAt: new Date(event.createdAt.getTime() + (i + 1) * 60 * 60 * 1000), // Seeded over a timeline
+        },
+      });
+      await syncRsvpLegacyContacts(tx, {
+        rsvpId: created.id,
         eventId: event.id,
-        guestName: guestUser.name ?? "Guest",
-        guestEmail: guestUser.email,
-        status,
-        plusOneCount,
-        approved: !(eventTemp.approvalRequired && i < 2),
-        responded: true,
-        note,
-        userId: guestUser.id,
-        createdAt: new Date(event.createdAt.getTime() + (i + 1) * 60 * 60 * 1000), // Seeded over a timeline
-      },
+        guestEmail: created.guestEmail,
+        guestPhone: created.guestPhone,
+      });
+      return created;
     });
     rsvps.push(rsvp);
 
@@ -1041,18 +1051,28 @@ async function seedRsvpsAndRelatedData(
   for (let i = 0; i < invitedGuests.length; i++) {
     const guestUser = invitedGuests[i];
     const channel = i % 2 === 0 ? "EMAIL" : "SMS";
-    const rsvp = await db.rSVP.create({
-      data: {
+    const rsvp = await db.$transaction(async (tx) => {
+      const created = await tx.rSVP.create({
+        data: {
+          eventId: event.id,
+          guestName: guestUser.name ?? "Invited Guest",
+          guestEmail: guestUser.email,
+          guestPhone:
+            channel === "SMS" ? `+15550100${String(numGuests + i).padStart(3, "0")}` : null,
+          status: "INVITED",
+          approved: true,
+          responded: false,
+          userId: guestUser.id,
+          createdAt: new Date(event.createdAt.getTime() + (numGuests + i + 1) * 60 * 60 * 1000),
+        },
+      });
+      await syncRsvpLegacyContacts(tx, {
+        rsvpId: created.id,
         eventId: event.id,
-        guestName: guestUser.name ?? "Invited Guest",
-        guestEmail: guestUser.email,
-        guestPhone: channel === "SMS" ? `+15550100${String(numGuests + i).padStart(3, "0")}` : null,
-        status: "INVITED",
-        approved: true,
-        responded: false,
-        userId: guestUser.id,
-        createdAt: new Date(event.createdAt.getTime() + (numGuests + i + 1) * 60 * 60 * 1000),
-      },
+        guestEmail: created.guestEmail,
+        guestPhone: created.guestPhone,
+      });
+      return created;
     });
     rsvps.push(rsvp);
 

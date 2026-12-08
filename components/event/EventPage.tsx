@@ -63,6 +63,7 @@ export function EventPage({
   guestRsvp = null,
   sessionUser = null,
   channelConfig = { email: true, sms: true },
+  telegramEnabled = false,
   initialVoterName = "",
   initialQuestionnaireSubmission = null,
   hasPassword = false,
@@ -80,6 +81,7 @@ export function EventPage({
     role: "GUEST" | "HOST" | "ADMIN";
   } | null;
   channelConfig?: { email: boolean; sms: boolean };
+  telegramEnabled?: boolean;
   initialVoterName?: string;
   initialQuestionnaireSubmission?: ViewerQuestionnaireSubmission | null;
   hasPassword?: boolean;
@@ -1118,6 +1120,7 @@ export function EventPage({
           theme={t}
           visibility={event.visibility}
           channelConfig={channelConfig}
+          telegramEnabled={telegramEnabled}
           rsvpEnabled={rsvpEnabled}
           hasPassword={hasPassword}
         />

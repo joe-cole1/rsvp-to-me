@@ -10,12 +10,13 @@ import {
   isRegisteredChannel,
   maskDestination,
   normalizeDestination,
+  projectPayloadFields,
 } from "@/lib/notifications/channels";
 import * as preferences from "@/lib/notifications/preferences";
 
 describe("notification channel registry", () => {
   it("keeps CHANNELS as the ordered single source of truth from CHANNEL_REGISTRY", () => {
-    expect(CHANNELS).toEqual(["email", "sms"]);
+    expect(CHANNELS).toEqual(["email", "sms", "telegram"]);
     expect(Object.keys(CHANNEL_REGISTRY)).toEqual([...CHANNELS]);
     for (const channel of CHANNELS) {
       expect(getChannelDescriptor(channel).id).toBe(channel);
@@ -25,7 +26,6 @@ describe("notification channel registry", () => {
 
   it("excludes unimplemented and deferred channels from registration", () => {
     for (const candidate of [
-      "telegram",
       "signal",
       "whatsapp",
       "apprise",
@@ -38,7 +38,7 @@ describe("notification channel registry", () => {
     }
   });
 
-  it("declares active adapter kinds and operations for email and sms without placeholders", () => {
+  it("declares active adapter kinds and operations for email, sms, and telegram without placeholders", () => {
     const expectedKinds = [
       "event_update",
       "confirmation",
@@ -60,7 +60,7 @@ describe("notification channel registry", () => {
     }
   });
 
-  it("enforces per-operation payload field allowlists", () => {
+  it("enforces per-operation payload field allowlists and projects fields", () => {
     expect(channelPermitsPayloadField("email", "login", "magic_link")).toBe(true);
     expect(channelPermitsPayloadField("email", "login", "one_time_code")).toBe(true);
     expect(channelPermitsPayloadField("email", "login", "event_slug")).toBe(false);
@@ -69,6 +69,30 @@ describe("notification channel registry", () => {
     expect(channelPermitsPayloadField("sms", "updates", "one_time_code")).toBe(false);
     expect(channelPermitsPayloadField("sms", "host_alerts", "rsvp_status_counts")).toBe(true);
     expect(channelPermitsPayloadField("sms", "host_alerts", "dashboard_link")).toBe(false);
+
+    expect(channelPermitsPayloadField("telegram", "approval", "event_slug")).toBe(false);
+    expect(channelPermitsPayloadField("telegram", "host_alerts", "dashboard_link")).toBe(false);
+    expect(
+      channelPermitsPayloadField("telegram", "confirmation", "manage_notifications_link")
+    ).toBe(true);
+
+    expect(
+      projectPayloadFields("telegram", "host_alerts", {
+        event_title: "Party",
+        event_slug: "party",
+        guest_name: "Ada",
+        guest_note: "Hi",
+        rsvp_status_counts: "Going: 1",
+        dashboard_link: "https://example.test/dashboard",
+        one_time_code: "12345678",
+      })
+    ).toEqual({
+      event_title: "Party",
+      event_slug: "party",
+      guest_name: "Ada",
+      guest_note: "Hi",
+      rsvp_status_counts: "Going: 1",
+    });
   });
 
   it("normalizes and masks destinations consistently with preferences re-exports", () => {
@@ -78,7 +102,8 @@ describe("notification channel registry", () => {
 
     expect(normalizeDestination("email", "  Alice@Example.COM ")).toBe("alice@example.com");
     expect(normalizeDestination("sms", " +1 (555) 123-4567 ")).toBe("+15551234567");
-    expect(normalizeDestination("telegram", "  12345  ")).toBe("  12345  ");
+    expect(normalizeDestination("telegram", "  12345  ")).toBe("12345");
+    expect(normalizeDestination("signal", "  +12345  ")).toBe("  +12345  ");
 
     expect(maskDestination("email", "private@example.com")).toBe("p•••e@example.com");
     expect(maskDestination("email", "ab@example.com")).toBe("a•••@example.com");

@@ -13,7 +13,10 @@ describe("normalized event contact collisions", () => {
     "rejects a same-channel %s collision before any contact write",
     async (channel, destination, contact) => {
       const findMany = vi.fn().mockResolvedValue([contact]);
-      const client = { rSVP: { findMany } } as unknown as Pick<Prisma.TransactionClient, "rSVP">;
+      const client = { rSVP: { findMany } } as unknown as Pick<
+        Prisma.TransactionClient,
+        "rSVP" | "rsvpContact"
+      >;
       await expect(
         assertNotificationContactAvailable(
           client,
@@ -36,7 +39,7 @@ describe("normalized event contact collisions", () => {
           .fn()
           .mockResolvedValue([{ guestEmail: null, guestPhone: "guest@example.com" }]),
       },
-    } as unknown as Pick<Prisma.TransactionClient, "rSVP">;
+    } as unknown as Pick<Prisma.TransactionClient, "rSVP" | "rsvpContact">;
     await expect(
       assertNotificationContactAvailable(client, "event", "current", "email", "guest@example.com")
     ).resolves.toBeUndefined();

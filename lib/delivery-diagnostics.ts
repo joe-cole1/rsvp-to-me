@@ -4,13 +4,12 @@ import { z } from "zod";
 import { db } from "./db";
 import type { AttemptOutcome } from "./notifications/types";
 
-// #991: PostgreSQL-backed delivery diagnostics (Phase 0B keeps channel=["email"];
-// #994 widens this closed allowlist to non-email Apprise channels).
+// #991 / #994: PostgreSQL-backed delivery diagnostics with closed Zod allowlists.
 const LIMIT = 200;
 const RETENTION_HOURS = 24;
 
-export const deliveryChannelSchema = z.enum(["email"]);
-export const deliveryProviderSchema = z.enum(["smtp", "cloudflare", "cloudflare_api"]);
+export const deliveryChannelSchema = z.enum(["email", "telegram"]);
+export const deliveryProviderSchema = z.enum(["smtp", "cloudflare", "cloudflare_api", "apprise"]);
 export const deliveryCategorySchema = z.enum([
   "account",
   "verification",
@@ -47,6 +46,8 @@ export type DeliveryDiagnosticOutcome = z.infer<typeof deliveryOutcomeSchema>;
 export type DeliveryDiagnosticReason = z.infer<typeof deliveryReasonSchema>;
 
 export type DeliveryDiagnostic = z.infer<typeof entrySchema>;
+export type DeliveryDiagnosticHistory =
+  { available: true; entries: DeliveryDiagnostic[] } | { available: false };
 export type EmailDiagnostic = Omit<DeliveryDiagnostic, "channel">;
 export type EmailDiagnosticCategory = DeliveryDiagnosticCategory;
 export type EmailDiagnosticReason = DeliveryDiagnosticReason;
@@ -134,13 +135,14 @@ interface RawDiagnosticRow {
 }
 
 export async function recentDeliveryDiagnostics(
-  channel?: DeliveryDiagnosticChannel
+  channel?: DeliveryDiagnosticChannel,
+  client: Pick<typeof db, "$queryRaw"> = db
 ): Promise<{ available: true; entries: DeliveryDiagnostic[] } | { available: false }> {
   try {
     // @prisma/adapter-pg rewrites TIMESTAMPTZ offsets to +00:00, so project
     // `at` to UTC in SQL (`AT TIME ZONE 'UTC'`) for non-UTC session zones.
     const rows = channel
-      ? await db.$queryRaw<RawDiagnosticRow[]>`
+      ? await client.$queryRaw<RawDiagnosticRow[]>`
           SELECT id, (at AT TIME ZONE 'UTC') AS at, "elapsedMs", channel, provider, category, outcome, reason
           FROM "DeliveryDiagnostic"
           WHERE at > CURRENT_TIMESTAMP - INTERVAL '24 hours'
@@ -148,7 +150,7 @@ export async function recentDeliveryDiagnostics(
           ORDER BY at DESC, id DESC
           LIMIT ${LIMIT}
         `
-      : await db.$queryRaw<RawDiagnosticRow[]>`
+      : await client.$queryRaw<RawDiagnosticRow[]>`
           SELECT id, (at AT TIME ZONE 'UTC') AS at, "elapsedMs", channel, provider, category, outcome, reason
           FROM "DeliveryDiagnostic"
           WHERE at > CURRENT_TIMESTAMP - INTERVAL '24 hours'

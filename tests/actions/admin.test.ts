@@ -73,7 +73,9 @@ const {
   mockListBackups: vi.fn(),
   mockDeleteBackup: vi.fn(),
   mockGetBackupKeepCount: vi.fn(),
-  mockTransaction: vi.fn((ops) => Promise.all(ops)),
+  mockTransaction: vi.fn((ops: unknown) =>
+    typeof ops === "function" ? ops(mockDbProxy) : Promise.all(ops as Promise<unknown>[])
+  ),
   mockThemePresetFindMany: vi.fn(),
   mockThemePresetAggregate: vi.fn(),
   mockThemePresetCreate: vi.fn(),
@@ -87,16 +89,43 @@ const {
   mockEventUpdateMany: vi.fn(),
 }));
 
-vi.mock("@/lib/db", () => ({
-  db: {
+const {
+  mockNotificationConnectionUpdateMany,
+  mockNotificationChallengeUpdateMany,
+  mockNotificationBindingUpdateMany,
+  mockDbProxy,
+} = vi.hoisted(() => {
+  const mockNotificationConnectionUpdateMany = vi.fn().mockResolvedValue({ count: 0 });
+  const mockNotificationChallengeUpdateMany = vi.fn().mockResolvedValue({ count: 0 });
+  const mockNotificationBindingUpdateMany = vi.fn().mockResolvedValue({ count: 0 });
+  const mockDbProxy: Record<string, unknown> = {};
+  return {
+    mockNotificationConnectionUpdateMany,
+    mockNotificationChallengeUpdateMany,
+    mockNotificationBindingUpdateMany,
+    mockDbProxy,
+  };
+});
+
+vi.mock("@/lib/db", () => {
+  const db = {
     upload: {
       findMany: vi.fn().mockResolvedValue([]),
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     notificationSettings: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
-    notificationConnection: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
-    notificationChallenge: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
-    notificationBinding: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    notificationConnection: {
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      updateMany: mockNotificationConnectionUpdateMany,
+    },
+    notificationChallenge: {
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      updateMany: mockNotificationChallengeUpdateMany,
+    },
+    notificationBinding: {
+      updateMany: mockNotificationBindingUpdateMany,
+    },
+    $executeRaw: vi.fn().mockResolvedValue(1),
     user: {
       upsert: vi.fn().mockResolvedValue({}),
       count: mockUserCount,
@@ -154,8 +183,10 @@ vi.mock("@/lib/db", () => ({
       findUnique: mockThemePresetFindUnique,
     },
     $transaction: mockTransaction,
-  },
-}));
+  };
+  Object.assign(mockDbProxy, db);
+  return { db };
+});
 
 vi.mock("@/lib/session", () => ({
   getSession: mockGetSession,
@@ -214,6 +245,8 @@ import {
   resetAllEmailTemplatesAction,
   getEmailTemplatesAdmin,
   previewEmailTemplateAction,
+  saveAppriseConfigAction,
+  saveTelegramBotAction,
 } from "@/app/actions/admin";
 import { resolveEmailTheme } from "@/lib/email-theme";
 
@@ -406,6 +439,17 @@ describe("app/actions/admin.ts", () => {
       }
     });
 
+    it("defaults the Telegram switch to on before bot setup and preserves an explicit opt-out", async () => {
+      mockSystemConfigFindMany.mockResolvedValue([]);
+      expect(await getSystemConfig()).toMatchObject({
+        telegram_enabled: "true",
+        telegram_bot_id: "",
+      });
+
+      mockSystemConfigFindMany.mockResolvedValue([{ key: "telegram_enabled", value: "false" }]);
+      expect((await getSystemConfig()).telegram_enabled).toBe("false");
+    });
+
     it("updates system config setting", async () => {
       mockSystemConfigUpsert.mockResolvedValue({ key: "open_registration", value: "true" });
       const res = await updateSystemConfig("open_registration", "true");
@@ -522,20 +566,51 @@ describe("app/actions/admin.ts", () => {
       });
 
       mockSystemConfigUpsert.mockClear();
-      await updateSystemConfig(
-        "telegram_bot_token",
-        " 123456789:AAHfiqksKZ8WmR2zSjiQ7_v4TMAKdiHm9T0 "
+      mockSystemConfigDeleteMany.mockClear();
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            result: { id: 123456789, is_bot: true, username: "rsvp_test_bot" },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
       );
-      const telegramUpsert = mockSystemConfigUpsert.mock.calls[0][0];
-      expect(telegramUpsert.where.key).toBe("telegram_bot_token");
+      try {
+        await updateSystemConfig(
+          "telegram_bot_token",
+          " 123456789:AAHfiqksKZ8WmR2zSjiQ7_v4TMAKdiHm9T0 "
+        );
+      } finally {
+        fetchSpy.mockRestore();
+      }
+      const telegramUpsert = mockSystemConfigUpsert.mock.calls.find(
+        (c) => c[0]?.where?.key === "telegram_bot_token"
+      )?.[0];
+      const botIdUpsert = mockSystemConfigUpsert.mock.calls.find(
+        (c) => c[0]?.where?.key === "telegram_bot_id"
+      )?.[0];
+      const botUserUpsert = mockSystemConfigUpsert.mock.calls.find(
+        (c) => c[0]?.where?.key === "telegram_bot_username"
+      )?.[0];
       expect(telegramUpsert.create.value).toMatch(/^v2:/);
+      expect(botIdUpsert.create.value).toBe("123456789");
+      expect(botUserUpsert.create.value).toBe("rsvp_test_bot");
 
-      // Whitespace-only telegram_bot_token clears the key cleanly instead of throwing.
+      // Direct writes to immutable bot identity keys are rejected.
+      await expect(updateSystemConfig("telegram_bot_id", "999999")).rejects.toThrow(
+        "derived automatically"
+      );
+      await expect(updateSystemConfig("telegram_bot_username", "evil")).rejects.toThrow(
+        "derived automatically"
+      );
+
+      // Whitespace-only telegram_bot_token clears the token and bot identity cleanly.
       mockSystemConfigUpsert.mockClear();
       mockSystemConfigDeleteMany.mockClear();
       await updateSystemConfig("telegram_bot_token", "   ");
       expect(mockSystemConfigDeleteMany).toHaveBeenCalledWith({
-        where: { key: "telegram_bot_token" },
+        where: { key: { in: ["telegram_bot_token", "telegram_bot_id", "telegram_bot_username"] } },
       });
       expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
 
@@ -543,6 +618,78 @@ describe("app/actions/admin.ts", () => {
       await updateSystemConfig("apprise_api_auth", "••••••••");
       await updateSystemConfig("telegram_bot_token", "••••••••");
       expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
+    });
+
+    it("saveAppriseConfigAction reports credentialsCleared=true when changing URL with empty auth after local clear", async () => {
+      mockSystemConfigFindUnique.mockImplementation(
+        async ({ where }: { where: { key: string } }) => {
+          if (where.key === "apprise_api_url") {
+            return { key: "apprise_api_url", value: "http://apprise:8000" };
+          }
+          if (where.key === "apprise_api_auth") {
+            return { key: "apprise_api_auth", value: encryptConfig("user:secret") };
+          }
+          return null;
+        }
+      );
+
+      const res = await saveAppriseConfigAction({
+        url: "https://apprise.example.com",
+        auth: "",
+      });
+      expect(res).toEqual({
+        success: true,
+        url: "https://apprise.example.com",
+        credentialsCleared: true,
+        hasAuth: false,
+      });
+      expect(mockSystemConfigDeleteMany).toHaveBeenCalledWith({
+        where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
+      });
+    });
+
+    it("saveTelegramBotAction returns structured errorCode and enforces server-side replacement confirmation", async () => {
+      expect(await saveTelegramBotAction("not-a-token")).toEqual({
+        success: false,
+        errorCode: "invalid_token",
+      });
+
+      mockSystemConfigFindMany.mockResolvedValue([
+        { key: "telegram_bot_id", value: "123456789" },
+        { key: "telegram_bot_username", value: "old_bot" },
+      ]);
+
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+        Response.json({
+          ok: true,
+          result: { id: 987654321, is_bot: true, username: "new_bot" },
+        })
+      );
+
+      try {
+        // Without confirmReplace, stale browser state cannot bypass replacement confirmation.
+        expect(
+          await saveTelegramBotAction("987654321:CCDifferentBotTokenValueForReplacement12")
+        ).toEqual({
+          success: false,
+          errorCode: "replace_confirmation_required",
+          currentBotId: "123456789",
+          currentBotUsername: "old_bot",
+        });
+
+        expect(
+          await saveTelegramBotAction("987654321:CCDifferentBotTokenValueForReplacement12", {
+            confirmReplace: true,
+          })
+        ).toMatchObject({
+          success: true,
+          status: "replaced",
+          botId: "987654321",
+          botUsername: "new_bot",
+        });
+      } finally {
+        fetchSpy.mockRestore();
+      }
     });
 
     it("resetAllEmailTemplatesAction clears every email_template_ override", async () => {
@@ -1089,12 +1236,10 @@ describe("app/actions/admin.ts", () => {
           potluckClaim: { deleteMany: vi.fn() },
         };
         // account deletion runs an interactive transaction rather than a batch.
-        mockTransaction.mockImplementationOnce(
-          async (run: (client: typeof tx) => Promise<unknown>) => {
-            await run(tx);
-            return [];
-          }
-        );
+        mockTransaction.mockImplementationOnce(async (run: unknown) => {
+          await (run as (client: typeof tx) => Promise<unknown>)(tx);
+          return [];
+        });
 
         const res = await deleteUserAccountImmediately("u-1");
         expect(res.success).toBe(true);
