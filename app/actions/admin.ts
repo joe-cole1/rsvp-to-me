@@ -370,8 +370,7 @@ export async function getSystemConfig() {
     configMap["telegram_bot_username"] = "";
   }
   if (!configMap.hasOwnProperty("telegram_enabled")) {
-    configMap["telegram_enabled"] =
-      configMap["telegram_bot_token"] && configMap["telegram_bot_id"] ? "true" : "false";
+    configMap["telegram_enabled"] = "true";
   }
 
   // Mask sensitive values before returning to client/UI

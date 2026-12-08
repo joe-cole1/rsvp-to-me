@@ -341,21 +341,10 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
   if (context.scope.kind === "organizer") throw new Error("useProfileConnections");
 
   let destination: string;
-  let botId: string | null = null;
   if (input.channel === "telegram") {
-    const trimmed = input.destination.trim();
-    if (/^-\d+$/.test(trimmed)) throw new Error("telegramPrivateChatOnly");
-    if (!TELEGRAM_PRIVATE_CHAT_ID_PATTERN.test(trimmed)) throw new Error("invalidDestination");
-    const telegramConfig = await resolveFreshTelegramBotConfig();
-    if (telegramConfig.status !== "configured") throw new Error("verificationUnavailable");
-    const chatCheck = await verifyTelegramPrivateChat(telegramConfig.botToken, trimmed);
-    if (!chatCheck.ok) {
-      if (chatCheck.reason === "not_private") throw new Error("telegramPrivateChatOnly");
-      if (chatCheck.reason === "chat_not_started") throw new Error("telegramStartRequired");
-      throw new Error("verificationUnavailable");
-    }
-    destination = chatCheck.chatId;
-    botId = telegramConfig.botId;
+    destination = input.destination.trim();
+    if (/^-\d+$/.test(destination)) throw new Error("telegramPrivateChatOnly");
+    if (!TELEGRAM_PRIVATE_CHAT_ID_PATTERN.test(destination)) throw new Error("invalidDestination");
   } else {
     const parsed = (
       input.channel === "email" ? AddRsvpSchema.shape.guestEmail : AddRsvpSchema.shape.guestPhone
@@ -376,6 +365,20 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
     },
   });
   if (recent) throw new Error("rateLimited");
+
+  let botId: string | null = null;
+  if (input.channel === "telegram") {
+    const telegramConfig = await resolveFreshTelegramBotConfig();
+    if (telegramConfig.status !== "configured") throw new Error("verificationUnavailable");
+    const chatCheck = await verifyTelegramPrivateChat(telegramConfig.botToken, destination);
+    if (!chatCheck.ok) {
+      if (chatCheck.reason === "not_private") throw new Error("telegramPrivateChatOnly");
+      if (chatCheck.reason === "chat_not_started") throw new Error("telegramStartRequired");
+      throw new Error("verificationUnavailable");
+    }
+    botId = telegramConfig.botId;
+  }
+
   const code = randomInt(10000000, 100000000).toString();
   const row = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;

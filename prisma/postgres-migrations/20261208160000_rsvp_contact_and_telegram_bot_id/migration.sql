@@ -34,7 +34,7 @@ SELECT
     LOWER(
         REGEXP_REPLACE(
             "guestEmail",
-            E'^[ \t\n\r\f\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[ \t\n\r\f\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$',
+            E'^[ \t\n\r\f\u000b\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[ \t\n\r\f\u000b\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$',
             '',
             'g'
         )
@@ -44,7 +44,7 @@ FROM "RSVP"
 WHERE "guestEmail" IS NOT NULL
   AND REGEXP_REPLACE(
       "guestEmail",
-      E'^[ \t\n\r\f\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[ \t\n\r\f\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$',
+      E'^[ \t\n\r\f\u000b\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[ \t\n\r\f\u000b\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$',
       '',
       'g'
   ) <> ''
@@ -59,7 +59,7 @@ SELECT
     'sms',
     REGEXP_REPLACE(
         "guestPhone",
-        E'[ \t\n\r\f\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff().-]+',
+        E'[ \t\n\r\f\u000b\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff().-]+',
         '',
         'g'
     ),
@@ -68,7 +68,7 @@ FROM "RSVP"
 WHERE "guestPhone" IS NOT NULL
   AND REGEXP_REPLACE(
       "guestPhone",
-      E'[ \t\n\r\f\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff().-]+',
+      E'[ \t\n\r\f\u000b\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff().-]+',
       '',
       'g'
   ) <> ''

@@ -1,5 +1,6 @@
 import "@/tests/helpers/english-request-locale";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { encryptConfig } from "@/lib/crypto";
 import { hashToken } from "@/lib/hash";
 const m = vi.hoisted(() => {
   const model = () => ({
@@ -18,6 +19,7 @@ const m = vi.hoisted(() => {
   return {
     session: vi.fn(),
     config: vi.fn(),
+    freshConfig: vi.fn(),
     rate: vi.fn(),
     deliver: vi.fn(),
     offered: vi.fn(),
@@ -51,6 +53,7 @@ vi.mock("@/lib/session-user", () => ({ getSessionUser: m.session }));
 vi.mock("@/lib/config", () => ({
   getChannelConfig: m.config,
   getSystemConfigMap: async () => ({}),
+  getFreshSystemConfigMap: m.freshConfig,
 }));
 vi.mock("@/lib/clientIp", () => ({
   isTrustedIpConfigured: () => true,
@@ -129,6 +132,7 @@ beforeEach(() => {
   m.notificationChallenge.findUnique.mockResolvedValue(null);
   m.notificationChallenge.create.mockResolvedValue({ id: "challenge" });
   m.config.mockResolvedValue({ email: true, sms: true });
+  m.freshConfig.mockResolvedValue({});
   m.rate.mockResolvedValue({ success: true });
   m.deliver.mockResolvedValue({ summary: { accepted: 1, uncertain: 0 } });
   m.offered.mockResolvedValue(["email", "sms"]);
@@ -335,6 +339,38 @@ describe("destination proof and revocation", () => {
     expect(m.notificationSettings.upsert).not.toHaveBeenCalled();
     expect(m.user.update).not.toHaveBeenCalled();
   });
+  it("rate limits Telegram chat lookups even when Telegram rejects the chat", async () => {
+    m.freshConfig.mockResolvedValue({
+      telegram_bot_token: encryptConfig("123456789:TESTBotTokenValueForRateLimit123456"),
+      telegram_bot_id: "123456789",
+      telegram_bot_username: "rsvp_test_bot",
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      expect(m.rate).toHaveBeenCalledTimes(3);
+      return Response.json({ ok: false, error_code: 400 }, { status: 400 });
+    });
+    const input = { channel: "telegram", destination: " 555666777 " };
+
+    try {
+      await expect(requestDestinationProof(profile, input)).rejects.toThrow(
+        "telegramStartRequired"
+      );
+      expect(fetchSpy).toHaveBeenCalledOnce();
+      expect(m.rate).toHaveBeenCalledWith(
+        `notification-proof:destination:${hashToken("555666777")}`,
+        5,
+        3600
+      );
+      expect(m.notificationChallenge.create).not.toHaveBeenCalled();
+
+      m.rate.mockResolvedValueOnce({ success: false });
+      await expect(requestDestinationProof(profile, input)).rejects.toThrow("rateLimited");
+      expect(fetchSpy).toHaveBeenCalledOnce();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("fails closed for invalid destinations, unavailable services and rate limits", async () => {
     await expect(
       requestDestinationProof(profile, { channel: "email", destination: "bad" })

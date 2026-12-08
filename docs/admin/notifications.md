@@ -32,6 +32,8 @@ docker compose --profile apprise up -d
 2. Open **Admin → Notifications** and paste the token into **Telegram bot token**.
 3. On save, RSVP to Me calls Telegram `getMe`, verifies the token, encrypts it at rest, and locks the immutable numeric `telegram_bot_id` and `telegram_bot_username`.
 
+The **Telegram notifications** switch defaults to on. Recipients can use Telegram once a verified bot and a valid Apprise server are configured. Turn the switch off to keep Telegram unavailable while you set up or test the bot.
+
 ### Token Rotation vs. Bot Replacement
 
 - **Rotating the token for the same bot (`botId` unchanged):** Preserves all active account Telegram connections, RSVP bindings, and preferences.
@@ -41,6 +43,7 @@ docker compose --profile apprise up -d
 
 - Only positive numeric private user chat IDs (`^[1-9]\d{4,19}$`) are accepted. Group, supergroup, and channel IDs are rejected.
 - Recipients open `https://t.me/<bot_username>` and tap **Start**, enter their numeric chat ID, and confirm an 8-digit verification code bound to `(chatId, botId)`.
+- Verification request limits apply before Telegram checks the chat, including when the chat has not started the bot.
 - Before delivering verification codes or private RSVP confirmation links, the Telegram sender re-verifies `getChat` (`chat.type === "private"`).
 
 ### Testing & Diagnostics

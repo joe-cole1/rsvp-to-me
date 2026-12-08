@@ -439,6 +439,17 @@ describe("app/actions/admin.ts", () => {
       }
     });
 
+    it("defaults the Telegram switch to on before bot setup and preserves an explicit opt-out", async () => {
+      mockSystemConfigFindMany.mockResolvedValue([]);
+      expect(await getSystemConfig()).toMatchObject({
+        telegram_enabled: "true",
+        telegram_bot_id: "",
+      });
+
+      mockSystemConfigFindMany.mockResolvedValue([{ key: "telegram_enabled", value: "false" }]);
+      expect((await getSystemConfig()).telegram_enabled).toBe("false");
+    });
+
     it("updates system config setting", async () => {
       mockSystemConfigUpsert.mockResolvedValue({ key: "open_registration", value: "true" });
       const res = await updateSystemConfig("open_registration", "true");

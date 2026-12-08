@@ -60,7 +60,10 @@ beforeAll(async () => {
       ('rsvp-3', 'event-1', 'Blank Only', '   ', ' - () . '),
       ('rsvp-4', 'event-2', 'Bob', NULL, '+44 20 7946 0958'),
       ('rsvp-5', 'event-2', 'TabBlank', E'\t\r\n\u00a0', E'\t\n '),
-      ('rsvp-6', 'event-2', 'Carol', E'\t\u00a0Carol@Example.COM\r\n', E'\t+1\u00a0(555)\n123-4567')
+      ('rsvp-6', 'event-2', 'Carol', E'\t\u00a0Carol@Example.COM\r\n', E'\t+1\u00a0(555)\n123-4567'),
+      ('rsvp-7', 'event-2', 'Victor', 'victor@example.gov', '+1' || CHR(11) || ' (555) 123-4567'),
+      ('rsvp-8', 'event-2', 'Vertical Blank', CHR(11), CHR(11)),
+      ('rsvp-9', 'event-2', 'Padded Victor', CHR(11) || 'victor@example.gov' || CHR(11), NULL)
   `);
 
   await client.query(MIGRATION_SQL);
@@ -86,6 +89,9 @@ describe("20261208160000_rsvp_contact_and_telegram_bot_id migration", () => {
       { rsvpId: "rsvp-4", eventId: "event-2", channel: "sms", destination: "+442079460958" },
       { rsvpId: "rsvp-6", eventId: "event-2", channel: "email", destination: "carol@example.com" },
       { rsvpId: "rsvp-6", eventId: "event-2", channel: "sms", destination: "+15551234567" },
+      { rsvpId: "rsvp-7", eventId: "event-2", channel: "email", destination: "victor@example.gov" },
+      { rsvpId: "rsvp-7", eventId: "event-2", channel: "sms", destination: "+15551234567" },
+      { rsvpId: "rsvp-9", eventId: "event-2", channel: "email", destination: "victor@example.gov" },
     ]);
 
     const legacy = await client.query(
