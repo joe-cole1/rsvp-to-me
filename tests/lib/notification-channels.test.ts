@@ -82,6 +82,8 @@ describe("notification channel registry", () => {
 
     expect(maskDestination("email", "private@example.com")).toBe("p•••e@example.com");
     expect(maskDestination("email", "ab@example.com")).toBe("a•••@example.com");
+    expect(maskDestination("email", "not-an-email")).toBe("••••");
+    expect(maskDestination("email", "trailing@")).toBe("••••");
     expect(maskDestination("sms", "+15551234567")).toBe("•••• 4567");
     expect(maskDestination("telegram", "123456789")).toBe("•••• 6789");
   });

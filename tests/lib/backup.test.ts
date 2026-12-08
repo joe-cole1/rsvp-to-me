@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import fs from "fs";
+import os from "os";
 import path from "path";
 
 const { mockSystemConfigFindUnique, mockSystemConfigUpsert, mockExecFile } = vi.hoisted(() => ({
@@ -21,15 +22,26 @@ vi.mock("child_process", () => ({
   execFile: mockExecFile,
 }));
 
-import { getBackupKeepCount, listBackups, deleteBackup, runBackup } from "@/lib/backup";
-
-const BACKUPS_DIR = path.join(process.cwd(), "data", "backups");
+import {
+  BACKUP_TIMEOUT_MS,
+  getBackupKeepCount,
+  listBackups,
+  deleteBackup,
+  runBackup,
+} from "@/lib/backup";
 
 describe("lib/backup.ts", () => {
+  let tempRootDir = "";
+  let backupsDir = "";
+
   beforeEach(() => {
     vi.clearAllMocks();
     delete process.env.BACKUP_KEEP_COUNT;
     delete process.env.DATABASE_URL;
+
+    tempRootDir = fs.mkdtempSync(path.join(os.tmpdir(), "rsvp-backup-test-"));
+    backupsDir = path.join(tempRootDir, "data", "backups");
+    vi.spyOn(process, "cwd").mockReturnValue(tempRootDir);
 
     mockSystemConfigFindUnique.mockResolvedValue(null);
     mockSystemConfigUpsert.mockResolvedValue({});
@@ -43,23 +55,13 @@ describe("lib/backup.ts", () => {
       cb(null, "success", "");
     });
 
-    // Ensure backups directory exists for tests
-    if (!fs.existsSync(BACKUPS_DIR)) {
-      fs.mkdirSync(BACKUPS_DIR, { recursive: true });
-    }
+    fs.mkdirSync(backupsDir, { recursive: true });
   });
 
   afterEach(() => {
-    // Clean up test backup files
-    if (fs.existsSync(BACKUPS_DIR)) {
-      const files = fs.readdirSync(BACKUPS_DIR);
-      for (const file of files) {
-        if (file.startsWith("backup_")) {
-          try {
-            fs.unlinkSync(path.join(BACKUPS_DIR, file));
-          } catch {}
-        }
-      }
+    vi.restoreAllMocks();
+    if (tempRootDir && fs.existsSync(tempRootDir)) {
+      fs.rmSync(tempRootDir, { recursive: true, force: true });
     }
   });
 
@@ -91,7 +93,7 @@ describe("lib/backup.ts", () => {
 
   describe("listBackups", () => {
     it("lists .sql backup files in backups folder sorted newest first", async () => {
-      const testFile1 = path.join(BACKUPS_DIR, "backup_test_1.sql");
+      const testFile1 = path.join(backupsDir, "backup_test_1.sql");
 
       fs.writeFileSync(testFile1, "test postgres backup");
 
@@ -104,7 +106,7 @@ describe("lib/backup.ts", () => {
 
   describe("deleteBackup", () => {
     it("safely deletes a backup file and protects against directory traversal", async () => {
-      const testFile = path.join(BACKUPS_DIR, "backup_test_delete.sql");
+      const testFile = path.join(backupsDir, "backup_test_delete.sql");
       fs.writeFileSync(testFile, "delete me");
       expect(fs.existsSync(testFile)).toBe(true);
 
@@ -130,22 +132,37 @@ describe("lib/backup.ts", () => {
   });
 
   describe("runBackup & rotation", () => {
-    it("runs PostgreSQL backup successfully using pg_dump", async () => {
+    it("runs PostgreSQL backup successfully using pg_dump with timeout below the 600s cron lease", async () => {
       process.env.DATABASE_URL = "postgres://user:password@localhost:5432/rsvp";
 
+      expect(BACKUP_TIMEOUT_MS).toBeLessThan(600_000);
       const filename = await runBackup();
       expect(filename).toContain(".sql");
-      expect(mockExecFile).toHaveBeenCalled();
+      expect(mockExecFile).toHaveBeenCalledWith(
+        "pg_dump",
+        expect.any(Array),
+        expect.objectContaining({ timeout: BACKUP_TIMEOUT_MS, killSignal: "SIGKILL" }),
+        expect.any(Function)
+      );
       expect(mockSystemConfigUpsert).toHaveBeenCalled();
     });
 
-    it("throws error if pg_dump execution fails", async () => {
+    it("throws error and cleans up partial backup file if pg_dump times out or fails", async () => {
       process.env.DATABASE_URL = "postgres://user:password@localhost:5432/rsvp";
-      mockExecFile.mockImplementation((file, args, options, cb) => {
-        cb(new Error("pg_dump binary not found"), "", "");
+      let partialPath = "";
+      mockExecFile.mockImplementation((_file, args, _options, cb) => {
+        const fIndex = (args as string[]).indexOf("-f");
+        partialPath = fIndex !== -1 ? (args as string[])[fIndex + 1] : "";
+        if (partialPath) {
+          fs.writeFileSync(partialPath, "partial dump");
+        }
+        const err = Object.assign(new Error("Command timed out"), { killed: true });
+        cb(err, "", "");
       });
 
       await expect(runBackup()).rejects.toThrow("pg_dump failed");
+      expect(partialPath).not.toBe("");
+      expect(fs.existsSync(partialPath)).toBe(false);
     });
 
     it("throws error for invalid PostgreSQL DATABASE_URL format", async () => {
@@ -157,10 +174,10 @@ describe("lib/backup.ts", () => {
       process.env.DATABASE_URL = "postgres://user:password@localhost:5432/rsvp";
       mockSystemConfigFindUnique.mockResolvedValue({ value: "2" }); // Keep only 2 backups
 
-      // Create 3 existing backup files in BACKUPS_DIR
-      const file1 = path.join(BACKUPS_DIR, "backup_rotate_1.sql");
-      const file2 = path.join(BACKUPS_DIR, "backup_rotate_2.sql");
-      const file3 = path.join(BACKUPS_DIR, "backup_rotate_3.sql");
+      // Create 3 existing backup files in backupsDir
+      const file1 = path.join(backupsDir, "backup_rotate_1.sql");
+      const file2 = path.join(backupsDir, "backup_rotate_2.sql");
+      const file3 = path.join(backupsDir, "backup_rotate_3.sql");
 
       fs.writeFileSync(file1, "data");
       fs.writeFileSync(file2, "data");
@@ -177,7 +194,7 @@ describe("lib/backup.ts", () => {
       const newBackupName = await runBackup();
 
       const remainingFiles = fs
-        .readdirSync(BACKUPS_DIR)
+        .readdirSync(backupsDir)
         .filter((f) => f.startsWith("backup_rotate_") || f === newBackupName);
       // We expect the new backup and backup_rotate_1 (newest of the old) to remain.
       // backup_rotate_2 and backup_rotate_3 (oldest) should be rotated (deleted).

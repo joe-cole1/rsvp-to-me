@@ -37,6 +37,7 @@ import { isValidFontId } from "@/lib/fonts";
 import { getSystemConfigMap } from "@/lib/config";
 import { CONFIG_SECRET_KEYS } from "@/lib/config-secret-migration";
 import { encodeAppriseBasicAuth, validateAppriseApiUrl } from "@/lib/apprise/config";
+import { TELEGRAM_BOT_TOKEN_PATTERN } from "@/lib/apprise/builders";
 
 export async function getAdminStats() {
   await assertAdmin();
@@ -403,11 +404,72 @@ export async function updateSystemConfig(key: string, value: string) {
       }
       finalValue = validated.url;
     }
-  } else if (key === "apprise_api_auth" && value !== "") {
+
+    const existing = await db.systemConfig.findUnique({ where: { key: "apprise_api_url" } });
+    const prevRaw = (existing?.value ?? "").trim();
+    const prevValidated = prevRaw ? validateAppriseApiUrl(prevRaw) : null;
+    const prevNormalized = prevValidated?.ok ? prevValidated.url : prevRaw;
+
+    if (prevNormalized !== finalValue) {
+      await db.$transaction([
+        db.systemConfig.upsert({
+          where: { key },
+          update: { value: finalValue },
+          create: { key, value: finalValue },
+        }),
+        db.systemConfig.deleteMany({
+          where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
+        }),
+      ]);
+      revalidatePath("/admin");
+      return { success: true };
+    }
+  } else if (key === "apprise_api_auth") {
+    if (value === "") {
+      await db.$transaction([
+        db.systemConfig.deleteMany({
+          where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
+        }),
+      ]);
+      revalidatePath("/admin");
+      return { success: true };
+    }
     const encoded = encodeAppriseBasicAuth(value);
     if (!encoded.ok) {
       throw new Error("Apprise Basic Auth must be in username:password format.");
     }
+    const existingUrl = await db.systemConfig.findUnique({ where: { key: "apprise_api_url" } });
+    const effectiveRawUrl = (existingUrl?.value || process.env.APPRISE_API_URL || "").trim();
+    const effectiveUrl = effectiveRawUrl ? validateAppriseApiUrl(effectiveRawUrl) : null;
+    if (!effectiveUrl?.ok) {
+      throw new Error("Configure a valid Apprise API URL before saving credentials.");
+    }
+    const encryptedAuth = encryptConfig(value);
+    await db.$transaction([
+      db.systemConfig.upsert({
+        where: { key: "apprise_api_auth" },
+        update: { value: encryptedAuth },
+        create: { key: "apprise_api_auth", value: encryptedAuth },
+      }),
+      db.systemConfig.upsert({
+        where: { key: "apprise_api_auth_url" },
+        update: { value: effectiveUrl.url },
+        create: { key: "apprise_api_auth_url", value: effectiveUrl.url },
+      }),
+    ]);
+    revalidatePath("/admin");
+    return { success: true };
+  } else if (key === "telegram_bot_token") {
+    const trimmed = value.trim();
+    if (trimmed === "") {
+      await db.systemConfig.deleteMany({ where: { key } });
+      revalidatePath("/admin");
+      return { success: true };
+    }
+    if (!TELEGRAM_BOT_TOKEN_PATTERN.test(trimmed)) {
+      throw new Error("Invalid Telegram bot token format.");
+    }
+    finalValue = trimmed;
   }
 
   if (isSecretKey) {

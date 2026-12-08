@@ -86,7 +86,11 @@ export const CHANNEL_REGISTRY = {
     },
     normalizeDestination: (destination) => destination.toLowerCase().trim(),
     maskDestination: (destination) => {
-      const [name, domain] = destination.split("@");
+      const atIndex = destination.indexOf("@");
+      if (atIndex === -1) return "••••";
+      const name = destination.slice(0, atIndex);
+      const domain = destination.slice(atIndex + 1);
+      if (!domain) return "••••";
       // Keep the last character too, so two addresses with the same initial stay distinct.
       return `${name.slice(0, 1)}•••${name.length > 2 ? name.slice(-1) : ""}@${domain}`;
     },

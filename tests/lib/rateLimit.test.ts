@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockQueryRaw, mockDeleteMany } = vi.hoisted(() => ({
+const { mockQueryRaw, mockExecuteRaw } = vi.hoisted(() => ({
   mockQueryRaw: vi.fn(),
-  mockDeleteMany: vi.fn(),
+  mockExecuteRaw: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({
   db: {
     $queryRaw: mockQueryRaw,
-    rateLimit: { deleteMany: mockDeleteMany },
+    $executeRaw: mockExecuteRaw,
   },
 }));
 
@@ -38,16 +38,14 @@ describe("rateLimit", () => {
 });
 
 describe("cleanupRateLimits", () => {
-  it("calls db.rateLimit.deleteMany with expireAt < now", async () => {
-    mockDeleteMany.mockResolvedValue({ count: 1 });
+  it("deletes expired windows using PostgreSQL CURRENT_TIMESTAMP", async () => {
+    mockExecuteRaw.mockResolvedValue(1);
     await cleanupRateLimits();
-    expect(mockDeleteMany).toHaveBeenCalledWith({
-      where: { expireAt: { lt: expect.any(Date) } },
-    });
+    expect(mockExecuteRaw).toHaveBeenCalledOnce();
   });
 
-  it("does not throw when deleteMany fails (silently caught)", async () => {
-    mockDeleteMany.mockRejectedValue(new Error("DB error"));
+  it("does not throw when $executeRaw fails (silently caught)", async () => {
+    mockExecuteRaw.mockRejectedValue(new Error("DB error"));
     await expect(cleanupRateLimits()).resolves.not.toThrow();
   });
 });

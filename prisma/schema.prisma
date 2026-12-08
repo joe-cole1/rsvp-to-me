@@ -753,13 +753,13 @@ model PollVote {
 model RateLimit {
   key      String   @id
   points   Int
-  expireAt DateTime
+  expireAt DateTime @db.Timestamptz(3)
 }
 
 model CronLock {
   jobName  String   @id
-  lockedAt DateTime
-  expireAt DateTime
+  lockedAt DateTime @db.Timestamptz(3)
+  expireAt DateTime @db.Timestamptz(3)
   owner    String?
 }
 

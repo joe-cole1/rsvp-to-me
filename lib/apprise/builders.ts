@@ -37,7 +37,7 @@ const DISCORD_WEBHOOK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{30,128}$/;
 const PUSHOVER_KEY_PATTERN = /^[A-Za-z0-9]{20,64}$/;
 const PUSHOVER_DEVICE_PATTERN = /^[A-Za-z0-9_-]{1,25}$/;
 const NTFY_TOPIC_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-const NTFY_TOKEN_PATTERN = /^[A-Za-z0-9_-]{10,128}$/;
+const NTFY_TOKEN_PATTERN = /^tk_[A-Za-z0-9_-]{7,125}$/;
 const SLACK_SEGMENT_PATTERN = /^[A-Za-z0-9]{6,32}$/;
 const SLACK_FINAL_SEGMENT_PATTERN = /^[A-Za-z0-9]{16,64}$/;
 const PUSHBULLET_TOKEN_PATTERN = /^[A-Za-z0-9._-]{16,128}$/;
@@ -72,6 +72,14 @@ function requireMatchingField(value: string, pattern: RegExp, label: string): st
     throw new AppriseBuilderError(`Invalid ${label}.`);
   }
   return value;
+}
+
+function requireSpecificDevice(value: string, pattern: RegExp, label: string): string {
+  const checked = requireMatchingField(value, pattern, label);
+  if (/^all_devices$/i.test(checked)) {
+    throw new AppriseBuilderError(`Invalid ${label}.`);
+  }
+  return checked;
 }
 
 function appendValidatedQuery(baseUrl: string, query?: URLSearchParams): string {
@@ -118,19 +126,16 @@ export function buildDiscordPersonalUrl(input: {
 export function buildPushoverPersonalUrl(input: {
   userKey: string;
   apiToken: string;
-  device?: string;
+  device: string;
 }): string {
   const userKey = requireMatchingField(input.userKey, PUSHOVER_KEY_PATTERN, "Pushover user key");
   const apiToken = requireMatchingField(input.apiToken, PUSHOVER_KEY_PATTERN, "Pushover API token");
-  if (input.device !== undefined && input.device !== "") {
-    const device = requireMatchingField(
-      input.device,
-      PUSHOVER_DEVICE_PATTERN,
-      "Pushover device name"
-    );
-    return assertSingleAppriseUrl(`pover://${userKey}@${apiToken}/${device}`);
-  }
-  return assertSingleAppriseUrl(`pover://${userKey}@${apiToken}`);
+  const device = requireSpecificDevice(
+    input.device,
+    PUSHOVER_DEVICE_PATTERN,
+    "Pushover device name"
+  );
+  return assertSingleAppriseUrl(`pover://${userKey}@${apiToken}/${device}`);
 }
 
 /**
@@ -173,22 +178,19 @@ export function buildSlackPersonalUrl(input: {
 
 export function buildPushbulletPersonalUrl(input: {
   accessToken: string;
-  deviceId?: string;
+  deviceId: string;
 }): string {
   const accessToken = requireMatchingField(
     input.accessToken,
     PUSHBULLET_TOKEN_PATTERN,
     "Pushbullet access token"
   );
-  if (input.deviceId !== undefined && input.deviceId !== "") {
-    const deviceId = requireMatchingField(
-      input.deviceId,
-      PUSHBULLET_DEVICE_PATTERN,
-      "Pushbullet device ID"
-    );
-    return assertSingleAppriseUrl(`pbul://${accessToken}/${deviceId}`);
-  }
-  return assertSingleAppriseUrl(`pbul://${accessToken}`);
+  const deviceId = requireSpecificDevice(
+    input.deviceId,
+    PUSHBULLET_DEVICE_PATTERN,
+    "Pushbullet device ID"
+  );
+  return assertSingleAppriseUrl(`pbul://${accessToken}/${deviceId}`);
 }
 
 export function buildTelegramPersonalUrl(input: { botToken: string; chatId: string }): string {
@@ -197,10 +199,10 @@ export function buildTelegramPersonalUrl(input: { botToken: string; chatId: stri
 
 export type ReviewedProviderInput =
   | { provider: "discord"; webhookId: string; webhookToken: string }
-  | { provider: "pushover"; userKey: string; apiToken: string; device?: string }
+  | { provider: "pushover"; userKey: string; apiToken: string; device: string }
   | { provider: "ntfy"; topic: string; token?: string }
   | { provider: "slack"; tokenA: string; tokenB: string; tokenC: string }
-  | { provider: "pushbullet"; accessToken: string; deviceId?: string }
+  | { provider: "pushbullet"; accessToken: string; deviceId: string }
   | { provider: "telegram"; botToken: string; chatId: string };
 
 /**
