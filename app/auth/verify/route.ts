@@ -4,67 +4,66 @@ import { adoptLoginLocale, localeCookieOptions } from "@/i18n/preferences";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { sealSession, COOKIE_NAME, SESSION_TTL } from "@/lib/session";
-import { linkRsvpsToUser, isSafeRedirect, consumeLoginToken } from "@/lib/auth";
-import { randomUUID } from "crypto";
-import { promoteInitialAdmin } from "@/lib/admin-promotion";
+import { isSafeRedirect, consumeLoginToken } from "@/lib/auth";
+import { hashToken } from "@/lib/hash";
+import { maskDestination } from "@/lib/notifications/channels";
+import { getRequestTranslator } from "@/i18n/server";
 
+const headers = {
+  "Cache-Control": "private, no-store",
+  "Referrer-Policy": "no-referrer",
+  "Content-Security-Policy":
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+};
+const invalid = () =>
+  NextResponse.redirect(getAppOrigin() + "/auth/sign-in?error=invalid-token", {
+    status: 303,
+    headers,
+  });
 export async function GET(request: NextRequest) {
   const token = request.nextUrl.searchParams.get("token");
-  const rawRedirect = request.nextUrl.searchParams.get("redirect");
-  const origin = getAppOrigin();
-
-  const redirectWithNoReferrer = (url: string) => {
-    const res = NextResponse.redirect(url);
-    res.headers.set("Referrer-Policy", "no-referrer");
-    return res;
-  };
-
-  if (!token) {
-    return redirectWithNoReferrer(`${origin}/auth/sign-in`);
-  }
-
-  if (token.length > 128) {
-    return redirectWithNoReferrer(`${origin}/auth/sign-in?error=invalid-token`);
-  }
-
-  const user = await consumeLoginToken(token);
-  if (!user) return redirectWithNoReferrer(`${origin}/auth/sign-in?error=invalid-token`);
-
-  let role = user.role;
-  if (role !== "ADMIN" && (await promoteInitialAdmin(user.id, user.email))) {
-    role = "ADMIN";
-  }
-
-  // Link any matching RSVPs dynamically on sign-in
-  await linkRsvpsToUser(user.id);
-
-  // Generate session ID and expiration
-  const sessionId = randomUUID();
-  const expiresAt = new Date(Date.now() + SESSION_TTL * 1000);
-
-  // Store the session in the database
-  await db.session.create({
-    data: {
-      id: sessionId,
-      token: sessionId,
-      userId: user.id,
-      expiresAt,
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return invalid();
+  const row = await db.magicToken.findFirst({
+    where: {
+      token: hashToken(token),
+      type: "LOGIN",
+      channel: { in: ["email", "sms"] },
+      used: false,
+      expiresAt: { gt: new Date() },
     },
   });
-
-  const sealed = await sealSession({
-    userId: user.id,
-    email: user.email ?? user.phone ?? "",
-    role: role as "HOST" | "ADMIN" | "GUEST",
-    sessionId, // Crucial: Include sessionId so getSession() validates it successfully
-  });
-
+  if (!row?.destination || !row.channel || !row.methodId) return invalid();
+  const t = await getRequestTranslator();
+  const title = t("Ui.Login.confirm", { address: maskDestination(row.channel, row.destination) })
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+  return new NextResponse(
+    `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>${title}</title><style>body{font:1rem system-ui;display:grid;min-height:90vh;place-items:center;color-scheme:light dark}main{text-align:center;padding:2rem}h1{font-size:1.4rem;overflow-wrap:anywhere}button{padding:.85rem 1.5rem;font:inherit;cursor:pointer;border-radius:.75rem}</style><main><h1>${title}</h1><form method=post><button type=submit>${t("Ui.Auth.signIn")}</button></form></main>`,
+    {
+      headers: {
+        ...headers,
+        "Referrer-Policy": "origin",
+        "Content-Type": "text/html;charset=utf-8",
+      },
+    }
+  );
+}
+export async function POST(request: NextRequest) {
+  const origin = getAppOrigin();
+  if (request.headers.get("origin") !== origin)
+    return new NextResponse(null, { status: 403, headers });
+  const rawRedirect = request.nextUrl.searchParams.get("redirect");
+  const result = await consumeLoginToken(request.nextUrl.searchParams.get("token") ?? "");
+  if (!result) return invalid();
+  const { user, session } = result;
+  const sealed = await sealSession(session);
   // Validate redirect at the point of use — defence in depth against encoded payloads
   // that bypassed the check in createMagicLink (e.g. %2F-encoded slashes).
   const destination =
     rawRedirect && isSafeRedirect(rawRedirect) ? `${origin}${rawRedirect}` : `${origin}/dashboard`;
 
-  const response = redirectWithNoReferrer(destination);
+  const response = NextResponse.redirect(destination, { status: 303, headers });
   response.cookies.set(COOKIE_NAME, sealed, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production" && process.env.DISABLE_HSTS !== "true",

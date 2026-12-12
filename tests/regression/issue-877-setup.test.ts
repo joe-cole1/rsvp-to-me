@@ -26,11 +26,17 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: m.captcha }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: m.rate }));
+vi.mock("@/lib/login-delivery", () => ({ enqueueProof: m.mail }));
 vi.mock("@/lib/email", () => ({ sendMagicLinkEmail: m.mail }));
 vi.mock("@/lib/sms", () => ({ sendMagicLinkSms: vi.fn() }));
 vi.mock("@/lib/auth", async (original) => ({
   ...(await original<typeof import("@/lib/auth")>()),
-  createLoginChallenge: m.challenge,
+  requestLogin: async (email: string, redirect: string, intent: string) => ({
+    id: "flow",
+    challenge: intent
+      ? { record: { userId: "initial" }, ...(await m.challenge(email, redirect, intent)) }
+      : null,
+  }),
 }));
 import { completeVerifiedAdminSetup, promoteInitialAdmin } from "@/lib/admin-promotion";
 import { getSetupState } from "@/lib/setup-state";
@@ -119,7 +125,7 @@ describe("#877 initial administrator", () => {
 });
 describe("#877 setup request", () => {
   it("issues proof without assigning a role or installing an invite", async () => {
-    expect(await startAdminSetupAction("OWNER@example.test", "Owner", "captcha")).toEqual({
+    expect(await startAdminSetupAction("OWNER@example.test", "Owner", "captcha")).toMatchObject({
       success: true,
     });
     expect(m.captcha).toHaveBeenCalledWith("register", "captcha");
@@ -140,23 +146,28 @@ describe("#877 setup request", () => {
     "does not disclose eligibility for %s",
     async (email) => {
       m.user.count.mockResolvedValue(1);
-      expect(await startAdminSetupAction(email, "Owner")).toEqual({ success: true });
+      expect(await startAdminSetupAction(email, "Owner")).toEqual({
+        success: true,
+        flowId: "flow",
+      });
       expect(m.user.upsert).not.toHaveBeenCalled();
       expect(m.mail).not.toHaveBeenCalled();
     }
   );
   it("does nothing without configured admin email", async () => {
     vi.stubEnv("INITIAL_ADMIN_EMAIL", "");
-    expect(await startAdminSetupAction(guest.email, "Owner")).toEqual({ success: true });
+    expect(await startAdminSetupAction(guest.email, "Owner")).toEqual({
+      success: true,
+      flowId: "flow",
+    });
     expect(m.user.upsert).not.toHaveBeenCalled();
   });
-  it("reports delivery failure and can retry without granting privileges", async () => {
-    m.mail.mockRejectedValueOnce(new Error("sensitive provider detail"));
-    expect(await startAdminSetupAction(guest.email, "Owner")).toMatchObject({
-      success: false,
-      error: expect.not.stringContaining("sensitive"),
+  it("queues a retry without granting privileges or disclosing delivery status", async () => {
+    expect(await startAdminSetupAction(guest.email, "Owner")).toEqual({
+      success: true,
+      flowId: "flow",
     });
-    expect(await startAdminSetupAction(guest.email, "Owner")).toEqual({ success: true });
+    expect(m.mail).toHaveBeenCalledOnce();
     expect(m.user.update).not.toHaveBeenCalled();
   });
   it("rejects invalid input, rate limits and CAPTCHA failures", async () => {
