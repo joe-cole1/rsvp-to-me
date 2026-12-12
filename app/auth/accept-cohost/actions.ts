@@ -1,5 +1,6 @@
 "use server";
 
+import { lockAccount } from "@/lib/login-methods";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
@@ -12,6 +13,14 @@ export async function acceptCoHost(form: FormData): Promise<void> {
     redirect("/auth/sign-in?error=invalid-token");
   }
   const destination = await db.$transaction(async (tx) => {
+    await lockAccount(tx, session.userId);
+    if (
+      !session.sessionId ||
+      !(await tx.session.findFirst({
+        where: { id: session.sessionId, userId: session.userId, expiresAt: { gt: new Date() } },
+      }))
+    )
+      return null;
     const invitation = await tx.coHostInvitation.findUnique({
       where: { token: hashToken(token) },
       include: { event: { select: { slug: true } } },
@@ -21,6 +30,14 @@ export async function acceptCoHost(form: FormData): Promise<void> {
       !invitation ||
       invitation.expiresAt <= new Date() ||
       !user?.email ||
+      !(await tx.accountLoginIdentity.findFirst({
+        where: {
+          channel: "email",
+          destination: invitation.email.toLowerCase(),
+          revokedAt: null,
+          method: { userId: user.id, verifiedAt: { not: null }, revokedAt: null },
+        },
+      })) ||
       user.email.toLowerCase() !== invitation.email.toLowerCase()
     )
       return null;

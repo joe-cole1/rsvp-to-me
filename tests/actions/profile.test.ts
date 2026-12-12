@@ -117,67 +117,25 @@ describe("app/actions/profile.ts", () => {
       );
     });
 
-    it("triggers verification flow on email change", async () => {
-      mockGetSession.mockResolvedValue({ userId: USER_ID, email: USER_EMAIL, role: "HOST" });
-      mockUserFindUnique.mockResolvedValue({
-        id: USER_ID,
-        name: "Name",
-        email: USER_EMAIL,
-        phone: USER_PHONE,
-      });
-
-      // Mock unique checks: no existing user with new email
-      mockUserFindUnique.mockImplementation(
-        async (query: { where?: { email?: string; id?: string } }) => {
-          if (query?.where?.email === "new@example.com") return null;
-          return { id: USER_ID };
-        }
-      );
-
-      const res = await updateProfileSettings({
-        name: "Name",
-        email: "new@example.com",
-      });
-
-      expect(res.success).toBe(true);
-      expect(res.messages[0]).toContain("email address is available");
-      expect(mockMagicTokenCreate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            userId: USER_ID,
-            type: "EMAIL_CHANGE",
-            metadata: "new@example.com",
-          }),
-        })
-      );
-      expect(mockSendMagicLinkEmail).toHaveBeenCalledWith(
-        "new@example.com",
-        expect.stringContaining("/auth/verify-change?token="),
-        "en-US"
-      );
-    });
-
-    it("sends the verification in the requester's language, not only a saved one (#962)", async () => {
-      // No saved account language: the request resolves to the browser choice or site default.
-      mockRequestLocale.mockReturnValue("nl-NL");
-      mockGetSession.mockResolvedValue({ userId: USER_ID, email: USER_EMAIL, role: "HOST" });
-      mockUserFindUnique.mockImplementation(
-        async (query: { where?: { email?: string; id?: string } }) =>
-          query?.where?.email === "new@example.com"
-            ? null
-            : { id: USER_ID, email: USER_EMAIL, phone: null, preferredLocale: null }
-      );
-
-      await updateProfileSettings({ name: "Name", email: "new@example.com" });
-
-      expect(mockSendMagicLinkEmail).toHaveBeenCalledWith(
-        "new@example.com",
-        expect.stringContaining("/auth/verify-change?token="),
-        "nl-NL"
-      );
-    });
+    it.each([{ email: "changed@example.test" }, { phone: "+15555550110" }])(
+      "does not allow bypassing the identity check via profile fields %o",
+      async (data) => {
+        mockGetSession.mockResolvedValue({ userId: "me" });
+        mockUserFindUnique.mockResolvedValue({ id: "me" });
+        expect(await updateProfileSettings({ name: "Updated", ...data })).toEqual({
+          success: true,
+          messages: [],
+        });
+        expect(mockUserUpdate).toHaveBeenCalledWith({
+          where: { id: "me" },
+          data: { name: "Updated" },
+        });
+        expect(mockMagicTokenCreate).not.toHaveBeenCalled();
+        expect(mockSendMagicLinkEmail).not.toHaveBeenCalled();
+        expect(mockSendMagicLinkSms).not.toHaveBeenCalled();
+      }
+    );
   });
-
   describe("getUserProfile", () => {
     it("returns null when no session", async () => {
       mockGetSession.mockResolvedValue(null);
@@ -192,104 +150,6 @@ describe("app/actions/profile.ts", () => {
 
       const result = await getUserProfile();
       expect(result).toEqual(mockUser);
-    });
-  });
-
-  describe("updateProfileSettings — phone change and duplicate rejection", () => {
-    beforeEach(() => {
-      mockGetSession.mockResolvedValue({ userId: USER_ID, email: USER_EMAIL, role: "HOST" });
-    });
-
-    it("creates MagicToken with type='PHONE_CHANGE' when phone changes", async () => {
-      mockUserFindUnique.mockImplementation(
-        async (query: { where: { id?: string; email?: string; phone?: string } }) => {
-          if (query?.where?.id === USER_ID) {
-            return {
-              id: USER_ID,
-              name: "Name",
-              email: USER_EMAIL,
-              phone: USER_PHONE,
-            };
-          }
-          return null;
-        }
-      );
-      mockMagicTokenCreate.mockResolvedValue({});
-
-      const res = await updateProfileSettings({
-        name: "Name",
-        phone: "+15559876543",
-      });
-
-      expect(res.success).toBe(true);
-      expect(res.messages[0]).toContain("phone number is available");
-      expect(mockMagicTokenCreate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            userId: USER_ID,
-            type: "PHONE_CHANGE",
-            metadata: "+15559876543",
-          }),
-        })
-      );
-    });
-
-    it("returns the same confirmation without sending to a taken email", async () => {
-      mockUserFindUnique.mockImplementation(
-        async (query: { where: { id?: string; email?: string; phone?: string } }) => {
-          if (query?.where?.id === USER_ID) {
-            return {
-              id: USER_ID,
-              name: "Name",
-              email: USER_EMAIL,
-              phone: USER_PHONE,
-            };
-          }
-          if (query?.where?.email === "taken@example.com") {
-            return { id: "another-user", email: "taken@example.com" };
-          }
-          return null;
-        }
-      );
-
-      expect(
-        (
-          await updateProfileSettings({
-            name: "Name",
-            email: "taken@example.com",
-          })
-        ).success
-      ).toBe(true);
-      expect(mockMagicTokenCreate).not.toHaveBeenCalled();
-    });
-
-    it("returns the same confirmation without sending to a taken phone", async () => {
-      mockUserFindUnique.mockImplementation(
-        async (query: { where: { id?: string; email?: string; phone?: string } }) => {
-          if (query?.where?.id === USER_ID) {
-            return {
-              id: USER_ID,
-              name: "Name",
-              email: USER_EMAIL,
-              phone: USER_PHONE,
-            };
-          }
-          if (query?.where?.phone === "+15559876543") {
-            return { id: "another-user", phone: "+15559876543" };
-          }
-          return null;
-        }
-      );
-
-      expect(
-        (
-          await updateProfileSettings({
-            name: "Name",
-            phone: "+15559876543",
-          })
-        ).success
-      ).toBe(true);
-      expect(mockMagicTokenCreate).not.toHaveBeenCalled();
     });
   });
 
