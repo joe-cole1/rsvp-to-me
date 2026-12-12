@@ -8,6 +8,7 @@
     "npm": ">=11.21.3 <12"
   },
   "scripts": {
+    "db:check-login-identities": "node scripts/check-login-identities.cjs",
     "dev": "next dev",
     "dev:sync": "bash scripts/dev-sync.sh",
     "dev:reset": "bash scripts/dev-reset.sh",
