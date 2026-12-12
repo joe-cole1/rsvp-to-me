@@ -21,7 +21,6 @@ import { getChannelConfig } from "@/lib/config";
 import {
   parseInvitationDraft,
   isValidInvitationName,
-  normalizeInvitationContact,
   type InvitationRecipient,
 } from "@/lib/invitation-draft";
 import {
@@ -32,7 +31,7 @@ import {
 import type { InvitationSendResult, ReviewedInvitationRecipient } from "@/lib/invitation-types";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { InvitationStateError } from "@/lib/invitation-recipients";
-import { syncRsvpLegacyContacts } from "@/lib/rsvp-contacts";
+import { eventContact, lockEventContacts, syncRsvpLegacyContacts } from "@/lib/rsvp-contacts";
 
 async function unnamedGuestLabel() {
   return (await getRequestTranslator())("Ui.Event.InvitationComposer.unnamedGuest");
@@ -78,15 +77,14 @@ async function prepareInvitationRsvpInTransaction(
     // Reuse the event contact match even when it has never been associated to a User.
     rsvp = await client.rSVP.findFirst({
       where: { id: resolved.rsvp.id, eventId },
-      include: { user: { select: { preferredLocale: true } } },
+      include: { contacts: true, user: { select: { preferredLocale: true } } },
     });
     if (!rsvp) throw new InvitationStateError("invitationReviewChanged");
     if (
       rsvp.guestName !== resolved.rsvp.guestName ||
       rsvp.status !== resolved.rsvp.status ||
       rsvp.responded !== resolved.rsvp.responded ||
-      normalizeInvitationContact((isEmail ? rsvp.guestEmail : rsvp.guestPhone) ?? "") !==
-        recipient.contact
+      eventContact(rsvp, isEmail ? "email" : "sms") !== recipient.contact
     ) {
       throw new InvitationStateError("invitationReviewChanged");
     }
@@ -156,7 +154,12 @@ async function prepareLockedInvitation(
   return db.$transaction(async (client) => {
     // Transaction-scoped locks are shared by reviewed host sends and guest sends.
     // Parameterized values cannot become SQL, and distinct contacts can proceed independently.
-    await client.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"invitation:" + eventId}), hashtext(${recipient.contact}))`;
+    await lockEventContacts(client, eventId, [
+      {
+        channel: recipient.contact.includes("@") ? "email" : "sms",
+        destination: recipient.contact,
+      },
+    ]);
     const [resolved] = await resolveInvitationRecipients(
       eventId,
       [recipient],
@@ -343,7 +346,7 @@ export async function inviteFriendAsGuest(
 
   const invitingRsvp = await db.rSVP.findUnique({
     where: { editToken },
-    include: { event: { include: { theme: true } } },
+    include: { contacts: true, event: { include: { theme: true } } },
   });
   if (!invitingRsvp || invitingRsvp.eventId !== eventId) {
     return { success: false, error: await eventActionMessage("invalidGuestToken") };
@@ -440,7 +443,7 @@ export async function inviteFriendAsGuest(
       rsvpBaseUrl,
       maybeEnabled: event.maybeEnabled,
       theme: event.theme,
-      replyTo: invitingRsvp.guestEmail || undefined,
+      replyTo: eventContact(invitingRsvp, "email") || undefined,
     });
   } else {
     await sendEventInviteSms(target, {

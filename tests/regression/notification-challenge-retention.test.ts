@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({ deleteMany: vi.fn(), rsvpDeleteMany: vi.fn() }));
 vi.mock("@/lib/db", () => ({
   db: {
     notificationChallenge: { deleteMany: m.deleteMany },
+    notificationConnection: { deleteMany: vi.fn() },
     rsvpContactChallenge: { deleteMany: m.rsvpDeleteMany },
   },
 }));

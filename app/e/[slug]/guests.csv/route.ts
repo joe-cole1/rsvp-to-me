@@ -35,8 +35,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     where: { eventId: event.id },
     select: {
       guestName: true,
-      guestEmail: true,
-      guestPhone: true,
+      contacts: {
+        where: { channel: { in: ["email", "sms"] } },
+        select: { channel: true, destination: true },
+      },
       status: true,
       plusOneCount: true,
       approved: true,
@@ -70,8 +72,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
       const answers = new Map(r.answers.map((answer) => [answer.rsvpFieldId, answer.value]));
       return [
         csvCell(r.guestName),
-        csvCell(r.guestEmail ?? ""),
-        csvCell(r.guestPhone ?? ""),
+        csvCell(r.contacts.find((c) => c.channel === "email")?.destination ?? ""),
+        csvCell(r.contacts.find((c) => c.channel === "sms")?.destination ?? ""),
         csvCell(r.status),
         csvCell(r.plusOneCount.toString()),
         csvCell(r.approved ? "Yes" : "No"),

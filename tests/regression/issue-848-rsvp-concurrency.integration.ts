@@ -48,7 +48,14 @@ function edit(token: string) {
 }
 async function invited(eventId: string, phone = "+15551234567") {
   const rsvp = await db.rSVP.create({
-    data: { eventId, guestName: "Invitee", guestPhone: phone, status: "INVITED", responded: false },
+    data: {
+      eventId,
+      guestName: "Invitee",
+      guestPhone: phone,
+      contacts: { create: { channel: "sms", destination: phone } },
+      status: "INVITED",
+      responded: false,
+    },
   });
   await db.invitation.create({ data: { eventId, rsvpId: rsvp.id, sentTo: phone, channel: "SMS" } });
   return rsvp;
@@ -187,7 +194,15 @@ describe("#848: real concurrent RSVP writes without Redis", () => {
     const event = await seed();
     const rsvp = await invited(event.id);
     const invitation = await db.invitation.findFirstOrThrow({ where: { rsvpId: rsvp.id } });
-    await db.rSVP.update({ where: { id: rsvp.id }, data: { guestPhone: "+15559999999" } });
+    await db.rSVP.update({
+      where: { id: rsvp.id },
+      data: {
+        guestPhone: "+15559999999",
+        contacts: {
+          updateMany: { where: { channel: "sms" }, data: { destination: "+15559999999" } },
+        },
+      },
+    });
     expect(
       await updateGuestRsvp(rsvp.editToken, UpdateRsvpSchema.parse({ status: "GOING" }), {
         phone: "+15551234567",

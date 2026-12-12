@@ -610,7 +610,16 @@ describe("app/actions/admin.ts", () => {
       mockSystemConfigDeleteMany.mockClear();
       await updateSystemConfig("telegram_bot_token", "   ");
       expect(mockSystemConfigDeleteMany).toHaveBeenCalledWith({
-        where: { key: { in: ["telegram_bot_token", "telegram_bot_id", "telegram_bot_username"] } },
+        where: {
+          key: {
+            in: [
+              "telegram_bot_token",
+              "telegram_bot_id",
+              "telegram_bot_username",
+              "telegram_server",
+            ],
+          },
+        },
       });
       expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
 
@@ -1241,6 +1250,10 @@ describe("app/actions/admin.ts", () => {
           return [];
         });
 
+        const { db } = await import("@/lib/db");
+        mockTransaction.mockImplementationOnce(async (run) =>
+          (run as (client: typeof db) => Promise<unknown>)(db)
+        );
         const res = await deleteUserAccountImmediately("u-1");
         expect(res.success).toBe(true);
         // #969, #982: guest RSVPs go in the transaction, and their votes and claims cascade.

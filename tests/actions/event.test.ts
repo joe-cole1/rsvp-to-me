@@ -113,7 +113,8 @@ const notificationMocks = vi.hoisted(() => ({
   rsvp: vi.fn().mockResolvedValue(undefined),
   host: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/notifications/service", () => ({
+vi.mock("@/lib/notifications/service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/notifications/service")>()),
   notifyRsvp: notificationMocks.rsvp,
   notifyHostAlert: notificationMocks.host,
 }));
@@ -266,7 +267,6 @@ import {
   approveRsvp,
   declineRsvp,
   sendBlast,
-  sendSmsBlast,
   addInfoSection,
   removeInfoSection,
   saveEventDates,
@@ -908,8 +908,8 @@ describe("sendBlast", () => {
       .mockResolvedValueOnce(hostEventRow())
       .mockResolvedValueOnce({ title: "Test Party", slug: EVENT_SLUG, host: { name: "Joe" } });
     mockRsvpFindMany.mockResolvedValue([
-      { guestEmail: "alice@example.com" },
-      { guestEmail: "bob@example.com" },
+      { contacts: [{ channel: "email", destination: "alice@example.com" }] },
+      { contacts: [{ channel: "email", destination: "bob@example.com" }] },
     ]);
   });
 
@@ -997,13 +997,13 @@ describe("sendSmsBlast", () => {
       .mockResolvedValueOnce(hostEventRow())
       .mockResolvedValueOnce({ title: "Test Party", slug: EVENT_SLUG, host: { name: "Joe" } });
     mockRsvpFindMany.mockResolvedValue([
-      { guestPhone: "+15551234567" },
-      { guestPhone: "+15559876543" },
+      { contacts: [{ channel: "sms", destination: "+15551234567" }] },
+      { contacts: [{ channel: "sms", destination: "+15559876543" }] },
     ]);
   });
 
   it("returns accepted SMS submissions and their outcome summary", async () => {
-    const result = await sendSmsBlast(EVENT_ID, "Party!", ["ALL"]);
+    const result = await sendBlast(EVENT_ID, "Party!", ["ALL"]);
     expect(result).toEqual({
       success: true,
       sent: 2,
@@ -1014,18 +1014,17 @@ describe("sendSmsBlast", () => {
   it("does not submit to the SMS adapter when no phone numbers exist", async () => {
     const { createSmsNotificationAdapter } = await import("@/lib/sms");
     mockRsvpFindMany.mockResolvedValue([]);
-    const result = await sendSmsBlast(EVENT_ID, "Party!", ["ALL"]);
+    const result = await sendBlast(EVENT_ID, "Party!", ["ALL"]);
     expect(result).toEqual({
       success: true,
       sent: 0,
       summary: { accepted: 0, skipped: 0, failed: 0, uncertain: 0 },
     });
-    const adapter = await vi.mocked(createSmsNotificationAdapter).mock.results.at(-1)!.value;
-    expect(adapter.deliver).not.toHaveBeenCalled();
+    expect(createSmsNotificationAdapter).not.toHaveBeenCalled();
   });
 
   it("passes the GOING status filter to the RSVP query", async () => {
-    await sendSmsBlast(EVENT_ID, "Hey!", ["GOING"]);
+    await sendBlast(EVENT_ID, "Hey!", ["GOING"]);
     expect(mockRsvpFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -1038,7 +1037,7 @@ describe("sendSmsBlast", () => {
   });
 
   it("passes the INVITED status filter to the RSVP query", async () => {
-    await sendSmsBlast(EVENT_ID, "Hey!", ["INVITED"]);
+    await sendBlast(EVENT_ID, "Hey!", ["INVITED"]);
     expect(mockRsvpFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -1278,17 +1277,16 @@ describe("addEventUpdate", () => {
       expect.objectContaining({
         where: expect.objectContaining({
           eventId: EVENT_ID,
-          OR: expect.arrayContaining([
-            { guestEmail: { not: null } },
-            { guestPhone: { not: null } },
-          ]),
+          contacts: { some: {} },
         }),
       })
     );
   });
 
   it("fetches event title for the email when guests exist", async () => {
-    mockRsvpFindMany.mockResolvedValue([{ guestEmail: "alice@example.com" }]);
+    mockRsvpFindMany.mockResolvedValue([
+      { contacts: [{ channel: "email", destination: "alice@example.com" }] },
+    ]);
     // assertHost (1st findUnique) + full event lookup (2nd findUnique)
     mockEventFindUnique
       .mockResolvedValueOnce(hostEventRow())

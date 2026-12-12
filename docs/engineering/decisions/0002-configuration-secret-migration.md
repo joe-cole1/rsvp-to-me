@@ -61,3 +61,7 @@ server operation. Failed secret backups still block conversion before writes.
 ## v2.0.0 rollback boundary (#917 / #927)
 
 The credential downgrade (`db:secrets --rollback`) rewrites only the four saved `SystemConfig` credentials and removes the secret-conversion marker. It is **not** a safe version downgrade path from v2.0.0 to v1.5.0 because v2.0.0's participation-identity schema migration (`20261115000000_participation_identity`) drops the legacy name-based vote uniqueness constraint, and v1.5.0 deletes every same-name vote when one guest retracts a vote. The only supported rollback from v2.0.0 to v1.5.0 is restoring the pre-upgrade database backup per [docs/admin/upgrading.md](../../admin/upgrading.md) ("Rolling back v2.0.0 to v1.5.0").
+
+## Phase 4 amendment (#995)
+
+The four `apprise_*_url` gateway secrets (email, SMS, Signal and WhatsApp) join the encrypted configuration registry. The API server address is public configuration. The authenticated ciphertext binds the secret to the normalized server and channel. Personal connection ciphertext includes the owner, provider and normalized server and lives only on the connection. A Telegram bot has a separate server association. Moving a secret to a new server requires explicit reconfiguration. Back up the encryption key separately from the database.

@@ -1,8 +1,13 @@
+import { createTransportContext } from "./transport";
+import { deliverPush } from "./push";
 import { db } from "@/lib/db";
 import { getActiveTelegramBotId, resolveFreshTelegramBotConfig } from "@/lib/apprise/telegram";
 import { createEmailNotificationAdapter } from "@/lib/email";
 import { createSmsNotificationAdapter } from "@/lib/sms";
-import { createTelegramNotificationAdapter } from "./apprise-adapter";
+import {
+  createSignalNotificationAdapter,
+  createTelegramNotificationAdapter,
+} from "./apprise-adapter";
 import { resolveLocale, type Locale } from "@/i18n/config";
 import { getEventFallbackLocale } from "@/i18n/event-locale";
 import { getChannelDescriptor } from "./channels";
@@ -31,7 +36,11 @@ import type {
   NotificationRecipient,
 } from "./types";
 
-export async function deliver(message: NotificationMessage, recipients: NotificationRecipient[]) {
+export async function deliver(
+  message: NotificationMessage,
+  recipients: NotificationRecipient[],
+  context = createTransportContext()
+) {
   const needsTelegram = recipients.some(
     (recipient) =>
       recipient.policy.channels.includes("telegram") && !!recipient.destinations.telegram
@@ -39,6 +48,9 @@ export async function deliver(message: NotificationMessage, recipients: Notifica
   const adapters = await Promise.all([
     createEmailNotificationAdapter({ hostAlerts: message.kind === "host_alert" }),
     createSmsNotificationAdapter(),
+    ...(recipients.some((r) => r.policy.channels.includes("signal"))
+      ? [createSignalNotificationAdapter()]
+      : []),
     needsTelegram
       ? createTelegramNotificationAdapter()
       : Promise.resolve({
@@ -52,7 +64,7 @@ export async function deliver(message: NotificationMessage, recipients: Notifica
             })),
         }),
   ]);
-  return dispatchNotification(message, recipients, adapters);
+  return dispatchNotification(message, recipients, adapters, context);
 }
 
 /** Channels the site actually offers: enabled by an administrator and configured. */
@@ -61,6 +73,7 @@ export async function offeredChannels(options: { hostAlerts?: boolean } = {}): P
     createEmailNotificationAdapter(options),
     createSmsNotificationAdapter(),
     createTelegramNotificationAdapter(),
+    createSignalNotificationAdapter(),
   ]);
   return CHANNELS.filter((channel) =>
     adapters.some((adapter) => adapter.channel === channel && adapter.available)
@@ -113,7 +126,14 @@ async function loadOrganizerContext(eventId: string, fresh = false) {
       },
       include: { categories: true },
     }),
-    db.notificationConnection.findMany({ where: { userId: { in: ids }, revokedAt: null } }),
+    db.notificationConnection.findMany({
+      where: {
+        userId: { in: ids },
+        status: "ACTIVE",
+        channel: { in: [...CHANNELS] },
+        revokedAt: null,
+      },
+    }),
     db.notificationBinding.findMany({
       where: { settingsId: { in: ids.map((id) => `organizer:${eventId}:${id}`) } },
       include: { connection: true },
@@ -152,22 +172,25 @@ function organizerRoute(context: OrganizerContext, user: OrganizerContext["users
       binding &&
       !(
         binding.connectionId &&
+        binding.destination &&
         bindingUsable(binding, binding.destination, context.activeTelegramBotId)
       )
     ) {
-      states[channel] = { state: "paused", destination: binding.destination };
+      states[channel] = { state: "paused", destination: binding.destination ?? undefined };
       continue;
     }
     const telegramConnection =
-      channel === "telegram"
-        ? context.connections.find(
-            (row) =>
-              row.userId === user.id &&
-              row.channel === "telegram" &&
-              !!context.activeTelegramBotId &&
-              row.botId === context.activeTelegramBotId
-          )
-        : undefined;
+      channel === "signal"
+        ? context.connections.find((c) => c.userId === user.id && c.channel === "signal")
+        : channel === "telegram"
+          ? context.connections.find(
+              (row) =>
+                row.userId === user.id &&
+                row.channel === "telegram" &&
+                !!context.activeTelegramBotId &&
+                row.botId === context.activeTelegramBotId
+            )
+          : undefined;
     const destination = binding?.destination ?? account ?? telegramConnection?.destination ?? null;
     if (!destination) {
       states[channel] = { state: "missing" };
@@ -176,6 +199,7 @@ function organizerRoute(context: OrganizerContext, user: OrganizerContext["users
     const usableBinding =
       binding &&
       binding.connectionId &&
+      binding.destination &&
       bindingUsable(binding, binding.destination, context.activeTelegramBotId)
         ? binding
         : undefined;
@@ -282,5 +306,12 @@ export async function describeOrganizerRoutes(eventId: string, userId: string) {
 }
 
 export async function notifyHostAlert(eventId: string, message: HostAlertMessage) {
-  return deliver(message, await resolveHostRecipients(eventId));
+  const organizers = await resolveHostRecipients(eventId);
+  const context = createTransportContext();
+  const [report, push] = await Promise.all([
+    deliver(message, organizers, context),
+    deliverPush(eventId, message, organizers, context),
+  ]);
+  for (const outcome of push) report.summary[outcome.status]++;
+  return report;
 }

@@ -41,6 +41,7 @@ import { AdminSidebar } from "./tabs/AdminSidebar";
 import { BackupsTab } from "./tabs/BackupsTab";
 import { CreateUserModal } from "./tabs/CreateUserModal";
 import { DefaultsTab } from "./tabs/DefaultsTab";
+import { GatewaySettings } from "./tabs/GatewaySettings";
 import { EmailTab } from "./tabs/EmailTab";
 import { EventsTab } from "./tabs/EventsTab";
 import { InvitesTab } from "./tabs/InvitesTab";
@@ -223,7 +224,8 @@ export default function AdminClient({
   // Sync active tab from URL query param (?tab=backups)
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    const tab = searchParams.get("tab") as TabId | null;
+    const legacy = searchParams.get("tab");
+    const tab = (legacy === "email" || legacy === "sms" ? "notifications" : legacy) as TabId | null;
     if (tab && VALID_TABS.includes(tab)) {
       setActiveTab(tab);
     }
@@ -947,14 +949,6 @@ export default function AdminClient({
       title: tr("hostSettings"),
       description: tr("controlHowNewHostsAccessThePlatformViaInvite"),
     },
-    email: {
-      title: tr("emailSettings"),
-      description: tr("chooseYourEmailProviderAndConfigureDeliverySettings"),
-    },
-    sms: {
-      title: tr("smsSettings"),
-      description: tr("configureTwilioForSmsNotificationsAndAlerts"),
-    },
     notifications: {
       title: tr("notificationsSettings"),
       description: tr("Notifications.appriseDescription"),
@@ -1135,8 +1129,14 @@ export default function AdminClient({
               />
             )}
 
+            {activeTab === "notifications" && (
+              <GatewaySettings
+                config={config}
+                changed={(patch) => setConfig((old) => ({ ...old, ...patch }))}
+              />
+            )}
             {/* PANEL: EMAIL */}
-            {activeTab === "email" && (
+            {activeTab === "notifications" && (
               <EmailTab
                 config={config}
                 handleToggleEmailEnabled={handleToggleEmailEnabled}
@@ -1179,7 +1179,7 @@ export default function AdminClient({
             )}
 
             {/* PANEL: SMS */}
-            {activeTab === "sms" && (
+            {activeTab === "notifications" && (
               <SmsTab
                 config={config}
                 handleToggleSmsEnabled={handleToggleSmsEnabled}

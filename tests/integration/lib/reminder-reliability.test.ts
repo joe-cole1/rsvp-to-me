@@ -81,6 +81,9 @@ describe("#849 rescheduled occurrences with PostgreSQL", () => {
         data: {
           eventId: event.id,
           guestName: status,
+          contacts: {
+            create: { channel: "email", destination: status.toLowerCase() + "@example.test" },
+          },
           guestEmail: `${status}@example.test`,
           status,
           approved: true,
@@ -91,7 +94,7 @@ describe("#849 rescheduled occurrences with PostgreSQL", () => {
       m.deliver.mock.calls[0][1]
         .map((r: { destinations: { email: string } }) => r.destinations.email)
         .sort()
-    ).toEqual(["GOING@example.test", "MAYBE@example.test"]);
+    ).toEqual(["going@example.test", "maybe@example.test"]);
     const slots = await db.notificationSchedule.findMany({ where: { eventId: event.id } });
     expect(slots.find((row) => row.hoursBefore === 2)?.consumedAt).toBeInstanceOf(Date);
     expect(slots.find((row) => row.hoursBefore === 1)?.consumedAt).toBeNull();

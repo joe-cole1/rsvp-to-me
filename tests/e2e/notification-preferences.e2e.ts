@@ -23,13 +23,18 @@ test.beforeEach(async () => {
     `INSERT INTO "RSVP" (id,"eventId","guestName","guestEmail",status,"editToken","createdAt","updatedAt") VALUES ($1,$2,'Notification Test Guest','guest@example.com','GOING',$3,now(),now())`,
     [rsvpId, eventId, editToken]
   );
+  await pool.query(
+    `INSERT INTO "RsvpContact" (id,"eventId","rsvpId",channel,destination) VALUES ($1,$2,$3,'email','guest@example.com')`,
+    [randomUUID(), eventId, rsvpId]
+  );
 });
 test.afterEach(async () => {
   await pool.query('DELETE FROM "Event" WHERE id=$1', [eventId]);
   await pool.query('DELETE FROM "User" WHERE id=$1', [hostId]);
 });
 test.afterAll(async () => pool.end());
-async function signIn(page: Page) {
+async function signIn(page: Page, role: "HOST" | "ADMIN" = "HOST") {
+  if (role === "ADMIN") await pool.query(`UPDATE "User" SET role='ADMIN' WHERE id=$1`, [hostId]);
   const session = randomUUID();
   await pool.query(
     'INSERT INTO "Session" (id,token,"userId","expiresAt","createdAt") VALUES ($1,$1,$2,now()+interval \'1 day\',now())',
@@ -39,7 +44,7 @@ async function signIn(page: Page) {
     {
       userId: hostId,
       email: `e2e-notification-${hostId}@test.internal`,
-      role: "HOST",
+      role,
       sessionId: session,
     },
     { password: process.env.SESSION_SECRET!, ttl: 86400 }
@@ -63,6 +68,33 @@ const settingsCount = async (column: "rsvpId" | "userId", value: string) =>
       [value]
     )
   ).rows[0].count;
+test("#995 organizer edits do not expose guest capabilities or additional contacts", async ({
+  page,
+  request,
+}) => {
+  await pool.query(
+    `INSERT INTO "RsvpContact" (id,"eventId","rsvpId",channel,destination) VALUES ($1,$2,$3,'signal','+15559999888')`,
+    [randomUUID(), eventId, rsvpId]
+  );
+  await signIn(page);
+  const res = await page.goto(`/e/${slug}/guests`);
+  const markup = await res!.text();
+  expect(markup.includes(editToken)).toBe(false);
+  expect(markup.includes("+15559999888")).toBe(false);
+  const link = page.locator(`a[href*="organizerRsvp=${rsvpId}"]`).first();
+  await expect(link).toBeAttached();
+  const url = await link.getAttribute("href");
+  expect((await request.get(url!, { maxRedirects: 0 })).status()).not.toBe(200);
+  await page.goto(url!);
+  await expect(page.locator('input[name="name"]')).toHaveValue("Notification Test Guest");
+});
+test("#995 legacy admin bookmarks share notification gateways", async ({ page }) => {
+  await signIn(page, "ADMIN");
+  for (const tab of ["sms", "email"]) {
+    await page.goto("/admin?tab=" + tab);
+    await expect(page.locator('select:has(option[value="whatsapp"])')).toBeVisible();
+  }
+});
 test("unsigned guest sees the page without channels it cannot use", async ({ page }) => {
   await page.goto(`/e/${slug}/notifications?token=${editToken}`);
   await expect(

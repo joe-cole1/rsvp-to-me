@@ -1,3 +1,4 @@
+import { normalizeDestination } from "./notifications/channels";
 import { getTranslator } from "@/i18n/server";
 import { db } from "./db";
 import { recipientSelect, resolveRecipients } from "./notifications/resolve";
@@ -73,23 +74,14 @@ export async function processReminders(): Promise<void> {
                 .filter((row) => row.status === "INVITED" && !row.responded)
                 .map((row) => ({
                   ...row,
-                  contacts: [],
-                  guestEmail: event.invitations.some(
-                    (invite) =>
-                      invite.rsvpId === row.id &&
-                      invite.channel === "EMAIL" &&
-                      invite.sentTo.toLowerCase().trim() === row.guestEmail?.toLowerCase().trim()
-                  )
-                    ? row.guestEmail
-                    : null,
-                  guestPhone: event.invitations.some(
-                    (invite) =>
-                      invite.rsvpId === row.id &&
-                      invite.channel === "SMS" &&
-                      invite.sentTo === row.guestPhone
-                  )
-                    ? row.guestPhone
-                    : null,
+                  contacts: row.contacts.filter((c) =>
+                    event.invitations.some(
+                      (invite) =>
+                        invite.rsvpId === row.id &&
+                        invite.channel === c.channel.toUpperCase() &&
+                        normalizeDestination(c.channel, invite.sentTo) === c.destination
+                    )
+                  ),
                 }))
             : event.rsvps.filter((row) => row.status === "GOING" || row.status === "MAYBE");
         const recipients = await resolveRecipients(
@@ -101,7 +93,7 @@ export async function processReminders(): Promise<void> {
         // A request already in flight cannot be recalled by a date edit.
         for (const recipient of recipients) {
           const canSend = recipient.canSend;
-          recipient.canSend = async (channel, destination) => {
+          recipient.canSend = async (channel, destination, runtime) => {
             const current = await db.event.findUnique({
               where: { id: event.id },
               select: { startAt: true, status: true, rsvpEnabled: true },
@@ -112,7 +104,7 @@ export async function processReminders(): Promise<void> {
               current.startAt.getTime() === event.startAt.getTime() &&
               current.startAt.getTime() > Date.now() &&
               !["CANCELLED", "DELETED"].includes(current.status) &&
-              (!canSend || (await canSend(channel, destination)))
+              (!canSend || (await canSend(channel, destination, runtime)))
             );
           };
         }

@@ -8,8 +8,21 @@ import type { AttemptOutcome } from "./notifications/types";
 const LIMIT = 200;
 const RETENTION_HOURS = 24;
 
-export const deliveryChannelSchema = z.enum(["email", "telegram"]);
-export const deliveryProviderSchema = z.enum(["smtp", "cloudflare", "cloudflare_api", "apprise"]);
+export const deliveryChannelSchema = z.enum([
+  "email",
+  "telegram",
+  "signal",
+  "whatsapp",
+  "sms",
+  "apprise",
+]);
+export const deliveryProviderSchema = z.enum([
+  "smtp",
+  "cloudflare",
+  "cloudflare_api",
+  "apprise",
+  "twilio",
+]);
 export const deliveryCategorySchema = z.enum([
   "account",
   "verification",

@@ -27,7 +27,7 @@ const result = (summary: DeliverySummary, success = true) => ({
 });
 beforeEach(() => {
   vi.clearAllMocks();
-  m.email.mockResolvedValue(result({ accepted: 1, skipped: 0, failed: 0, uncertain: 0 }));
+  m.email.mockResolvedValue(result({ accepted: 1, skipped: 1, failed: 0, uncertain: 0 }));
   m.sms.mockResolvedValue(result({ accepted: 0, skipped: 1, failed: 0, uncertain: 0 }));
 });
 afterEach(cleanup);
@@ -44,7 +44,7 @@ function send() {
 describe("#789 manual blast feedback", () => {
   it("combines channel outcomes without claiming that an event update was posted", async () => {
     open();
-    fireEvent.click(screen.getByRole("checkbox", { name: "SMS" }));
+    expect(screen.queryByRole("checkbox", { name: "SMS" })).toBeNull();
     send();
     expect(
       await screen.findByText("Notifications: 1 accepted, 1 skipped, 0 failed, 0 uncertain.")
@@ -54,7 +54,8 @@ describe("#789 manual blast feedback", () => {
     expect(
       screen.getByRole("textbox", { name: english.Ui.Event.HostBar.messageGuests })
     ).toHaveValue("");
-    expect(m.sms).toHaveBeenCalledWith("event", "Host-authored text", ["ALL"], null);
+    expect(m.sms).not.toHaveBeenCalled();
+    expect(m.email).toHaveBeenCalledWith("event", "Host-authored text", ["ALL"], null);
   });
   it("distinguishes opted-out contacts from missing addresses and retains an unsent draft", async () => {
     m.email.mockResolvedValue(result({ accepted: 0, skipped: 2, failed: 0, uncertain: 0 }));
@@ -85,19 +86,20 @@ describe("#789 manual blast feedback", () => {
   it.each(["throw", "partial"])(
     "preserves earlier counts after a %s processing failure",
     async (failure) => {
-      if (failure === "throw") m.sms.mockRejectedValue(new Error("private-provider-secret"));
+      if (failure === "throw") m.email.mockRejectedValue(new Error("private-provider-secret"));
       else
-        m.sms.mockResolvedValue(
+        m.email.mockResolvedValue(
           result({ accepted: 2, skipped: 0, failed: 1, uncertain: 0 }, false)
         );
       open();
-      fireEvent.click(screen.getByRole("checkbox", { name: "SMS" }));
+      expect(screen.queryByRole("checkbox", { name: "SMS" })).toBeNull();
       send();
       const expected =
         failure === "throw"
-          ? "Notifications: 1 accepted, 0 skipped, 0 failed, 0 uncertain."
-          : "Notifications: 3 accepted, 0 skipped, 1 failed, 0 uncertain.";
-      expect(await screen.findByText(expected)).toBeVisible();
+          ? "Notifications: 0 accepted, 0 skipped, 0 failed, 0 uncertain."
+          : "Notifications: 2 accepted, 0 skipped, 1 failed, 0 uncertain.";
+      if (failure === "throw") expect(screen.queryByText(/Notifications: \d/)).toBeNull();
+      else expect(await screen.findByText(expected)).toBeVisible();
       expect(await screen.findByText(english.Ui.Event.HostBar.blastProcessingFailed)).toBeVisible();
       expect(screen.queryByText("private-provider-secret")).not.toBeInTheDocument();
     }

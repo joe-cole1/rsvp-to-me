@@ -19,7 +19,7 @@ export function RsvpContactVerification({
   onBack,
 }: {
   eventId: string;
-  contacts: { channel: "email" | "sms"; destination: string }[];
+  contacts: { channel: "email" | "sms" | "signal"; destination: string }[];
   theme: ResolvedTheme;
   onVerified: (proofs: RsvpContactReceipt[]) => void;
   onBack: () => void;

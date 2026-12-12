@@ -78,8 +78,7 @@ export function validateInvitationRecipients(
 const rsvpSelection = {
   id: true,
   guestName: true,
-  guestEmail: true,
-  guestPhone: true,
+  contacts: { select: { channel: true, destination: true } },
   status: true,
   responded: true,
 } as const;
@@ -96,18 +95,21 @@ export async function resolveInvitationRecipients(
     client.rSVP.findMany({ where: { eventId }, select: rsvpSelection }),
     client.invitation.findMany({
       where: { eventId },
-      select: { id: true, sentTo: true, rsvpId: true },
+      select: { id: true, sentTo: true, channel: true, rsvpId: true },
     }),
   ]);
   const byId = new Map(rsvps.map((rsvp) => [rsvp.id, rsvp]));
   return recipients.map((recipient) => {
-    const isEmail = recipient.contact.includes("@");
+    const channel = recipient.contact.includes("@") ? "email" : "sms";
     const contactMatches = (rsvp: (typeof rsvps)[number]) => {
-      const contact = isEmail ? rsvp.guestEmail : rsvp.guestPhone;
-      return contact !== null && normalizeInvitationContact(contact) === recipient.contact;
+      return rsvp.contacts.some(
+        (c) => c.channel === channel && c.destination === recipient.contact
+      );
     };
     const matchingInvitations = invitations.filter(
-      (invite) => normalizeInvitationContact(invite.sentTo) === recipient.contact
+      (invite) =>
+        invite.channel === channel.toUpperCase() &&
+        normalizeInvitationContact(invite.sentTo) === recipient.contact
     );
     const matches = new Map(rsvps.filter(contactMatches).map((rsvp) => [rsvp.id, rsvp]));
     let unsafeHistoryLink = false;

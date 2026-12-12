@@ -174,7 +174,7 @@ describe("SEC-34: serializeGuestRsvp strips host-only fields for non-hosts", () 
 
   it("omits editToken, email, phone, and answers for a non-host", () => {
     const out = serializeGuestRsvp(row, false);
-    expect(out.editToken).toBe("");
+    expect(out).not.toHaveProperty("editToken");
     expect(out.guestEmail).toBeNull();
     expect(out.guestPhone).toBeNull();
     expect(out.answers).toEqual([]);
@@ -187,7 +187,7 @@ describe("SEC-34: serializeGuestRsvp strips host-only fields for non-hosts", () 
 
   it("keeps host-only fields for a host", () => {
     const out = serializeGuestRsvp(row, true);
-    expect(out.editToken).toBe("secret-edit-token");
+    expect(out).not.toHaveProperty("editToken");
     expect(out.guestEmail).toBe("alice@example.com");
     expect(out.guestPhone).toBe("+15550001111");
     expect(out.answers).toEqual([{ label: "Diet", value: "Vegan" }]);

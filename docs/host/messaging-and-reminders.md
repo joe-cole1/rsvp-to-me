@@ -20,24 +20,9 @@ The **View event details** link in a personalized invitation keeps the guest’s
 
 ## Update Blasts
 
-Send a message to your guests at any time from the event's host controls:
+Choose who should receive your message using the response filters, write 1–10,000 characters and send once. Your event shares a limit of ten sends per hour across hosts and co-hosts. Sending a message keeps the Invited tab unchanged.
 
-- **Recipients:** filter by **Going**, **Maybe**, or both.
-- **Delivery channels:** send by **Email**, **SMS**, or both (only the channels enabled on your site appear).
-- **Log:** every blast is recorded in the event's [activity log](#activity-log).
-
-Messages must contain 1–10,000 characters. Each event can send up to ten email
-blasts and ten SMS blasts per hour, shared by its host and co-hosts. Sending both
-channels uses one of each. Blasts do not create invitations or add guests to the
-Invited tab.
-
-Guests' **Event updates** notification choices apply to these messages, including
-event-specific choices and paused contacts. Choosing a channel never overrides a guest's
-opt-out. Only channels both you and the guest selected are attempted; there is no
-fallback to another channel. Selecting both attempts each permitted channel separately.
-
-The result shows **accepted**, **skipped**, **failed** and **uncertain** counts across
-the selected channels. Accepted means acknowledged for processing, not delivered.
+Each guest's **Event updates** settings determine where the message goes. For example, one guest might receive email while another receives Signal. You do not need to connect your own chat account or choose a delivery channel. You see totals for **accepted**, **skipped**, **failed** and **uncertain** attempts. Accepted means acknowledged for processing, not delivered.
 Opted-out or paused contacts and unavailable services count as skipped. A preparation
 error preserves counts from completed processing and warns that they are incomplete.
 Retrying a partial or uncertain send can duplicate messages; there is no automatic retry.

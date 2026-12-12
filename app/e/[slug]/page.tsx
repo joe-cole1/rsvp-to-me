@@ -224,7 +224,7 @@ export default async function EventRoute(props: PageProps<"/e/[slug]">) {
           select: {
             id: true,
             guestName: true,
-            guestEmail: true,
+            contacts: { where: { channel: "email" }, select: { destination: true } },
             status: true,
             plusOneCount: true,
             createdAt: true,
@@ -350,7 +350,10 @@ export default async function EventRoute(props: PageProps<"/e/[slug]">) {
       ...eventWithoutPasswordHash,
       rsvps: rsvpEnabled ? event.rsvps : [],
       comments: sanitizedComments,
-      pendingRsvps,
+      pendingRsvps: pendingRsvps.map(({ contacts, ...r }) => ({
+        ...r,
+        guestEmail: contacts[0]?.destination ?? null,
+      })),
       ...invited,
       potluckItems: rsvpEnabled
         ? event.potluckItems.map((item) => ({

@@ -90,6 +90,7 @@ const guest = {
   id: "rsvp",
   eventId: "event",
   userId: "user",
+  contacts: [{ channel: "email", destination: "event@example.com" }],
   guestEmail: "event@example.com",
   guestPhone: null,
   user: account,
@@ -126,7 +127,7 @@ beforeEach(() => {
   m.notificationBinding.findMany.mockResolvedValue([]);
   m.notificationBinding.findUnique.mockResolvedValue(null);
   m.notificationConnection.findMany.mockResolvedValue([]);
-  m.notificationConnection.findUnique.mockResolvedValue(null);
+  m.notificationConnection.findFirst.mockResolvedValue(null);
   m.notificationConnection.findFirst.mockResolvedValue(null);
   m.notificationChallenge.findFirst.mockResolvedValue(null);
   m.notificationChallenge.findUnique.mockResolvedValue(null);
@@ -271,7 +272,7 @@ describe("atomic notification preference writes", () => {
     expect(m.notificationSettings.upsert).toHaveBeenCalledWith(
       expect.objectContaining({ update: expect.objectContaining({ blockedChannels: [] }) })
     );
-    expect(m.notificationConnection.findUnique).not.toHaveBeenCalled();
+    expect(m.notificationConnection.findFirst).not.toHaveBeenCalled();
     expect(m.notificationBinding.findUnique).not.toHaveBeenCalled();
     expect(m.rSVP.update).not.toHaveBeenCalled();
   });
@@ -412,7 +413,7 @@ describe("destination proof and revocation", () => {
     await expect(
       verifyDestinationProof(profile, { challengeId: "challenge", code: "12345678" })
     ).rejects.toThrow("invalidProof");
-    expect(m.notificationConnection.upsert).not.toHaveBeenCalled();
+    expect(m.notificationConnection.create).not.toHaveBeenCalled();
   });
   it("counts incorrect attempts without consuming a valid challenge", async () => {
     m.notificationChallenge.findUnique.mockResolvedValue({
@@ -420,6 +421,7 @@ describe("destination proof and revocation", () => {
       userId: "user",
       rsvpId: null,
       channel: "email",
+      destination: "new@example.com",
       expiresAt: new Date(Date.now() + 60000),
       attempts: 0,
       usedAt: null,
@@ -432,7 +434,7 @@ describe("destination proof and revocation", () => {
       where: { id: "challenge" },
       data: { attempts: { increment: 1 } },
     });
-    expect(m.notificationConnection.upsert).not.toHaveBeenCalled();
+    expect(m.notificationConnection.create).not.toHaveBeenCalled();
   });
   it("verifies a connection without changing login or event contacts", async () => {
     m.notificationChallenge.findUnique.mockResolvedValue({
@@ -447,20 +449,20 @@ describe("destination proof and revocation", () => {
       secretHash: hashToken("12345678"),
     });
     await verifyDestinationProof(profile, { challengeId: "challenge", code: "12345678" });
-    expect(m.notificationConnection.upsert).toHaveBeenCalledWith(
+    expect(m.notificationConnection.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        create: expect.objectContaining({ userId: "user", destination: "new@example.com" }),
+        data: expect.objectContaining({ userId: "user", destination: "new@example.com" }),
       })
     );
     expect(m.rSVP.update).not.toHaveBeenCalled();
     expect(m.user.update).not.toHaveBeenCalled();
   });
   it("removing a verified address revokes its proof everywhere without blocking the channel", async () => {
-    m.notificationConnection.findUnique.mockResolvedValue({ id: "connection", revokedAt: null });
+    m.notificationConnection.findFirst.mockResolvedValue({ id: "connection", revokedAt: null });
     await removeConnection(profile, "email");
     expect(m.notificationConnection.update).toHaveBeenCalledWith({
       where: { id: "connection" },
-      data: { revokedAt: expect.any(Date), generation: { increment: 1 } },
+      data: { status: "REVOKED", revokedAt: expect.any(Date), generation: { increment: 1 } },
     });
     expect(m.notificationBinding.updateMany).toHaveBeenCalledWith({
       where: { connectionId: "connection" },
@@ -485,14 +487,14 @@ describe("destination proof and revocation", () => {
       usedAt: null,
       secretHash: hashToken("12345678"),
     });
-    m.notificationConnection.findUnique.mockResolvedValue({
+    m.notificationConnection.findFirst.mockResolvedValue({
       id: "connection",
       destination: "same@example.com",
       revokedAt: null,
     });
     await verifyDestinationProof(profile, { challengeId: "challenge", code: "12345678" });
     expect(m.notificationBinding.updateMany).not.toHaveBeenCalled();
-    expect(m.notificationConnection.upsert).not.toHaveBeenCalled();
+    expect(m.notificationConnection.create).not.toHaveBeenCalled();
   });
   it("dual-writes RsvpContact on RSVP proof verification and rejects mismatched Telegram botId", async () => {
     m.notificationChallenge.findUnique.mockResolvedValue({

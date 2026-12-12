@@ -1,3 +1,4 @@
+import { lockPush, removePush } from "./notifications/push";
 import { db } from "./db";
 import { revokeUserSessions } from "./session";
 import { releaseUpload, releaseAccountUploads } from "./uploads";
@@ -61,26 +62,30 @@ export async function performImmediateUserDeletion(userId: string): Promise<void
   await db.event.updateMany({ where: { hostId: userId }, data: { hostId: "system" } });
 
   // User rows are tombstoned, so notification-owned PII needs explicit deletion.
-  await db.notificationChallenge.deleteMany({ where: { userId } });
-  await db.notificationBinding.updateMany({
-    where: { connection: { userId } },
-    data: { revokedAt: new Date() },
-  });
-  await db.notificationConnection.deleteMany({ where: { userId } });
-  await db.notificationSettings.deleteMany({ where: { userId } });
+  await db.$transaction(async (tx) => {
+    await lockPush(tx, userId);
+    await removePush(tx, userId);
+    await tx.notificationChallenge.deleteMany({ where: { userId } });
+    await tx.notificationBinding.updateMany({
+      where: { connection: { userId } },
+      data: { revokedAt: new Date() },
+    });
+    await tx.notificationConnection.deleteMany({ where: { userId } });
+    await tx.notificationSettings.deleteMany({ where: { userId } });
 
-  // Anonymize PII
-  await db.user.update({
-    where: { id: userId },
-    data: {
-      email: null,
-      phone: null,
-      name: "Deleted User",
-      avatarUrl: null,
-      role: "GUEST",
-      deletionRequestedAt: null,
-      deletionScheduledAt: null,
-    },
+    // Anonymize PII
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        email: null,
+        phone: null,
+        name: "Deleted User",
+        avatarUrl: null,
+        role: "GUEST",
+        deletionRequestedAt: null,
+        deletionScheduledAt: null,
+      },
+    });
   });
   await releaseUpload(user?.avatarUrl);
   await releaseAccountUploads(userId);

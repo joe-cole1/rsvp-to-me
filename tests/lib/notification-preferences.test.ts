@@ -85,7 +85,7 @@ describe("notification preference inheritance", () => {
     expect(PreferenceInput.safeParse({ ...valid, categories: [] }).success).toBe(true);
     for (const override of [
       { categories: [{ category: "updates", channels: ["email", "email"] }] },
-      { categories: [{ category: "updates", channels: ["signal"] }] },
+      { categories: [{ category: "updates", channels: ["web_push"] }] },
       { categories: [{ category: "updates", channels: [], mode: "all" }] },
       { mode: "preferred" },
       { revision: -1 },

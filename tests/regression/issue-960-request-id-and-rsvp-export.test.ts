@@ -70,6 +70,7 @@ describe("#960 review: per-RSVP notification choices in the export", () => {
     db.rSVP.findMany.mockResolvedValue([
       {
         id: "rsvp-1",
+        contacts: [],
         event: { title: "Garden party", slug: "garden-party", startAt: new Date() },
         answers: [],
         plusOneGuests: [],

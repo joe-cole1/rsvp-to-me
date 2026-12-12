@@ -44,11 +44,11 @@ afterEach(() => vi.useRealTimers());
 
 describe("channel-neutral dispatch", () => {
   it("skips unregistered channels as unsupported even if an adapter is supplied", async () => {
-    const signal = adapter("signal");
-    const report = await dispatchNotification(message, [recipient(["signal"])], [signal]);
+    const signal = adapter("web_push");
+    const report = await dispatchNotification(message, [recipient(["web_push"])], [signal]);
     expect(report.summary).toEqual({ accepted: 0, failed: 0, skipped: 1, uncertain: 0 });
     expect(report.deliveries[0].attempts).toEqual([
-      { channel: "signal", outcome: { status: "skipped", reason: "unsupported" } },
+      { channel: "web_push", outcome: { status: "skipped", reason: "unsupported" } },
     ]);
     expect(signal.deliver).not.toHaveBeenCalled();
   });

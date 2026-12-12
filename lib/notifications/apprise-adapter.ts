@@ -1,3 +1,4 @@
+import { sendGateway, gatewayConfig } from "@/lib/apprise/gateways";
 import "server-only";
 import type { Locale } from "@/i18n/config";
 import { getTranslator } from "@/i18n/server";
@@ -38,13 +39,14 @@ function requiresPrivateChatRecheck(message: NotificationMessage): boolean {
  */
 export async function renderTelegramMessage(
   message: NotificationMessage,
-  locale: Locale
+  locale: Locale,
+  channel: "telegram" | "signal" = "telegram"
 ): Promise<{ body: string }> {
   const t = await getTranslator(locale);
 
   if (message.kind === "connection_verification") {
     const operation = message.purpose === "rsvp" ? "rsvp_proof" : "connection_verification";
-    const projected = projectPayloadFields("telegram", operation, {
+    const projected = projectPayloadFields(channel, operation, {
       one_time_code: message.code,
     });
     return {
@@ -59,7 +61,7 @@ export async function renderTelegramMessage(
 
   if (message.kind === "confirmation") {
     const { options } = message;
-    const projected = projectPayloadFields("telegram", "confirmation", {
+    const projected = projectPayloadFields(channel, "confirmation", {
       event_title: options.eventTitle,
       event_slug: options.eventSlug,
       guest_name: options.guestName,
@@ -79,7 +81,7 @@ export async function renderTelegramMessage(
 
   if (message.kind === "approval") {
     const { options } = message;
-    const projected = projectPayloadFields("telegram", "approval", {
+    const projected = projectPayloadFields(channel, "approval", {
       event_title: options.eventTitle,
       event_slug: options.eventSlug,
       guest_name: options.guestName,
@@ -114,7 +116,7 @@ export async function renderTelegramMessage(
       maybe: options.maybeCount,
       no: options.noCount,
     });
-    const projected = projectPayloadFields("telegram", "host_alerts", {
+    const projected = projectPayloadFields(channel, "host_alerts", {
       event_title: options.eventTitle,
       event_slug: options.eventSlug,
       guest_name: options.guestName,
@@ -134,7 +136,7 @@ export async function renderTelegramMessage(
   }
 
   const operation = message.operation ?? "updates";
-  const projected = projectPayloadFields("telegram", operation, {
+  const projected = projectPayloadFields(channel, operation, {
     event_title: message.eventTitle,
     event_slug: message.eventSlug,
     update_body: message.smsBody ?? message.body,
@@ -260,6 +262,33 @@ export async function createTelegramNotificationAdapter(): Promise<NotificationA
           finishDiagnostic([outcome]);
           return outcome;
         })
+      );
+    },
+  };
+}
+
+export async function createSignalNotificationAdapter(): Promise<NotificationAdapter> {
+  const map = await getSystemConfigMap();
+  return {
+    channel: "signal",
+    available:
+      map.signal_enabled !== "false" &&
+      !!map.apprise_signal_url &&
+      !!(await gatewayConfig("signal", map)),
+    kinds: getChannelDescriptor("signal").adapterKinds,
+    async deliver(message, targets, context) {
+      return Promise.all(
+        targets.map(async (t) =>
+          sendGateway({
+            channel: "signal",
+            to: t.destination,
+            body: (await renderTelegramMessage(message, t.locale, "signal")).body,
+            category: diagnosticCategory(message),
+            context,
+            authorize: t.authorize,
+            requireEnabled: true,
+          })
+        )
       );
     },
   };

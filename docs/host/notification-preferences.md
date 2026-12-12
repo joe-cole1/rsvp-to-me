@@ -23,7 +23,7 @@ opened it.
 The **Notifications** card is a table. Each row is a kind of message: **Event
 updates**, **Reminders and nudges**, **RSVP confirmations and decisions** and
 **Host alerts**. Each column is a channel the site offers, such as **Email**,
-**Text** and **Telegram**.
+**Text**, **Telegram** and **Signal**.
 
 Check a box to get that message on that channel. Each message goes to every channel
 you check. Uncheck every box in a row to stop that message.
@@ -55,7 +55,7 @@ underneath.
 ## Contact info
 
 **Contact info** lists your verified addresses under each offered channel (**Email**,
-**Text**, **Telegram**).
+**Text**, **Telegram**, **Signal**).
 
 To add one, select **+ Add** at the top of the card. Choose the channel if more than
 one is available, enter the destination and select **Send code**. For **Telegram**,
@@ -139,3 +139,13 @@ verify the site's email settings in the admin dashboard.
 **Accepted** means the provider acknowledged the message. Check the inbox or
 device for delivery. Event updates and saved RSVP answers remain saved when
 messaging fails.
+
+## Choosing where messages go
+
+Guests open **Manage notifications** from their own RSVP or private confirmation. Verify a destination for the event or explicitly link a verified profile connection. Select the message types you want there. Adding a profile connection alone does not redirect an existing RSVP. SMS and Signal require separate codes, even on the same phone. A Signal code on the public form verifies the response only. Save the private edit link and use the notification settings to enable ongoing Signal delivery.
+
+## Personal push for organizers
+
+Hosts and admins can add a personal endpoint if the administrator enables the service. Choose a service, use a label that contains no secret, send the verification code and enter it within 15 minutes. You can have three pending requests and five active endpoints. Select each verified endpoint you want to use. Event alerts follow your profile unless you turn off inheritance and make an event selection. Leave that selection empty for no personal push on that event.
+
+A private or password-protected event sends a generic notice and a dashboard link. Published public and unlisted events without a password may include the event title, response status and counts. Personal push never includes guest details or the event URL. Anyone able to read a shared topic or workspace may see those alerts. Choose a private destination. If the administrator moves the service, remove the paused endpoint and verify it again.

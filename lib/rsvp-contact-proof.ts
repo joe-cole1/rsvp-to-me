@@ -15,12 +15,12 @@ import { getRequestLocale } from "@/i18n/server";
 const RequestInput = z
   .object({
     eventId: z.string().min(1).max(128),
-    channel: z.enum(["email", "sms"]),
+    channel: z.enum(["email", "sms", "signal"]),
     destination: z.string().min(1).max(320),
   })
   .strict();
 const Receipt = z.object({ challengeId: z.uuid(), receipt: z.uuid() }).strict();
-const Receipts = z.array(Receipt).max(2);
+const Receipts = z.array(Receipt).max(3);
 export type RsvpContactReceipt = z.infer<typeof Receipt>;
 export type RsvpProofFailure =
   | "rsvpProofRequired"
@@ -36,11 +36,16 @@ export type RsvpProofFailure =
 const failure = (reason: RsvpProofFailure) => ({ success: false as const, reason });
 const LIFETIME_MS = 15 * 60 * 1000;
 
-export function rsvpContacts(input: { guestEmail?: string; guestPhone?: string }) {
+export function rsvpContacts(input: {
+  guestEmail?: string;
+  guestPhone?: string;
+  guestSignal?: string;
+}) {
   return [
     ...(input.guestEmail
       ? [{ channel: "email" as const, destination: input.guestEmail.trim().toLowerCase() }]
       : []),
+    ...(input.guestSignal ? [{ channel: "signal" as const, destination: input.guestSignal }] : []),
     ...(input.guestPhone
       ? [{ channel: "sms" as const, destination: normalizePhone(input.guestPhone) }]
       : []),
@@ -53,14 +58,18 @@ export async function requestRsvpContactProof(raw: unknown) {
   if (!parsed.success) return failure("invalidRsvp");
   const input = parsed.data;
   const contact = (
-    input.channel === "email" ? AddRsvpSchema.shape.guestEmail : AddRsvpSchema.shape.guestPhone
+    input.channel === "email"
+      ? AddRsvpSchema.shape.guestEmail
+      : input.channel === "signal"
+        ? AddRsvpSchema.shape.guestSignal
+        : AddRsvpSchema.shape.guestPhone
   ).safeParse(input.destination);
   if (!contact.success || !contact.data) return failure("invalidRsvp");
   const destination = input.channel === "email" ? contact.data : normalizePhone(contact.data);
   if (
     !(
       await rateLimit(
-        `rsvp-proof:destination:${hashToken(`${input.channel}:${destination}`)}`,
+        `rsvp-proof:destination:${hashToken(`${input.channel === "signal" ? "sms" : input.channel}:${destination}`)}`,
         5,
         3600
       )
@@ -176,7 +185,7 @@ export async function verifyRsvpContactProof(raw: unknown) {
 export async function readRsvpContactProofs(
   tx: Prisma.TransactionClient,
   eventId: string,
-  input: { guestEmail?: string; guestPhone?: string },
+  input: { guestEmail?: string; guestPhone?: string; guestSignal?: string },
   raw: unknown
 ) {
   const contacts = rsvpContacts(input);

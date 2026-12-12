@@ -307,7 +307,7 @@ describe("linkRsvpsToUser", () => {
     expect(mockRsvpUpdateMany).toHaveBeenCalledWith({
       where: {
         userId: null,
-        OR: [{ guestEmail: "user@example.com" }],
+        OR: [{ contacts: { some: { channel: "email", destination: "user@example.com" } } }],
       },
       data: { userId: "user-1" },
     });
@@ -321,7 +321,7 @@ describe("linkRsvpsToUser", () => {
     expect(mockRsvpUpdateMany).toHaveBeenCalledWith({
       where: {
         userId: null,
-        OR: [{ guestPhone: "5551234567" }],
+        OR: [{ contacts: { some: { channel: "sms", destination: "5551234567" } } }],
       },
       data: { userId: "user-1" },
     });
@@ -339,7 +339,10 @@ describe("linkRsvpsToUser", () => {
     expect(mockRsvpUpdateMany).toHaveBeenCalledWith({
       where: {
         userId: null,
-        OR: [{ guestEmail: "user@example.com" }, { guestPhone: "+15551234567" }],
+        OR: [
+          { contacts: { some: { channel: "email", destination: "user@example.com" } } },
+          { contacts: { some: { channel: "sms", destination: "+15551234567" } } },
+        ],
       },
       data: { userId: "user-1" },
     });

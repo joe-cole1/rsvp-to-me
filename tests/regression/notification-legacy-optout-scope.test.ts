@@ -31,6 +31,10 @@ const user = {
 const row: RecipientRow = {
   id: "rsvp",
   userId: "user",
+  contacts: [
+    { channel: "email", destination: "guest@example.com" },
+    { channel: "sms", destination: "+15550001111" },
+  ],
   guestEmail: "guest@example.com",
   guestPhone: "+15550001111",
   user,
@@ -63,6 +67,7 @@ describe("legacy opt-out scope after upgrade", () => {
       [
         {
           ...row,
+          contacts: [{ channel: "email", destination: "guest@example.com" }],
           guestPhone: null,
           user: { ...user, notificationChannel: "SMS", emailNotifications: true },
         },

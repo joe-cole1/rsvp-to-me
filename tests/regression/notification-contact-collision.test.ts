@@ -12,8 +12,8 @@ describe("normalized event contact collisions", () => {
   ])(
     "rejects a same-channel %s collision before any contact write",
     async (channel, destination, contact) => {
-      const findMany = vi.fn().mockResolvedValue([contact]);
-      const client = { rSVP: { findMany } } as unknown as Pick<
+      const findMany = vi.fn().mockResolvedValue(contact);
+      const client = { rsvpContact: { findFirst: findMany } } as unknown as Pick<
         Prisma.TransactionClient,
         "rSVP" | "rsvpContact"
       >;
@@ -27,18 +27,14 @@ describe("normalized event contact collisions", () => {
         )
       ).rejects.toThrow("contactConflict");
       expect(findMany).toHaveBeenCalledWith({
-        where: { eventId: "event", id: { not: "current" } },
-        select: { guestEmail: true, guestPhone: true },
+        where: { eventId: "event", rsvpId: { not: "current" }, channel, destination },
+        select: { id: true },
       });
     }
   );
   it("does not infer a connection identity across channels", async () => {
     const client = {
-      rSVP: {
-        findMany: vi
-          .fn()
-          .mockResolvedValue([{ guestEmail: null, guestPhone: "guest@example.com" }]),
-      },
+      rsvpContact: { findFirst: vi.fn().mockResolvedValue(null) },
     } as unknown as Pick<Prisma.TransactionClient, "rSVP" | "rsvpContact">;
     await expect(
       assertNotificationContactAvailable(client, "event", "current", "email", "guest@example.com")

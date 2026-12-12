@@ -180,14 +180,33 @@ beforeEach(() => {
   mocks.session.mockResolvedValue({ userId: "host", email: "host@example.com", role: "HOST" });
   mocks.event.mockResolvedValue(event);
   mocks.findMany.mockImplementation(async ({ where }: { where: { eventId: string } }) =>
-    mocks.rows.filter((r) => r.eventId === where.eventId)
+    mocks.rows
+      .map((r) => ({
+        ...r,
+        contacts: [
+          ...(r.guestEmail ? [{ channel: "email", destination: r.guestEmail }] : []),
+          ...(r.guestPhone
+            ? [{ channel: "sms", destination: r.guestPhone.replace(/[^+0-9]/g, "") }]
+            : []),
+        ],
+      }))
+      .filter((r) => r.eventId === where.eventId)
   );
   mocks.historyFind.mockImplementation(async ({ where }: { where: { eventId: string } }) =>
-    mocks.history.filter((r) => r.eventId === where.eventId)
+    mocks.history
+      .map((r) => ({ channel: r.sentTo.includes("@") ? "EMAIL" : "SMS", ...r }))
+      .filter((r) => r.eventId === where.eventId)
   );
   mocks.findFirst.mockImplementation(
     async ({ where }: { where: { id: string; eventId: string } }) =>
-      mocks.rows.find((r) => r.id === where.id && r.eventId === where.eventId) ?? null
+      mocks.rows
+        .map((r) => ({
+          ...r,
+          contacts: r.guestEmail
+            ? [{ channel: "email", destination: r.guestEmail }]
+            : [{ channel: "sms", destination: r.guestPhone }],
+        }))
+        .find((r) => r.id === where.id && r.eventId === where.eventId) ?? null
   );
   mocks.findUnique.mockResolvedValue({ ...row(), event, checkIn: null });
   mocks.userFind.mockResolvedValue(null);
@@ -416,8 +435,8 @@ describe("#749 reviewed invitation sends and compatibility", () => {
     expect(mocks.email).toHaveBeenCalledTimes(1);
     expect(mocks.executeRaw).toHaveBeenCalledTimes(2);
     for (const call of mocks.executeRaw.mock.calls) {
-      expect(call[0].join("?")).toBe("SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))");
-      expect(call.slice(1)).toEqual(["invitation:" + EVENT, "guest@example.com"]);
+      expect(call[0].join("?")).toBe("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))");
+      expect(call.slice(1)).toEqual(["invitation:" + EVENT + ":email:guest@example.com"]);
     }
     expect(mocks.executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.findMany.mock.invocationCallOrder[0]

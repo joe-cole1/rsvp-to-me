@@ -249,3 +249,9 @@ addresses or delivery receipts. Completed chunks and channels remain visible if 
 preparation fails, accompanied by a privacy-safe processing error. No history, automatic
 retry, integration or invitation behavior is added. Earlier exclusions of manual blasts
 above describe previous milestones.
+
+## Recipient-controlled manual messages (#995)
+
+This supersedes the per-channel composer and quota in #789. One host action checks organizer access, CAPTCHA, filters, message length and the shared event budget of ten requests per hour. All pages use the existing updates resolver and adapters with aggregate results. Each proved, selected route receives its own copy. Unproved destinations share one attempt sequence. Paused or unavailable routes cannot override consent. The organizer cannot inspect another person's extra destinations, override a selection or obtain a guest management token through the guest list.
+
+Personal push is a separate, organizer-only delivery path. Its own selection mode and bindings coexist with the channel table under the same settings revision. The two editors preserve each other's data.

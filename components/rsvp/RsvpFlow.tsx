@@ -98,7 +98,7 @@ export function RsvpFlow({
   returnPath?: string;
   returnSection?: "potluck" | "polls";
   sessionUser?: SessionUser | null;
-  channelConfig?: { email: boolean; sms: boolean };
+  channelConfig?: { email: boolean; sms: boolean; signal?: boolean };
   organizerOverride?: boolean;
   readOnlyReason?: string;
 }) {
@@ -121,6 +121,7 @@ export function RsvpFlow({
   );
   const [name, setName] = useState(existingRsvp?.guestName ?? "");
   const [email, setEmail] = useState("");
+  const [signal, setSignal] = useState("");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState(existingRsvp?.note ?? "");
   const [plusOneNames, setPlusOneNames] = useState<string[]>(
@@ -144,6 +145,7 @@ export function RsvpFlow({
     ...(email.trim()
       ? [{ channel: "email" as const, destination: email.trim().toLowerCase() }]
       : []),
+    ...(signal.trim() ? [{ channel: "signal" as const, destination: normalizePhone(signal) }] : []),
     ...(phone.trim() ? [{ channel: "sms" as const, destination: normalizePhone(phone) }] : []),
   ];
   const contactKey = JSON.stringify([event.id, contacts]);
@@ -185,7 +187,9 @@ export function RsvpFlow({
 
   // Edit links reach guests through the contact on file (invitation or
   // confirmation), so only a contactless RSVP needs the copy-link fallback.
-  const contactOnFile = existingRsvp ? existingRsvp.hasContact : !!(email.trim() || phone.trim());
+  const contactOnFile = existingRsvp
+    ? existingRsvp.hasContact
+    : !!(email.trim() || phone.trim() || signal.trim());
 
   const visibleFields = event.rsvpFields.filter((f) => isFieldVisibleForRsvpStatus(f, status));
   const hasQuestionnaire = visibleFields.length > 0;
@@ -294,6 +298,7 @@ export function RsvpFlow({
                 eventId: event.id,
                 guestName: name.trim(),
                 guestEmail: email.trim() || undefined,
+                guestSignal: normalizePhone(signal) || undefined,
                 guestPhone: phone.trim() || undefined,
                 status,
                 plusOneCount,
@@ -832,6 +837,21 @@ export function RsvpFlow({
                           setEmail(e.target.value);
                           clearFieldError("email");
                         }}
+                      />
+                    </Field>
+                  )}
+                  {channelConfig.signal && (
+                    <Field
+                      theme={t}
+                      label={notificationText("newSignal")}
+                      hint={notificationText("signalConsentHint")}
+                    >
+                      <Input
+                        type="tel"
+                        theme={t}
+                        placeholder="+15551234567"
+                        value={signal}
+                        onChange={(e) => setSignal(e.target.value)}
                       />
                     </Field>
                   )}

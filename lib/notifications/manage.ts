@@ -1,3 +1,5 @@
+import { pushView } from "./push";
+import { eventContact, lockEventContacts } from "@/lib/rsvp-contacts";
 import "server-only";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { randomInt, timingSafeEqual } from "node:crypto";
@@ -97,7 +99,12 @@ export async function authorizeManagement(raw: unknown) {
   if (!rsvp) throw new Error("unauthorized");
   if (!scope.token) {
     const connections = await db.notificationConnection.findMany({
-      where: { userId: user!.id, revokedAt: null, channel: { in: [...CHANNELS] } },
+      where: {
+        userId: user!.id,
+        status: "ACTIVE",
+        revokedAt: null,
+        channel: { in: [...CHANNELS] },
+      },
     });
     const activeTelegramBotId = connections.some((c) => c.channel === "telegram")
       ? await getActiveTelegramBotId()
@@ -109,12 +116,7 @@ export async function authorizeManagement(raw: unknown) {
       ) {
         return false;
       }
-      const contact =
-        connection.channel === "email"
-          ? rsvp.guestEmail
-          : connection.channel === "sms"
-            ? rsvp.guestPhone
-            : (rsvp.contacts.find((c) => c.channel === connection.channel)?.destination ?? null);
+      const contact = eventContact(rsvp, connection.channel);
       return (
         contact && normalizeDestination(connection.channel, contact) === connection.destination
       );
@@ -161,7 +163,12 @@ export async function readManagement(raw: unknown) {
       : null,
     signedIn
       ? db.notificationConnection.findMany({
-          where: { userId: signedIn.id, revokedAt: null },
+          where: {
+            userId: signedIn.id,
+            revokedAt: null,
+            status: "ACTIVE",
+            channel: { in: [...CHANNELS] },
+          },
           include: { bindings: true },
         })
       : [],
@@ -207,6 +214,9 @@ export async function readManagement(raw: unknown) {
         (kind === "rsvp" ? binding.rsvpId === context.rsvp!.id : binding.settingsId === context.id)
     );
   return {
+    ...(kind !== "rsvp" && context.user && ["ADMIN", "HOST"].includes(context.user.role)
+      ? { push: await pushView(context.user.id, context.event?.id) }
+      : {}),
     kind,
     title: context.title,
     revision: stored?.revision ?? 0,
@@ -347,7 +357,11 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
     if (!TELEGRAM_PRIVATE_CHAT_ID_PATTERN.test(destination)) throw new Error("invalidDestination");
   } else {
     const parsed = (
-      input.channel === "email" ? AddRsvpSchema.shape.guestEmail : AddRsvpSchema.shape.guestPhone
+      input.channel === "email"
+        ? AddRsvpSchema.shape.guestEmail
+        : input.channel === "signal"
+          ? AddRsvpSchema.shape.guestSignal
+          : AddRsvpSchema.shape.guestPhone
     ).safeParse(input.destination);
     if (!parsed.success || !parsed.data) throw new Error("invalidDestination");
     destination = normalizeDestination(input.channel, parsed.data);
@@ -413,14 +427,7 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
         channel: input.channel,
         destination,
         botId,
-        originalDestination: context.rsvp
-          ? input.channel === "email"
-            ? context.rsvp.guestEmail
-            : input.channel === "sms"
-              ? context.rsvp.guestPhone
-              : (context.rsvp.contacts?.find((c) => c.channel === input.channel)?.destination ??
-                null)
-          : null,
+        originalDestination: context.rsvp ? eventContact(context.rsvp, input.channel) : null,
         secretHash: hashToken(code),
         expiresAt: new Date(Date.now() + 15 * 60000),
       },
@@ -507,6 +514,8 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
         : initialRow;
     if (
       !row ||
+      !row.destination ||
+      !CHANNELS.some((c) => c === row.channel) ||
       row.usedAt ||
       row.expiresAt < new Date() ||
       row.attempts >= 5 ||
@@ -538,24 +547,16 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
         where: { id: context.rsvp.id },
         include: { contacts: true },
       });
-      const old =
-        row.channel === "email"
-          ? current.guestEmail
-          : row.channel === "sms"
-            ? current.guestPhone
-            : (current.contacts.find((c) => c.channel === row.channel)?.destination ?? null);
+      const old = eventContact(current, row.channel);
       if (old !== row.originalDestination) return false;
-      for (const contact of [
-        ...new Set(
-          [old, row.destination]
-            .filter((value): value is string => !!value)
-            .map((value) => {
-              const normalized = normalizeDestination(row.channel, value);
-              return row.channel === "telegram" ? `telegram:${normalized}` : normalized;
-            })
-        ),
-      ].sort())
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"invitation:" + current.eventId}), hashtext(${contact}))`;
+      await lockEventContacts(
+        tx,
+        current.eventId,
+        [...(old ? [old] : []), row.destination].map((destination) => ({
+          channel: row.channel,
+          destination,
+        }))
+      );
       await assertNotificationContactAvailable(
         tx,
         current.eventId,
@@ -597,8 +598,8 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
         },
       });
     } else {
-      const existing = await tx.notificationConnection.findUnique({
-        where: { userId_channel: { userId: context.user!.id, channel: row.channel } },
+      const existing = await tx.notificationConnection.findFirst({
+        where: { userId: context.user!.id, channel: row.channel },
       });
       if (
         existing &&
@@ -618,23 +619,22 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
           where: { connectionId: existing.id },
           data: { revokedAt: new Date() },
         });
-      await tx.notificationConnection.upsert({
-        where: { userId_channel: { userId: context.user!.id, channel: row.channel } },
-        create: {
-          userId: context.user!.id,
-          channel: row.channel,
-          destination: row.destination,
-          botId: row.botId ?? null,
-          verifiedAt: new Date(),
-        },
-        update: {
-          destination: row.destination,
-          botId: row.botId ?? null,
-          generation: { increment: 1 },
-          verifiedAt: new Date(),
-          revokedAt: null,
-        },
-      });
+      const data = {
+        destination: row.destination,
+        botId: row.botId ?? null,
+        verifiedAt: new Date(),
+        status: "ACTIVE" as const,
+        revokedAt: null,
+      };
+      if (existing)
+        await tx.notificationConnection.update({
+          where: { id: existing.id },
+          data: { ...data, generation: { increment: 1 } },
+        });
+      else
+        await tx.notificationConnection.create({
+          data: { userId: context.user!.id, channel: row.channel, ...data },
+        });
     }
     return true;
   });
@@ -652,13 +652,13 @@ export async function removeConnection(rawScope: unknown, rawChannel: unknown) {
   const channel = z.enum(CHANNELS).parse(rawChannel);
   await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
-    const connection = await tx.notificationConnection.findUnique({
-      where: { userId_channel: { userId: context.user!.id, channel } },
+    const connection = await tx.notificationConnection.findFirst({
+      where: { userId: context.user!.id, channel },
     });
     if (connection && !connection.revokedAt) {
       await tx.notificationConnection.update({
         where: { id: connection.id },
-        data: { revokedAt: new Date(), generation: { increment: 1 } },
+        data: { status: "REVOKED", revokedAt: new Date(), generation: { increment: 1 } },
       });
       await tx.notificationBinding.updateMany({
         where: { connectionId: connection.id },
@@ -682,28 +682,15 @@ export async function assertNotificationContactAvailable(
 ) {
   const supported = z.enum(CHANNELS).parse(channel);
   const normalizedTarget = normalizeDestination(supported, destination);
-  if (supported === "telegram") {
-    const conflict = await client.rsvpContact.findFirst({
-      where: {
-        eventId,
-        rsvpId: { not: rsvpId },
-        channel: supported,
-        destination: normalizedTarget,
-      },
-      select: { id: true },
-    });
-    if (conflict) throw new Error("contactConflict");
-    return;
-  }
-  const rows = await client.rSVP.findMany({
-    where: { eventId, id: { not: rsvpId } },
-    select: { guestEmail: true, guestPhone: true },
+
+  const conflict = await client.rsvpContact.findFirst({
+    where: {
+      eventId,
+      rsvpId: { not: rsvpId },
+      channel: supported,
+      destination: normalizedTarget,
+    },
+    select: { id: true },
   });
-  if (
-    rows.some((row) => {
-      const contact = supported === "email" ? row.guestEmail : row.guestPhone;
-      return contact && normalizeDestination(supported, contact) === normalizedTarget;
-    })
-  )
-    throw new Error("contactConflict");
+  if (conflict) throw new Error("contactConflict");
 }

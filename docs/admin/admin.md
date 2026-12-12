@@ -40,7 +40,7 @@ You can access the Admin Panel in two ways:
 
 The Admin Panel is strictly gated to users with the `ADMIN` role. If you attempt to access `/admin` with a lower-privilege account, the app redirects you to the main dashboard.
 
-The panel is organized into a sidebar of tabs: **Overview**, **User management**, **Event moderation**, **Host settings**, **Email settings**, **SMS settings**, **Theme presets**, **Database backups**, and **Documentation**. On phones and small tablets the sidebar is replaced by a hamburger button (☰) in the top-left of the page — tap it to open a slide-in drawer with the same tabs. The active tab is reflected in the URL (e.g. `/admin?tab=backups`), so you can bookmark or refresh without losing your place.
+The panel is organized into a sidebar of tabs: **Overview**, **User management**, **Event moderation**, **Host settings**, **Notifications**, **Theme presets**, **Database backups**, and **Documentation**. On phones and small tablets the sidebar is replaced by a hamburger button (☰) in the top-left of the page — tap it to open a slide-in drawer with the same tabs. The active tab is reflected in the URL (e.g. `/admin?tab=backups`), so you can bookmark or refresh without losing your place.
 
 > **Tip:** All of these admin guides — this one plus installation, configuration, email, SMS, and upgrading — are also readable inside the app in the **Documentation** tab at the bottom of the Admin Panel menu.
 
@@ -233,7 +233,7 @@ obsolete environment variable. New codes are created through this panel.
 
 ## Email Settings
 
-Go to `/admin` > **Email settings** to configure outbound email. Settings saved here are stored in the database and override the matching `.env` values immediately, without a container restart.
+Go to `/admin` > **Notifications** to configure outbound email. Settings saved here are stored in the database and override the matching `.env` values immediately, without a container restart.
 
 - **Guest Email Notifications toggle:** when off, no emails are sent to guests (RSVP confirmations, blast updates, reminders, invites). Host sign-in links and admin emails are always sent regardless of this setting.
 - **Email Provider:** choose **SMTP**, **Cloudflare Worker**, or **Cloudflare REST API**.
@@ -246,7 +246,7 @@ See the [Email Setup Guide](email.md) for provider-by-provider walkthroughs.
 
 ## SMS Settings
 
-Go to `/admin` > **SMS settings** to configure Twilio.
+Go to `/admin` > **Notifications** to configure direct Twilio or [Apprise SMS](notifications.md).
 
 - **SMS Notifications toggle:** when on, guests receive SMS confirmations, blast updates, reminders, and invites. It defaults to on automatically when Twilio credentials are present, and requires those credentials to work.
 - Enter your Twilio **Account SID**, **Auth Token** (hidden by default; use the eye button to show it), and **phone number**.

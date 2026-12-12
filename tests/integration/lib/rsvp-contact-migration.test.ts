@@ -139,4 +139,16 @@ describe("20261208160000_rsvp_contact_and_telegram_bot_id migration", () => {
       { table_name: "NotificationConnection", column_name: "botId", is_nullable: "YES" },
     ]);
   });
+  it("#995 aborts the cutover before schema changes when a mirror is stale", async () => {
+    await client.query(`UPDATE "RSVP" SET "guestEmail"='drift@example.test'`);
+    const sql = readFileSync(
+      "prisma/postgres-migrations/20261212121000_notification_endpoints/migration.sql",
+      "utf8"
+    );
+    try {
+      await expect(client.query(sql)).rejects.toThrow(/mismatched RSVP/);
+    } finally {
+      await client.query("ROLLBACK");
+    }
+  });
 });

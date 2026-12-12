@@ -1,6 +1,6 @@
 ---
 title: Notifications & Apprise
-description: Configure the optional Apprise API sidecar and Telegram bot notifications.
+description: Configure notification gateways, diagnostics and organizer push.
 category: Configuration
 audience: admin
 order: 45
@@ -8,7 +8,7 @@ order: 45
 
 # Notifications & Apprise Setup
 
-RSVP to Me supports optional Telegram notifications delivered through a stateless, digest-pinned Apprise API v2.2.0 sidecar (`caronc/apprise:2.2.0`).
+RSVP to Me supports optional Telegram, Signal, email, SMS and personal alerts delivered through a stateless, digest-pinned Apprise API v2.2.0 sidecar (`caronc/apprise:2.2.0`).
 
 ---
 
@@ -49,4 +49,12 @@ The **Telegram notifications** switch defaults to on. Recipients can use Telegra
 ### Testing & Diagnostics
 
 - Use **Send a test message** in **Admin → Notifications** to verify private-chat onboarding and end-to-end Apprise submission.
-- **Recent Telegram delivery attempts** displays bounded PostgreSQL diagnostics (`channel = "telegram"`, `provider = "apprise"`) for the last 24 hours without recipient identifiers or tokens.
+- **Recent delivery attempts** shows the last 24 hours of bounded PostgreSQL diagnostics by channel, provider, category and outcome. It excludes recipients, credentials and content.
+
+## Gateways and personal push
+
+Open **Admin → Notifications**. Old email and SMS bookmarks open this page too. Configure the sidecar first. Pick a gateway, save its base URL and test with a destination you control. Use [the configuration reference](configuration.md#apprise-notification-sidecar) for email and SMS bootstrap. Only the direct Twilio route includes reply instructions. Signal requires a compatible Signal REST service and a registered sender. Use `signals://HOST/+SENDER` for HTTPS. Plain HTTP is limited to trusted internal origins. WhatsApp uses `whatsapp://TOKEN@NUMBER_ID` and sends a fixed administrator test notice only.
+
+Enable individual personal providers for organizer alerts. Hosts can use Discord Webhook, Pushover, ntfy.sh, Slack, Pushbullet and Telegram Bot. Only admins can use the self-hosted options `barks://HOST/DEVICE_KEY` and `ntfys://HOST/TOPIC`. Restrict sidecar network access to trusted services. Private destinations are reachable from the sidecar's own network. Use restricted topics and devices. Pushover may fan out to other account devices if a verified device is later removed.
+
+Gateway and personal endpoint secrets use authenticated encryption. Changing the API server pauses old credentials. Re-enter the bot token and gateway secrets for the new server, and have organizers re-enroll personal endpoints. A pre-upgrade bot using an environment-only sidecar URL needs the same confirmation. Removing a database override can restore an environment default. Test each selected provider before relying on it. Save and protect the encryption key separately for restores.

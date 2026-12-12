@@ -287,13 +287,15 @@ export async function getSystemConfig() {
   }
   if (!configMap.hasOwnProperty("sms_enabled")) {
     const hasTwilio = !!(configMap["twilio_account_sid"] || process.env.TWILIO_ACCOUNT_SID);
-    configMap["sms_enabled"] = hasTwilio ? "true" : "false";
+    configMap["sms_enabled"] =
+      hasTwilio || configMap.apprise_sms_url || process.env.APPRISE_SMS_URL ? "true" : "false";
   }
 
   // Ensure defaults for email server configuration
   if (!configMap.hasOwnProperty("email_provider")) {
     let defaultProvider = "console";
-    if (process.env.CLOUDFLARE_WORKER_EMAIL_URL) {
+    if (process.env.EMAIL_PROVIDER === "apprise") defaultProvider = "apprise";
+    else if (process.env.CLOUDFLARE_WORKER_EMAIL_URL) {
       defaultProvider = "cloudflare";
     } else if (process.env.SMTP_HOST) {
       defaultProvider = "smtp";
@@ -378,6 +380,8 @@ export async function getSystemConfig() {
     configMap["telegram_enabled"] = "true";
   }
 
+  configMap.sms_provider ||=
+    configMap.apprise_sms_url || process.env.APPRISE_SMS_URL ? "apprise" : "twilio";
   // Mask sensitive values before returning to client/UI
   for (const secretKey of CONFIG_SECRET_KEYS) {
     if (configMap[secretKey]) {
@@ -391,6 +395,13 @@ export async function getSystemConfig() {
 export async function updateSystemConfig(key: string, value: string) {
   await assertAdmin();
 
+  if (
+    key.startsWith("push_") ||
+    (/^apprise_.*_url$/.test(key) && key !== "apprise_api_url") ||
+    key === "sms_provider" ||
+    key === "telegram_server"
+  )
+    throw new Error("Invalid configuration key");
   // Only a registered language may become the installation default.
   if (key === INSTALLATION_LOCALE_KEY && !isLocale(value)) {
     const tr = await getRequestTranslator();

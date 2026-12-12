@@ -73,3 +73,7 @@ legacy image URLs render without an image and are never fetched for social
 artwork. Downgrading participation identity requires restoring a compatible
 backup; the old display-name uniqueness constraint cannot represent new
 same-name votes.
+
+## Phase 4 amendment (#995)
+
+An SMS receipt cannot establish control of Signal on the same number. A new Signal RSVP stores an event contact without creating an SMS identity. Ongoing Signal delivery requires a separate verified event binding and the guest's preferences. The public RSVP receipt grants no ongoing proof or sign-in authority. Dashboard discovery and account linking consider only unowned matching email and SMS contacts, alongside the account's own records. Existing token URLs continue to authorize the same guest operations.

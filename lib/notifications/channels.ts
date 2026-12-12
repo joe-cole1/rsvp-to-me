@@ -121,13 +121,11 @@ export const CHANNEL_REGISTRY = {
   },
   telegram: {
     id: "telegram",
-    operations: NOTIFICATION_OPERATIONS,
+    operations: NOTIFICATION_OPERATIONS.filter((op) => op !== "login" && op !== "invitation"),
     adapterKinds: ACTIVE_ADAPTER_KINDS,
     payloadFields: {
-      login: ["magic_link", "one_time_code"],
       rsvp_proof: ["one_time_code"],
       connection_verification: ["one_time_code"],
-      invitation: ["event_title", "event_slug", "guest_name", "private_rsvp_link"],
       confirmation: [
         "event_title",
         "event_slug",
@@ -146,12 +144,36 @@ export const CHANNEL_REGISTRY = {
       return trimmed.length > 4 ? `•••• ${trimmed.slice(-4)}` : "••••";
     },
   },
+  signal: {
+    id: "signal",
+    operations: NOTIFICATION_OPERATIONS.filter((op) => op !== "login" && op !== "invitation"),
+    adapterKinds: ACTIVE_ADAPTER_KINDS,
+    payloadFields: {
+      rsvp_proof: ["one_time_code"],
+      connection_verification: ["one_time_code"],
+
+      confirmation: [
+        "event_title",
+        "event_slug",
+        "guest_name",
+        "private_rsvp_link",
+        "manage_notifications_link",
+      ],
+      approval: ["event_title", "guest_name", "update_body"],
+      updates: ["event_title", "event_slug", "update_body"],
+      reminders: ["event_title", "event_slug", "update_body"],
+      host_alerts: ["event_title", "event_slug", "guest_name", "guest_note", "rsvp_status_counts"],
+    },
+    normalizeDestination: (destination: string) => destination.trim().replace(/[\s().-]/g, ""),
+    maskDestination: (destination: string) => "•••• " + destination.slice(-4),
+  },
 } as const satisfies Record<string, ChannelDescriptor>;
 
 export const CHANNELS = [
   "email",
   "sms",
   "telegram",
+  "signal",
 ] as const satisfies readonly (keyof typeof CHANNEL_REGISTRY)[];
 export type Channel = (typeof CHANNELS)[number];
 

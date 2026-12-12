@@ -14,11 +14,12 @@ import type {
 export async function dispatchNotification(
   message: NotificationMessage,
   recipients: NotificationRecipient[],
-  adapters: readonly NotificationAdapter[]
+  adapters: readonly NotificationAdapter[],
+  context = createTransportContext()
 ): Promise<DispatchReport> {
   const registry = new Map(adapters.map((adapter) => [adapter.channel, adapter]));
   if (registry.size !== adapters.length) throw new Error("Duplicate notification channel");
-  const context = createTransportContext();
+
   const deliveries: DeliveryResult[] = [];
   const jobs = recipients.flatMap((recipient) => {
     const planned = deliveryRoutes(recipient.policy.channels, recipient.proved);

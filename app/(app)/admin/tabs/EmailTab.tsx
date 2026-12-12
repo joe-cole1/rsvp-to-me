@@ -288,6 +288,7 @@ function extractRawEmail(fromStr) {
                 onChange={(e) => setEmailProvider(e.target.value)}
               >
                 <option value="console">{tr("consoleFallbackLocalDevLogging")}</option>
+                <option value="apprise">Apprise</option>
                 <option value="smtp">{tr("smtpServer")}</option>
                 <option value="cloudflare">{tr("cloudflareWorkers")}</option>
                 <option value="cloudflare_api">{tr("cloudflareEmailRestApi")}</option>

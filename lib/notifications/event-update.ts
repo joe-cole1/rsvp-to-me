@@ -1,9 +1,5 @@
 import { db } from "@/lib/db";
-import { createEmailNotificationAdapter } from "@/lib/email";
-import { createSmsNotificationAdapter } from "@/lib/sms";
-import { getChannelDescriptor } from "./channels";
-import { createTelegramNotificationAdapter } from "./apprise-adapter";
-import { dispatchNotification } from "./dispatch";
+import { deliver } from "./service";
 import { resolveRecipients, recipientSelect } from "./resolve";
 import type { DeliverySummary } from "./types";
 
@@ -17,11 +13,7 @@ export async function notifyEventUpdate(
   const rows = await db.rSVP.findMany({
     where: {
       eventId,
-      OR: [
-        { guestEmail: { not: null } },
-        { guestPhone: { not: null } },
-        { contacts: { some: {} } },
-      ],
+      contacts: { some: {} },
     },
     select: recipientSelect,
   });
@@ -37,27 +29,7 @@ export async function notifyEventUpdate(
     },
   });
   if (!event) throw new Error("Notification event unavailable");
-  const needsTelegram = recipients.some(
-    (recipient) =>
-      recipient.policy.channels.includes("telegram") && !!recipient.destinations.telegram
-  );
-  const adapters = await Promise.all([
-    createEmailNotificationAdapter(),
-    createSmsNotificationAdapter(),
-    needsTelegram
-      ? createTelegramNotificationAdapter()
-      : Promise.resolve({
-          channel: "telegram" as const,
-          available: false,
-          kinds: getChannelDescriptor("telegram").adapterKinds,
-          deliver: async (_msg: unknown, targets: { length: number }) =>
-            Array.from({ length: targets.length }, () => ({
-              status: "skipped" as const,
-              reason: "unavailable" as const,
-            })),
-        }),
-  ]);
-  const report = await dispatchNotification(
+  const report = await deliver(
     {
       kind: "event_update",
       id: updateId,
@@ -68,8 +40,7 @@ export async function notifyEventUpdate(
       replyTo: event.host.email || undefined,
       theme: event.theme,
     },
-    recipients,
-    adapters
+    recipients
   );
   return report.summary;
 }

@@ -32,6 +32,19 @@ const KEYS_TO_MASK = new Set([
   "body",
   "bottoken",
   "webhooktoken",
+  "destination",
+  "topic",
+  "device",
+  "deviceid",
+  "chatid",
+  "tokena",
+  "tokenb",
+  "tokenc",
+  "webhookid",
+  "appriseemailurl",
+  "apprisesmsurl",
+  "apprisesignalurl",
+  "apprisewhatsappurl",
   "accesstoken",
   "apitoken",
   "userkey",
@@ -49,7 +62,7 @@ export function maskPII(obj: unknown): unknown {
 
   for (const key of Object.keys(masked)) {
     const val = masked[key];
-    if (KEYS_TO_MASK.has(key.toLowerCase())) {
+    if (KEYS_TO_MASK.has(key.toLowerCase().replace(/[_-]/g, ""))) {
       masked[key] = "••••••••";
     } else if (val && typeof val === "object") {
       masked[key] = maskPII(val);
@@ -286,9 +299,10 @@ const events = {
   "background.failed": failure.extend({ context }),
   "account.export": z.object({ userId: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/) }),
   "apprise.config.invalid_auth": failure,
+  "apprise.gateway_failed": failure,
   "apprise.telegram.invalid_token": failure,
   "notifications.action_failed": failure,
-  "notifications.blast_failed": z.object({ channel: z.enum(["email", "sms", "telegram"]) }),
+  "notifications.blast_failed": empty,
   "notifications.update_failed": empty,
   "profile.email_verification_failed": empty,
   "profile.phone_verification_failed": empty,

@@ -254,7 +254,7 @@ describe("lib/apprise/telegram", () => {
         revokedAt: null,
         OR: [{ botId: null }, { botId: { not: "987654321" } }],
       },
-      data: { revokedAt: expect.any(Date), generation: { increment: 1 } },
+      data: { status: "REVOKED", revokedAt: expect.any(Date), generation: { increment: 1 } },
     });
     expect(state.mockBindingUpdateMany).toHaveBeenLastCalledWith({
       where: {
@@ -306,6 +306,7 @@ describe("lib/apprise/telegram", () => {
   });
 
   it("sends admin test message to a verified private chat via Apprise and records diagnostic", async () => {
+    state.config.set("telegram_server", "http://apprise:8000");
     state.config.set("apprise_api_url", "http://apprise:8000");
     state.config.set("telegram_bot_token", encryptConfig(TOKEN_A));
     state.config.set("telegram_bot_id", "123456789");

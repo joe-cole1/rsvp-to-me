@@ -113,6 +113,11 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rsvp_test
 
+      - name: Check migration parity
+        run: bash scripts/check-migration-parity.sh
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rsvp_test
+
       - name: Strict Lint Check
         run: npm run lint
 

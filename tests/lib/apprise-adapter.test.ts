@@ -35,6 +35,7 @@ const BOT_TOKEN = "123456789:AAHfiqksKZ8WmR2zSjiQ7_v4TMAKdiHm9T0";
 
 beforeEach(() => {
   state.config = {
+    telegram_server: "http://apprise:8000",
     apprise_api_url: "http://apprise:8000",
     telegram_bot_token: encryptConfig(BOT_TOKEN),
     telegram_bot_id: "123456789",
