@@ -322,7 +322,10 @@ const events = {
     httpStatus: httpStatus.optional(),
   }),
   "auth.registration_config_failed": failure,
-  "auth.delivery_failed": transportFailure.extend({ channel: z.enum(["email", "sms"]) }),
+  "auth.method_failed": failure,
+  "auth.delivery_failed": transportFailure.extend({
+    channel: z.enum(["email", "sms", "telegram", "signal", "apprise"]),
+  }),
   "admin.welcome_failed": transportFailure,
   "admin.backup_delete_failed": failure,
   "sms.token_failed": failure,

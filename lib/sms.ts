@@ -396,3 +396,7 @@ async function renderNotificationSms(message: NotificationMessage, locale: Local
     hostName: message.hostName ?? t("Email.yourHost"),
   });
 }
+
+export async function sendAccountSms(to: string, body: string) {
+  return send(to, body, "account");
+}

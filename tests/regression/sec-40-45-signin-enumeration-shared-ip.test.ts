@@ -18,6 +18,14 @@
 // and only apply the per-IP limiter when a trusted proxy IP is configured,
 // relying on the per-identifier limiter otherwise.
 
+vi.mock("@/lib/login-delivery", () => ({
+  enqueueProof: vi.fn((proof, locale) => {
+    const { record, code, link } = proof;
+    const send =
+      record.channel === "sms" ? mocks.mockSendMagicLinkSms : mocks.mockSendMagicLinkEmail;
+    void Promise.resolve(send(record.destination, link, locale, code)).catch(() => {});
+  }),
+}));
 import { authRateKey } from "@/lib/auth-rate-key";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
@@ -27,6 +35,17 @@ vi.mock("@/i18n/server", async (importOriginal) => {
 });
 vi.mock("@/lib/db", () => ({
   db: {
+    authFlow: {
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const { digest } = await import("@/lib/login-methods");
+        const [source, value] = where.id.startsWith("b")
+          ? ["sms", "+15551234567"]
+          : where.id.startsWith("c")
+            ? ["email", "host@example.com"]
+            : ["email", "user@example.com"];
+        return { source, identifierHash: digest(source, value) };
+      },
+    },
     // #984: the site language lookup (i18n/installation.ts).
     systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     user: { findUnique: vi.fn(async () => ({ preferredLocale: null })) },
@@ -43,7 +62,20 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
-  createLoginChallenge: mocks.mockCreateLoginChallenge,
+  requestLogin: async (
+    value: string,
+    redirect: string,
+    metadata: string,
+    options: { source: string }
+  ) => {
+    const pending = await mocks.mockCreateLoginChallenge(value, redirect);
+    return {
+      id: "a".repeat(48),
+      challenge: pending
+        ? { ...pending, record: { channel: options.source, destination: value, userId: "owner" } }
+        : null,
+    };
+  },
   verifySignInCode: mocks.mockVerifySignInCode,
   registerHost: vi.fn(),
   isOpenRegistrationActive: vi.fn().mockResolvedValue(false),
@@ -75,7 +107,7 @@ describe("SEC-40: no account enumeration on sign-in", () => {
 
     const unknown = await sendMagicLinkAction("nobody@example.com");
 
-    expect(unknown).toEqual({ success: true });
+    expect(unknown).toEqual({ success: true, flowId: expect.any(String) });
     expect(mocks.mockSendMagicLinkEmail).not.toHaveBeenCalled();
     expect(mocks.mockSendMagicLinkSms).not.toHaveBeenCalled();
   });
@@ -92,7 +124,7 @@ describe("SEC-40: no account enumeration on sign-in", () => {
 
     // The client cannot tell the two apart: identical response shape.
     expect(unknown).toEqual(known);
-    expect(unknown).toEqual({ success: true });
+    expect(unknown).toEqual({ success: true, flowId: expect.any(String) });
   });
 });
 
@@ -113,7 +145,7 @@ describe("SEC-45: no shared-bucket sign-in lockout", () => {
       600
     );
     expect(mocks.mockRateLimit).toHaveBeenCalledWith(
-      authRateKey("id", "magic-link", "user@example.com"),
+      authRateKey("id", "magic-link", "email:user@example.com"),
       5,
       600
     );
@@ -155,9 +187,9 @@ describe("SEC-40/45: sign-in code verification", () => {
   });
   it("uses only a normalized identifier bucket without a trusted IP", async () => {
     delete process.env.TRUSTED_IP_HEADER;
-    await verifySignInCodeAction(" +1 (555) 123-4567 ", "012345");
+    await verifySignInCodeAction(" +1 (555) 123-4567 ", "012345", "b".repeat(48));
     expect(mocks.mockRateLimit).toHaveBeenCalledExactlyOnceWith(
-      authRateKey("id", "signin-code", "+15551234567"),
+      authRateKey("id", "signin-code", "phone:15551234567"),
       10,
       600
     );
@@ -165,14 +197,14 @@ describe("SEC-40/45: sign-in code verification", () => {
   it("adds the IP bucket only when a trusted proxy is configured", async () => {
     process.env.TRUSTED_IP_HEADER = "x-real-ip";
     mocks.mockHeadersGet.mockReturnValue("203.0.113.7");
-    await verifySignInCodeAction(" HOST@example.com ", "012345");
+    await verifySignInCodeAction(" HOST@example.com ", "012345", "c".repeat(48));
     expect(mocks.mockRateLimit).toHaveBeenCalledWith(
       authRateKey("ip", "signin-code", "203.0.113.7"),
       20,
       600
     );
     expect(mocks.mockRateLimit).toHaveBeenCalledWith(
-      authRateKey("id", "signin-code", "host@example.com"),
+      authRateKey("id", "signin-code", "email:host@example.com"),
       10,
       600
     );
