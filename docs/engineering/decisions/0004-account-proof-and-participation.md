@@ -8,10 +8,9 @@ Task: `01a1dc08`.
 
 PostgreSQL session rows and the current user role are authoritative on every
 session read (Redis was retired in [ADR 0007](0007-postgresql-only-runtime.md)). Account
-deletion revokes database sessions directly through `revokeUserSessions`.
+deletion revokes sessions and challenges within the locked cleanup transaction.
 Scheduling deletion signs out existing sessions, but a new verified
-sign-in during the grace period can still cancel deletion. Tombstoned accounts
-with neither sign-in contact cannot authenticate.
+sign-in during the grace period can still cancel deletion. A non-null User.deletedAt identifies a tombstone. Live accounts can have both primary mirrors empty.
 
 Registration stores proposed names and host-invite references only in the
 short-lived paired LOGIN challenge. Successful link or code consumption applies
@@ -76,4 +75,8 @@ same-name votes.
 
 ## Phase 4 amendment (#995)
 
-An SMS receipt cannot establish control of Signal on the same number. A new Signal RSVP stores an event contact without creating an SMS identity. Ongoing Signal delivery requires a separate verified event binding and the guest's preferences. The public RSVP receipt grants no ongoing proof or sign-in authority. Dashboard discovery and account linking consider only unowned matching email and SMS contacts, alongside the account's own records. Existing token URLs continue to authorize the same guest operations.
+An SMS receipt cannot establish control of Signal on the same number. A new Signal RSVP stores an event contact without creating an SMS identity. Ongoing Signal delivery requires a separate verified event binding and the guest's preferences. The public RSVP receipt grants no ongoing proof or sign-in authority. Dashboard claims require active verified sign-in identities and a unique matching event contact. Existing token URLs continue to authorize the same guest operations.
+
+## Phase 5 amendment
+
+[ADR 0009](0009-sign-in-methods.md) supersedes the original #996 contact assumptions. LOGIN and session-bound destination proof may conditionally link unowned RSVPs. Sessions record the method and time of proof. Method edits renew the initiating session and revoke others. Only a matching email LOGIN can bootstrap. Co-host acceptance also checks active email verification.

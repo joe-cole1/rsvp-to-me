@@ -211,32 +211,8 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   cleanup. Host invite codes are database records managed by administrators;
   `HOST_INVITE_CODE` is retired.
 
-1. `app/actions/auth.ts` validates sign-in/registration input and calls
-   `lib/auth.ts` to create paired magic-link/code LOGIN challenges or verify tokens.
-   Both methods share a 15-minute expiry and atomic single-use consumption; code
-   verification/resend serialize per user with a PostgreSQL advisory lock. Five
-   incorrect code attempts retire the pair. Identifier normalization is shared
-   by issuance, recipient locale lookup, and verification.
-   `app/auth/SignInCodeForm.tsx` owns code entry and CAPTCHA-protected resend for
-   both sign-in and registration. `lib/safe-redirect.ts` is the single,
-   client-safe validator for post-sign-in `redirect` paths (re-exported by
-   `lib/auth.ts`); link issuance, the verify route and code-form navigation all
-   use it, and server actions never echo a client-supplied redirect back.
-2. Verification route handlers under `app/auth/` create encrypted session
-   cookies through `lib/session.ts`. `INITIAL_ADMIN_EMAIL` bootstrap promotion
-   belongs exclusively to successful `LOGIN` link or code verification in
-   `lib/auth.ts` and `app/auth/verify/route.ts`; session reads and non-LOGIN
-   verification flows must never promote roles. `completeLoginForUser` shares
-   promotion, locale adoption, RSVP linking and session creation between the core
-   link/code verifiers; the HTTP link route retains response-cookie handling.
-   Registration intent lives in the LOGIN challenge until verified; both code
-   and link paths apply it through `lib/auth.ts`. Co-host invitation GETs route
-   to `app/auth/accept-cohost/`, where the invited signed-in account explicitly
-   accepts through a Server Action. Sign-out is a same-origin POST.
-   `lib/session.ts#getSession` always checks PostgreSQL session validity and the
-   current account role as the sole authority.
-   `revokeUserSessions` removes the user's database sessions.
-   See [ADR 0004](docs/engineering/decisions/0004-account-proof-and-participation.md).
+1. `app/actions/auth.ts` validates input, CAPTCHA and public limits. `lib/auth.ts` issues opaque flows, handles registration and consumes LOGIN proofs. `lib/login-methods.ts` binds identities, purposes, session provenance and failure counters. `lib/notifications/channels.ts` is the login capability registry. `lib/login-delivery.ts` queues delivery after the response and rechecks authorization. `lib/login-controls.ts` protects against administrator lockouts.
+2. `app/auth/verify/route.ts` displays a masked confirmation on GET. Same-origin POST and `app/auth/SignInCodeForm.tsx` use the same atomic verifier. `lib/safe-redirect.ts` bounds redirects. Only an email LOGIN for INITIAL_ADMIN_EMAIL can bootstrap. `app/actions/login-methods.ts` manages profile proofs and renewal. `lib/login-claims.ts` limits linking and dashboard claims to exact, verified and unambiguous matches. Co-host acceptance requires a verified invited email. PostgreSQL controls revocation and current roles in `lib/session.ts`. See [ADR 0009](docs/engineering/decisions/0009-sign-in-methods.md).
 3. `lib/session-user.ts` wraps the current-user lookup in `React.cache()` for
    Server Component reuse. `lib/account-deletion.ts` owns account deletion;
    `lib/account-export.ts` owns the self-service data export (#346), served

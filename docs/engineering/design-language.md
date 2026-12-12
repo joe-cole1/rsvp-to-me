@@ -579,3 +579,9 @@ authoritative.
 ## Notification gateway and endpoint controls
 
 Use a single Notifications navigation item. Keep the gateway selector, one masked configuration field with a wrapping format hint, and the test destination together. Clear provider-specific inputs when the provider changes. Keep the recipient's delivery choices out of the host message composer. Present personal push separately from the message table, with an inheritance switch on events, labelled endpoint checkboxes, a paused state in text and an inline code prompt. Use the shared Field, SecretInput, Check, Toggle and Button controls, including keyboard focus and translated status feedback.
+
+## Sign-in and account recovery
+
+Use one email or phone field on the sign-in card. Reveal a compact radio group when several phone services are available. Keep **Try another way** below the form and on the code screen. Show site-wide choices, a neutral delivery message and a labeled six-digit field with one-time-code autofill. Public throttles show a retry time.
+
+Magic links open a single-action confirmation with a masked destination. In Profile use one grouped **Contact methods** list. Distinguish the notification verification chip from the sign-in status. Show the identity check inline, explain the effect on other sessions and keep cancellation available. Administrator confirmations state how many accounts would lose access and block unsafe changes.

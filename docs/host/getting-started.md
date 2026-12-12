@@ -14,24 +14,13 @@ order: 10
 
 ## Signing In
 
-RSVP to Me is **passwordless** — you sign in with a magic link or a 6-digit code.
+Enter the email or phone you used to register. Choose **Text** or **Signal** if both are offered. To use a private Telegram chat ID, choose **Try another way**. Use the same service you originally chose. The same number on another service can belong to a different account.
 
-1. On the Sign In page, enter your email address (or phone number, if texting is enabled).
-2. A one-time magic link and 6-digit code are emailed or texted to you.
-3. Click the link, or enter the code on the “Check your email” or “Check your texts” screen and select **Sign in**. You can read the code on a different device.
+Enter the six-digit code within 15 minutes. For email or text you can also open the link, check the masked account and confirm **Sign in**. Using either credential retires the pair. Five incorrect attempts retire it too. An administrator welcome link fills in the address so you can request your own code.
 
-Creating a host account sends the same link and code and lets you enter the code immediately. Use **Resend** for a new pair; registration resend does not create another account or reuse your invite code.
+If nothing arrives, check your identifier and service. Use **Resend** or **Try another way** with a method you already verified. The choices are the same for everyone. Resending replaces the previous code and does not reset limits. Never share a link or code. Sessions last seven days. Sign out from your profile menu.
 
-A few things to know:
-
-- The link and code share a **15-minute** expiry. Using either invalidates both. Five incorrect code attempts invalidate both; use **Resend** to request a fresh pair.
-- **Resend** invalidates previous credentials. On sign-in, use **Use a different email or phone** to correct your address; after registration, use **Go to sign in**.
-- Administrator-created accounts receive a link-only welcome email with a **48-hour** expiry.
-- Once you're in, your session lasts **7 days** before you'll need a fresh link or code.
-- To sign out, click your avatar in the top navigation and choose **Sign Out**.
-- To protect privacy, the confirmation looks the same whether an account exists or not. Invalid, expired, incorrect and locked-out codes show the same error. Check the identifier and request a fresh pair if you cannot sign in.
-
-You can request five sign-in messages and try ten codes per email address or phone number in ten minutes. Registration allows three attempts per hour. A shared network may have an additional limit. If you reach a limit, wait for the window to end. If delivery still fails, tell the administrator when you tried and whether you chose email or SMS. Never share your link or code.
+To recover after losing a device, sign in with another enrolled method and replace the lost one in Profile. A private personal app also needs an account identifier. Keep a second independent way to start sign-in, especially if you rely on a site gateway. You may see **Claim a matching invitation** before an event appears on your dashboard.
 
 See [Your Profile & Account](faq.md) for managing your name, photo, and notification preferences.
 

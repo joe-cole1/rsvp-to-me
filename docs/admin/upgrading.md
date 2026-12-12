@@ -123,6 +123,14 @@ guide](https://docs.github.com/en/actions/how-tos/administer/control-workflow-ex
 
 ---
 
+## v3.0.0 sign-in cutover
+
+**Everyone signs in again once**, including administrators. Existing sessions and outstanding links and codes expire at migration. Verified notification and RSVP preferences remain separate. Confirm an administrator can receive a fresh email or text before starting.
+
+1. Back up the database and uploads. Pause writes and run `npm run db:check-login-identities` from the candidate against the legacy database before migration. It reads only and prints user IDs and reason codes.
+2. Investigate malformed email or SMS values, duplicate normalized addresses and unexpected contactless accounts privately. Email comparison ignores case and surrounding spaces. Phone comparison removes formatting and preserves country codes. Confirm ownership independently, correct only the relevant legacy record with a supported maintenance procedure, and rerun the check. Never merge accounts by a shared address or mark live users deleted to bypass the check.
+3. Proceed only after a clean result. The migration marks known Deleted User records, creates unverified methods and checks counts before commit. Rehearse with `bash scripts/upgrade-rehearsal.sh --from v2.2.1`. Verify fresh administrator entry before reopening traffic. Restore the protected pre-upgrade backup if rollback is necessary.
+
 ## v2.2.1 release
 
 v2.2.1 is a security and correctness patch from the v2.2.0 QC audit (#977).

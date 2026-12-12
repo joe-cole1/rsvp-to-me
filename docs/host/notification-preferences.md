@@ -52,7 +52,7 @@ later, its column returns with the choices you had.
 On a phone, each row shows its description with one checkbox per channel
 underneath.
 
-## Contact info
+## Contact methods
 
 **Contact info** lists your verified addresses under each offered channel (**Email**,
 **Text**, **Telegram**, **Signal**).
@@ -76,8 +76,11 @@ change how you sign in, or replace contacts on existing events.
 
 The **−** button next to an address withdraws that verification. Any event using
 the address shows it as **Paused** until you verify again. Removing an address never
-unchecks anything in the table. Changing your sign-in email or phone also withdraws
-a matching verification, and leaves your event contacts as they were.
+unchecks anything in the table. Replacing or removing a sign-in email or text number withdraws matching notification verification. Event contacts stay unchanged. Signal and Telegram notification subscriptions stay independent.
+
+Choose **Use for sign-in** to enroll separately. Within 15 minutes of sign-in, enter just the code sent to the new address. After that, confirm your identity first. Choose **Also send notifications here** to verify a new contact for notifications too. Your notification preferences still decide which messages you get. Changes keep this browser signed in, end other sessions and send a generic security notice to verified methods, including the former address. Security notices ignore notification preferences.
+
+Eligible hosts and administrators can use private personal apps for code delivery. A Pushover device removed later may cause Pushover to deliver to all your devices. Removing or replacing an app connection revokes its sign-in permission.
 
 ## Settings for one event
 
