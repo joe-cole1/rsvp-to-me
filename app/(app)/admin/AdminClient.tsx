@@ -11,6 +11,7 @@ import DocsPanel, { type PanelDoc } from "@/components/docs/DocsPanel";
 import { APP_SHELL_THEME as T } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { Toast } from "@/components/ui/Feedback";
+import { impact } from "@/app/actions/gateways";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { AppShell } from "@/components/ui/AppShell";
 import {
@@ -98,6 +99,7 @@ export default function AdminClient({
   sessionUser,
 }: AdminClientProps) {
   const tr = useTranslations("Ui.Admin");
+  const login = useTranslations("Ui.Login");
   const locale = useLocale();
   const { confirm, dialog: confirmDialog } = useConfirm(T);
 
@@ -777,9 +779,26 @@ export default function AdminClient({
     });
   };
 
-  const handleToggleSmsEnabled = () => {
+  const handleToggleSmsEnabled = async () => {
     setFeedback(null);
     const nextVal = config.sms_enabled === "true" ? "false" : "true";
+    if (nextVal === "false") {
+      try {
+        const count = await impact("sms");
+        const message = login("impact", { count });
+        if (count) {
+          setFeedback({ type: "error", message });
+          return;
+        }
+        if (
+          !(await confirm({ title: tr("smsNotifications"), message, confirmLabel: tr("disabled") }))
+        )
+          return;
+      } catch {
+        setFeedback({ type: "error", message: tr("failedToUpdateConfiguration") });
+        return;
+      }
+    }
     setConfig((prev) => ({ ...prev, sms_enabled: nextVal }));
     startTransition(async () => {
       try {

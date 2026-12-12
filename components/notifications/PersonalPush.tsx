@@ -22,6 +22,7 @@ export function PersonalPush({
   theme: ResolvedTheme;
   onSaved: (next: ManagementData) => void;
 }) {
+  const login = useTranslations("Ui.Login");
   const t = useTranslations("Ui.Notifications"),
     common = useTranslations("Ui.Common"),
     a = useTranslations("Ui.Admin");
@@ -119,7 +120,8 @@ export function PersonalPush({
               </Button>
             </>
           )}
-          {profile && (
+          {profile && e.signIn && <p>{login("unlinkFirst")}</p>}
+          {profile && !e.signIn && (
             <div>
               <Button
                 theme={theme}

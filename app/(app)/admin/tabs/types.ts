@@ -15,6 +15,7 @@ export interface AdminUser {
   phone: string | null;
   role: "GUEST" | "HOST" | "ADMIN";
   createdAt: Date;
+  deletedAt?: Date | null;
   deletionRequestedAt: Date | null;
   deletionScheduledAt: Date | null;
   _count: {

@@ -42,7 +42,7 @@ describe("SEC-49 sign-in redirect validation", () => {
     mocks.verify.mockResolvedValue({ success: true });
     render(<SignInForm openRegistration redirect={"/\t/evil.example"} />);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "host@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send sign-in link and code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send code" }));
     await screen.findByLabelText("6-digit code");
 
     const assign = vi.fn();
@@ -59,6 +59,6 @@ describe("SEC-49 sign-in redirect validation", () => {
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/dashboard"));
     // The server action never receives, and so can never echo, the redirect.
-    expect(mocks.verify).toHaveBeenCalledWith("host@example.com", "012345");
+    expect(mocks.verify).toHaveBeenCalledWith("host@example.com", "012345", undefined);
   });
 });

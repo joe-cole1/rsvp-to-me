@@ -12,14 +12,21 @@ import { APP_SHELL_THEME as T } from "@/lib/theme";
 
 export default function SignInCodeForm({
   identifier,
+  flow,
+  source,
+  target,
   redirect,
 }: {
   identifier: string;
+  flow?: string;
+  source?: string;
+  target?: string;
   redirect?: string;
 }) {
   const tr = useTranslations("Ui.Auth");
   const errors = useTranslations("Ui.Errors.Auth");
   const { runWithCaptcha } = useCaptcha();
+  const [flowId, setFlowId] = useState(flow);
   const [code, setCode] = useState("");
   const [pending, setPending] = useState<"verify" | "resend" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +39,7 @@ export default function SignInCodeForm({
     setError(null);
     setResent(false);
     try {
-      const result = await verifySignInCodeAction(identifier, code);
+      const result = await verifySignInCodeAction(identifier, code, flowId);
       if (result.success) {
         window.location.assign(safeRedirectPath(redirect));
       } else {
@@ -52,10 +59,11 @@ export default function SignInCodeForm({
     setResent(false);
     try {
       const result = await runWithCaptcha("signin", (token) =>
-        sendMagicLinkAction(identifier, redirect, token)
+        sendMagicLinkAction(identifier, redirect, token, { source, target, previous: flowId })
       );
       if (result.success) {
         setCode("");
+        setFlowId(result.flowId);
         setResent(true);
       } else {
         setError(

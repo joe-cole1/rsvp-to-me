@@ -132,7 +132,7 @@ test("profile hides channels the site does not offer and points to events", asyn
   await expect(page.getByRole("checkbox")).toHaveCount(4);
   await expect(page.getByRole("checkbox", { name: /: Email$/ })).toHaveCount(4);
   await expect(page.getByRole("checkbox", { name: /: Text$/ })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Contact info", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Contact methods", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add", exact: true })).toBeVisible();
   // Single-event settings are a pointer, not an embedded picker.
   await expect(page.getByRole("heading", { name: "Settings for one event" })).toBeVisible();

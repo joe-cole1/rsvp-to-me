@@ -220,7 +220,7 @@ describe("bounded server action inputs and stored images", () => {
     expect(m.write).not.toHaveBeenCalled();
   });
   it.each(["email", "phone"] as const)(
-    "keeps %s delivery errors indistinguishable from occupied contacts",
+    "prevents ordinary name updates from changing %s sign-in details",
     async (channel) => {
       m.viewer.mockResolvedValue({ id: "user" });
       const user = { id: "user", email: "old@example.test", phone: "+15550001111" };
@@ -233,12 +233,12 @@ describe("bounded server action inputs and stored images", () => {
         ...(channel === "email" ? { email: "new@example.test" } : { phone: "+15550002222" }),
       };
       const failed = await updateProfileSettings(data);
-      expect(m.send).toHaveBeenCalledTimes(1);
+      expect(m.send).not.toHaveBeenCalled();
       m.user.mockResolvedValue(user);
       const occupied = await updateProfileSettings(data);
       expect(failed).toEqual(occupied);
       expect(failed.success).toBe(true);
-      expect(m.send).toHaveBeenCalledTimes(1);
+      expect(m.send).not.toHaveBeenCalled();
     }
   );
   it("suppresses verification mail when throttled without exposing account availability", async () => {

@@ -1,3 +1,4 @@
+import { seedLoginProof, proofHash } from "./login-proof";
 import { test, expect } from "@playwright/test";
 import { Pool } from "pg";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -9,6 +10,7 @@ test.describe("Auth flow", () => {
   test("magic link creates a session that can be signed out", async ({ page }) => {
     const rawToken = readMagicToken();
     await page.goto(`/auth/verify?token=${rawToken}`);
+    await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL("**/dashboard**", { timeout: 15_000 });
     await expect(page).toHaveURL(/dashboard/);
 
@@ -33,12 +35,83 @@ test.describe("Auth flow", () => {
 
   test("sign-in page renders and accepts email input", async ({ page }) => {
     await page.goto("/auth/sign-in");
-    await expect(page.getByText(/sign in with a magic link or code/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try another way" })).toBeVisible();
     await page.getByRole("textbox").fill("e2e-host@test.internal");
     await page.getByRole("button", { name: /send/i }).click();
     // Should show a "check your email/phone" confirmation state
     await expect(page.getByText(/check your/i)).toBeVisible({ timeout: 10_000 });
   });
+});
+
+test("keyboard recovery and a stale-session contact change keep only the renewed session", async ({
+  page,
+}) => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const id = randomUUID(),
+    email = id + "@test.internal";
+  async function setProof(type: string) {
+    const {
+      rows: [row],
+    } = await pool.query(
+      'SELECT id,"flowId" FROM "MagicToken" WHERE "userId"=$1 AND type=$2 AND NOT used',
+      [id, type]
+    );
+    expect(row).toBeTruthy();
+    await pool.query('UPDATE "MagicToken" SET "codeHash"=$1 WHERE id=$2', [
+      proofHash(type, row.flowId, "012345"),
+      row.id,
+    ]);
+  }
+  try {
+    await pool.query(`INSERT INTO "User" (id,email,role,"createdAt") VALUES ($1,$2,'HOST',now())`, [
+      id,
+      email,
+    ]);
+    await page.goto("/auth/sign-in");
+    await page.getByRole("textbox", { name: "Email or phone number" }).fill(email);
+    await page.getByRole("button", { name: "Try another way" }).press("Enter");
+    await page.getByRole("combobox", { name: "Send code by" }).selectOption("email");
+    await page.getByRole("button", { name: "Send code" }).click();
+    const input = page.getByLabel("6-digit code", { exact: true });
+    await expect(input).toBeVisible();
+    await setProof("LOGIN");
+    await input.fill("012345");
+    await page.getByRole("button", { name: "Sign in", exact: true }).press("Enter");
+    await expect(page).toHaveURL(/dashboard/);
+    const {
+      rows: [before],
+    } = await pool.query(
+      `UPDATE "Session" SET "authenticatedAt"=now()-interval '16 minutes' WHERE "userId"=$1 RETURNING id`,
+      [id]
+    );
+    await page.goto("/profile");
+    await expect(page.getByRole("heading", { name: "Contact methods" })).toBeVisible();
+    await page.getByRole("button", { name: "Change sign-in" }).press("Enter");
+    await page.getByRole("textbox", { name: "Email address" }).fill("new-" + email);
+    const send = page.getByRole("button", { name: "Send code", exact: true });
+    await send.click();
+    await expect(page.getByRole("combobox", { name: "Confirm your identity" })).toHaveValue(
+      "email"
+    );
+    await send.press("Enter");
+    const check = page.getByRole("textbox", { name: "Confirm your identity" });
+    await expect(check).toBeVisible();
+    await setProof("IDENTITY_CHECK");
+    await check.fill("012345");
+    const verify = page.getByRole("button", { name: "Confirm code" });
+    await verify.click();
+    await expect(input).toBeVisible();
+    await setProof("METHOD_CHANGE");
+    await input.fill("012345");
+    await verify.press("Enter");
+    await expect(page.getByText("new-" + email, { exact: true }).first()).toBeVisible();
+    const { rows } = await pool.query('SELECT id FROM "Session" WHERE "userId"=$1', [id]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id !== before.id).toBe(true);
+  } finally {
+    await pool.query('DELETE FROM "User" WHERE id=$1', [id]);
+    await pool.end();
+  }
 });
 
 // Replace only the submitted challenge's secrets with known test fixtures. The
@@ -61,9 +134,15 @@ test.describe("code sign-in (#844)", () => {
     const pool = new Pool({ connectionString: process.env.DATABASE_URL });
     const raw = randomBytes(32).toString("hex");
     try {
+      const {
+        rows: [row],
+      } = await pool.query(
+        `SELECT t."flowId" FROM "MagicToken" t JOIN "User" u ON t."userId"=u.id WHERE u.email=$1 AND NOT t.used AND t.type='LOGIN' ORDER BY t."createdAt" DESC LIMIT 1`,
+        [email]
+      );
       const result = await pool.query(
         `UPDATE "MagicToken" SET token = $1, "codeHash" = $2 WHERE id = (SELECT t.id FROM "MagicToken" t JOIN "User" u ON t."userId" = u.id WHERE u.email = $3 AND t.type = 'LOGIN' AND NOT t.used AND t."codeHash" IS NOT NULL ORDER BY t."createdAt" DESC LIMIT 1) RETURNING "expiresAt", "createdAt"`,
-        [hash(raw), hash("012345"), email]
+        [hash(raw), proofHash("LOGIN", row.flowId, "012345"), email]
       );
       expect(result.rowCount).toBe(1);
       expect(
@@ -82,8 +161,8 @@ test.describe("code sign-in (#844)", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/auth/sign-in");
     await page.getByRole("textbox").fill(email);
-    await page.getByRole("button", { name: /send sign-in/i }).click();
-    await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+    await page.getByRole("button", { name: /send code/i }).click();
+    await expect(page.getByRole("heading", { name: "Check your messages" })).toBeVisible();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
@@ -109,13 +188,14 @@ test.describe("code sign-in (#844)", () => {
     await prepareUser();
     await page.goto("/auth/sign-in");
     await page.getByRole("textbox").fill(email);
-    await page.getByRole("button", { name: /send sign-in/i }).click();
-    await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+    await page.getByRole("button", { name: /send code/i }).click();
+    await expect(page.getByRole("heading", { name: "Check your messages" })).toBeVisible();
     const raw = await fixtureChallenge();
     const other = await browser.newContext();
     try {
       const otherPage = await other.newPage();
       await otherPage.goto(`${new URL(page.url()).origin}/auth/verify?token=${raw}`);
+      await otherPage.getByRole("button", { name: "Sign in" }).click();
       await expect(otherPage).toHaveURL(/dashboard/);
       await page.getByLabel("6-digit code", { exact: true }).fill("012345");
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -138,7 +218,7 @@ test("co-host invitation requires sign-in and explicit acceptance", async ({ pag
   const invitationId = randomUUID();
   const slug = `cohost-proof-${randomUUID()}`;
   const token = randomBytes(32).toString("hex");
-  const login = randomBytes(32).toString("hex");
+
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
   try {
     await pool.query(
@@ -153,10 +233,7 @@ test("co-host invitation requires sign-in and explicit acceptance", async ({ pag
       `INSERT INTO "CoHostInvitation" (id, "eventId", email, token, "expiresAt", "createdAt") VALUES ($1, $2, $3, $4, now() + interval '1 day', now())`,
       [invitationId, eventId, `${recipientId}@test.internal`, hash(token)]
     );
-    await pool.query(
-      `INSERT INTO "MagicToken" (id, "userId", token, type, "expiresAt", "createdAt") VALUES ($1, $2, $3, 'LOGIN', now() + interval '15 minutes', now())`,
-      [randomUUID(), recipientId, hash(login)]
-    );
+    const login = await seedLoginProof(pool, recipientId);
     await page.goto(`/auth/verify-cohost?token=${token}`);
     await expect(page).toHaveURL(/auth\/sign-in\?redirect=/);
     expect(
@@ -167,6 +244,7 @@ test("co-host invitation requires sign-in and explicit acceptance", async ({ pag
     ).toBe(0);
     const destination = `/auth/accept-cohost?token=${token}`;
     await page.goto(`/auth/verify?token=${login}&redirect=${encodeURIComponent(destination)}`);
+    await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("button", { name: "Accept invitation" })).toBeVisible();
     expect(
       (await pool.query('SELECT id FROM "EventCoHost" WHERE "eventId" = $1', [eventId])).rowCount

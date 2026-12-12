@@ -1,3 +1,4 @@
+import { within } from "@testing-library/react";
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,6 +45,8 @@ beforeEach(() => {
   m.updateSystemConfig.mockResolvedValue({ success: true });
 });
 
+vi.mock("@/app/actions/gateways", () => ({ impact: vi.fn(async () => 0), allowLogin: vi.fn() }));
+
 afterEach(cleanup);
 
 describe("Admin NotificationsTab", () => {
@@ -77,6 +80,9 @@ describe("Admin NotificationsTab", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Save server settings" }));
+    const warning = await screen.findByRole("dialog");
+    expect(warning).toHaveTextContent("Accounts with no other sign-in method: 0");
+    fireEvent.click(within(warning).getByRole("button", { name: "Save server settings" }));
     await waitFor(() =>
       expect(m.saveApprise).toHaveBeenCalledWith({
         url: "https://apprise.example.com",

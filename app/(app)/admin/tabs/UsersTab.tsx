@@ -192,7 +192,7 @@ export function UsersTab({
                       >
                         {tr("currentSession")}
                       </span>
-                    ) : !u.email && !u.phone ? null : u.deletionScheduledAt ? ( // Already deleted / anonymized user: show nothing
+                    ) : u.deletedAt ? null : u.deletionScheduledAt ? ( // Already deleted / anonymized user: show nothing
                       <div
                         className="rsvp-table-actions"
                         style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}

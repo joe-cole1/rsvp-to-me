@@ -1,7 +1,8 @@
 "use client";
 import { useTranslations } from "next-intl";
 
-import { useState, Suspense } from "react";
+import type { LoginService } from "@/lib/notifications/channels";
+import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { sendMagicLinkAction } from "@/app/actions/auth";
 import SignInCodeForm from "../SignInCodeForm";
@@ -15,6 +16,20 @@ import { useCaptcha } from "@/components/ui/CaptchaProvider";
 
 function looksLikePhone(s: string): boolean {
   return /^\+?[\d\s\-().]{7,}$/.test(s.trim()) && s.replace(/\D/g, "").length >= 7;
+}
+
+function RetryHint({ onRetry }: { onRetry: () => void }) {
+  const l = useTranslations("Ui.Login");
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(true), 5000);
+    return () => clearTimeout(timer);
+  }, []);
+  return ready ? (
+    <Button theme={T} variant="link" type="button" onClick={onRetry}>
+      {l("missing")}
+    </Button>
+  ) : null;
 }
 
 function TokenError() {
@@ -31,31 +46,45 @@ function TokenError() {
 
 export default function SignInForm({
   openRegistration,
+  enabled = ["email", "sms"],
+  initial = "",
   redirect,
 }: {
   openRegistration: boolean;
+  enabled?: LoginService[];
+  initial?: string;
   redirect?: string;
 }) {
   const tr = useTranslations("Ui.Auth");
 
-  const [identifier, setIdentifier] = useState("");
+  const l = useTranslations("Ui.Login");
+  const [identifier, setIdentifier] = useState(initial);
+  const [other, setOther] = useState(false);
+  const [chat, setChat] = useState(false);
+  const [phone, setPhone] = useState<LoginService>(
+    enabled.includes("sms") || !enabled.includes("signal") ? "sms" : "signal"
+  );
+  const [route, setRoute] = useState<LoginService>("email");
+  const [flow, setFlow] = useState<string>();
   const [submitted, setSubmitted] = useState(false);
-  const [authFailed, setAuthFailed] = useState(false);
+
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const { runWithCaptcha } = useCaptcha();
 
-  const isPhone = looksLikePhone(identifier);
+  const isPhone = !chat && looksLikePhone(identifier);
+  const source = chat ? "telegram" : isPhone ? phone : "email";
+  const target = other ? route : source;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setAuthFailed(false);
+
     setLoading(true);
     let result;
     try {
       result = await runWithCaptcha("signin", (token) =>
-        sendMagicLinkAction(identifier, redirect, token)
+        sendMagicLinkAction(identifier, redirect, token, { source, target })
       );
     } catch (reason) {
       setLoading(false);
@@ -63,9 +92,8 @@ export default function SignInForm({
       return;
     }
     setLoading(false);
-    if (result.error === "auth_failed") {
-      setAuthFailed(true);
-    } else if (result.success) {
+    if (result.success) {
+      setFlow(result.flowId);
       setSubmitted(true);
     } else {
       setError(result.error ?? tr("somethingWentWrong"));
@@ -86,9 +114,7 @@ export default function SignInForm({
           >
             {tr("rsvp")}
           </h1>
-          <p style={{ color: APP_SHELL.textSecondary, fontSize: "15px" }}>
-            {tr("signInWithAMagicLink")}
-          </p>
+          <p style={{ color: APP_SHELL.textSecondary, fontSize: "15px" }}>{tr("signIn")}</p>
         </div>
 
         <AppCard style={{ borderRadius: APP_SHELL.authCardRadius, padding: "32px" }}>
@@ -105,15 +131,24 @@ export default function SignInForm({
                   marginBottom: "8px",
                 }}
               >
-                {isPhone ? tr("checkYourTexts") : tr("checkYourEmail")}
+                {l("check")}
               </h2>
               <p style={{ color: APP_SHELL.textSecondary, fontSize: "14px", lineHeight: 1.6 }}>
-                {tr.rich("weSentAMagicLinkToClickItMessage", {
-                  part0: (chunks) => <strong style={{ color: T.textPrimary }}>{chunks}</strong>,
-                  value0: identifier,
-                })}
+                {l("sent")}
               </p>
-              <SignInCodeForm identifier={identifier} redirect={redirect} />
+              <SignInCodeForm
+                identifier={identifier}
+                redirect={redirect}
+                flow={flow}
+                source={source}
+                target={target}
+              />
+              <RetryHint
+                onRetry={() => {
+                  setOther(true);
+                  setSubmitted(false);
+                }}
+              />
               <Button
                 theme={T}
                 variant="link"
@@ -127,56 +162,13 @@ export default function SignInForm({
                 {tr("useDifferentIdentifier")}
               </Button>
             </div>
-          ) : authFailed ? (
-            <div style={{ textAlign: "center" }}>
-              <h2
-                style={{
-                  color: APP_SHELL.textPrimary,
-                  fontSize: "20px",
-                  fontWeight: 700,
-                  marginBottom: "8px",
-                }}
-              >
-                {tr("signInFailed")}
-              </h2>
-              <p
-                style={{
-                  color: APP_SHELL.textSecondary,
-                  fontSize: "14px",
-                  lineHeight: 1.6,
-                  marginBottom: "20px",
-                }}
-              >
-                {tr.rich("weCouldnTCompleteYourRequestIfYourMessage", {
-                  part0: (chunks) => (
-                    <code
-                      style={{
-                        background: T.inputBg,
-                        borderRadius: "4px",
-                        padding: "1px 5px",
-                        fontSize: "12px",
-                        color: T.textSecondary,
-                      }}
-                    >
-                      {chunks}
-                    </code>
-                  ),
-                })}
-              </p>
-              <Button
-                theme={T}
-                variant="secondary"
-                onClick={() => {
-                  setAuthFailed(false);
-                  setIdentifier("");
-                }}
-              >
-                {tr("tryAgain")}
-              </Button>
-            </div>
           ) : (
             <form onSubmit={handleSubmit}>
-              <Field theme={T} label={tr("emailOrPhoneNumber")} style={{ marginBottom: "20px" }}>
+              <Field
+                theme={T}
+                label={chat ? l("chat") : tr("emailOrPhoneNumber")}
+                style={{ marginBottom: "20px" }}
+              >
                 <Input
                   theme={T}
                   type="text"
@@ -184,14 +176,66 @@ export default function SignInForm({
                   required
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder={tr("youExampleComOr15550000000")}
+                  placeholder={chat ? undefined : tr("youExampleComOr15550000000")}
                 />
               </Field>
 
+              {isPhone && enabled.includes("signal") && enabled.includes("sms") && (
+                <fieldset>
+                  <legend>{other ? l("source") : l("sendBy")}</legend>
+                  {(["sms", "signal"] as const).map((key) => (
+                    <label key={key}>
+                      <input
+                        type="radio"
+                        name="phone"
+                        checked={phone === key}
+                        onChange={() => setPhone(key)}
+                      />
+                      {l(key)}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              {isPhone && enabled.includes("signal") && !enabled.includes("sms") && (
+                <p>
+                  {l("sendBy")} · {l("signal")}
+                </p>
+              )}
+              {other && (
+                <>
+                  <label>
+                    {l("sendBy")}{" "}
+                    <select
+                      value={route}
+                      onChange={(e) => setRoute(e.target.value as LoginService)}
+                    >
+                      {enabled.map((key) => (
+                        <option key={key} value={key}>
+                          {l(key)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {enabled.includes("telegram") && (
+                    <Button
+                      theme={T}
+                      variant="link"
+                      type="button"
+                      onClick={() => {
+                        setIdentifier("");
+                        setChat(!chat);
+                        setRoute(chat ? "email" : "telegram");
+                      }}
+                    >
+                      {chat ? tr("emailOrPhoneNumber") : l("chat")}
+                    </Button>
+                  )}
+                </>
+              )}
               {error && <InlineAlert theme={T}>{error}</InlineAlert>}
 
               <Button theme={T} variant="primary" type="submit" disabled={loading} fullWidth>
-                {loading ? tr("sending") : tr("sendMagicLink")}
+                {loading ? tr("sending") : l("send")}
               </Button>
 
               <div style={{ textAlign: "center", marginTop: "20px" }}>
@@ -204,6 +248,20 @@ export default function SignInForm({
                 </a>
               </div>
             </form>
+          )}
+          {!submitted && (
+            <Button
+              variant="link"
+              theme={T}
+              type="button"
+              onClick={() => {
+                setOther(!other);
+                setChat(false);
+                setError(null);
+              }}
+            >
+              {other ? tr("useDifferentIdentifier") : l("other")}
+            </Button>
           )}
         </AppCard>
       </div>

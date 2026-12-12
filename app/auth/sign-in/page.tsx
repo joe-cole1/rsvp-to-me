@@ -1,3 +1,6 @@
+import { services } from "@/lib/login-methods";
+import { db } from "@/lib/db";
+import { hashToken } from "@/lib/hash";
 import { getRequestTranslator } from "@/i18n/server";
 import type { Metadata } from "next";
 import SignInForm from "./SignInForm";
@@ -14,9 +17,25 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export const dynamic = "force-dynamic";
 
-export default async function SignInPage(props: { searchParams: Promise<{ redirect?: string }> }) {
+export default async function SignInPage(props: {
+  searchParams: Promise<{ welcome?: string; redirect?: string }>;
+}) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
-  const { redirect } = await props.searchParams;
+  const { redirect, welcome } = await props.searchParams;
+  const ref =
+    welcome && /^[a-f0-9]{64}$/.test(welcome)
+      ? await db.welcomeReference.findFirst({
+          where: { hash: hashToken(welcome), expiresAt: { gt: new Date() } },
+        })
+      : null;
+  const prefill = ref
+    ? (
+        await db.user.findFirst({
+          where: { id: ref.userId, deletedAt: null },
+          select: { email: true },
+        })
+      )?.email
+    : null;
   const [openRegistration, sessionUser] = await Promise.all([
     isOpenRegistrationActive(),
     getSessionUser(),
@@ -27,7 +46,12 @@ export default async function SignInPage(props: { searchParams: Promise<{ redire
       bypass={sessionUser?.role === "ADMIN"}
       nonce={nonce}
     >
-      <SignInForm openRegistration={openRegistration} redirect={redirect} />
+      <SignInForm
+        initial={prefill ?? ""}
+        enabled={await services()}
+        openRegistration={openRegistration}
+        redirect={redirect}
+      />
     </CaptchaProvider>
   );
 }

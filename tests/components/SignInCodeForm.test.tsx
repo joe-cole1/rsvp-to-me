@@ -43,20 +43,20 @@ function stubLocationAssign() {
 async function submitSignIn(identifier = "host@example.com", redirect = "/e/example") {
   render(<SignInForm openRegistration redirect={redirect} />);
   fireEvent.change(screen.getByRole("textbox"), { target: { value: identifier } });
-  fireEvent.click(screen.getByRole("button", { name: "Send sign-in link and code" }));
+  fireEvent.click(screen.getByRole("button", { name: "Send code" }));
   await screen.findByRole("heading", {
-    name: identifier.includes("@") ? "Check your email" : "Check your texts",
+    name: "Check your messages",
   });
 }
 async function submitRegistration() {
   render(<RegisterForm openRegistration={false} />);
   fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Host" } });
-  fireEvent.change(screen.getByLabelText("Email address"), {
+  fireEvent.change(screen.getByLabelText("Email"), {
     target: { value: "host@example.com" },
   });
   fireEvent.change(screen.getByLabelText("Invite code"), { target: { value: "invite" } });
   fireEvent.click(screen.getByRole("button", { name: "Create account" }));
-  await screen.findByRole("heading", { name: "Check your email" });
+  await screen.findByRole("heading", { name: "Check your messages" });
 }
 
 describe("SignInForm and shared code entry", () => {
@@ -82,7 +82,7 @@ describe("SignInForm and shared code entry", () => {
     fireEvent.change(screen.getByLabelText("6-digit code"), { target: { value: "012345" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Invalid or expired code.");
-    expect(mocks.verify).toHaveBeenCalledWith("host@example.com", "012345");
+    expect(mocks.verify).toHaveBeenCalledWith("host@example.com", "012345", undefined);
   });
   it("navigates the whole document to the validated redirect on verified sign-in", async () => {
     const assign = stubLocationAssign();
@@ -101,7 +101,12 @@ describe("SignInForm and shared code entry", () => {
     );
     expect(screen.getByLabelText("6-digit code")).toHaveValue("");
     expect(mocks.captcha).toHaveBeenLastCalledWith("signin", expect.any(Function));
-    expect(mocks.send).toHaveBeenLastCalledWith("host@example.com", "/e/example", "captcha-token");
+    expect(mocks.send).toHaveBeenLastCalledWith(
+      "host@example.com",
+      "/e/example",
+      "captcha-token",
+      expect.objectContaining({ source: "email" })
+    );
   });
   it("allows changing the identifier", async () => {
     await submitSignIn();
@@ -123,7 +128,7 @@ describe("RegisterForm code entry", () => {
     fireEvent.change(screen.getByLabelText("6-digit code"), { target: { value: "012345" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await screen.findByRole("alert");
-    expect(mocks.verify).toHaveBeenCalledWith("host@example.com", "012345");
+    expect(mocks.verify).toHaveBeenCalledWith("host@example.com", "012345", undefined);
     expect(mocks.register).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("link", { name: "Go to sign in" })).toHaveAttribute(
       "href",
@@ -135,12 +140,18 @@ describe("RegisterForm code entry", () => {
     fireEvent.click(screen.getByRole("button", { name: "Resend" }));
     await screen.findByRole("status");
     expect(mocks.captcha).toHaveBeenLastCalledWith("signin", expect.any(Function));
-    expect(mocks.send).toHaveBeenCalledWith("host@example.com", undefined, "captcha-token");
+    expect(mocks.send).toHaveBeenCalledWith(
+      "host@example.com",
+      undefined,
+      "captcha-token",
+      expect.objectContaining({ source: "email" })
+    );
     expect(mocks.register).toHaveBeenCalledExactlyOnceWith(
       "host@example.com",
       "Host",
       "invite",
-      "captcha-token"
+      "captcha-token",
+      "email"
     );
   });
 });
