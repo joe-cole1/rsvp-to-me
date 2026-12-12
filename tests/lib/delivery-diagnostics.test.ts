@@ -38,14 +38,22 @@ beforeEach(() => {
 
 describe("lib/delivery-diagnostics", () => {
   it("widens channel and provider allowlists to include telegram and apprise", () => {
-    expect(deliveryChannelSchema.options).toEqual(["email", "telegram"]);
+    expect(deliveryChannelSchema.options).toEqual([
+      "email",
+      "telegram",
+      "signal",
+      "whatsapp",
+      "sms",
+      "apprise",
+    ]);
     expect(deliveryProviderSchema.options).toEqual([
       "smtp",
       "cloudflare",
       "cloudflare_api",
       "apprise",
+      "twilio",
     ]);
-    expect(deliveryChannelSchema.safeParse("sms").success).toBe(false);
+    expect(deliveryChannelSchema.safeParse("unknown").success).toBe(false);
     expect(deliveryProviderSchema.safeParse("arbitrary").success).toBe(false);
   });
 

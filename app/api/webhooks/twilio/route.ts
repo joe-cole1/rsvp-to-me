@@ -113,7 +113,7 @@ async function handlePost(req: NextRequest): Promise<NextResponse> {
         status: true,
         responded: true,
         eventId: true,
-        guestPhone: true,
+        contacts: { where: { channel: "sms" }, select: { destination: true } },
       },
     });
     // Historical links cannot reveal or exercise the current RSVP credential.
@@ -121,7 +121,7 @@ async function handlePost(req: NextRequest): Promise<NextResponse> {
       rsvp?.status === "INVITED" &&
       !rsvp.responded &&
       rsvp.eventId === inv.eventId &&
-      matchesSmsPhone(rsvp.guestPhone, phone) &&
+      matchesSmsPhone(rsvp.contacts[0]?.destination ?? null, phone) &&
       matchesSmsPhone(inv.sentTo, phone)
     ) {
       seen.add(inv.rsvpId);

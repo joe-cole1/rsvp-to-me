@@ -111,8 +111,7 @@ export const VALID_TABS = [
   "events",
   "defaults",
   "invites",
-  "email",
-  "sms",
+
   "notifications",
   "backups",
   "themes",

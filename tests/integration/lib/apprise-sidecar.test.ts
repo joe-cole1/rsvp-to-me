@@ -1,3 +1,5 @@
+import { gatewayRequest } from "@/lib/apprise/gateways";
+import english from "@/messages/en-US.json";
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -390,6 +392,71 @@ describe("Apprise live sidecar integration", () => {
     ).toThrow();
   });
 
+  it("captures exactly one provider recipient for each expanded gateway without network access", () => {
+    const phone = "+15551234568";
+    const requests = [
+      gatewayRequest("signal", "signals://example.org/+15551234567", phone, "Example body"),
+      gatewayRequest(
+        "sms",
+        "twilio://AC" + "0".repeat(32) + ":" + "1".repeat(32) + "@+15551234567",
+        phone,
+        "Example body"
+      ),
+      gatewayRequest("sms", "msgbird://" + "a".repeat(25) + "/+15551234567", phone, "Example body"),
+      gatewayRequest(
+        "whatsapp",
+        "whatsapp://" + "a".repeat(120) + "@123456789012345",
+        phone,
+        english.Ui.Notifications.testNotice
+      ),
+      gatewayRequest(
+        "email",
+        "mailtos://test:pass@smtp.example.org:587?mode=starttls",
+        "guest@example.org",
+        "",
+        {
+          from: "Site <me@example.org>",
+          replyTo: "host@example.org",
+          subject: "Subject",
+          html: '<html><body><a href="https://example.org/start">Open</a></body></html>',
+        }
+      ),
+    ];
+    const script = `
+import apprise,json,sys,inspect,email,email.policy
+from unittest.mock import patch
+with patch('socket.socket.connect',side_effect=RuntimeError('Network prohibited')):
+ for i,req in enumerate(json.loads(sys.argv[1])):
+  a=apprise.Apprise()
+  assert a.add(req["urls"]) and len(a)==1
+  plugin=a[0]
+  if i<4:
+   with patch('requests.post') as post:
+    post.return_value.status_code=200
+    assert plugin.notify(body=req["body"]) and post.call_count==1
+    data=post.call_args.kwargs['data']
+    if isinstance(data,str): data=json.loads(data)
+    phone="+15551234568"
+    if i==0: assert data["recipients"]==[phone] and data["message"]==req["body"]
+    if i==1: assert data["To"]==phone and data["Body"]==req["body"]
+    if i==2: assert data["recipients"]==phone and data["body"]==req["body"]
+    if i==3: assert data["to"]==phone and data["text"]["body"]==req["body"]
+  else:
+   with patch.object(inspect.getmodule(type(plugin)),"AppriseSMTPController") as controller:
+    smtp=controller.return_value.__enter__.return_value
+    smtp.sendmail.return_value=True
+    assert a.notify(body=req["body"],title=req["title"],body_format=apprise.NotifyFormat.HTML)
+    assert smtp.sendmail.call_count==1
+    sender,to,body=smtp.sendmail.call_args.args[:3]
+    assert list(to)==["guest@example.org"]
+    msg=email.message_from_bytes(body if isinstance(body,bytes) else body.encode(),policy=email.policy.default)
+    assert msg["Subject"]=="Subject" and msg["Reply-To"].addresses[0].addr_spec=="host@example.org"
+    assert len(msg["To"].addresses)==1 and not msg["Cc"] and not msg["Bcc"]
+    for kind in ["plain","html"]:
+     assert "https://example.org/start" in msg.get_body(preferencelist=(kind,)).get_content()
+`;
+    docker(["exec", appriseId, "python3", "-c", script, JSON.stringify(requests)]);
+  });
   it("parses all 6 reviewed personal provider builder URLs in Apprise 2.2.0", () => {
     const providerInputs: ReviewedProviderInput[] = [
       {

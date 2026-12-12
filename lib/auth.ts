@@ -107,10 +107,10 @@ export async function linkRsvpsToUser(userId: string) {
 
   const conditions = [];
   if (emailMatches) {
-    conditions.push({ guestEmail: emailMatches });
+    conditions.push({ contacts: { some: { channel: "email", destination: emailMatches } } });
   }
   if (phoneMatches) {
-    conditions.push({ guestPhone: phoneMatches });
+    conditions.push({ contacts: { some: { channel: "sms", destination: phoneMatches } } });
   }
 
   // Link only unowned RSVPs matching this account's email or phone.

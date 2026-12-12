@@ -1,4 +1,5 @@
 "use server";
+import { lockEventContacts } from "@/lib/rsvp-contacts";
 
 import { eventActionMessage } from "./localization";
 
@@ -124,85 +125,66 @@ export async function addWalkIn(rawInput: unknown, captchaToken?: string | null)
   const guestEmail = data.guestEmail || null;
   const guestPhone = data.guestPhone ? normalizePhone(data.guestPhone) : null;
   const contactFilters = [
-    ...(guestEmail ? [{ guestEmail: { equals: guestEmail, mode: "insensitive" as const } }] : []),
-    ...(guestPhone ? [{ guestPhone }] : []),
+    ...(guestEmail ? [{ channel: "email", destination: guestEmail.toLowerCase().trim() }] : []),
+    ...(guestPhone ? [{ channel: "sms", destination: guestPhone }] : []),
   ];
-  if (contactFilters.length > 0) {
-    const matches = await db.rSVP.findMany({
-      where: { eventId: data.eventId, OR: contactFilters },
-      select: { id: true, guestName: true, status: true, approved: true },
-      take: 2,
-    });
-    if (matches.length > 1) {
-      return {
-        success: false as const,
-        error: await eventActionMessage("ambiguousContact"),
-      };
-    }
-    if (matches[0]) {
-      const matchedRsvp = matches[0];
-      let checkIn = await db.checkIn.findUnique({ where: { rsvpId: matchedRsvp.id } });
-      let alreadyCheckedIn = Boolean(checkIn);
-      if (!checkIn) {
-        try {
-          checkIn = await db.checkIn.create({
-            data: {
-              eventId: data.eventId,
-              rsvpId: matchedRsvp.id,
-              checkedInBy: session.email,
-            },
-          });
-        } catch (error) {
-          if (!isUniqueConflict(error)) throw error;
-          checkIn = await db.checkIn.findUnique({ where: { rsvpId: matchedRsvp.id } });
-          if (!checkIn) throw error;
-          alreadyCheckedIn = true;
-        }
+  const result = await db.$transaction(async (tx) => {
+    await lockEventContacts(tx, data.eventId, contactFilters);
+    if (contactFilters.length > 0) {
+      const matches = await tx.rSVP.findMany({
+        where: { eventId: data.eventId, contacts: { some: { OR: contactFilters } } },
+        select: { id: true, guestName: true, status: true, approved: true },
+        take: 2,
+      });
+      if (matches.length > 1) {
+        return {
+          success: false as const,
+          error: await eventActionMessage("ambiguousContact"),
+        };
       }
-
-      if (!alreadyCheckedIn) {
-        logActivity(
-          data.eventId,
-          "check_in",
-          `checked in ${matchedRsvp.guestName}`,
-          session.email
-        ).catch(logSafe("addWalkInExisting"));
+      if (matches[0]) {
+        const matchedRsvp = matches[0];
+        const prior = await tx.checkIn.findUnique({ where: { rsvpId: matchedRsvp.id } });
+        const checkIn =
+          prior ??
+          (await tx.checkIn.upsert({
+            where: { rsvpId: matchedRsvp.id },
+            create: { eventId: data.eventId, rsvpId: matchedRsvp.id, checkedInBy: session.email },
+            update: {},
+          }));
+        const alreadyCheckedIn = !!prior;
+        return {
+          success: true as const,
+          kind: "existing" as const,
+          rsvpId: matchedRsvp.id,
+          guestName: matchedRsvp.guestName,
+          status: matchedRsvp.status,
+          approved: matchedRsvp.approved,
+          checkIn,
+          alreadyCheckedIn,
+        };
       }
-      revalidatePath(`/e/${event.slug}/guests`);
-      revalidatePath(`/e/${event.slug}`);
-      return {
-        success: true as const,
-        kind: "existing" as const,
-        rsvpId: matchedRsvp.id,
-        guestName: matchedRsvp.guestName,
-        status: matchedRsvp.status,
-        approved: matchedRsvp.approved,
-        checkIn,
-        alreadyCheckedIn,
-      };
     }
-  }
 
-  let userId: string | undefined;
-  if (guestEmail) {
-    const user = await db.user.upsert({
-      where: { email: guestEmail },
-      create: { email: guestEmail, name: data.guestName },
-      update: {},
-      select: { id: true },
-    });
-    userId = user.id;
-  } else if (guestPhone) {
-    const user = await db.user.upsert({
-      where: { phone: guestPhone },
-      create: { phone: guestPhone, name: data.guestName },
-      update: {},
-      select: { id: true },
-    });
-    userId = user.id;
-  }
+    let userId: string | undefined;
+    if (guestEmail) {
+      const user = await tx.user.upsert({
+        where: { email: guestEmail },
+        create: { email: guestEmail, name: data.guestName },
+        update: {},
+        select: { id: true },
+      });
+      userId = user.id;
+    } else if (guestPhone) {
+      const user = await tx.user.upsert({
+        where: { phone: guestPhone },
+        create: { phone: guestPhone, name: data.guestName },
+        update: {},
+        select: { id: true },
+      });
+      userId = user.id;
+    }
 
-  const created = await db.$transaction(async (tx) => {
     const rsvp = await tx.rSVP.create({
       data: {
         eventId: data.eventId,
@@ -225,7 +207,6 @@ export async function addWalkIn(rawInput: unknown, captchaToken?: string | null)
         approved: true,
         note: true,
         createdAt: true,
-        editToken: true,
       },
     });
     const checkIn = await tx.checkIn.create({
@@ -241,8 +222,17 @@ export async function addWalkIn(rawInput: unknown, captchaToken?: string | null)
       guestEmail: rsvp.guestEmail,
       guestPhone: rsvp.guestPhone,
     });
-    return { rsvp, checkIn };
+    return { success: true as const, kind: "created" as const, rsvp, checkIn };
   });
+  if (!result.success) return result;
+  if (result.kind === "existing") {
+    if (!result.alreadyCheckedIn)
+      logActivity(data.eventId, "check_in", `checked in ${result.guestName}`, session.email).catch(
+        logSafe("addWalkInExisting")
+      );
+    revalidatePath(`/e/${event.slug}/guests`);
+    return result;
+  }
 
   logActivity(
     data.eventId,
@@ -252,5 +242,5 @@ export async function addWalkIn(rawInput: unknown, captchaToken?: string | null)
   ).catch(logSafe("addWalkIn"));
   revalidatePath(`/e/${event.slug}/guests`);
   revalidatePath(`/e/${event.slug}`);
-  return { success: true as const, kind: "created" as const, ...created };
+  return result;
 }

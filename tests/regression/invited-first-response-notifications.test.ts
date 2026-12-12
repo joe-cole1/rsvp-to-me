@@ -124,6 +124,7 @@ function invitedRsvp(overrides: Record<string, unknown> = {}) {
     eventId: "event-1",
     editToken: "tok-1",
     guestName: "Alice QA",
+    contacts: [{ channel: "email", destination: "alice@example.com" }],
     guestEmail: "alice@example.com",
     guestPhone: null,
     status: "INVITED",
@@ -220,7 +221,11 @@ describe("an invited guest's first response through the edit link", () => {
 
   it("texts the confirmation to an SMS-invited guest", async () => {
     mockRsvpFindUnique.mockResolvedValue(
-      invitedRsvp({ guestEmail: null, guestPhone: "+15550001111" })
+      invitedRsvp({
+        contacts: [{ channel: "sms", destination: "+15550001111" }],
+        guestEmail: null,
+        guestPhone: "+15550001111",
+      })
     );
 
     await updateRSVP("tok-1", ANSWER);

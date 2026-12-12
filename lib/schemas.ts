@@ -82,6 +82,12 @@ export const AddRsvpSchema = z.object({
     .check(maxCodeUnits(100))
     .optional()
     .or(z.literal("")),
+  guestSignal: z
+    .string()
+    .trim()
+    .regex(/^\+[1-9]\d{6,14}$/)
+    .optional()
+    .or(z.literal("")),
   guestPhone: z
     .string()
     .trim()

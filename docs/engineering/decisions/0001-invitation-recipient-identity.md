@@ -38,3 +38,7 @@ Every host entry point sends a reviewed expectation. The invitation composer
 and the guest-list Resend both preview first and send the reviewed disposition
 and name. The unreviewed host `inviteGuest` action was retired in `8be23944`.
 Guest-to-guest invitations are not reviewed, but they share the same lock.
+
+## Phase 4 amendment (#995)
+
+First invitations still use email, SMS or a shared link. Resolve only the matching normalized `RsvpContact` channel in the event. An ambiguous match fails closed. A delivery record, another channel on the same phone or a shared account cannot supply a missing match. Invitation preparation, walk-ins, proof submission and contact changes lock the sorted, distinct `invitation:${eventId}:${channel}:${normalizedDestination}` keys before writing. Preserve the two legacy mirrors in the same transaction. Organizer edits use an authenticated event and RSVP ID check. The private guest capability stays with the guest.

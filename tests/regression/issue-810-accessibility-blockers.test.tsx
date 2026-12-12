@@ -83,7 +83,6 @@ describe("#810 accessibility blockers", () => {
             createdAt: "2026-07-10T18:00:00.000Z",
             answers: [],
             plusOneGuests: [],
-            editToken: "token-1",
             user: null,
             checkIn: null,
           },

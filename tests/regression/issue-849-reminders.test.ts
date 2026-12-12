@@ -46,6 +46,7 @@ function slot(kind = "reminder") {
         id: status,
         status,
         responded: status !== "INVITED",
+        contacts: [{ channel: "email", destination: status.toLowerCase() + "@example.test" }],
         guestEmail: `${status}@example.test`,
       })),
       invitations: [{ rsvpId: "INVITED", channel: "EMAIL", sentTo: "INVITED@example.test" }],

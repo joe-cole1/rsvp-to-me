@@ -63,6 +63,7 @@ describe("01a197b1: dynamic download cache policy", () => {
     );
     const row = {
       guestName: "Original guest",
+      contacts: [],
       guestEmail: null,
       guestPhone: null,
       status: "GOING",

@@ -86,13 +86,13 @@ export function NotificationsTab({
   } | null>(null);
   const [testingTelegram, startTestingTelegram] = useTransition();
 
-  // Telegram delivery diagnostics
+  // Delivery diagnostics
   const [diagnostics, setDiagnostics] = useState<DeliveryDiagnosticHistory | null>(null);
   const [diagRequest, setDiagRequest] = useState(0);
 
   useEffect(() => {
     let active = true;
-    getDeliveryDiagnosticsAction("telegram")
+    getDeliveryDiagnosticsAction()
       .then((data) => {
         if (active) setDiagnostics(data);
       })
@@ -646,7 +646,7 @@ export function NotificationsTab({
         </div>
       </div>
 
-      {/* Card 3: Recent Telegram Delivery Diagnostics */}
+      {/* Card 3: Recent Delivery Diagnostics */}
       <div
         style={{
           ...appCardStyle,
@@ -730,7 +730,7 @@ export function NotificationsTab({
                         </time>
                       </td>
                       <td data-label={td("columns.provider")}>
-                        {td(`providers.${entry.provider}`)}
+                        {entry.channel} · {td(`providers.${entry.provider}`)}
                       </td>
                       <td data-label={td("columns.category")}>
                         {td(`categories.${entry.category}`)}

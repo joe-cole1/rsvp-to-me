@@ -13,7 +13,12 @@ import { notifyRsvp, notifyHostAlert } from "@/lib/notifications/service";
 import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
 import { readRsvpContactProofs, rsvpContacts } from "@/lib/rsvp-contact-proof";
-import { syncRsvpLegacyContacts } from "@/lib/rsvp-contacts";
+import {
+  lockEventContacts,
+  upsertRsvpContact,
+  eventContact,
+  syncRsvpLegacyContacts,
+} from "@/lib/rsvp-contacts";
 import { resolveInvitationRecipients } from "@/lib/invitation-recipients";
 import { isFieldVisibleForRsvpStatus, validateRsvpFieldAnswer } from "@/lib/rsvp-fields";
 
@@ -339,12 +344,18 @@ export async function createGuestRsvp(
     const contacts = rsvpContacts(data);
     // Share the invitation/contact-change locks. Account ids and historical
     // delivery records never substitute for the current, proved RSVP contact.
-    for (const contact of contacts.map((item) => item.destination).sort())
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"invitation:" + event.id}), hashtext(${contact}))`;
-    const resolved = contacts.length
+    await lockEventContacts(tx, event.id, contacts);
+    const inviteContacts = contacts.filter((c) => c.channel !== "signal");
+    const signalContact = contacts.find((c) => c.channel === "signal");
+    if (
+      signalContact &&
+      (await tx.rsvpContact.findFirst({ where: { eventId: event.id, ...signalContact } }))
+    )
+      return failure("rsvpUsePrivateLink");
+    const resolved = inviteContacts.length
       ? await resolveInvitationRecipients(
           event.id,
-          contacts.map((item) => ({ contact: item.destination })),
+          inviteContacts.map((item) => ({ contact: item.destination })),
           data.guestName,
           tx
         )
@@ -396,14 +407,16 @@ export async function createGuestRsvp(
         guestPhone: rsvp.guestPhone,
       });
     }
+    if (!invited && signalContact)
+      await upsertRsvpContact(tx, { ...signalContact, rsvpId: rsvp.id, eventId: event.id });
     await saveAnswers(tx, rsvp.id, event, data, !invited);
     await savePlusOnes(tx, rsvp.id, data, !!invited);
-    if (contacts.length) {
+    if (inviteContacts.length) {
       await tx.invitation.updateMany({
         where: {
           eventId: event.id,
           rsvpId: null,
-          OR: contacts.map((contact) =>
+          OR: inviteContacts.map((contact) =>
             contact.channel === "email"
               ? {
                   channel: "EMAIL",
@@ -414,6 +427,8 @@ export async function createGuestRsvp(
         },
         data: { rsvpId: rsvp.id },
       });
+    }
+    if (contacts.length) {
       await tx.rsvpContactChallenge.updateMany({
         where: { id: { in: proofIds } },
         data: { usedAt: new Date() },
@@ -453,6 +468,7 @@ export async function updateGuestRsvp(
     const rsvp = await tx.rSVP.findUnique({
       where: { editToken },
       include: {
+        contacts: true,
         checkIn: { select: { id: true } },
         plusOneGuests: { orderBy: { order: "asc" } },
         event: { select: eventSelect },
@@ -467,7 +483,7 @@ export async function updateGuestRsvp(
         invitation.rsvpId !== rsvp.id ||
         invitation.eventId !== rsvp.eventId ||
         !matchesSmsPhone(invitation.sentTo, smsProof.phone) ||
-        !matchesSmsPhone(rsvp.guestPhone, smsProof.phone) ||
+        !matchesSmsPhone(eventContact(rsvp, "sms"), smsProof.phone) ||
         rsvp.status !== "INVITED" ||
         rsvp.responded
       )

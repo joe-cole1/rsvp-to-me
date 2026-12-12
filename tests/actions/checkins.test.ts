@@ -146,7 +146,13 @@ describe("event check-in actions", () => {
       checkedInBy: "host@example.com",
     };
     mocks.checkInCreate.mockResolvedValue(checkIn);
-
+    mocks.transaction.mockImplementation(async (callback) =>
+      callback({
+        $executeRaw: vi.fn(),
+        rSVP: { findMany: mocks.rsvpFindMany },
+        checkIn: { findUnique: vi.fn().mockResolvedValue(null), upsert: mocks.checkInCreate },
+      })
+    );
     await expect(
       addWalkIn({
         eventId: "event-1",
@@ -164,9 +170,11 @@ describe("event check-in actions", () => {
       checkIn,
       alreadyCheckedIn: false,
     });
-    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(mocks.transaction).toHaveBeenCalledOnce();
     expect(mocks.checkInCreate).toHaveBeenCalledWith({
-      data: {
+      where: { rsvpId: "existing-1" },
+      update: {},
+      create: {
         eventId: "event-1",
         rsvpId: "existing-1",
         checkedInBy: "host@example.com",
@@ -188,12 +196,13 @@ describe("event check-in actions", () => {
       approved: true,
       note: null,
       createdAt,
-      editToken: "token",
     };
     const checkIn = { id: "check-1", checkedInAt, checkedInBy: "host@example.com" };
     mocks.transaction.mockImplementation(async (callback) =>
       callback({
-        rSVP: { create: vi.fn().mockResolvedValue(rsvp) },
+        $executeRaw: vi.fn(),
+        user: { upsert: mocks.userUpsert },
+        rSVP: { findMany: mocks.rsvpFindMany, create: vi.fn().mockResolvedValue(rsvp) },
         checkIn: { create: vi.fn().mockResolvedValue(checkIn) },
         rsvpContact: { upsert: vi.fn(), deleteMany: vi.fn() },
       })

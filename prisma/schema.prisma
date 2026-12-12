@@ -402,20 +402,32 @@ model RsvpContact {
 }
 
 // Channel IDs are adapter registry keys, deliberately independent of providers.
+enum AppriseSelectionMode {
+  INHERIT
+  CUSTOM
+}
+
+enum ConnectionStatus {
+  PENDING
+  ACTIVE
+  REVOKED
+}
+
 model NotificationSettings {
-  id              String                           @id
-  userId          String?
-  rsvpId          String?                          @unique
-  eventId         String?
-  channels        String[]                         @default([])
-  blockedChannels String[]                         @default([])
-  legacyChannels  String[]                         @default([])
-  revision        Int                              @default(0)
-  user            User?                            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  rsvp            RSVP?                            @relation(fields: [rsvpId], references: [id], onDelete: Cascade)
-  event           Event?                           @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  categories      NotificationCategoryPreference[]
-  bindings        NotificationBinding[]
+  appriseSelectionMode AppriseSelectionMode             @default(INHERIT)
+  id                   String                           @id
+  userId               String?
+  rsvpId               String?                          @unique
+  eventId              String?
+  channels             String[]                         @default([])
+  blockedChannels      String[]                         @default([])
+  legacyChannels       String[]                         @default([])
+  revision             Int                              @default(0)
+  user                 User?                            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rsvp                 RSVP?                            @relation(fields: [rsvpId], references: [id], onDelete: Cascade)
+  event                Event?                           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  categories           NotificationCategoryPreference[]
+  bindings             NotificationBinding[]
 
   @@unique([userId, eventId])
 }
@@ -432,18 +444,25 @@ model NotificationCategoryPreference {
 }
 
 model NotificationConnection {
-  id          String                @id @default(cuid())
-  userId      String
-  channel     String
-  destination String
-  botId       String?
-  generation  Int                   @default(1)
-  verifiedAt  DateTime
-  revokedAt   DateTime?
-  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  bindings    NotificationBinding[]
+  id           String                  @id @default(cuid())
+  userId       String
+  channel      String
+  destination  String
+  botId        String?
+  generation   Int                     @default(1)
+  verifiedAt   DateTime?
+  status       ConnectionStatus        @default(ACTIVE)
+  endpointKind String?
+  providerKey  String?
+  label        String?
+  selected     Boolean                 @default(false)
+  expiresAt    DateTime?
+  challenges   NotificationChallenge[]
+  revokedAt    DateTime?
+  user         User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bindings     NotificationBinding[]
 
-  @@unique([userId, channel])
+  // Partial unique index on non-pending, non-Apprise connections in SQL.
 }
 
 model NotificationBinding {
@@ -451,7 +470,7 @@ model NotificationBinding {
   rsvpId               String?
   settingsId           String?
   channel              String
-  destination          String
+  destination          String?
   botId                String?
   verifiedAt           DateTime
   revokedAt            DateTime?
@@ -462,7 +481,7 @@ model NotificationBinding {
   connection           NotificationConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
 
   @@unique([rsvpId, channel])
-  @@unique([settingsId, channel])
+  @@unique([settingsId, connectionId])
 }
 
 // Public RSVP proof is event/contact scoped; it grants no account or notification authority.
@@ -485,20 +504,22 @@ model RsvpContactChallenge {
 }
 
 model NotificationChallenge {
-  id                  String    @id @default(cuid())
+  id                  String                  @id @default(cuid())
   userId              String?
   rsvpId              String?
   channel             String
-  destination         String
+  destination         String?
+  pendingConnectionId String?
+  pendingConnection   NotificationConnection? @relation(fields: [pendingConnectionId], references: [id], onDelete: Cascade)
   botId               String?
   originalDestination String?
   secretHash          String
   expiresAt           DateTime
-  attempts            Int       @default(0)
+  attempts            Int                     @default(0)
   usedAt              DateTime?
-  createdAt           DateTime  @default(now())
-  user                User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  rsvp                RSVP?     @relation(fields: [rsvpId], references: [id], onDelete: Cascade)
+  createdAt           DateTime                @default(now())
+  user                User?                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rsvp                RSVP?                   @relation(fields: [rsvpId], references: [id], onDelete: Cascade)
 
   @@index([expiresAt])
 }
@@ -596,6 +617,9 @@ model Invitation {
 enum InviteChannel {
   EMAIL
   SMS
+  SIGNAL
+  WHATSAPP
+  TELEGRAM
 }
 
 model EventUpdate {

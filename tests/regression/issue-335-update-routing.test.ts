@@ -57,6 +57,10 @@ import { addEventUpdate } from "@/app/actions/event/blasts";
 
 const guest = {
   id: "rsvp-1",
+  contacts: [
+    { channel: "email", destination: "guest@example.com" },
+    { channel: "sms", destination: "+15550001111" },
+  ],
   guestEmail: "guest@example.com",
   guestPhone: "+15550001111",
   user: {
@@ -83,7 +87,9 @@ beforeEach(() => {
 
 describe("#335 event-update notification routing", () => {
   it("reaches a phone-only guest with the default Both preference", async () => {
-    mocks.guests.mockResolvedValue([{ ...guest, guestEmail: null }]);
+    mocks.guests.mockResolvedValue([
+      { ...guest, contacts: [{ channel: "sms", destination: "+15550001111" }], guestEmail: null },
+    ]);
     await addEventUpdate("event-1", "See you soon", true);
     expect(mocks.sms).toHaveBeenCalled();
     expect(mocks.email).not.toHaveBeenCalled();
@@ -107,7 +113,12 @@ describe("#335 event-update notification routing", () => {
 
   it("keeps an explicit SMS choice from falling through to email", async () => {
     mocks.guests.mockResolvedValue([
-      { ...guest, guestPhone: null, user: { ...guest.user, notificationChannel: "SMS" } },
+      {
+        ...guest,
+        contacts: [{ channel: "email", destination: "guest@example.com" }],
+        guestPhone: null,
+        user: { ...guest.user, notificationChannel: "SMS" },
+      },
     ]);
     await addEventUpdate("event-1", "See you soon", true);
     expect(mocks.email).not.toHaveBeenCalled();

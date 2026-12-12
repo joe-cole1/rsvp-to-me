@@ -22,6 +22,10 @@ import { dispatchNotification } from "@/lib/notifications/dispatch";
 const row: RecipientRow = {
   id: "rsvp",
   userId: "user",
+  contacts: [
+    { channel: "email", destination: "event@example.com" },
+    { channel: "sms", destination: "+15550001111" },
+  ],
   guestEmail: "event@example.com",
   guestPhone: "+15550001111",
   user: {
@@ -143,7 +147,11 @@ describe("event notification contact authority", () => {
   it("rechecks current contact and preferences before provider submission", async () => {
     const [recipient] = await resolveRecipients("updates", [row]);
     expect(await recipient.canSend!("email", row.guestEmail!)).toBe(true);
-    mocks.rsvp.mockResolvedValue({ ...row, guestEmail: "changed@example.com" });
+    mocks.rsvp.mockResolvedValue({
+      ...row,
+      contacts: [{ channel: "email", destination: "changed@example.com" }],
+      guestEmail: "changed@example.com",
+    });
     expect(await recipient.canSend!("email", row.guestEmail!)).toBe(false);
     mocks.rsvp.mockResolvedValue(null);
     expect(await recipient.canSend!("email", row.guestEmail!)).toBe(false);

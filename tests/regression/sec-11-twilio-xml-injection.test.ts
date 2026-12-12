@@ -104,6 +104,7 @@ describe("SEC-11: Twilio webhook XML injection", () => {
       status: "INVITED",
       responded: false,
       eventId: "evt1",
+      contacts: [{ channel: "sms", destination: "+15551234567" }],
       guestPhone: "+15551234567",
     });
     mockRsvpUpdate.mockResolvedValue({});

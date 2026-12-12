@@ -18,7 +18,7 @@ export async function retireChangedAccountConnection(
     if (!connection) return;
     await tx.notificationConnection.update({
       where: { id: connection.id },
-      data: { revokedAt: new Date(), generation: { increment: 1 } },
+      data: { status: "REVOKED", revokedAt: new Date(), generation: { increment: 1 } },
     });
     await tx.notificationBinding.updateMany({
       where: { connectionId: connection.id },
@@ -35,6 +35,9 @@ const RETENTION_MS = 24 * 60 * 60 * 1000;
 
 /** Challenges hold private destinations; keep them only while they can matter. */
 export async function purgeNotificationChallenges(now = new Date()) {
+  await db.notificationConnection.deleteMany({
+    where: { channel: "apprise", status: "PENDING", expiresAt: { lte: now } },
+  });
   const cutoff = new Date(now.getTime() - RETENTION_MS);
   const { count } = await db.notificationChallenge.deleteMany({
     where: { OR: [{ usedAt: { lt: cutoff } }, { expiresAt: { lt: cutoff } }] },

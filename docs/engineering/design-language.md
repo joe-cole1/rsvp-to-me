@@ -575,3 +575,7 @@ existed has its seasonal flag set; filters, badges and the administrator editor 
 rule. The administrator's Reset to default and Reset to original snapshots inherit fields
 they omit from the current preset; explicit saved values, including null, remain
 authoritative.
+
+## Notification gateway and endpoint controls
+
+Use a single Notifications navigation item. Keep the gateway selector, one masked configuration field with a wrapping format hint, and the test destination together. Clear provider-specific inputs when the provider changes. Keep the recipient's delivery choices out of the host message composer. Present personal push separately from the message table, with an inheritance switch on events, labelled endpoint checkboxes, a paused state in text and an inline code prompt. Use the shared Field, SecretInput, Check, Toggle and Button controls, including keyboard focus and translated status feedback.

@@ -9,6 +9,10 @@ export const CONFIG_SECRET_KEYS = [
   "cloudflare_api_token",
   "twilio_auth_token",
   "apprise_api_auth",
+  "apprise_email_url",
+  "apprise_sms_url",
+  "apprise_signal_url",
+  "apprise_whatsapp_url",
   "telegram_bot_token",
 ] as const;
 export const CONFIG_ENCRYPTION_MARKER = "config_encryption_version";

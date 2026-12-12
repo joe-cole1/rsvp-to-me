@@ -97,7 +97,8 @@ export async function verifyEventPassword(
 async function rsvpValidationError(issues: { path: PropertyKey[] }[]): Promise<string> {
   const fields = new Set(issues.flatMap((i) => i.path.map(String)));
   if (fields.has("guestEmail")) return eventActionMessage("invalidEmail");
-  if (fields.has("guestPhone")) return eventActionMessage("invalidPhone");
+  if (fields.has("guestPhone") || fields.has("guestSignal"))
+    return eventActionMessage("invalidPhone");
   if (fields.has("answers")) return eventActionMessage("answerTooLong");
   return eventActionMessage("invalidRsvp");
 }
@@ -132,6 +133,7 @@ export async function addRSVP(
   // are present. Match the normalization used for account lookup and delivery.
   const contacts = [
     data.guestEmail ? `email:${data.guestEmail}` : null,
+    data.guestSignal ? `phone:${data.guestSignal}` : null,
     data.guestPhone ? `phone:${normalizePhone(data.guestPhone)}` : null,
   ].filter((contact): contact is string => contact !== null);
   for (const contact of contacts) {

@@ -132,7 +132,12 @@ describe("organizer alert eligibility", () => {
       "host@example.com"
     );
     expect(m.connections).toHaveBeenCalledWith({
-      where: { userId: { in: ["host"] }, revokedAt: null },
+      where: {
+        channel: { in: ["email", "sms", "telegram", "signal"] },
+        status: "ACTIVE",
+        userId: { in: ["host"] },
+        revokedAt: null,
+      },
     });
   });
   it("pauses a bound address whose connection was revoked instead of using it", async () => {

@@ -77,7 +77,15 @@ export function DestinationVerifier({
         )}
         <Field
           theme={theme}
-          label={t(isEmail ? "newEmail" : isTelegram ? "newTelegram" : "newPhone")}
+          label={t(
+            isEmail
+              ? "newEmail"
+              : isTelegram
+                ? "newTelegram"
+                : channel === "signal"
+                  ? "newSignal"
+                  : "newPhone"
+          )}
           hint={isTelegram ? t("telegramChatIdHint") : t("sendHint")}
         >
           <Input

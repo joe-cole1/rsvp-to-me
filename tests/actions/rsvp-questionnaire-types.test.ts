@@ -242,6 +242,7 @@ describe("RSVP questionnaire typed fields & goingOnly enforcement (#786)", () =>
       editToken: "tok-1",
       eventId: "evt-1",
       guestName: "Alice",
+      contacts: [{ channel: "sms", destination: "+15551234567" }],
       guestPhone: "+15551234567",
       status: "INVITED",
       responded: false,

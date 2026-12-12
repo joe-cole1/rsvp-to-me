@@ -20,7 +20,7 @@ vi.mock("@/lib/session-user", () => ({ getSessionUser: async () => null }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/activity", () => ({ logActivity: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/notifications/service", () => ({
-  offeredChannels: async () => ["email", "sms"],
+  offeredChannels: async () => ["email", "sms", "signal"],
   deliver: vi.fn().mockResolvedValue({ summary: { accepted: 1, uncertain: 0 } }),
   notifyRsvp: vi.fn().mockResolvedValue(undefined),
   notifyHostAlert: vi.fn().mockResolvedValue(undefined),
@@ -55,6 +55,7 @@ async function seed(channel: "email" | "sms" = "email") {
       userId: guest.id,
       guestName: "Alice",
       ...contact,
+      contacts: { create: { channel, destination: contact.guestEmail ?? contact.guestPhone! } },
       status: "INVITED",
       responded: false,
       approved: false,
@@ -89,7 +90,7 @@ async function seed(channel: "email" | "sms" = "email") {
   };
   return { event, rsvp, input, invitation, field };
 }
-async function prove(eventId: string, channel: "email" | "sms", destination: string) {
+async function prove(eventId: string, channel: "email" | "sms" | "signal", destination: string) {
   const request = await requestRsvpVerification({ eventId, channel, destination });
   if (!request.success) throw new Error(request.error);
   const message = vi.mocked(deliver).mock.calls.at(-1)![0];
@@ -184,6 +185,31 @@ describe("#792 invitation authority with real database transactions", () => {
       guestEmail: "alice@example.com",
       guestPhone: null,
     });
+  });
+  it("#995 separates Signal proof from SMS on the same phone, login and ongoing consent", async () => {
+    const { event } = await seed();
+    const phone = "+15559876543";
+    const data = {
+      eventId: event.id,
+      guestName: "Signal guest",
+      guestSignal: phone,
+      status: "GOING" as const,
+    };
+    const sms = await prove(event.id, "sms", phone);
+    expect((await addRSVP(data, null, [sms])).success).toBe(false);
+    const receipt = await prove(event.id, "signal", phone);
+    expect((await addRSVP(data, null, [receipt])).success).toBe(true);
+    const saved = await db.rSVP.findFirstOrThrow({
+      where: { guestName: data.guestName },
+      include: { contacts: true, notificationBindings: true },
+    });
+    expect(saved).toMatchObject({
+      userId: null,
+      guestPhone: null,
+      contacts: [{ channel: "signal", destination: phone }],
+      notificationBindings: [],
+    });
+    expect((await addRSVP(data, null, [receipt])).success).toBe(false);
   });
   it("rejects proof for a different destination or event", async () => {
     const { event, rsvp, input } = await seed();
@@ -288,7 +314,15 @@ describe("#792 invitation authority with real database transactions", () => {
     const { event, rsvp, input } = await seed();
     await db.rSVP.update({
       where: { id: rsvp.id },
-      data: { guestEmail: "replacement@example.com" },
+      data: {
+        guestEmail: "replacement@example.com",
+        contacts: {
+          updateMany: {
+            where: { channel: "email" },
+            data: { destination: "replacement@example.com" },
+          },
+        },
+      },
     });
     const before = await snapshot(rsvp.id);
     const proof = await prove(event.id, "email", "alice@example.com");
@@ -305,6 +339,7 @@ describe("#792 invitation authority with real database transactions", () => {
         eventId: event.id,
         guestName: "Other",
         guestPhone: "+15559876543",
+        contacts: { create: { channel: "sms", destination: "+15559876543" } },
         status: "INVITED",
         responded: false,
       },

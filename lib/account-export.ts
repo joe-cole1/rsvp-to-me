@@ -50,8 +50,7 @@ export async function buildAccountExport(userId: string) {
     select: {
       id: true,
       guestName: true,
-      guestEmail: true,
-      guestPhone: true,
+
       status: true,
       plusOneCount: true,
       approved: true,
@@ -94,7 +93,7 @@ export async function buildAccountExport(userId: string) {
       },
     }),
     db.notificationConnection.findMany({
-      where: { userId },
+      where: { userId, channel: { not: "apprise" } },
       select: { channel: true, destination: true, verifiedAt: true, revokedAt: true },
     }),
     db.questionnaireSubmission.findMany({
@@ -181,14 +180,20 @@ export async function buildAccountExport(userId: string) {
         categories,
         contacts: bindings,
       })),
-      connections: notificationConnections,
+      connections: [
+        ...notificationConnections,
+        ...(await db.notificationConnection.findMany({
+          where: { userId, channel: "apprise" },
+          select: { providerKey: true, label: true },
+        })),
+      ],
     },
     // Internal row IDs stay out; they were only needed to find linked rows.
     rsvps: rsvps.map((rsvp) => ({
       event: rsvp.event,
       guestName: rsvp.guestName,
-      guestEmail: rsvp.guestEmail,
-      guestPhone: rsvp.guestPhone,
+      guestEmail: rsvp.contacts.find((c) => c.channel === "email")?.destination ?? null,
+      guestPhone: rsvp.contacts.find((c) => c.channel === "sms")?.destination ?? null,
       status: rsvp.status,
       plusOneCount: rsvp.plusOneCount,
       plusOneNames: rsvp.plusOneGuests.map((guest) => guest.name),

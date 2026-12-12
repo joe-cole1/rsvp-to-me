@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, truncateAll } from "../helpers/db";
 const m = vi.hoisted(() => ({ user: vi.fn(), deliver: vi.fn() }));
 vi.mock("@/lib/session-user", () => ({ getSessionUser: m.user }));
-vi.mock("@/lib/config", () => ({ getChannelConfig: async () => ({ email: true, sms: true }) }));
+vi.mock("@/lib/config", () => ({
+  getFreshSystemConfigMap: async () => ({}),
+  getChannelConfig: async () => ({ email: true, sms: true }),
+}));
 vi.mock("@/lib/clientIp", () => ({
   isTrustedIpConfigured: () => true,
   getClientIp: async () => "127.0.0.1",
@@ -51,6 +54,7 @@ async function fixture() {
       userId: user.id,
       guestName: "Event guest",
       guestEmail: "event@example.com",
+      contacts: { create: { channel: "email", destination: "event@example.com" } },
       status: "GOING",
     },
   });
@@ -69,6 +73,7 @@ describe("notification destination authority with PostgreSQL", () => {
         eventId: event.id,
         guestName: "Other guest",
         guestPhone: "+1 (555) 000-2222",
+        contacts: { create: { channel: "sms", destination: "+15550002222" } },
         status: "GOING",
       },
     });
@@ -205,8 +210,8 @@ describe("notification destination authority with PostgreSQL", () => {
     const { user, scope, rsvp } = await fixture();
     m.user.mockResolvedValue({ id: user.id });
     await verifyDestinationProof({ kind: "profile" }, await challenge({ kind: "profile" }));
-    const connection = await db.notificationConnection.findUniqueOrThrow({
-      where: { userId_channel: { userId: user.id, channel: "email" } },
+    const connection = await db.notificationConnection.findFirstOrThrow({
+      where: { userId: user.id, channel: "email" },
     });
     expect((await bindNotificationConnection(scope, connection.id)).success).toBe(true);
     expect((await db.rSVP.findUniqueOrThrow({ where: { id: rsvp.id } })).guestEmail).toBe(
@@ -224,8 +229,8 @@ describe("notification destination authority with PostgreSQL", () => {
     m.user.mockResolvedValue({ id: host.id });
     await verifyDestinationProof({ kind: "profile" }, await challenge({ kind: "profile" }));
     expect((await resolveHostRecipients(event.id))[0].destinations.email).toBe("host@example.com");
-    const connection = await db.notificationConnection.findUniqueOrThrow({
-      where: { userId_channel: { userId: host.id, channel: "email" } },
+    const connection = await db.notificationConnection.findFirstOrThrow({
+      where: { userId: host.id, channel: "email" },
     });
     expect(
       (await bindNotificationConnection({ kind: "organizer", eventId: event.id }, connection.id))

@@ -41,7 +41,7 @@ vi.mock("@/lib/sms", () => ({
     deliver: m.sms,
   }),
 }));
-import { sendBlast, sendSmsBlast } from "@/app/actions/event/blasts";
+import { sendBlast } from "@/app/actions/event/blasts";
 beforeEach(() => {
   vi.clearAllMocks();
   m.guard.mockResolvedValue({});
@@ -51,18 +51,32 @@ beforeEach(() => {
       id: "guest",
       userId: null,
       user: null,
+      contacts: [{ channel: "email", destination: "guest@example.test" }],
       guestEmail: "guest@example.test",
       guestPhone: "+15551234567",
     },
   ]);
+  m.email.mockResolvedValueOnce([{ status: "accepted" }]);
   m.email.mockResolvedValue([{ status: "accepted" }]);
   m.sms.mockResolvedValue([{ status: "accepted" }]);
 });
 for (const [channel, send] of [
   ["email", sendBlast],
-  ["sms", sendSmsBlast],
+  ["sms", sendBlast],
 ] as const)
   describe(`#849 ${channel} blasts`, () => {
+    beforeEach(() => {
+      m.guests.mockResolvedValue([
+        {
+          id: "guest",
+          userId: null,
+          user: null,
+          contacts: [
+            { channel, destination: channel === "email" ? "guest@example.test" : "+15551234567" },
+          ],
+        },
+      ]);
+    });
     it.each(["", "   ", "x".repeat(10001)])(
       "rejects an invalid message before querying recipients",
       async (message) => {
@@ -74,7 +88,7 @@ for (const [channel, send] of [
     it("shares the per-event channel quota between organizers", async () => {
       m.limit.mockResolvedValue({ success: false });
       await expect(send("event", "Hello", ["ALL"])).rejects.toThrow("Too many messages");
-      expect(m.limit).toHaveBeenCalledWith(`blast:event:${channel}`, 10, 3600);
+      expect(m.limit).toHaveBeenCalledWith("blast:event", 10, 3600);
       expect(m.guests).not.toHaveBeenCalled();
     });
     it("accepts the maximum message without creating invitations", async () => {

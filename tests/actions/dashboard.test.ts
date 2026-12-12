@@ -331,7 +331,13 @@ describe("getDashboardInvites", () => {
     expect(mockRsvpFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          OR: [{ userId: USER_ID }, { userId: null, guestEmail: { in: ["user@example.com"] } }],
+          OR: [
+            { userId: USER_ID },
+            {
+              userId: null,
+              contacts: { some: { channel: "email", destination: { in: ["user@example.com"] } } },
+            },
+          ],
         }),
       })
     );
@@ -350,7 +356,10 @@ describe("getDashboardInvites", () => {
     expect(mockRsvpFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          OR: [{ userId: USER_ID }, { userId: null, guestPhone: "5551234567" }],
+          OR: [
+            { userId: USER_ID },
+            { userId: null, contacts: { some: { channel: "sms", destination: "5551234567" } } },
+          ],
         }),
       })
     );

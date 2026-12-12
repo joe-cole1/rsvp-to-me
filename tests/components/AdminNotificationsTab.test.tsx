@@ -63,7 +63,8 @@ describe("Admin NotificationsTab", () => {
       />
     );
 
-    await screen.findByText(/No Telegram delivery attempts recorded/);
+    await screen.findByText(/No delivery attempts recorded/);
+    expect(m.getDiagnostics).toHaveBeenCalledWith();
 
     // Changing Apprise URL clears masked Basic Auth locally and shows notice.
     const urlInput = screen.getByLabelText(/Apprise API URL/) as HTMLInputElement;
@@ -136,7 +137,8 @@ describe("Admin NotificationsTab", () => {
   it("defaults Telegram switch to enabled when unset, surfaces localized bot errors, and handles server replacement prompt", async () => {
     render(<NotificationsTab config={{}} onConfigChange={vi.fn()} />);
 
-    await screen.findByText(/No Telegram delivery attempts recorded/);
+    await screen.findByText(/No delivery attempts recorded/);
+    expect(m.getDiagnostics).toHaveBeenCalledWith();
     expect(screen.getByRole("switch", { name: /Telegram notifications/ })).toHaveAttribute(
       "aria-checked",
       "true"

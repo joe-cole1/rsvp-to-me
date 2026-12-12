@@ -18,8 +18,8 @@ export type RecipientRow = {
   id: string;
   /** The RSVP's event, whose language applies below the guest's own choice. */
   eventId?: string;
-  guestEmail: string | null;
-  guestPhone: string | null;
+  guestEmail?: string | null;
+  guestPhone?: string | null;
   contacts?: { channel: string; destination: string }[];
   userId: string | null;
   user: {
@@ -33,8 +33,6 @@ export type RecipientRow = {
 export const recipientSelect = {
   id: true,
   eventId: true,
-  guestEmail: true,
-  guestPhone: true,
   contacts: { select: { channel: true, destination: true } },
   userId: true,
   user: {
@@ -67,7 +65,7 @@ export type RouteStates = Record<
 type BindingRow = {
   rsvpId: string | null;
   channel: string;
-  destination: string;
+  destination: string | null;
   botId?: string | null;
   revokedAt: Date | null;
   connectionId: string | null;
@@ -88,6 +86,7 @@ export function bindingUsable(
   activeTelegramBotId?: string | null
 ) {
   if (
+    binding.channel === "apprise" ||
     binding.revokedAt ||
     binding.destination !== destination ||
     (binding.connectionId &&
@@ -108,12 +107,6 @@ export function bindingUsable(
 }
 
 function rsvpDestinationForChannel(row: RecipientRow, channel: Channel): string | null {
-  if (channel === "email") {
-    return row.guestEmail ?? row.contacts?.find((c) => c.channel === "email")?.destination ?? null;
-  }
-  if (channel === "sms") {
-    return row.guestPhone ?? row.contacts?.find((c) => c.channel === "sms")?.destination ?? null;
-  }
   return row.contacts?.find((c) => c.channel === channel)?.destination ?? null;
 }
 
@@ -147,7 +140,7 @@ export function rsvpRouteStates(
     const usableBinding =
       binding && bindingUsable(binding, destination, activeTelegramBotId) ? binding : undefined;
     const proved = !!usableBinding || !!matchingConnectionRow;
-    if (channel === "telegram" && !proved) {
+    if ((channel === "telegram" || channel === "signal") && !usableBinding) {
       states[channel] = { state: "paused", destination };
       continue;
     }
@@ -180,7 +173,14 @@ async function loadRecipientContext(rows: RecipientRow[], fresh = false) {
       },
       include: { categories: true },
     }),
-    db.notificationConnection.findMany({ where: { userId: { in: userIds }, revokedAt: null } }),
+    db.notificationConnection.findMany({
+      where: {
+        userId: { in: userIds },
+        status: "ACTIVE",
+        channel: { in: [...CHANNELS] },
+        revokedAt: null,
+      },
+    }),
     db.notificationBinding.findMany({
       where: { rsvpId: { in: rows.map((row) => row.id) } },
       include: { connection: true },

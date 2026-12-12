@@ -41,12 +41,16 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/app/actions/event/shared", () => ({ assertHostOrCohost: m.guard }));
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: m.captcha }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: m.limit }));
-import { sendBlast, sendSmsBlast } from "@/app/actions/event/blasts";
+import { sendBlast } from "@/app/actions/event/blasts";
 
+let route: "email" | "sms" = "email";
 function guest(id: string): RecipientRow {
   return {
     id,
     userId: "user",
+    contacts: [
+      { channel: route, destination: route === "email" ? id + "@example.test" : "+15550001111" },
+    ],
     guestEmail: `${id}@example.test`,
     guestPhone: "+15550001111",
     user: {
@@ -66,6 +70,7 @@ const settings = (id: string, channels: string[], blockedChannels: string[] = []
 let rows: RecipientRow[];
 beforeEach(() => {
   vi.clearAllMocks();
+  route = "email";
   rows = [guest("guest")];
   m.config = {
     email_provider: "smtp",
@@ -123,13 +128,18 @@ afterEach(() => {
 
 for (const [channel, send] of [
   ["email", sendBlast],
-  ["sms", sendSmsBlast],
+  ["sms", sendBlast],
 ] as const) {
   describe(`#789 manual ${channel} preferences and outcomes`, () => {
+    beforeEach(() => {
+      route = channel;
+      rows = [guest("guest")];
+    });
     const provider = channel === "email" ? m.mail : m.fetch;
     it("does not submit a legacy opt-out, while an eligible guest remains reachable", async () => {
       const optedOut = guest("opted-out");
       optedOut.guestPhone = "+15550002222";
+      if (channel === "sms") optedOut.contacts![0].destination = optedOut.guestPhone;
       optedOut.user = {
         ...optedOut.user!,
         [channel === "email" ? "emailNotifications" : "smsNotifications"]: false,
@@ -162,7 +172,7 @@ for (const [channel, send] of [
       );
       expect(m.guard).toHaveBeenCalledBefore(m.captcha);
       expect(m.captcha).toHaveBeenCalledBefore(m.limit);
-      expect(m.limit).toHaveBeenCalledWith(`blast:event:${channel}`, 10, 3600);
+      expect(m.limit).toHaveBeenCalledWith("blast:event", 10, 3600);
     });
 
     it("honors authoritative profile choices even when the legacy switches are on", async () => {
@@ -218,7 +228,11 @@ for (const [channel, send] of [
     });
 
     it("does not borrow a profile connection or use an unselected fallback channel", async () => {
-      rows[0] = { ...rows[0], [channel === "email" ? "guestEmail" : "guestPhone"]: null };
+      rows[0] = {
+        ...rows[0],
+        contacts: [],
+        [channel === "email" ? "guestEmail" : "guestPhone"]: null,
+      };
       m.connections.mockResolvedValue([
         {
           userId: "user",

@@ -30,6 +30,7 @@ const {
 
 vi.mock("@/lib/db", () => ({
   db: {
+    $executeRaw: vi.fn(),
     notificationSettings: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     notificationConnection: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     notificationChallenge: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },

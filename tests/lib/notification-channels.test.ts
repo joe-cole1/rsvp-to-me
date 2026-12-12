@@ -16,7 +16,7 @@ import * as preferences from "@/lib/notifications/preferences";
 
 describe("notification channel registry", () => {
   it("keeps CHANNELS as the ordered single source of truth from CHANNEL_REGISTRY", () => {
-    expect(CHANNELS).toEqual(["email", "sms", "telegram"]);
+    expect(CHANNELS).toEqual(["email", "sms", "telegram", "signal"]);
     expect(Object.keys(CHANNEL_REGISTRY)).toEqual([...CHANNELS]);
     for (const channel of CHANNELS) {
       expect(getChannelDescriptor(channel).id).toBe(channel);
@@ -25,15 +25,7 @@ describe("notification channel registry", () => {
   });
 
   it("excludes unimplemented and deferred channels from registration", () => {
-    for (const candidate of [
-      "signal",
-      "whatsapp",
-      "apprise",
-      "web_push",
-      "guest_message",
-      "unknown",
-      "",
-    ]) {
+    for (const candidate of ["whatsapp", "apprise", "web_push", "guest_message", "unknown", ""]) {
       expect(isRegisteredChannel(candidate)).toBe(false);
     }
   });
@@ -50,9 +42,13 @@ describe("notification channel registry", () => {
     for (const channel of CHANNELS) {
       const descriptor = getChannelDescriptor(channel);
       expect(descriptor.adapterKinds).toEqual(expectedKinds);
-      expect(descriptor.operations).toEqual(NOTIFICATION_OPERATIONS);
+      const supported = NOTIFICATION_OPERATIONS.filter(
+        (op) =>
+          (channel !== "signal" && channel !== "telegram") || !["login", "invitation"].includes(op)
+      );
+      expect(descriptor.operations).toEqual(supported);
       for (const operation of NOTIFICATION_OPERATIONS) {
-        expect(channelSupportsOperation(channel, operation)).toBe(true);
+        expect(channelSupportsOperation(channel, operation)).toBe(supported.includes(operation));
       }
       for (const kind of expectedKinds) {
         expect(channelSupportsKind(channel, kind)).toBe(true);
@@ -103,7 +99,7 @@ describe("notification channel registry", () => {
     expect(normalizeDestination("email", "  Alice@Example.COM ")).toBe("alice@example.com");
     expect(normalizeDestination("sms", " +1 (555) 123-4567 ")).toBe("+15551234567");
     expect(normalizeDestination("telegram", "  12345  ")).toBe("12345");
-    expect(normalizeDestination("signal", "  +12345  ")).toBe("  +12345  ");
+    expect(normalizeDestination("signal", "  +12345  ")).toBe("+12345");
 
     expect(maskDestination("email", "private@example.com")).toBe("p•••e@example.com");
     expect(maskDestination("email", "ab@example.com")).toBe("a•••@example.com");

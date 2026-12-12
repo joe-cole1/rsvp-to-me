@@ -1,11 +1,13 @@
 "use server";
 
+import { changePush, pushInput } from "@/lib/notifications/push";
+import { getRequestLocale } from "@/i18n/server";
 import { logger, safeErrorFields } from "@/lib/logger";
 import { getRequestTranslator } from "@/i18n/server";
 import { assertCaptcha } from "@/lib/captcha";
-import { normalizeDestination, CHANNELS, type Channel } from "@/lib/notifications/preferences";
+import { CHANNELS, type Channel } from "@/lib/notifications/preferences";
 import { organizerEligibility } from "@/lib/notifications/service";
-import { upsertRsvpContact } from "@/lib/rsvp-contacts";
+import { eventContact, lockEventContacts, upsertRsvpContact } from "@/lib/rsvp-contacts";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session-user";
 import {
@@ -91,12 +93,15 @@ export async function bindNotificationConnection(scope: unknown, connectionId: s
     )
       throw new Error("unauthorized");
     await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"profile:" + user.id},0))`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
       const initialConnection = await tx.notificationConnection.findFirst({
-        where: { id: connectionId, userId: user.id, revokedAt: null },
+        where: { id: connectionId, userId: user.id, revokedAt: null, status: "ACTIVE" },
       });
       if (
         !initialConnection ||
+        initialConnection.status !== "ACTIVE" ||
+        !initialConnection.verifiedAt ||
         !(CHANNELS as readonly string[]).includes(initialConnection.channel)
       )
         throw new Error("proofRequired");
@@ -119,6 +124,8 @@ export async function bindNotificationConnection(scope: unknown, connectionId: s
         }
         activeConnection = freshConnection;
       }
+      if (!activeConnection.verifiedAt || activeConnection.status !== "ACTIVE")
+        throw new Error("proofRequired");
       const binding = {
         destination: activeConnection.destination,
         botId: activeConnection.botId ?? null,
@@ -139,39 +146,26 @@ export async function bindNotificationConnection(scope: unknown, connectionId: s
             legacyChannels: organizerEligibility(context.event),
           },
         });
-        await tx.notificationBinding.upsert({
-          where: {
-            settingsId_channel: { settingsId: context.id, channel: activeConnection.channel },
-          },
-          create: { settingsId: context.id, channel: activeConnection.channel, ...binding },
-          update: binding,
-        });
+        const where = { settingsId: context.id, channel: activeConnection.channel };
+        const oldBinding = await tx.notificationBinding.findFirst({ where });
+        if (oldBinding)
+          await tx.notificationBinding.update({ where: { id: oldBinding.id }, data: binding });
+        else await tx.notificationBinding.create({ data: { ...where, ...binding } });
         return;
       }
       const current = await tx.rSVP.findUniqueOrThrow({
         where: { id: context.rsvp!.id },
         include: { contacts: true },
       });
-      const old =
-        activeConnection.channel === "email"
-          ? current.guestEmail
-          : activeConnection.channel === "sms"
-            ? current.guestPhone
-            : (current.contacts.find((c) => c.channel === activeConnection.channel)?.destination ??
-              null);
-      for (const contact of [
-        ...new Set(
-          [old, activeConnection.destination]
-            .filter((value): value is string => !!value)
-            .map((value) => {
-              const normalized = normalizeDestination(activeConnection.channel, value);
-              return activeConnection.channel === "telegram"
-                ? `telegram:${normalized}`
-                : normalized;
-            })
-        ),
-      ].sort())
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"invitation:" + current.eventId}), hashtext(${contact}))`;
+      const old = eventContact(current, activeConnection.channel);
+      await lockEventContacts(
+        tx,
+        current.eventId,
+        [...(old ? [old] : []), activeConnection.destination].map((destination) => ({
+          channel: activeConnection.channel,
+          destination,
+        }))
+      );
       await assertNotificationContactAvailable(
         tx,
         current.eventId,
@@ -200,6 +194,17 @@ export async function bindNotificationConnection(scope: unknown, connectionId: s
         create: { rsvpId: current.id, channel: activeConnection.channel, ...binding },
       });
     });
+    return readManagement(scope);
+  });
+}
+
+export async function updatePush(scope: unknown, raw: unknown, captchaToken?: string | null) {
+  return result(async () => {
+    const ctx = await authorizeManagement(scope);
+    if (!ctx.user || ctx.rsvp || ctx.user.role === "GUEST") throw new Error("unauthorized");
+    const input = pushInput.parse(raw);
+    if (input.action === "begin") await assertCaptcha("profile_edit", captchaToken);
+    await changePush(ctx.user.id, input, await getRequestLocale(), ctx.event?.id);
     return readManagement(scope);
   });
 }

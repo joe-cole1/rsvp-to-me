@@ -1,3 +1,4 @@
+import { gatewayConfig, sendGateway } from "./apprise/gateways";
 import { logger } from "./logger";
 import { EmailDeliveryError } from "./delivery-error";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
@@ -13,7 +14,7 @@ import {
   type EmailDiagnosticReason,
 } from "./delivery-diagnostics";
 import { decryptConfig } from "./crypto";
-import { isChannelEnabled, getSystemConfigMap } from "./config";
+import { getFreshSystemConfigMap, isChannelEnabled, getSystemConfigMap } from "./config";
 import { appShellEmailTheme, resolveEmailTheme, type EmailThemeInput } from "./email-theme";
 import { getEmailTemplateSettings, mergeWithDefaults } from "./email-settings";
 import { renderEmail, substitutePlaceholders } from "@/emails/render";
@@ -126,7 +127,8 @@ async function resolveEmailConfig() {
 
   const from = configMap.email_from || process.env.EMAIL_FROM || "RSVP to Me <noreply@example.com>";
 
-  let provider = configMap.email_provider;
+  let provider =
+    configMap.email_provider || (process.env.EMAIL_PROVIDER === "apprise" ? "apprise" : "");
   if (!provider) {
     if (process.env.CLOUDFLARE_WORKER_EMAIL_URL) {
       provider = "cloudflare";
@@ -343,6 +345,30 @@ async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<
   const context = createTransportContext();
   let outcome: AttemptOutcome = { status: "failed", reason: "unavailable" };
 
+  if (config.provider === "apprise") {
+    const recipients = opts.bcc ?? resolvedTo;
+    const addresses = Array.isArray(recipients) ? recipients : [recipients];
+    if (!addresses.length) throw new EmailDeliveryError(outcome);
+    const results = await Promise.all(
+      addresses.map((to) =>
+        sendGateway({
+          channel: "email",
+          to,
+          body: mail.html,
+          mail,
+          category,
+          context,
+          requireEnabled: category === "invitation",
+        })
+      )
+    );
+    if (results.every((r) => r.status === "accepted")) return { status: "accepted" };
+    if (results.some((r) => r.status === "accepted" || r.status === "uncertain"))
+      throw new EmailDeliveryError(unconfirmed());
+    if (!results.every((r) => r.status === "failed" && r.reason === "rejected"))
+      throw new EmailDeliveryError(outcome);
+    outcome = { status: "failed", reason: "rejected" };
+  }
   const cloudflare = configuredCloudflareSender(config);
   if (cloudflare) {
     ({ outcome } = await runDiagnosed(
@@ -375,6 +401,12 @@ async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<
       category,
       "smtp",
       async (signal, attempt): Promise<AttemptOutcome> => {
+        if (
+          config.provider === "apprise" &&
+          category === "invitation" &&
+          (await getFreshSystemConfigMap()).email_enabled === "false"
+        )
+          return { status: "skipped", reason: "unavailable" };
         attempt.start();
         transport = getSmtpTransport(config.smtp, signal)!;
         try {
@@ -678,7 +710,9 @@ export async function createEmailNotificationAdapter(
     kinds: getChannelDescriptor("email").adapterKinds,
     available:
       (options.hostAlerts || (await isChannelEnabled("email"))) &&
-      (cloudflare !== null || smtpReady),
+      (config.provider === "apprise"
+        ? !!(await gatewayConfig("email", await getSystemConfigMap()))
+        : cloudflare !== null || smtpReady),
     async deliver(message, targets, context) {
       if (message.kind !== "event_update" && targets.length > 1) {
         return Promise.all(
@@ -699,6 +733,25 @@ export async function createEmailNotificationAdapter(
       const category = message.kind === "connection_verification" ? "verification" : "event";
       const mail = await renderNotificationMail(message, valid[0]);
       let pending = valid;
+      if (config.provider === "apprise") {
+        await Promise.all(
+          valid.map(async (target) => {
+            outcomes[target.index] = await sendGateway({
+              channel: "email",
+              to: target.destination,
+              mail: { ...mail, from: config.from },
+              body: mail.html,
+              category,
+              context,
+              authorize: target.authorize,
+              requireEnabled: !options.hostAlerts,
+            });
+          })
+        );
+        pending = valid.filter(
+          (t) => outcomes[t.index].status === "failed" && outcomes[t.index].reason === "rejected"
+        );
+      }
       if (cloudflare) {
         const { outcome: results } = await runDiagnosed(
           context,
@@ -758,6 +811,12 @@ export async function createEmailNotificationAdapter(
           category,
           "smtp",
           async (signal, attempt): Promise<AttemptOutcome[]> => {
+            if (
+              config.provider === "apprise" &&
+              !options.hostAlerts &&
+              (await getFreshSystemConfigMap()).email_enabled === "false"
+            )
+              return pending.map(() => ({ status: "skipped", reason: "unavailable" }) as const);
             const authorized = await Promise.all(
               pending.map(async (target) => !target.authorize || (await target.authorize()))
             );
@@ -954,7 +1013,7 @@ export async function testEmailConfig(
 ): Promise<{ success: boolean; error?: string }> {
   if (
     process.env.NODE_ENV === "production" &&
-    !["smtp", "cloudflare", "cloudflare_api"].includes(config.provider)
+    !["smtp", "cloudflare", "cloudflare_api", "apprise"].includes(config.provider)
   ) {
     logger.warn("email.test_unavailable");
     return {
@@ -970,6 +1029,17 @@ export async function testEmailConfig(
 
   const payload = { from: config.from, to: testTo, subject, html, text };
 
+  if (config.provider === "apprise") {
+    const result = await sendGateway({
+      channel: "email",
+      to: testTo,
+      mail: payload,
+      body: html,
+      category: "admin_test",
+      context: createTransportContext(),
+    });
+    return { success: result.status === "accepted" };
+  }
   /** `unavailable`: why no request could be made, when that can happen after validation. */
   async function testHttp(
     provider: CloudflareSender["provider"],

@@ -1603,3 +1603,7 @@ RSVP to Me uses PostgreSQL 18. When a new major PostgreSQL version is released a
    ```
 
 8. **Verify** by navigating to your app URL and running a quick sanity check on the dashboard and a public event page.
+
+## Phase 4 contact cutover (#995)
+
+Back up PostgreSQL and preserve the original encryption key separately. Stop application writers and scheduled jobs before applying the release migrations. The first migration widens the invitation enum. The second checks normalized email and SMS mirrors before changing constraints. If it reports mismatches, keep writers stopped, compare the affected RSVP and event contacts in a protected maintenance session, and reconcile only against verified records. Follow the failed-migration recovery procedure before retrying. Never mark a failed migration as applied. Validate the new build and both existing sign-in routes before resuming traffic. For rollback restore the matching backup, key and prior image together. Avoid running old writers against the new schema.

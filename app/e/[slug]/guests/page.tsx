@@ -1,3 +1,4 @@
+import { projectEventContacts } from "@/lib/rsvp-contacts";
 import { getRequestTranslator } from "@/i18n/server";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
@@ -54,7 +55,12 @@ export default async function GuestListPage(props: PageProps<"/e/[slug]/guests">
       theme: true,
       coHosts: { select: { userId: true } },
       rsvps: {
+        omit: { editToken: true, guestEmail: true, guestPhone: true },
         include: {
+          contacts: {
+            where: { channel: { in: ["email", "sms"] } },
+            select: { channel: true, destination: true },
+          },
           answers: {
             include: { rsvpField: { select: { id: true, label: true, fieldType: true } } },
           },
@@ -88,7 +94,7 @@ export default async function GuestListPage(props: PageProps<"/e/[slug]/guests">
   // Fetch invitations that haven't turned into RSVPs yet (host-only data)
   const pendingInvitations = isHost
     ? await db.invitation.findMany({
-        where: { eventId: event.id, rsvpId: null },
+        where: { eventId: event.id, rsvpId: null, channel: { in: ["EMAIL", "SMS"] } },
         select: { id: true, sentTo: true, channel: true, sentAt: true },
         orderBy: { sentAt: "desc" },
       })
@@ -105,10 +111,11 @@ export default async function GuestListPage(props: PageProps<"/e/[slug]/guests">
   );
   const effect = await resolveEventEffect(event.theme);
 
-  const approvedRsvps = event.rsvps.filter((r) => r.approved && r.status !== "INVITED");
-  const pendingRsvps = event.rsvps.filter((r) => !r.approved && r.status !== "INVITED");
+  const rows = event.rsvps.map(projectEventContacts);
+  const approvedRsvps = rows.filter((r) => r.approved && r.status !== "INVITED");
+  const pendingRsvps = rows.filter((r) => !r.approved && r.status !== "INVITED");
   // Guests with INVITED status haven't responded yet; shown in host-only Invited tab
-  const invitedRsvps = event.rsvps.filter((r) => r.status === "INVITED");
+  const invitedRsvps = rows.filter((r) => r.status === "INVITED");
 
   const going = approvedRsvps.filter((r) => r.status === "GOING");
   const maybe = approvedRsvps.filter((r) => r.status === "MAYBE");
@@ -149,9 +156,9 @@ export default async function GuestListPage(props: PageProps<"/e/[slug]/guests">
     .filter(Boolean)
     .join(" · ");
 
-  // Serialize for the client boundary, stripping host-only data (editToken,
+  // Serialize for the client boundary, stripping host-only data (
   // email, phone, answers) for non-hosts — see lib/guestList.ts for why.
-  const serializeRsvp = (r: (typeof event.rsvps)[number]) => serializeGuestRsvp(r, isHost);
+  const serializeRsvp = (r: (typeof rows)[number]) => serializeGuestRsvp(r, isHost);
 
   return (
     <div
@@ -204,30 +211,33 @@ export default async function GuestListPage(props: PageProps<"/e/[slug]/guests">
             no={no.map(serializeRsvp)}
             pending={isHost ? pendingRsvps.map(serializeRsvp) : []}
             invited={
-              // Host-only tab: contains invitee contact info + editTokens, so
+              // Host-only tab: contains invitee contact info, so
               // only serialize it for hosts (never ship it in a guest payload).
               isHost
                 ? [
                     // RSVPs with INVITED status (host pre-invited, awaiting response)
-                    ...invitedRsvps.map((r) => ({
-                      id: r.id,
-                      rsvpId: r.id,
-                      sentTo: r.guestEmail || r.guestPhone || r.guestName,
-                      channel: (r.guestEmail ? "EMAIL" : "SMS") as "EMAIL" | "SMS",
-                      sentAt: r.createdAt.toISOString(),
-                      guestName: r.guestName,
-                      editToken: r.editToken,
-                      plusOneCount: r.plusOneCount,
-                      checkIn: r.checkIn
-                        ? {
-                            checkedInAt: r.checkIn.checkedInAt.toISOString(),
-                            checkedInBy: r.checkIn.checkedInBy,
-                          }
-                        : null,
-                    })),
+                    ...invitedRsvps
+                      .filter((r) => r.guestEmail || r.guestPhone)
+                      .map((r) => ({
+                        id: r.id,
+                        rsvpId: r.id,
+                        sentTo: r.guestEmail || r.guestPhone!,
+                        channel: (r.guestEmail ? "EMAIL" : "SMS") as "EMAIL" | "SMS",
+                        sentAt: r.createdAt.toISOString(),
+                        guestName: r.guestName,
+
+                        plusOneCount: r.plusOneCount,
+                        checkIn: r.checkIn
+                          ? {
+                              checkedInAt: r.checkIn.checkedInAt.toISOString(),
+                              checkedInBy: r.checkIn.checkedInBy,
+                            }
+                          : null,
+                      })),
                     // Invitation records with no linked RSVP (blast tracking)
                     ...pendingInvitations.map((inv) => ({
                       ...inv,
+                      channel: inv.channel as "EMAIL" | "SMS",
                       sentAt: inv.sentAt.toISOString(),
                       guestName: undefined,
                     })),

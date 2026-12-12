@@ -14,7 +14,7 @@ import {
   TELEGRAM_PRIVATE_CHAT_ID_PATTERN,
 } from "./builders";
 import { sendAppriseNotification } from "./client";
-import { resolveAppriseConfig } from "./config";
+import { resolveAppriseConfig, validateAppriseApiUrl } from "./config";
 
 export const TELEGRAM_API_BASE_URL = "https://api.telegram.org";
 const TELEGRAM_MAX_RESPONSE_BYTES = 64 * 1024;
@@ -176,6 +176,12 @@ function resolveTelegramBotCredentials(
     return { status: "invalid", reason: "invalid_token" };
   }
 
+  const activeServer = validateAppriseApiUrl(
+    map.apprise_api_url?.trim() || process.env.APPRISE_API_URL || ""
+  );
+  const bound = validateAppriseApiUrl(map.telegram_server || "");
+  if (activeServer.ok && (!bound.ok || bound.url !== activeServer.url))
+    return { status: "invalid", reason: "invalid_token" };
   const tokenPrefix = botToken.split(":")[0];
   if (!TELEGRAM_BOT_ID_PATTERN.test(botId) || botId !== tokenPrefix || !botUsername) {
     return { status: "invalid", reason: "missing_bot_identity" };
@@ -459,7 +465,16 @@ export async function saveTelegramBotToken(
     await db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('telegram:bot-config', 0))`;
       await tx.systemConfig.deleteMany({
-        where: { key: { in: ["telegram_bot_token", "telegram_bot_id", "telegram_bot_username"] } },
+        where: {
+          key: {
+            in: [
+              "telegram_bot_token",
+              "telegram_bot_id",
+              "telegram_bot_username",
+              "telegram_server",
+            ],
+          },
+        },
       });
       await tx.notificationChallenge.updateMany({
         where: { channel: "telegram", usedAt: null },
@@ -495,7 +510,7 @@ export async function saveTelegramBotToken(
   return db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('telegram:bot-config', 0))`;
     const existingRows = await tx.systemConfig.findMany({
-      where: { key: { in: ["telegram_bot_id", "telegram_bot_username"] } },
+      where: { key: { in: ["telegram_bot_id", "telegram_bot_username", "apprise_api_url"] } },
     });
     const existingMap = Object.fromEntries(existingRows.map((r) => [r.key, r.value]));
     const existingBotId = existingMap.telegram_bot_id?.trim() || null;
@@ -520,7 +535,7 @@ export async function saveTelegramBotToken(
 
     const revokedConnections = await tx.notificationConnection.updateMany({
       where: mismatchWhere,
-      data: { revokedAt: now, generation: { increment: 1 } },
+      data: { status: "REVOKED", revokedAt: now, generation: { increment: 1 } },
     });
     const revokedBindings = await tx.notificationBinding.updateMany({
       where: mismatchWhere,
@@ -534,6 +549,15 @@ export async function saveTelegramBotToken(
       });
     }
 
+    const server = validateAppriseApiUrl(
+      existingMap.apprise_api_url?.trim() || process.env.APPRISE_API_URL || ""
+    );
+    const value = server.ok ? server.url : "";
+    await tx.systemConfig.upsert({
+      where: { key: "telegram_server" },
+      create: { key: "telegram_server", value },
+      update: { value },
+    });
     await tx.systemConfig.upsert({
       where: { key: "telegram_bot_token" },
       update: { value: encryptedToken },

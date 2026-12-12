@@ -44,7 +44,6 @@ type RSVP = {
   createdAt: string;
   answers: RSVPAnswer[];
   plusOneGuests: string[];
-  editToken: string;
   user?: { avatarUrl: string | null } | null;
   checkIn: { checkedInAt: string; checkedInBy: string | null } | null;
 };
@@ -56,7 +55,6 @@ type InvitedGuest = {
   channel: "EMAIL" | "SMS";
   sentAt: string;
   guestName?: string;
-  editToken?: string;
   plusOneCount?: number;
   checkIn?: { checkedInAt: string; checkedInBy: string | null } | null;
 };
@@ -992,7 +990,7 @@ export function GuestListFilter({
                           : translate("check")}
                     </Button>
                     <a
-                      href={`/e/${slug}/rsvp?token=${r.editToken}&return=guests`}
+                      href={`/e/${slug}/rsvp?organizerRsvp=${r.id}&return=guests`}
                       {...buttonProps(t, { variant: "secondary", size: "sm" })}
                     >
                       {translate("edit")}
@@ -1144,10 +1142,10 @@ export function GuestListFilter({
                         ? translate("sending")
                         : translate("resendInvite")}
                     </Button>
-                    {inv.editToken && (
+                    {inv.rsvpId && (
                       <>
                         <a
-                          href={`/e/${slug}/rsvp?token=${inv.editToken}&return=guests`}
+                          href={`/e/${slug}/rsvp?organizerRsvp=${inv.rsvpId}&return=guests`}
                           {...buttonProps(t, { variant: "secondary", size: "sm" })}
                         >
                           {translate("edit")}

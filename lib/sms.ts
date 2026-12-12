@@ -1,3 +1,6 @@
+import { gatewayConfig, sendGateway, smsProvider } from "./apprise/gateways";
+import { createTransportContext } from "./notifications/transport";
+import { normalizePhone } from "./phone";
 import { ProviderHttpError, deliveryErrorFields } from "./delivery-error";
 import { logger, safeErrorFields } from "@/lib/logger";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
@@ -81,10 +84,11 @@ async function resolveSmsConfig() {
     const sid = configMap.twilio_account_sid || process.env.TWILIO_ACCOUNT_SID || "";
     const token = await resolveTwilioAuthToken(configMap);
     const phone = configMap.twilio_phone_number || process.env.TWILIO_PHONE_NUMBER || "";
-    return { sid, token, phone };
+    return { sid, token, phone, apprise: smsProvider(configMap) === "apprise" };
   } catch (err) {
     logger.error("sms.config_failed", safeErrorFields(err));
     return {
+      apprise: false,
       sid: process.env.TWILIO_ACCOUNT_SID || "",
       token: process.env.TWILIO_AUTH_TOKEN || "",
       phone: process.env.TWILIO_PHONE_NUMBER || "",
@@ -92,8 +96,26 @@ async function resolveSmsConfig() {
   }
 }
 
-async function send(to: string, body: string) {
-  const { sid, token, phone } = await resolveSmsConfig();
+async function send(
+  to: string,
+  body: string,
+  category: "account" | "event" | "invitation" = "event",
+  saved?: Awaited<ReturnType<typeof resolveSmsConfig>>
+) {
+  const config = saved ?? (await resolveSmsConfig());
+  const { sid, token, phone } = config;
+  if (config.apprise) {
+    const result = await sendGateway({
+      channel: "sms",
+      to: normalizePhone(to),
+      body,
+      category,
+      context: createTransportContext(),
+      requireEnabled: category !== "account",
+    });
+    if (result.status !== "accepted") throw new Error("SMS submission not confirmed");
+    return;
+  }
   if (!sid || !token) {
     if (process.env.NODE_ENV !== "production") {
       console.log("[sms:dev]", { to, body });
@@ -171,7 +193,11 @@ async function renderConfirmationSms(opts: Parameters<typeof sendRsvpConfirmatio
 export async function sendMagicLinkSms(to: string, link: string, locale: Locale, code?: string) {
   if (!(await isChannelEnabled("sms"))) return;
   const t = await getTranslator(locale);
-  return send(to, code ? t("Sms.magicLink", { link, code }) : t("Sms.verificationLink", { link }));
+  return send(
+    to,
+    code ? t("Sms.magicLink", { link, code }) : t("Sms.verificationLink", { link }),
+    "account"
+  );
 }
 
 export async function sendEventInviteSms(
@@ -186,6 +212,18 @@ export async function sendEventInviteSms(
 ) {
   if (!(await isChannelEnabled("sms"))) return;
   const t = await getTranslator(opts.locale);
+  const config = await resolveSmsConfig();
+  if (config.apprise)
+    return send(
+      to,
+      t("Sms.appriseInvite", {
+        hostName: opts.hostName,
+        eventTitle: opts.eventTitle,
+        rsvpUrl: opts.rsvpBaseUrl,
+      }),
+      "invitation",
+      config
+    );
   const maybeClause = opts.maybeEnabled ? t("Sms.maybeClause") : "";
   return send(
     to,
@@ -194,7 +232,9 @@ export async function sendEventInviteSms(
       eventTitle: opts.eventTitle,
       maybeClause,
       rsvpUrl: `${opts.rsvpBaseUrl}&status=GOING`,
-    })
+    }),
+    "invitation",
+    config
   );
 }
 
@@ -229,7 +269,11 @@ export async function createSmsNotificationAdapter(): Promise<NotificationAdapte
   return {
     channel: "sms",
     kinds: getChannelDescriptor("sms").adapterKinds,
-    available: (await isChannelEnabled("sms")) && !!config.sid && !!config.token && !!config.phone,
+    available:
+      (await isChannelEnabled("sms")) &&
+      (config.apprise
+        ? !!(await gatewayConfig("sms", await getSystemConfigMap()))
+        : !!config.sid && !!config.token && !!config.phone),
     async deliver(message, targets, context) {
       return Promise.all(
         targets.map(async (target) => {
@@ -237,6 +281,16 @@ export async function createSmsNotificationAdapter(): Promise<NotificationAdapte
           if (!parsed.success || !parsed.data)
             return { status: "skipped" as const, reason: "invalid_destination" as const };
           const body = await renderNotificationSms(message, target.locale);
+          if (config.apprise)
+            return sendGateway({
+              channel: "sms",
+              to: normalizePhone(parsed.data),
+              body,
+              category: message.kind === "connection_verification" ? "verification" : "event",
+              context,
+              authorize: target.authorize,
+              requireEnabled: true,
+            });
           return context.run(async (signal) => {
             if (target.authorize && !(await target.authorize()))
               return { status: "skipped" as const, reason: "unavailable" as const };

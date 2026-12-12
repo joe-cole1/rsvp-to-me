@@ -69,6 +69,15 @@ function matchesWhere(row: Record<string, unknown>, where: Record<string, unknow
         cond as Record<string, unknown>
       );
     }
+    if (key === "contacts")
+      return [
+        ["email", row.guestEmail],
+        ["sms", row.guestPhone],
+      ].some(
+        ([channel, destination]) =>
+          destination &&
+          matchesWhere({ channel, destination }, (cond as { some: Record<string, unknown> }).some)
+      );
     const val = row[key];
     if (cond === null || typeof cond !== "object" || cond instanceof Date) {
       return val === cond;

@@ -53,6 +53,7 @@ beforeEach(() => {
   vi.mocked(db.rSVP.findUnique).mockResolvedValue({
     editToken: "token",
     eventId: "event",
+    contacts: [{ channel: "sms", destination: "+15551234567" }],
     guestPhone: "+15551234567",
     status: "INVITED",
     responded: false,

@@ -162,6 +162,8 @@ npm run db:generate >/dev/null
 
 step "Database migrations (rsvp_test)"
 npx prisma migrate deploy
+step "Prisma migration parity"
+bash scripts/check-migration-parity.sh
 
 step "Unit tests and coverage"
 npm run test:coverage

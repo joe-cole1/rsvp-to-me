@@ -668,6 +668,18 @@ SMS is optional. When enabled, it allows sign-in links and 6-digit codes via SMS
 
 An optional, digest-pinned `caronc/apprise` API sidecar can be enabled with Docker Compose profile `apprise` (`docker compose --profile apprise up -d`). The sidecar runs stateless (`APPRISE_STATEFUL_MODE=disabled`, `APPRISE_API_ONLY=yes`), disables HTTP redirects (`APPRISE_HTTP_REDIRECTS=no`), publishes no host ports in production Compose files, and is attached only to an isolated `notify` Docker network so notification URLs cannot reach `postgres`.
 
+### Email and SMS bootstrap
+
+Set `APPRISE_API_URL` and, when required, `APPRISE_API_AUTH` on the application. Database settings take precedence. Environment secrets apply only to the matching normalized environment server address.
+
+| Application variable | Database key        | Purpose                                                                                                                                                |
+| -------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `EMAIL_PROVIDER`     | `email_provider`    | Set to `apprise` to route email through the sidecar. Leave empty to preserve legacy provider detection.                                                |
+| `APPRISE_EMAIL_URL`  | `apprise_email_url` | Use `mailtos://USER:PASSWORD@smtp.example.org:587?mode=starttls` or port 465 with `mode=ssl`. Percent-encode credentials. Set the sender separately.   |
+| `APPRISE_SMS_URL`    | `apprise_sms_url`   | Use `twilio://SID:TOKEN@+15551234567` or `msgbird://KEY/+15551234567`. This selects Apprise unless the database has an explicit `sms_provider` choice. |
+
+Do not add recipients or custom query options. The app constructs one destination per request. Configure and test SMTP separately if you need fallback after a definitive Apprise rejection. A timeout or uncertain acknowledgement stops delivery to prevent duplicates. See [Notifications](notifications.md) for Signal, WhatsApp tests, Telegram, personal push permissions and moving a sidecar.
+
 ### APPRISE_API_URL
 
 - **Required**: No (optional; database setting takes precedence over environment)

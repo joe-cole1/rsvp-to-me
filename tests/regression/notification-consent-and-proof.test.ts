@@ -37,6 +37,7 @@ const rsvp = {
   id: "rsvp",
   eventId: "event",
   userId: null,
+  contacts: [{ channel: "email", destination: "guest@example.com" }],
   guestEmail: "guest@example.com",
   guestPhone: null,
   user: null,
@@ -99,7 +100,7 @@ describe("consent is not destination proof", () => {
     expect(m.connectionUnique).not.toHaveBeenCalled();
   });
   it("removing a verified address never blocks the channel", async () => {
-    m.connectionUnique.mockResolvedValue({ id: "connection", revokedAt: null });
+    m.connectionFind.mockResolvedValue({ id: "connection", revokedAt: null });
     await removeConnection({ kind: "profile" }, "email");
     expect(m.connectionUpdate).toHaveBeenCalled();
     expect(m.upsert).not.toHaveBeenCalled();

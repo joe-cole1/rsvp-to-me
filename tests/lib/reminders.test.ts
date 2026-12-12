@@ -36,6 +36,10 @@ vi.mock("@/lib/notifications/service", () => ({ deliver: mocks.deliver }));
 import { processReminders } from "@/lib/reminders";
 const guest = {
   id: "rsvp",
+  contacts: [
+    { channel: "email", destination: "guest@example.com" },
+    { channel: "sms", destination: "+15551234567" },
+  ],
   guestEmail: "guest@example.com",
   guestPhone: "+15551234567",
   userId: "user",

@@ -42,6 +42,7 @@ const invitation = {
 const rsvp = {
   editToken: "private",
   eventId: "event",
+  contacts: [{ channel: "sms", destination: "5551234567" }],
   guestPhone: "(555) 123-4567",
   status: "INVITED",
   responded: false,
@@ -71,7 +72,7 @@ describe("#848: signed SMS reply routing", () => {
     }
   );
   it.each([
-    { guestPhone: "+15559999999" },
+    { contacts: [{ destination: "+15559999999" }] },
     { eventId: "other" },
     { status: "GOING", responded: true },
   ])("rejects a stale or answered invitation: %j", async (override) => {

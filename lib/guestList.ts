@@ -1,7 +1,7 @@
 // Serialization for the guest-list page. The stripping here is security
 // critical: the client component visually hides host-only fields, but anything
 // serialized into the RSC payload is readable by every visitor who inspects the
-// page. So for non-hosts we omit editToken (guest impersonation), guestEmail /
+// page. Omit editToken for every viewer. For non-hosts also omit guestEmail /
 // guestPhone (contact-info leak), and questionnaire answers (private responses).
 
 import { GUEST_COUNT_CAP, type GuestStatusDisplay } from "@/lib/guestRsvpDisplay";
@@ -19,7 +19,7 @@ export type GuestListRsvpInput = {
   createdAt: Date;
   answers: { value: string; rsvpField: { label: string; fieldType?: string } }[];
   plusOneGuests: { name: string }[];
-  editToken: string;
+  editToken?: string;
   user: { avatarUrl: string | null } | null;
   checkIn?: { checkedInAt: Date; checkedInBy: string | null } | null;
 };
@@ -35,7 +35,6 @@ export type SerializedGuestRsvp = {
   createdAt: string;
   answers: { label: string; value: string; fieldType?: string }[];
   plusOneGuests: string[];
-  editToken: string;
   user: { avatarUrl: string | null } | null;
   checkIn: { checkedInAt: string; checkedInBy: string | null } | null;
 };
@@ -310,7 +309,6 @@ export function serializeGuestRsvp(r: GuestListRsvpInput, isHost: boolean): Seri
         }))
       : [],
     plusOneGuests: r.plusOneGuests.map((g) => g.name),
-    editToken: isHost ? r.editToken : "",
     user: r.user,
     checkIn:
       isHost && r.checkIn

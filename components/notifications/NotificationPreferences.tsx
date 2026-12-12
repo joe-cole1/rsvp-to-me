@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { Minus, Plus } from "lucide-react";
+import { PersonalPush } from "./PersonalPush";
 import { Section } from "@/components/event/settings-page/ui";
 import { Button, DISABLED_OPACITY, buttonProps } from "@/components/ui/Button";
 import { chipStyle } from "@/components/ui/Choice";
@@ -772,5 +773,32 @@ export function NotificationPreferences({
   } else {
     content = <EventEditor data={m.data} theme={theme} scope={scope} m={m} embedded={embedded} />;
   }
-  return <div>{content}</div>;
+  const push =
+    m.data?.push && m.data.hostAlertsEnabled !== false ? (
+      <>
+        <PersonalPush
+          theme={theme}
+          data={m.data.push}
+          scope={scope}
+          onSaved={(next) => m.replace("push", next, t("pushSaved"))}
+        />
+        <StatusLine theme={theme} status={m.status} section="push" />
+      </>
+    ) : null;
+  return (
+    <div>
+      {content}
+      {push &&
+        (embedded ? (
+          <>
+            <h3>{t("push")}</h3>
+            {push}
+          </>
+        ) : (
+          <Section title={t("push")} t={theme}>
+            {push}
+          </Section>
+        ))}
+    </div>
+  );
 }

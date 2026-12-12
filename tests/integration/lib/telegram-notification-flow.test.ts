@@ -256,8 +256,8 @@ describe("Telegram end-to-end notification flow (real Postgres + Apprise capture
       { challengeId: guestChallenge.challengeId, code: guestCode }
     );
 
-    const guestConnection = await db.notificationConnection.findUniqueOrThrow({
-      where: { userId_channel: { userId: guest.id, channel: "telegram" } },
+    const guestConnection = await db.notificationConnection.findFirstOrThrow({
+      where: { userId: guest.id, channel: "telegram" },
     });
     expect(guestConnection.botId).toBe("123456789");
     expect(guestConnection.generation).toBe(1);

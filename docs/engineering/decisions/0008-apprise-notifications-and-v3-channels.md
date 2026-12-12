@@ -140,3 +140,14 @@ The direct `v3.0.0` upgrade floor is **`v2.2.1`** (`v1.5.0 → v2.2.1 → v3.0.0
 
 - Channel capability, message-kind, payload-field, normalization, and masking rules live in one audited registry (`lib/notifications/channels.ts`) rather than drifting across adapters, UI forms, and docs.
 - Phase 1 (`#992`) wraps only the existing `email` and `sms` channels with no runtime behavior or schema change; Phases 2–7 (#993–#998) implement the Apprise sidecar, Telegram, `RsvpContact` cutover, service-qualified login, and legacy Worker/Twilio retirement under these boundaries.
+
+## Phase 4 implemented boundaries (#995)
+
+The earlier matrix describes the release target. The following restrictions apply to this phase.
+
+- The public form can prove Signal separately. Signal and Telegram require verified event destinations for recurring guest delivery. Neither is offered for first invitations or login. Phase 5 (#996) owns separate login enrollment and the **Try Another Way** link below email and SMS.
+- WhatsApp is limited to a localized administrator test. The gateway discards arbitrary caller content and rejects all other categories.
+- Apprise SMS uses Twilio or MessageBird with one E.164 recipient. Reply instructions belong only to direct Twilio. Apprise Email submits one address at a time, renders React Email HTML and makes linked URLs visible in the generated text alternative. Only a definitive rejection permits SMTP fallback after a fresh eligibility check.
+- Hosts use the six structured providers. Administrators can also enable single-target HTTPS Bark and self-hosted ntfy, including private origins. The server rejects extra recipients, query options and general-purpose custom URLs. Every endpoint starts unselected. Three pending and five active endpoints are allowed per account. Profile selection applies unless an event chooses CUSTOM, including an empty selection.
+- Role, membership, event state, privacy, current provider permission, server association, generation and selection are checked after queue admission. A removed endpoint's bindings must be revoked before its foreign keys can be cleared. The dashboard link is the only navigation target in personal alerts. Only published, password-free public or unlisted events include the title, status and counts.
+- Deploy both migrations in order and coordinate the application cutover. Keep legacy mirrors until #998. Validate PostgreSQL predicates and checks in addition to the Prisma migration diff. No direct provider retirement or upgrade readiness enforcement occurs here.

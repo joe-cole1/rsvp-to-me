@@ -1,6 +1,32 @@
 import type { Prisma } from "@/app/generated/prisma/client";
 import { normalizeDestination, type Channel } from "@/lib/notifications/channels";
 
+export type EventContact = { channel: string; destination: string };
+export function eventContact(row: { contacts?: EventContact[] }, channel: string) {
+  return row.contacts?.find((contact) => contact.channel === channel)?.destination ?? null;
+}
+export function projectEventContacts<T extends { contacts: EventContact[] }>(row: T) {
+  const { contacts, ...rest } = row;
+  return {
+    ...rest,
+    guestEmail: eventContact({ contacts }, "email"),
+    guestPhone: eventContact({ contacts }, "sms"),
+  };
+}
+
+export async function lockEventContacts(
+  tx: Pick<Prisma.TransactionClient, "$executeRaw">,
+  eventId: string,
+  contacts: EventContact[]
+) {
+  const keys = contacts.map(
+    ({ channel, destination }) =>
+      `invitation:${eventId}:${channel}:${normalizeDestination(channel, destination)}`
+  );
+  for (const key of [...new Set(keys)].sort())
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+}
+
 type RsvpContactClient = Pick<Prisma.TransactionClient, "rsvpContact">;
 
 export async function upsertRsvpContact(

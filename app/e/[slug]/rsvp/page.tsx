@@ -12,7 +12,12 @@ import { resolveEventEffect } from "@/lib/effect-catalog";
 
 type Props = {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ token?: string; status?: string; return?: string }>;
+  searchParams: Promise<{
+    organizerRsvp?: string;
+    token?: string;
+    status?: string;
+    return?: string;
+  }>;
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -32,7 +37,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function RsvpPage({ params, searchParams }: Props) {
   const translate = await getRequestTranslator();
   const { slug } = await params;
-  const { token, status, return: returnTo } = await searchParams;
+  const { organizerRsvp, token, status, return: returnTo } = await searchParams;
 
   const [sessionUser, channelConfig] = await Promise.all([getSessionUser(), getChannelConfig()]);
 
@@ -83,7 +88,7 @@ export default async function RsvpPage({ params, searchParams }: Props) {
   // Enforce the visibility/password gate before rendering the RSVP flow — a
   // valid token, host session, or unlock cookie is required for PRIVATE or
   // password-protected events. New guests reach public events normally.
-  const { decision } = await resolveEventAccess(event, slug, { token });
+  const { decision } = await resolveEventAccess(event, slug, { token, admin: !!organizerRsvp });
   if (decision !== "granted") redirect(`/e/${slug}`);
 
   const theme = resolveTheme(
@@ -115,11 +120,13 @@ export default async function RsvpPage({ params, searchParams }: Props) {
   };
 
   // Edit flow — token provided
-  if (token) {
+  if (organizerRsvp && (!isOrganizer || token)) notFound();
+  if (token || organizerRsvp) {
     const rsvp = await db.rSVP.findUnique({
-      where: { editToken: token },
+      where: organizerRsvp ? { id: organizerRsvp, eventId: event.id } : { editToken: token },
       include: {
         plusOneGuests: { orderBy: { order: "asc" } },
+        contacts: { select: { channel: true } },
         answers: true,
       },
     });
@@ -132,7 +139,7 @@ export default async function RsvpPage({ params, searchParams }: Props) {
         effect={effect}
         existingRsvp={{
           id: rsvp.id,
-          editToken: rsvp.editToken,
+          editToken: organizerRsvp ? "" : rsvp.editToken,
           guestName: rsvp.guestName,
           status: (rsvp.status === "INVITED" ? "GOING" : rsvp.status) as "GOING" | "MAYBE" | "NO",
           plusOneCount: rsvp.plusOneCount,
@@ -140,7 +147,7 @@ export default async function RsvpPage({ params, searchParams }: Props) {
           plusOneGuests: rsvp.plusOneGuests,
           answers: rsvp.answers.map((a) => ({ rsvpFieldId: a.rsvpFieldId, value: a.value })),
           // #754: pass only whether a contact exists, never the contact itself.
-          hasContact: !!(rsvp.guestEmail || rsvp.guestPhone),
+          hasContact: rsvp.contacts.length > 0,
           responded: rsvp.responded,
         }}
         initialStatus={initialStatus}
