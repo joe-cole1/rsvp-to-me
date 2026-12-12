@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 require("dotenv").config();
-const { execFileSync } = require("child_process");
+const { execFileSync, spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const { randomUUID } = require("node:crypto");
@@ -94,57 +94,98 @@ function runPreMigrationBackup(rawUrl, purpose = "schema") {
   }
 }
 
-function isP3009Error(output) {
-  // P3009: migrate found failed migrations in the target database
-  return output.includes("P3009") || output.includes("failed migrations in the target database");
+const STUCK_MARKERS = ["P3009", "failed migrations in the target database"];
+const OVERLAP = Math.max(...STUCK_MARKERS.map((marker) => marker.length)) - 1;
+
+function deployOnce() {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(PRISMA_CLI, ["migrate", "deploy"], { stdio: ["ignore", "pipe", "pipe"] });
+    } catch (error) {
+      // Some OS launch failures throw before there is a child to emit error/close.
+      resolve({ success: false, stuck: false, reason: error.code || "spawn failed" });
+      return;
+    }
+    let stuck = false;
+    let launchError;
+
+    function forward(source, destination) {
+      // Retain only enough bytes to match a split ASCII marker on this stream.
+      // Pipe the original bytes with backpressure, even after finding a match.
+      let tail = "";
+      source.on("data", (chunk) => {
+        if (stuck) return;
+        const text = tail + chunk.toString("latin1");
+        stuck = STUCK_MARKERS.some((marker) => text.includes(marker));
+        tail = text.slice(-OVERLAP);
+      });
+      source.pipe(destination, { end: false });
+    }
+
+    forward(child.stdout, process.stdout);
+    forward(child.stderr, process.stderr);
+    child.once("error", (error) => {
+      launchError = error.code || "spawn failed";
+    });
+    // Unlike exit, close waits for both output streams, including on launch failure.
+    child.once("close", (code, signal) => {
+      resolve({
+        success: !launchError && code === 0,
+        stuck,
+        reason: launchError || signal || code,
+      });
+    });
+  });
 }
 
 async function runMigrations() {
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-    try {
-      execFileSync(PRISMA_CLI, ["migrate", "deploy"], { stdio: "inherit" });
-      return; // success
-    } catch (err) {
-      const output =
-        (err.stdout?.toString() ?? "") + (err.stderr?.toString() ?? "") + (err.message ?? "");
-
-      if (isP3009Error(output)) {
-        console.error("[migrate-db] A previous migration is stuck (P3009).");
-        console.error("[migrate-db] Resolve it by running:");
-        console.error("[migrate-db]   prisma migrate resolve --rolled-back <migration_name>");
-        console.error("[migrate-db] (In a source checkout, prefix it with npx.)");
-        console.error("[migrate-db] Then restart the container.");
-        process.exit(1);
-      }
-
-      if (attempt < MAX_RETRIES) {
-        const delay = RETRY_DELAYS_MS[attempt - 1] ?? 5000;
-        console.warn(
-          "[migrate-db] Migration attempt %d/%d failed — retrying in %dms...",
-          attempt,
-          MAX_RETRIES,
-          delay
-        );
-        await sleep(delay);
-      } else {
-        console.error("[migrate-db] All %d migration attempts failed.", MAX_RETRIES);
-        console.error("[migrate-db] Last error:", err.message ?? err);
-        process.exit(1);
-      }
+    const { success, stuck, reason } = await deployOnce();
+    if (success) return true;
+    if (stuck) {
+      console.error(
+        "[migrate-db] A previous migration failed (P3009). Preserve backups and inspect partial changes."
+      );
+      console.error(
+        "[migrate-db] See docs/admin/upgrading.md#if-a-migration-fails for recovery steps."
+      );
+      console.error("[migrate-db] Only after confirming all changes were rolled back, run:");
+      console.error("[migrate-db]   prisma migrate resolve --rolled-back <migration_name>");
+      console.error("[migrate-db] (In a source checkout, prefix it with npx.)");
+      return false;
     }
+    if (attempt === MAX_RETRIES) {
+      console.error(
+        "[migrate-db] All %d migration attempts failed. Last result: %s",
+        MAX_RETRIES,
+        reason
+      );
+      return false;
+    }
+    const delay = RETRY_DELAYS_MS[attempt - 1];
+    console.warn(
+      "[migrate-db] Migration attempt %d/%d failed — retrying in %dms...",
+      attempt,
+      MAX_RETRIES,
+      delay
+    );
+    await sleep(delay);
   }
 }
 
 async function main() {
   const rawUrl = process.env.DATABASE_URL || "";
-  const displayUrl = rawUrl ? rawUrl.split("@")[1] || rawUrl : "not set";
-  console.log("[migrate-db] Active DATABASE_URL: %s", displayUrl);
+  console.log("[migrate-db] DATABASE_URL: %s", rawUrl ? "set" : "unset");
 
   runPreMigrationBackup(rawUrl);
 
   console.log("[migrate-db] Deploying database migrations...");
-  await runMigrations();
-  console.log("[migrate-db] Database migrations deployed successfully.");
+  if (await runMigrations()) {
+    console.log("[migrate-db] Database migrations deployed successfully.");
+  } else {
+    process.exitCode = 1;
+  }
 }
 
 module.exports = { runPreMigrationBackup };

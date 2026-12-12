@@ -1225,6 +1225,24 @@ If a migration fails on startup:
 4. **Do not repeatedly restart the container.** If a migration failed halfway through, continuous restarts may corrupt the database structure.
 5. Preserve the logs and backups, review [Rolling Back](#rolling-back), and open an issue on the project's GitHub before attempting database recovery.
 
+**If Prisma reports `P3009`**, startup stops without retrying that attempt.
+An earlier migration failed. Preserve the pre-migration snapshot, inspect the
+original failure and compare the database with the failed migration's SQL.
+Some migrations can leave partial changes. Marking a migration rolled back
+does **not** undo those changes.
+
+- If all changes from the failed migration were rolled back or safely reverted,
+  fix the underlying cause before retrying. Mark the migration rolled back with
+  `prisma migrate resolve --rolled-back <migration_name>` in the app image or
+  `npx prisma migrate resolve --rolled-back <migration_name>` in a source checkout.
+- If you verified that all statements completed, follow the migration-specific
+  recovery instructions for marking it applied. If the state is uncertain,
+  keep writes stopped and seek help or restore a verified pre-migration backup.
+
+Restart only after reconciling the database and migration history. The startup
+script logs whether `DATABASE_URL` is set and forwards Prisma's live output.
+Keep logs private and redact connection details before sharing diagnostics.
+
 ---
 
 ## Verifying the Upgrade
