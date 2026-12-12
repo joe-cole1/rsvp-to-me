@@ -10,7 +10,7 @@ import { AppShell } from "@/components/ui/AppShell";
 import { APP_SHELL, APP_SHELL_THEME as T } from "@/lib/theme";
 import { AppCard } from "@/components/ui/AppPrimitives";
 import { Button } from "@/components/ui/Button";
-import { Field, Input } from "@/components/ui/Field";
+import { Check, Field, Input, Select } from "@/components/ui/Field";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 
@@ -185,7 +185,8 @@ export default function SignInForm({
                   <legend>{other ? l("source") : l("sendBy")}</legend>
                   {(["sms", "signal"] as const).map((key) => (
                     <label key={key}>
-                      <input
+                      <Check
+                        theme={T}
                         type="radio"
                         name="phone"
                         checked={phone === key}
@@ -203,9 +204,9 @@ export default function SignInForm({
               )}
               {other && (
                 <>
-                  <label>
-                    {l("sendBy")}{" "}
-                    <select
+                  <Field theme={T} label={l("sendBy")}>
+                    <Select
+                      theme={T}
                       value={route}
                       onChange={(e) => setRoute(e.target.value as LoginService)}
                     >
@@ -214,8 +215,8 @@ export default function SignInForm({
                           {l(key)}
                         </option>
                       ))}
-                    </select>
-                  </label>
+                    </Select>
+                  </Field>
                   {enabled.includes("telegram") && (
                     <Button
                       theme={T}

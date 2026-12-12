@@ -121,7 +121,7 @@ export function GatewaySettings({
               config[key] &&
               !(await confirm({
                 title: t("gateway") + " · " + channel + "?",
-                message: login("impact", { count: await impact(channel) }),
+                message: login("impact", { count: await impact(channel, "gateway") }),
                 confirmLabel: url ? common("save") : common("remove"),
               }))
             )

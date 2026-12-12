@@ -2,6 +2,9 @@
 
 ## #996 · Service-qualified sign-in
 
+- `issue-1019-auth-controls.test.tsx` checks labels, theme focus styling and selection behavior on the sign-in, registration and contact forms in all four locales.
+- `issue-1019-gateway.integration.ts` exercises selected and unused Apprise gateways, including provider changes after preview, lockout protection and pending proofs.
+
 - `issue-996-migration.integration.ts` exercises the read-only collision check and migration in a disposable schema.
 
 - `issue-996-login.integration.ts` runs through `tests/integration/auth/phase-five.test.ts`. It covers scanner prefetch, single consumption, notification isolation, long-window caps, session-bound recovery, alternate-only accounts, deletion, personal endpoint removal and generations, source-channel pauses, and protected RSVP claims with an ambiguity recheck. The first-run browser test also checks localized client guidance.

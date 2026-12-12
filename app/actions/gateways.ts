@@ -2,6 +2,7 @@
 import {
   appriseRoutes,
   disable,
+  lockLoginConfig,
   setLoginConfig,
   lockoutCount,
   personalServices,
@@ -9,7 +10,7 @@ import {
 import { z } from "zod";
 import { assertAdmin } from "@/lib/auth-guards";
 import { db } from "@/lib/db";
-import { getFreshSystemConfigMap } from "@/lib/config";
+import { config } from "@/lib/login-methods";
 import { resolveAppriseConfig } from "@/lib/apprise/config";
 import { gatewayKey, gateways, sealGateway, sendGateway } from "@/lib/apprise/gateways";
 import { providers } from "@/lib/apprise/personal-providers";
@@ -54,33 +55,35 @@ export async function configureGateway(raw: unknown) {
         : op.type === "sms"
           ? "sms_provider"
           : "push_" + op.provider;
-    let value;
     if (op.type === "save") {
-      const api = await resolveAppriseConfig(await getFreshSystemConfigMap());
-      if (!op.url) {
-        await db.$transaction(async (tx) => {
-          if (op.channel !== "whatsapp") await disable(tx, [op.channel]);
+      return await db.$transaction(async (tx) => {
+        await lockLoginConfig(tx);
+        if (!op.url) {
+          await disable(tx, await appriseRoutes(tx, op.channel));
           await tx.systemConfig.deleteMany({ where: { key } });
-        });
+          return true;
+        }
+        const api = await resolveAppriseConfig(await config(tx));
+        if (api.status !== "configured") return false;
+        const value = sealGateway(op.channel, op.url, api.url);
+        await tx.systemConfig.upsert({ where: { key }, create: { key, value }, update: { value } });
         return true;
-      }
-      if (api.status !== "configured") return false;
-      value = sealGateway(op.channel, op.url, api.url);
-    } else value = op.type === "sms" ? op.value : String(op.enabled);
-    if (op.type === "allow")
-      return setLoginConfig(key, value, [
-        op.provider === "telegram" ? "personal_telegram" : op.provider,
-      ]);
-    await db.systemConfig.upsert({ where: { key }, create: { key, value }, update: { value } });
-    return true;
+      });
+    }
+    if (op.type === "sms") return await setLoginConfig(key, op.value, ["sms"]);
+    return await setLoginConfig(key, String(op.enabled), [
+      op.provider === "telegram" ? "personal_telegram" : op.provider,
+    ]);
   } catch (error) {
     logger.warn("apprise.gateway_failed", safeErrorFields(error));
     return false;
   }
 }
 
-export async function impact(service: string) {
+export async function impact(service: string, scope?: "gateway") {
   await assertAdmin();
+  if (scope === "gateway")
+    return lockoutCount(await appriseRoutes(db, z.enum(gateways).parse(service)));
   return lockoutCount(
     service === "personal"
       ? personalServices

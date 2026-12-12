@@ -394,9 +394,16 @@ export async function getSystemConfig() {
 export async function updateSystemConfig(key: string, value: string) {
   await assertAdmin();
 
-  if (["signal_enabled", "telegram_enabled", "sms_enabled"].includes(key)) {
+  if (
+    key === "email_provider" ||
+    ["signal_enabled", "telegram_enabled", "sms_enabled"].includes(key)
+  ) {
     const { setLoginConfig } = await import("@/lib/login-controls");
-    if (value !== "true" && value !== "false") throw new Error("Invalid setting");
+    const allowed =
+      key === "email_provider"
+        ? ["console", "smtp", "cloudflare", "cloudflare_api", "apprise"]
+        : ["true", "false"];
+    if (!allowed.includes(value)) throw new Error("Invalid setting");
     await setLoginConfig(key, value, [key.split("_")[0]]);
     revalidatePath("/admin");
     return { success: true };
