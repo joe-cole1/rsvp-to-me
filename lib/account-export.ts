@@ -15,7 +15,7 @@ import { db } from "./db";
  * so they can't be included.
  */
 export const ACCOUNT_EXPORT_FORMAT = "rsvp-to-me.account-export";
-export const ACCOUNT_EXPORT_VERSION = 1;
+export const ACCOUNT_EXPORT_VERSION = 2;
 
 const EVENT_REF = { select: { title: true, slug: true, startAt: true } } as const;
 const FIELD_LABEL = { select: { label: true } } as const;
@@ -25,7 +25,7 @@ const BINDING = {
 
 export async function buildAccountExport(userId: string) {
   const account = await db.user.findUnique({
-    where: { id: userId },
+    where: { id: userId, deletedAt: null },
     select: {
       id: true,
       name: true,
@@ -173,6 +173,16 @@ export async function buildAccountExport(userId: string) {
     version: ACCOUNT_EXPORT_VERSION,
     exportedAt: new Date().toISOString(),
     account,
+    signInMethods: await db.signInMethod.findMany({
+      where: { userId },
+      select: {
+        kind: true,
+        service: true,
+        verifiedAt: true,
+        revokedAt: true,
+        delivery: { select: { destination: true } },
+      },
+    }),
     notifications: {
       settings: notificationSettings.map(({ event, rsvp, categories, bindings, ...settings }) => ({
         scope: rsvp ? { rsvpFor: rsvp.event } : event ? { event } : "account",

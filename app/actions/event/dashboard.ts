@@ -1,4 +1,27 @@
 "use server";
+import { claimable, verifiedContacts } from "@/lib/login-claims";
+import { lockAccount } from "@/lib/login-methods";
+import { revalidatePath } from "next/cache";
+
+export async function claimInvite(id: string) {
+  const session = await getSession();
+  if (!session?.sessionId) return;
+  await db.$transaction(async (tx) => {
+    await lockAccount(tx, session.userId);
+    if (
+      !(await tx.session.findFirst({
+        where: { id: session.sessionId, userId: session.userId, expiresAt: { gt: new Date() } },
+      }))
+    )
+      return;
+    await claimable(tx, session.userId, await verifiedContacts(tx, session.userId), true, id);
+  });
+  revalidatePath("/dashboard");
+}
+export async function availableClaims() {
+  const session = await getSession();
+  return session ? claimable(db, session.userId, await verifiedContacts(db, session.userId)) : [];
+}
 
 import { db } from "@/lib/db";
 import { projectActivityForViewer } from "@/lib/guestList";
@@ -112,32 +135,9 @@ export async function getDashboardInvites(): Promise<DashboardInvite[]> {
   const session = await getSession();
   if (!session) return [];
 
-  // Find user email/phone for matching
-  const user = await db.user.findUnique({
-    where: { id: session.userId },
-    select: { email: true, phone: true },
-  });
-  if (!user) return [];
-
-  const userEmails = user.email ? [user.email.toLowerCase().trim()] : [];
-  const userPhone = user.phone ? user.phone.trim().replace(/[\s\-().]/g, "") : null;
-
   const rsvps = await db.rSVP.findMany({
     where: {
-      OR: [
-        { userId: session.userId },
-        ...(userEmails.length > 0
-          ? [
-              {
-                userId: null,
-                contacts: { some: { channel: "email", destination: { in: userEmails } } },
-              },
-            ]
-          : []),
-        ...(userPhone
-          ? [{ userId: null, contacts: { some: { channel: "sms", destination: userPhone } } }]
-          : []),
-      ],
+      userId: session.userId,
       // Exclude events they host themselves or events that have RSVPs disabled
       event: {
         hostId: { not: session.userId },

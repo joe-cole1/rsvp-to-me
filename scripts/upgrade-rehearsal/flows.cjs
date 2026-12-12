@@ -21,11 +21,12 @@ async function requestSignIn(client, identifier) {
     { path: "/auth/sign-in" }
   );
   assert.equal(sent?.success, true, `sign-in request failed: ${JSON.stringify(sent)}`);
-  return waitForMessage(
+  const message = await waitForMessage(
     kind,
     (message) => (kind === "sms" ? message.to === identifier : message.to.includes(identifier)),
     { since }
   );
+  return { ...message, flowId: sent.flowId };
 }
 
 async function assertSignedIn(client) {
@@ -38,7 +39,15 @@ async function assertSignedIn(client) {
 async function signInByLink(identifier, label = identifier) {
   const client = createClient(APP_URL, label);
   const message = await requestSignIn(client, identifier);
-  const verified = await client.get(extractLink(message.text, "/auth/verify"));
+  const url = extractLink(message.text, "/auth/verify");
+  const verified = await client.get(url);
+  if (message.flowId) {
+    const confirmation = await client.request(url, {
+      method: "POST",
+      headers: { origin: APP_URL },
+    });
+    assert.equal(confirmation.status, 303, "expected confirmed login");
+  }
   assert.ok(!verified.url.includes("error="), `verification failed: ${verified.url}`);
   await assertSignedIn(client);
   return { client, message };
@@ -52,7 +61,7 @@ async function signInByCode(identifier, label = identifier) {
   assert.ok(code, "sign-in message contains no six-digit code");
   const verified = await client.action(
     "app/actions/auth.ts#verifySignInCodeAction",
-    [identifier, code],
+    message.flowId ? [identifier, code, message.flowId] : [identifier, code],
     { path: "/auth/sign-in" }
   );
   assert.equal(verified?.success, true, `code rejected: ${JSON.stringify(verified)}`);

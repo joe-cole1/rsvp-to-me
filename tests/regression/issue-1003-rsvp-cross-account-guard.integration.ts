@@ -2,7 +2,7 @@
 // covering both reachable cross-account RSVP takeover / editToken-exposure
 // paths:
 //   1. Recycled contact via EMAIL_CHANGE or PHONE_CHANGE: Account A owns an RSVP
-//      with guestEmail/guestPhone, changes its email/phone via verifyChangeToken(),
+//      with guestEmail/guestPhone, changes its email/phone via session-bound proof,
 //      and Account B signs in with the freed contact via createLoginChallenge() +
 //      verifyMagicToken(). Account B must neither reassign Account A's RSVP nor
 //      receive its editToken in getDashboardInvites() nor bypass PRIVATE event
@@ -24,7 +24,7 @@ import { AddRsvpSchema } from "@/lib/schemas";
 import { rsvpContacts } from "@/lib/rsvp-contact-proof";
 
 const m = vi.hoisted(() => ({
-  session: null as { userId: string; email: string; role: string } | null,
+  session: null as { userId: string; email: string; role: string; sessionId?: string } | null,
   createSession: vi.fn(),
 }));
 
@@ -34,7 +34,8 @@ vi.mock("next/headers", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/session", () => ({
   getSession: async () => m.session,
-  createSession: m.createSession,
+  SESSION_TTL: 604800,
+  writeSessionCookie: m.createSession,
 }));
 vi.mock("@/lib/notifications/service", () => ({
   notifyRsvp: vi.fn().mockResolvedValue(undefined),
@@ -45,7 +46,10 @@ vi.mock("@/lib/activity", () => ({
   iconLabel: vi.fn().mockReturnValue(""),
 }));
 
-import { createLoginChallenge, verifyChangeToken, verifyMagicToken } from "@/lib/auth";
+import { changeMethod } from "@/app/actions/login-methods";
+const delivery = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/login-delivery", () => ({ enqueueProof: delivery, enqueue: vi.fn() }));
+import { createLoginChallenge, verifyMagicToken } from "@/lib/auth";
 import { getDashboardInvites } from "@/app/actions/event/dashboard";
 import { resolveEventAccess } from "@/lib/eventAccess";
 import { createGuestRsvp } from "@/lib/rsvp-service";
@@ -128,22 +132,29 @@ describe("#1003 cross-account RSVP ownership & dashboard guard (PostgreSQL)", ()
     });
 
     // Account A completes an EMAIL_CHANGE to alice-new@example.test, freeing alice-old@example.test.
-    const rawChangeToken = randomUUID();
-    await db.magicToken.create({
+    const method = await db.signInMethod.findFirstOrThrow({
+      where: { userId: userA.id, service: "email" },
+    });
+    await db.signInMethod.update({ where: { id: method.id }, data: { verifiedAt: new Date() } });
+    const session = await db.session.create({
       data: {
+        methodId: method.id,
         userId: userA.id,
-        type: "EMAIL_CHANGE",
-        metadata: "alice-new@example.test",
-        token: hashToken(rawChangeToken),
-        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        token: randomUUID(),
+        expiresAt: daysFromNow(1),
       },
     });
-    const changeResult = await verifyChangeToken(rawChangeToken);
-    expect(changeResult).toEqual({
-      success: true,
-      type: "EMAIL",
-      newValue: "alice-new@example.test",
-    });
+    m.session = {
+      userId: userA.id,
+      sessionId: session.id,
+      email: userA.email ?? "",
+      role: userA.role,
+    };
+    const change = await changeMethod({ service: method.service, value: "alice-new@example.test" });
+    expect(change.state).toBe("code");
+    expect(
+      await changeMethod({ flow: change.flow, code: delivery.mock.calls.at(-1)![0].code })
+    ).toEqual({ state: "done" });
 
     // Account B registers / signs in with the freed address alice-old@example.test.
     const userB = await db.user.create({
@@ -214,22 +225,29 @@ describe("#1003 cross-account RSVP ownership & dashboard guard (PostgreSQL)", ()
     });
 
     // Account A completes PHONE_CHANGE to +15550002222, freeing +15550001111.
-    const rawChangeToken = randomUUID();
-    await db.magicToken.create({
+    const method = await db.signInMethod.findFirstOrThrow({
+      where: { userId: userA.id, service: "sms" },
+    });
+    await db.signInMethod.update({ where: { id: method.id }, data: { verifiedAt: new Date() } });
+    const session = await db.session.create({
       data: {
+        methodId: method.id,
         userId: userA.id,
-        type: "PHONE_CHANGE",
-        metadata: "+15550002222",
-        token: hashToken(rawChangeToken),
-        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+        token: randomUUID(),
+        expiresAt: daysFromNow(1),
       },
     });
-    const changeResult = await verifyChangeToken(rawChangeToken);
-    expect(changeResult).toEqual({
-      success: true,
-      type: "PHONE",
-      newValue: "+15550002222",
-    });
+    m.session = {
+      userId: userA.id,
+      sessionId: session.id,
+      email: userA.email ?? "",
+      role: userA.role,
+    };
+    const change = await changeMethod({ service: method.service, value: "+15550002222" });
+    expect(change.state).toBe("code");
+    expect(
+      await changeMethod({ flow: change.flow, code: delivery.mock.calls.at(-1)![0].code })
+    ).toEqual({ state: "done" });
 
     // Account B holds the recycled phone number and signs in with formatted input.
     const userB = await db.user.create({

@@ -151,7 +151,6 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { linkRsvpsToUser } from "@/lib/auth";
 import { getDashboardInvites } from "@/app/actions/event/dashboard";
 
 function makeEvent(id: string, slug: string): EventRow {
@@ -239,30 +238,12 @@ describe("#1003 cross-account RSVP ownership and dashboard guard", () => {
 
     const invites = await getDashboardInvites();
 
-    expect(invites.map((i) => i.id)).toEqual(["evt-unowned-email", "evt-unowned-phone"]);
-    expect(invites.map((i) => i.userRsvpEditToken)).toEqual([
-      "unowned-token-email",
-      "unowned-token-phone",
-    ]);
+    expect(invites).toEqual([]);
     expect(invites.some((i) => i.userRsvpEditToken.startsWith("secret-edit-token-a"))).toBe(false);
   });
 
-  it("never reassigns Account A's owned RSVPs when Account B signs in, while linking unowned matches", async () => {
-    await linkRsvpsToUser("user-b");
-
-    expect(store.rsvps.find((r) => r.id === "rsvp-a-email")?.userId).toBe("user-a");
-    expect(store.rsvps.find((r) => r.id === "rsvp-a-phone")?.userId).toBe("user-a");
-    expect(store.rsvps.find((r) => r.id === "rsvp-unowned-email")?.userId).toBe("user-b");
-    expect(store.rsvps.find((r) => r.id === "rsvp-unowned-phone")?.userId).toBe("user-b");
-
-    store.session = { userId: "user-b", email: "shared@example.test", role: "GUEST" };
-    const invitesB = await getDashboardInvites();
-    expect(invitesB.map((i) => i.id)).toEqual(["evt-unowned-email", "evt-unowned-phone"]);
-  });
-
+  // Assignment is exercised against PostgreSQL in the paired integration suite.
   it("retains Account A's dashboard access to its own RSVPs after changing email and phone", async () => {
-    await linkRsvpsToUser("user-b");
-
     store.session = { userId: "user-a", email: "alice-new@example.test", role: "GUEST" };
     const invitesA = await getDashboardInvites();
 
