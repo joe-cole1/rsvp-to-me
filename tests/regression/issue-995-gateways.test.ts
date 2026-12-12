@@ -2,6 +2,8 @@
 import "@/tests/helpers/english-request-locale";
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
 import { randomBytes } from "node:crypto";
+import { changePush } from "@/lib/notifications/push";
+import type { ProviderKey } from "@/lib/apprise/personal-providers";
 import { createEmailNotificationAdapter } from "@/lib/email";
 import {
   gatewayConfig,
@@ -20,10 +22,13 @@ import de from "@/messages/de-DE.json";
 import es from "@/messages/es-ES.json";
 import nl from "@/messages/nl-NL.json";
 const m = vi.hoisted(() => ({
+  limit: vi.fn(),
   config: {} as Record<string, string>,
   fetch: vi.fn(),
   smtp: vi.fn(),
 }));
+vi.mock("@/lib/clientIp", () => ({ isTrustedIpConfigured: () => false }));
+vi.mock("@/lib/rateLimit", () => ({ rateLimit: m.limit }));
 vi.mock("@/lib/config", () => ({
   getSystemConfigMap: async () => m.config,
   getFreshSystemConfigMap: async () => m.config,
@@ -66,7 +71,7 @@ afterEach(() => {
 it("binds encrypted values and environment bootstrap to the selected server and channel", async () => {
   expect((await gatewayConfig("email", {}))?.raw === base).toBe(true);
   expect((await gatewayConfig("sms", {}))?.raw.startsWith("msgbird:")).toBe(true);
-  const override = base.replace("sender", "custom");
+  const override = "mailtos://custom:pass@smtp.example.org:587?mode=starttls";
   const stored = sealGateway("email", override, server);
   expect(stored.startsWith("v2:")).toBe(true);
   expect((await gatewayConfig("email", { apprise_email_url: stored }))?.raw === override).toBe(
@@ -93,7 +98,9 @@ it("refuses extra targets, malformed credentials and unsafe URLs", () => {
     expect(validateGateway("signal", "signals://signal.example/+15551234567" + suffix)).toBe(false);
   expect(validateGateway("signal", "signal://outside.example/+15551234567")).toBe(false);
   expect(validateGateway("email", base + "&cc=other@example.org")).toBe(false);
-  expect(validateGateway("email", base.replace("pass", "%ff"))).toBe(false);
+  expect(validateGateway("email", "mailtos://sender:%ff@smtp.example.org:587?mode=starttls")).toBe(
+    false
+  );
   expect(() =>
     gatewayRequest("email", base, "guest@example.org,other@example.org", "", {
       subject: "Test",
@@ -211,4 +218,28 @@ it("masks nested gateway and provider fields", () => {
         "sensitive-value"
       )
     ).toBe(false);
+});
+// #995 CodeQL 13: the full provider URL made the recipient budget depend on rotating secrets.
+it("keeps a private recipient budget across credential changes, independent of the owner", async () => {
+  m.limit.mockImplementation(async (key: string) => ({ success: !key.startsWith("push:target:") }));
+  async function key(provider: ProviderKey, fields: Record<string, string>, owner = "host") {
+    m.limit.mockClear();
+    await expect(
+      changePush(owner, { action: "begin", provider, fields, label: "Phone" }, "en-US")
+    ).rejects.toThrow("rateLimited");
+    expect(m.limit).toHaveBeenCalledTimes(2);
+    const [target, count, seconds] = m.limit.mock.calls[1];
+    expect([count, seconds]).toEqual([5, 3600]);
+    expect(/^push:target:[a-f0-9]{64}$/.test(target)).toBe(true);
+    return target;
+  }
+  const push = { userKey: "u".repeat(30), device: "phone", apiToken: "a".repeat(30) };
+  const first = await key("pushover", push);
+  expect(await key("pushover", { ...push, apiToken: "b".repeat(30) }, "other")).toBe(first);
+  expect(await key("pushover", { ...push, device: "tablet" })).not.toBe(first);
+  const topic = await key("ntfy", { topic: "private-topic" });
+  expect(await key("ntfys", { url: "ntfys://tk_abcdefgh@NTFY.SH:443/private-topic" })).toBe(topic);
+  expect(await key("ntfys", { url: "ntfys://other.example/private-topic" })).not.toBe(topic);
+  const bark = await key("barks", { url: "barks://local.example/device-a" });
+  expect(await key("barks", { url: "barks://local.example/device-b" })).not.toBe(bark);
 });

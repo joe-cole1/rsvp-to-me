@@ -1,9 +1,9 @@
 import "server-only";
-import { randomInt, timingSafeEqual } from "node:crypto";
+import { createHmac, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { db } from "@/lib/db";
-import { decryptConfigStrict, encryptConfig } from "@/lib/crypto";
+import { decryptConfigStrict, encryptConfig, getConfigEncryptionSecret } from "@/lib/crypto";
 import { getFreshSystemConfigMap } from "@/lib/config";
 import { getTranslator } from "@/i18n/server";
 import { resolveLocale, type Locale } from "@/i18n/config";
@@ -26,8 +26,6 @@ import { createTransportContext, unconfirmed } from "./transport";
 import type { AttemptOutcome, HostAlertMessage, TransportContext } from "./types";
 import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
-import { createHmac } from "node:crypto";
-import { getConfigEncryptionSecret } from "@/lib/crypto";
 
 type Tx = Prisma.TransactionClient;
 const active = {
@@ -188,10 +186,38 @@ type Input = z.infer<typeof pushInput>;
 async function currentMap(tx: Tx) {
   return Object.fromEntries((await tx.systemConfig.findMany()).map((r) => [r.key, r.value]));
 }
+// Only called after personalUrl has validated the provider's fields. Credentials
+// can rotate independently of the recipient and must not reset the target budget.
+function recipientParts(provider: ProviderKey, fields: Record<string, string>): string[] {
+  switch (provider) {
+    case "discord":
+      return [provider, fields.webhookId];
+    case "pushover":
+      return [provider, fields.userKey, fields.device];
+    case "pushbullet":
+      return [provider, fields.deviceId];
+    case "slack":
+      return [provider, fields.tokenA, fields.tokenB];
+    case "telegram":
+      return [provider, fields.chatId];
+    case "ntfy":
+      return ["ntfys", "ntfy.sh", fields.topic];
+    case "ntfys":
+    case "barks": {
+      const endpoint = new URL("https://" + fields.url.slice(fields.url.indexOf("://") + 3));
+      return [provider, endpoint.host, endpoint.pathname.slice(1)];
+    }
+  }
+}
+function deriveTargetKey(recipient: string, salt: Buffer) {
+  return new Promise<Buffer>((resolve, reject) => {
+    scrypt(recipient, salt, 32, (error, key) => (error ? reject(error) : resolve(key)));
+  });
+}
 async function begin(userId: string, input: Extract<Input, { action: "begin" }>, locale: Locale) {
   const urls = personalUrl(input.provider, input.fields);
   const kind = isCustom(input.provider) ? "admin_custom" : "reviewed_provider";
-  const keys = ["owner:" + userId, "target:" + urls];
+  const keys = ["owner:" + userId];
   if (isTrustedIpConfigured()) keys.push("ip:" + (await getClientIp()));
   for (const key of keys) {
     const digest = createHmac("sha256", getConfigEncryptionSecret())
@@ -199,6 +225,15 @@ async function begin(userId: string, input: Extract<Input, { action: "begin" }>,
       .digest("hex");
     if (!(await rateLimit("push:" + digest, 5, 3600)).success) throw new Error("rateLimited");
   }
+  // Some recipient IDs are themselves sensitive (for example a Bark device key).
+  // Derive a stable, installation-specific key only after cheap owner/IP checks.
+  const salt = createHmac("sha256", getConfigEncryptionSecret()).update("push:target:v2").digest();
+  const target = await deriveTargetKey(
+    JSON.stringify(recipientParts(input.provider, input.fields)),
+    salt
+  );
+  if (!(await rateLimit("push:target:" + target.toString("hex"), 5, 3600)).success)
+    throw new Error("rateLimited");
   const code = randomInt(10000000, 100000000).toString();
   const id = await db.$transaction(async (tx) => {
     await lockPush(tx, userId);

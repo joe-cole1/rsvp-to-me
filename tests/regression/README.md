@@ -694,6 +694,6 @@ conditional recovery guidance, transient retries, and database URL privacy.
 
 ## #995 expanded Apprise delivery
 
-- `issue-995-gateways.test.ts` covers route injection, server binding, environment precedence, real React mail rendering, rejection-only fallback, WhatsApp content, masking and proof isolation.
+- `issue-995-gateways.test.ts` covers route injection, server binding, environment precedence, real React mail rendering, rejection-only fallback, WhatsApp content, masking, proof isolation and private per-recipient limits across credential rotation.
 - `issue-995-push.integration.ts` runs through `tests/integration/lib/phase-four.test.ts` against PostgreSQL. It exercises the SQL-only constraints, concurrent limits, revocation order, encrypted storage, export, mixed outcomes, event privacy and queued authorization changes.
 - `issue-792-invitation-proof.integration.ts` separates SMS and Signal receipts. `rsvp-contact-migration.test.ts` checks drift refusal. `apprise-sidecar.test.ts` captures final request and MIME envelopes inside the pinned image. The #789, #849 and SEC-34 regressions cover audience-only sending, quota and guest capability isolation.
