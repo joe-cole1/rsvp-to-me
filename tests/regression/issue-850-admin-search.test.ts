@@ -35,7 +35,7 @@ describe("#850 admin bounds", () => {
                 { phone: { contains: "MiXeD" } },
               ],
             },
-            { deletionScheduledAt: null, OR: [{ email: { not: null } }, { phone: { not: null } }] },
+            { deletionScheduledAt: null, deletedAt: null },
           ],
         }),
       })
@@ -44,7 +44,7 @@ describe("#850 admin bounds", () => {
   it.each(["PENDING_DELETE", "DELETED"] as const)("filters %s on the server", async (status) => {
     await getAdminUsers("", 1, { status });
     expect(m.users.mock.calls[0][0].where.AND).toContainEqual(
-      status === "DELETED" ? { email: null, phone: null } : { deletionScheduledAt: { not: null } }
+      status === "DELETED" ? { deletedAt: { not: null } } : { deletionScheduledAt: { not: null } }
     );
   });
   it("makes every textual event/host search case-insensitive and limits the query", async () => {

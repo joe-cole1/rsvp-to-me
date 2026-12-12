@@ -1,3 +1,4 @@
+import { services, starts } from "@/lib/login-methods";
 import { getRequestTranslator } from "@/i18n/server";
 import type { Metadata } from "next";
 import RegisterForm from "./RegisterForm";
@@ -26,7 +27,10 @@ export default async function RegisterPage() {
       bypass={sessionUser?.role === "ADMIN"}
       nonce={nonce}
     >
-      <RegisterForm openRegistration={openRegistration} />
+      <RegisterForm
+        enabled={(await services()).filter(starts)}
+        openRegistration={openRegistration}
+      />
     </CaptchaProvider>
   );
 }

@@ -90,10 +90,8 @@ export async function getAdminUsers(
           ]
         : []),
       ...(filters.status === "PENDING_DELETE" ? [{ deletionScheduledAt: { not: null } }] : []),
-      ...(filters.status === "ACTIVE"
-        ? [{ deletionScheduledAt: null, OR: [{ email: { not: null } }, { phone: { not: null } }] }]
-        : []),
-      ...(filters.status === "DELETED" ? [{ email: null, phone: null }] : []),
+      ...(filters.status === "ACTIVE" ? [{ deletionScheduledAt: null, deletedAt: null }] : []),
+      ...(filters.status === "DELETED" ? [{ deletedAt: { not: null } }] : []),
     ],
   };
   const users = await db.user.findMany({
@@ -108,6 +106,7 @@ export async function getAdminUsers(
       phone: true,
       role: true,
       createdAt: true,
+      deletedAt: true,
       deletionRequestedAt: true,
       deletionScheduledAt: true,
       _count: {
@@ -395,7 +394,15 @@ export async function getSystemConfig() {
 export async function updateSystemConfig(key: string, value: string) {
   await assertAdmin();
 
+  if (["signal_enabled", "telegram_enabled", "sms_enabled"].includes(key)) {
+    const { setLoginConfig } = await import("@/lib/login-controls");
+    if (value !== "true" && value !== "false") throw new Error("Invalid setting");
+    await setLoginConfig(key, value, [key.split("_")[0]]);
+    revalidatePath("/admin");
+    return { success: true };
+  }
   if (
+    key.endsWith("_login") ||
     key.startsWith("push_") ||
     (/^apprise_.*_url$/.test(key) && key !== "apprise_api_url") ||
     key === "sms_provider" ||
@@ -436,16 +443,22 @@ export async function updateSystemConfig(key: string, value: string) {
     const prevNormalized = prevValidated?.ok ? prevValidated.url : prevRaw;
 
     if (prevNormalized !== finalValue) {
-      await db.$transaction([
-        db.systemConfig.upsert({
-          where: { key },
-          update: { value: finalValue },
-          create: { key, value: finalValue },
-        }),
-        db.systemConfig.deleteMany({
-          where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
-        }),
-      ]);
+      await db.$transaction(async (tx) => {
+        {
+          const { disableApprise } = await import("@/lib/login-controls");
+          await disableApprise(tx);
+        }
+        await Promise.all([
+          tx.systemConfig.upsert({
+            where: { key },
+            update: { value: finalValue },
+            create: { key, value: finalValue },
+          }),
+          tx.systemConfig.deleteMany({
+            where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
+          }),
+        ]);
+      });
       revalidatePath("/admin");
       return { success: true };
     }
@@ -485,10 +498,7 @@ export async function updateSystemConfig(key: string, value: string) {
     revalidatePath("/admin");
     return { success: true };
   } else if (key === "telegram_bot_token") {
-    const { saveTelegramBotToken } = await import("@/lib/apprise/telegram");
-    await saveTelegramBotToken(value);
-    revalidatePath("/admin");
-    return { success: true };
+    throw new Error("Use the Telegram gateway settings.");
   } else if (key === "telegram_bot_id" || key === "telegram_bot_username") {
     throw new Error("Telegram bot identity is derived automatically from the bot token.");
   }
@@ -627,16 +637,22 @@ export async function saveAppriseConfigAction(data: { url: string; auth: string 
 
   if (finalUrl === "" || data.auth === "" || (urlChanged && keepExistingAuth)) {
     credentialsCleared = urlChanged && (!!existingAuth?.value || envAuthDropped);
-    await db.$transaction([
-      db.systemConfig.upsert({
-        where: { key: "apprise_api_url" },
-        update: { value: finalUrl },
-        create: { key: "apprise_api_url", value: finalUrl },
-      }),
-      db.systemConfig.deleteMany({
-        where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
-      }),
-    ]);
+    await db.$transaction(async (tx) => {
+      if (urlChanged) {
+        const { disableApprise } = await import("@/lib/login-controls");
+        await disableApprise(tx);
+      }
+      await Promise.all([
+        tx.systemConfig.upsert({
+          where: { key: "apprise_api_url" },
+          update: { value: finalUrl },
+          create: { key: "apprise_api_url", value: finalUrl },
+        }),
+        tx.systemConfig.deleteMany({
+          where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
+        }),
+      ]);
+    });
     revalidatePath("/admin");
     return {
       success: true as const,
@@ -663,23 +679,29 @@ export async function saveAppriseConfigAction(data: { url: string; auth: string 
       };
     }
     const encryptedAuth = encryptConfig(data.auth);
-    await db.$transaction([
-      db.systemConfig.upsert({
-        where: { key: "apprise_api_url" },
-        update: { value: finalUrl },
-        create: { key: "apprise_api_url", value: finalUrl },
-      }),
-      db.systemConfig.upsert({
-        where: { key: "apprise_api_auth" },
-        update: { value: encryptedAuth },
-        create: { key: "apprise_api_auth", value: encryptedAuth },
-      }),
-      db.systemConfig.upsert({
-        where: { key: "apprise_api_auth_url" },
-        update: { value: effectiveUrl.url },
-        create: { key: "apprise_api_auth_url", value: effectiveUrl.url },
-      }),
-    ]);
+    await db.$transaction(async (tx) => {
+      if (urlChanged) {
+        const { disableApprise } = await import("@/lib/login-controls");
+        await disableApprise(tx);
+      }
+      await Promise.all([
+        tx.systemConfig.upsert({
+          where: { key: "apprise_api_url" },
+          update: { value: finalUrl },
+          create: { key: "apprise_api_url", value: finalUrl },
+        }),
+        tx.systemConfig.upsert({
+          where: { key: "apprise_api_auth" },
+          update: { value: encryptedAuth },
+          create: { key: "apprise_api_auth", value: encryptedAuth },
+        }),
+        tx.systemConfig.upsert({
+          where: { key: "apprise_api_auth_url" },
+          update: { value: effectiveUrl.url },
+          create: { key: "apprise_api_auth_url", value: effectiveUrl.url },
+        }),
+      ]);
+    });
     revalidatePath("/admin");
     return {
       success: true as const,
@@ -1224,16 +1246,16 @@ export async function createAdminUser(data: {
 
   const token = randomBytes(32).toString("hex");
   const hashedToken = hashToken(token);
-  await db.magicToken.create({
+  await db.welcomeReference.create({
     data: {
       userId: newUser.id,
-      token: hashedToken,
+      hash: hashedToken,
       expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
     },
   });
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  const magicLink = `${appUrl}/auth/verify?token=${token}`;
+  const magicLink = `${appUrl}/auth/sign-in?welcome=${token}`;
 
   try {
     // A new account has no saved language yet.

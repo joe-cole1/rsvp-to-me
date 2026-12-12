@@ -64,14 +64,7 @@ export async function addCoHost(eventId: string, email: string, captchaToken?: s
     return { success: false, error: await eventActionMessage("alreadyInvited") };
   }
 
-  // The invitation never authenticates its bearer. A new recipient needs a
-  // guest account so the normal short-lived sign-in proof can reach their inbox.
-  await db.user.upsert({
-    where: { email: normalizedEmail },
-    create: { email: normalizedEmail, role: "GUEST" },
-    update: {},
-  });
-
+  // Do not reserve the email before the recipient chooses an account.
   // Create co-host invitation
   const token = randomBytes(32).toString("hex");
   const hashedToken = hashToken(token);

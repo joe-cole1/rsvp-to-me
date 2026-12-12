@@ -67,13 +67,16 @@ describe("admin, dashboard and auth locale rendering", () => {
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "alex@example.com" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Inloglink en code versturen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Code verzenden" }));
     await waitFor(() =>
-      expect(screen.getByRole("heading", { name: "Bekijk je e-mail" })).toBeInTheDocument()
+      expect(screen.getByRole("heading", { name: "Controleer je berichten" })).toBeInTheDocument()
     );
-    expect(screen.getByText("alex@example.com")).toBeInTheDocument();
-    expect(screen.getByText(/beide verlopen over 15 minuten/)).toBeInTheDocument();
-    expect(sendMagicLink).toHaveBeenCalledWith("alex@example.com", undefined, null);
+    expect(screen.queryByText("alex@example.com")).not.toBeInTheDocument();
+    expect(screen.getByText(/ontvang je binnenkort een code/)).toBeInTheDocument();
+    expect(sendMagicLink).toHaveBeenCalledWith("alex@example.com", undefined, null, {
+      source: "email",
+      target: "email",
+    });
   });
   it("shows English registration defaults and Dutch invite code labels", () => {
     const english = render(<RegisterForm openRegistration={false} />);

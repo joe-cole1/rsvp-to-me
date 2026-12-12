@@ -32,7 +32,7 @@ for (const [locale, messages] of [
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "whatsapp" } });
     expect((container.querySelector("input[type=password]") as HTMLInputElement).value).toBe("");
     expect(screen.getByText(/WhatsApp/).textContent).toContain(messages.Ui.Notifications.testOnly);
-    expect(screen.getAllByRole("switch")).toHaveLength(8);
+    expect(screen.getAllByRole("switch")).toHaveLength(9);
   });
 }
 themes.forEach((theme, i) =>

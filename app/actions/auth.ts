@@ -1,25 +1,23 @@
 "use server";
 
+import { hashToken } from "@/lib/hash";
 import { db } from "@/lib/db";
 import { cookies } from "next/headers";
 import { isLocale, resolveLocale, LOCALE_COOKIE, type Locale } from "@/i18n/config";
 import { getInstallationLocale } from "@/i18n/installation";
 import { getRequestTranslator } from "@/i18n/server";
 import {
-  createLoginChallenge,
+  requestLogin,
   registerHost,
+  defaultSource,
   isOpenRegistrationActive,
-  looksLikePhone,
-  normalizeLoginIdentifier,
-  loginIdentifierWhere,
   verifySignInCode,
+  type LoginOptions,
 } from "@/lib/auth";
-import { sendMagicLinkEmail } from "@/lib/email";
-import { sendMagicLinkSms } from "@/lib/sms";
-import { SendMagicLinkSchema, RegisterHostSchema, VerifySignInCodeSchema } from "@/lib/schemas";
+import { enqueueProof } from "@/lib/login-delivery";
+import { normalizeSource, budget, digest } from "@/lib/login-methods";
+import { RegisterHostSchema } from "@/lib/schemas";
 import { authRateKey } from "@/lib/auth-rate-key";
-import { logger } from "@/lib/logger";
-import { deliveryErrorFields } from "@/lib/delivery-error";
 import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 import { assertCaptcha } from "@/lib/captcha";
@@ -54,7 +52,7 @@ export async function startAdminSetupAction(
   rawName: string,
   captchaToken?: string | null,
   rawSiteLocale?: unknown
-): Promise<{ success: boolean; error?: string }> {
+): Promise<ResponseData> {
   const t = await getRequestTranslator();
   const parsed = RegisterHostSchema.safeParse({ email: rawEmail, name: rawName, inviteCode: "" });
   if (!parsed.success || (rawSiteLocale !== undefined && !isLocale(rawSiteLocale))) {
@@ -65,175 +63,145 @@ export async function startAdminSetupAction(
   if (await registrationRateLimited(email)) {
     return { success: false, error: t("Ui.Errors.Auth.registrationLimit") };
   }
-  // Same response for ineligible emails/accounts; never reveal the configured address.
-  if (!matchesInitialAdminEmail(email) || (await hasRealAdmin())) return { success: true };
-  await db.user.upsert({ where: { email }, create: { email, role: "GUEST" }, update: {} });
-  const challenge = await createLoginChallenge(
+
+  const started = Date.now();
+  const allowed = matchesInitialAdminEmail(email) && !(await hasRealAdmin());
+  if (allowed)
+    await db.user.upsert({ where: { email }, create: { email, role: "GUEST" }, update: {} });
+  const result = await requestLogin(
     email,
     "/admin",
-    // The site language rides with the setup intent and is applied only after proof.
-    JSON.stringify({
-      registrationName: name,
-      initialAdminSetup: true,
-      ...(rawSiteLocale !== undefined ? { siteLocale: rawSiteLocale } : {}),
-    })
+    allowed
+      ? JSON.stringify({
+          registrationName: name,
+          initialAdminSetup: true,
+          siteLocale: rawSiteLocale,
+        })
+      : undefined,
+    allowed ? {} : { source: "disabled" }
   );
-  if (!challenge) return { success: true };
+  return respond(result.id, result.challenge, started);
+}
+
+type ResponseData = { success: boolean; error?: string; flowId?: string };
+async function respond(
+  flowId: string,
+  challenge: Awaited<ReturnType<typeof requestLogin>>["challenge"],
+  started: number
+) {
+  // Resolve request cookies before after(). Use the same response path for decoys.
   const recipient = await db.user.findUnique({
-    where: { email },
+    where: { id: challenge?.record.userId ?? "system" },
     select: { preferredLocale: true },
   });
   const locale = await signInMessageLocale(recipient?.preferredLocale);
-  try {
-    await sendMagicLinkEmail(email, challenge.link, locale, challenge.code);
-  } catch (error) {
-    logger.error("auth.delivery_failed", { channel: "email", ...deliveryErrorFields(error) });
-    return { success: false, error: t("Ui.Auth.setupDeliveryFailed") };
-  }
-  return { success: true };
+  if (challenge) enqueueProof(challenge, locale);
+  await new Promise((resolve) => setTimeout(resolve, Math.max(0, 350 - (Date.now() - started))));
+  return { success: true, flowId };
 }
-
 export async function sendMagicLinkAction(
   rawIdentifier: string,
   redirect?: string,
-  captchaToken?: string | null
-): Promise<{ success: boolean; error?: string }> {
-  const t = await getRequestTranslator();
-  // Validate input
-  const parseResult = SendMagicLinkSchema.safeParse({ identifier: rawIdentifier });
-  if (!parseResult.success) {
-    return { success: false, error: t("Ui.Errors.Auth.invalidIdentifier") };
-  }
-  const identifier = normalizeLoginIdentifier(parseResult.data.identifier);
+  captchaToken?: string | null,
+  options: LoginOptions = {}
+): Promise<ResponseData> {
+  const started = Date.now(),
+    t = await getRequestTranslator();
+  const source = options.source ?? defaultSource(rawIdentifier);
+  const identifier = normalizeSource(source, rawIdentifier);
+  if (!identifier) return { success: false, error: t("Ui.Errors.Auth.invalidIdentifier") };
   await assertCaptcha("signin", captchaToken);
-
-  // SEC-45: only apply the per-IP limiter when a trusted proxy IP is configured.
-  // Without one, getClientIp() collapses to loopback and this becomes a single
-  // shared bucket across ALL clients — 20 sign-in attempts anywhere would lock
-  // every user out. The per-identifier limiter below is the real protection in
-  // that mode (as documented in lib/clientIp.ts); a proxy deployment sets
-  // TRUSTED_IP_HEADER to restore per-client granularity.
-  if (isTrustedIpConfigured()) {
-    const ip = await getClientIp();
-    const ipLimit = await rateLimit(authRateKey("ip", "magic-link", ip), 20, 600);
-    if (!ipLimit.success) {
+  const keys = [authRateKey("id", "magic-link", budget(source, identifier))];
+  if (isTrustedIpConfigured()) keys.unshift(authRateKey("ip", "magic-link", await getClientIp()));
+  for (const key of keys) {
+    const limit = await rateLimit(key, key.startsWith("ip:") ? 20 : 5, 600);
+    if (!limit.success)
       return {
         success: false,
-        error: t("Ui.Errors.Auth.ipLimit"),
+        error: t("Ui.Login.limit", {
+          minutes: Math.max(1, Math.ceil((limit.reset.getTime() - Date.now()) / 60000)),
+        }),
       };
-    }
   }
-
-  // Rate limit by identifier: max 5 per 10 minutes
-  const idLimit = await rateLimit(authRateKey("id", "magic-link", identifier), 5, 600);
-  if (!idLimit.success) {
-    return {
-      success: false,
-      error: t("Ui.Errors.Auth.identifierLimit"),
-    };
+  if (source === "email" && redirect?.startsWith("/auth/accept-cohost?token=")) {
+    const token = new URLSearchParams(redirect.split("?")[1]).get("token");
+    if (
+      token &&
+      token.length <= 128 &&
+      (await db.coHostInvitation.findFirst({
+        where: { email: identifier, token: hashToken(token), expiresAt: { gt: new Date() } },
+      }))
+    )
+      await db.user.upsert({
+        where: { email: identifier },
+        create: { email: identifier, role: "GUEST" },
+        update: {},
+      });
   }
-
-  const isPhone = looksLikePhone(identifier);
-  const challenge = await createLoginChallenge(identifier, redirect);
-
-  // SEC-40: never reveal whether an account exists. When createLoginChallenge returns
-  // null (no user for this identifier) we send nothing but return the SAME
-  // success response as a real send — otherwise the sign-in screen renders a
-  // distinct "sign-in failed" state for unknown identifiers, letting an attacker
-  // enumerate registered emails/phones. This refines SEC-14a, which unified the
-  // error CODE but still branched success vs. failure on account existence.
-  if (!challenge) {
-    return { success: true };
-  }
-
-  const recipient = await db.user.findUnique({
-    where: loginIdentifierWhere(identifier),
-    select: { preferredLocale: true },
-  });
-  const recipientLocale = await signInMessageLocale(recipient?.preferredLocale);
-  try {
-    if (isPhone) {
-      await sendMagicLinkSms(identifier, challenge.link, recipientLocale, challenge.code);
-    } else {
-      await sendMagicLinkEmail(identifier, challenge.link, recipientLocale, challenge.code);
-    }
-  } catch (err) {
-    logger.error("auth.delivery_failed", {
-      channel: isPhone ? "sms" : "email",
-      ...deliveryErrorFields(err),
-    });
-    return { success: false, error: "auth_failed" };
-  }
-
-  return { success: true };
+  const result = await requestLogin(identifier, redirect, undefined, { ...options, source });
+  return respond(result.id, result.challenge, started);
 }
-
 export async function registerHostAction(
   rawEmail: string,
   rawName: string,
   rawInviteCode: string,
-  captchaToken?: string | null
-): Promise<{ success: boolean; error?: string }> {
-  const t = await getRequestTranslator();
-  // Validate input
-  const parseResult = RegisterHostSchema.safeParse({
-    email: rawEmail,
+  captchaToken?: string | null,
+  source = "email"
+): Promise<ResponseData> {
+  const started = Date.now(),
+    t = await getRequestTranslator();
+  const parsed = RegisterHostSchema.pick({ name: true, inviteCode: true }).safeParse({
     name: rawName,
     inviteCode: rawInviteCode,
   });
-  if (!parseResult.success) {
+  const value = normalizeSource(source, rawEmail);
+  if (!value || !parsed.success)
     return { success: false, error: t("Ui.Errors.Auth.invalidRegistration") };
-  }
-
-  const { email, name, inviteCode } = parseResult.data;
   await assertCaptcha("register", captchaToken);
-  // Keep destination protection even without a trustworthy client IP.
-  if (await registrationRateLimited(email)) {
+  if (await registrationRateLimited(source === "email" ? value : budget(source, value)))
     return { success: false, error: t("Ui.Errors.Auth.registrationLimit") };
-  }
-
-  const openReg = await isOpenRegistrationActive();
-  if (!openReg && (!inviteCode || inviteCode.trim() === "")) {
+  if (!(await isOpenRegistrationActive()) && !parsed.data.inviteCode)
     return { success: false, error: t("Ui.Errors.Auth.inviteRequired") };
-  }
-
-  const result = await registerHost(email, name, inviteCode ?? "");
-
-  if (result.success) {
-    const challenge = result.challenge;
-    if (challenge) {
-      const recipient = await db.user.findUnique({
-        where: loginIdentifierWhere(email),
-        select: { preferredLocale: true },
-      });
-      const locale = await signInMessageLocale(recipient?.preferredLocale);
-      await sendMagicLinkEmail(email, challenge.link, locale, challenge.code);
-    }
-  }
-
-  return { success: result.success, ...(result.error ? { error: result.error } : {}) };
+  const result = await registerHost(value, parsed.data.name, parsed.data.inviteCode ?? "", source);
+  if (!result.success || !result.flowId) return { success: false, error: result.error };
+  return respond(result.flowId, result.challenge ?? null, started);
 }
-
-// The caller navigates with safeRedirectPath(); echoing a client-supplied
-// redirect back from here would only hand it unvalidated input to trust.
 export async function verifySignInCodeAction(
-  rawIdentifier: string,
-  rawCode: string
-): Promise<{ success: false; error: string } | { success: true }> {
+  identifier: string,
+  code: string,
+  flowId?: string
+): Promise<{ success: true } | { success: false; error: string }> {
   const t = await getRequestTranslator();
-  // SEC-40: every rejected code challenge has the same public response.
   const failure = { success: false as const, error: t("Ui.Errors.Auth.invalidCode") };
-  const parsed = VerifySignInCodeSchema.safeParse({ identifier: rawIdentifier, code: rawCode });
-  // Malformed input can never verify, and must not mint arbitrary limiter keys.
-  if (!parsed.success) return failure;
-  const identifier = normalizeLoginIdentifier(parsed.data.identifier);
-  // SEC-45: never turn the loopback fallback into a shared sign-in bucket.
-  if (isTrustedIpConfigured()) {
-    const ip = await getClientIp();
-    if (!(await rateLimit(authRateKey("ip", "signin-code", ip), 20, 600)).success) return failure;
-  }
-  if (!(await rateLimit(authRateKey("id", "signin-code", identifier), 10, 600)).success)
+  if (
+    typeof identifier !== "string" ||
+    identifier.length > 150 ||
+    !/^\d{6}$/.test(code) ||
+    !flowId ||
+    !/^[a-f0-9]{48}$/.test(flowId)
+  )
     return failure;
-  if (!(await verifySignInCode(identifier, parsed.data.code))) return failure;
-  return { success: true };
+  // Reject a missing HMAC key before performing any database lookup.
+  digest("verify", flowId);
+  const flow = await db.authFlow.findUnique({ where: { id: flowId } });
+  const value = flow && normalizeSource(flow.source, identifier);
+  if (!flow || !value || digest(flow.source, value) !== flow.identifierHash) return failure;
+  const keys = [authRateKey("id", "signin-code", budget(flow.source, value))];
+  if (isTrustedIpConfigured()) keys.unshift(authRateKey("ip", "signin-code", await getClientIp()));
+  for (const key of keys) {
+    const limit = await rateLimit(key, key.startsWith("ip:") ? 20 : 10, 600);
+    if (!limit.success)
+      return {
+        success: false,
+        error: t("Ui.Login.limit", {
+          minutes: Math.max(1, Math.ceil((limit.reset.getTime() - Date.now()) / 60000)),
+        }),
+      };
+  }
+  // Both decoy and real flows must wait through the same verification floor.
+  const started = Date.now();
+  const verified = await verifySignInCode(value, code, flowId);
+  if (!verified)
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, 350 - (Date.now() - started))));
+  return verified ? { success: true } : failure;
 }

@@ -1,3 +1,5 @@
+import { LoginControl } from "@/components/notifications/LoginControl";
+import { maskDestination } from "@/lib/notifications/channels";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { db } from "@/lib/db";
@@ -25,7 +27,16 @@ export default async function AcceptCoHostPage(props: {
     invitation &&
     invitation.expiresAt > new Date() &&
     user?.email &&
-    invitation.email.toLowerCase() === user.email.toLowerCase();
+    invitation.email.toLowerCase() === user.email.toLowerCase() &&
+    (await db.signInMethod.findFirst({
+      where: {
+        userId: session.userId,
+        service: "email",
+        verifiedAt: { not: null },
+        revokedAt: null,
+        delivery: { destination: invitation.email.toLowerCase(), revokedAt: null },
+      },
+    }));
   return (
     <StatePage
       title={t("Ui.Auth.CoHost.title")}
@@ -39,12 +50,21 @@ export default async function AcceptCoHostPage(props: {
             </Button>
           </form>
         ) : (
-          <a
-            href={`/auth/sign-in?redirect=${encodeURIComponent(returnTo)}`}
-            {...buttonProps(APP_SHELL_THEME, { variant: "secondary" })}
-          >
-            {t("Ui.Event.Page.signIn")}
-          </a>
+          <>
+            {invitation && invitation.expiresAt > new Date() && (
+              <LoginControl
+                service="email"
+                invite={token}
+                address={maskDestination("email", invitation.email)}
+              />
+            )}
+            <a
+              href={`/auth/sign-in?redirect=${encodeURIComponent(returnTo)}`}
+              {...buttonProps(APP_SHELL_THEME, { variant: "secondary" })}
+            >
+              {t("Ui.Event.Page.signIn")}
+            </a>
+          </>
         )
       }
     />

@@ -1,4 +1,5 @@
 "use client";
+import { LoginControl, useMethods, RecoveryHint } from "./LoginControl";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslations } from "next-intl";
@@ -379,6 +380,8 @@ function Address({ theme, children }: { theme: ResolvedTheme; children: React.Re
 /** Reusable verified addresses: plus at the top, minus on each address. */
 function ProfileContacts({ data, theme, scope, m }: EditorProps) {
   const t = useTranslations("Ui.Notifications");
+  const view = useMethods(data.connections);
+  const login = useTranslations("Ui.Login");
   const free = data.offered.filter(
     (channel) => !data.connections.some((row) => row.channel === channel)
   );
@@ -458,8 +461,17 @@ function ProfileContacts({ data, theme, scope, m }: EditorProps) {
           />
         </div>
       )}
-      {data.offered.map((group) => {
+      {view && <RecoveryHint view={view} />}
+      {Array.from(
+        new Set([
+          ...data.offered,
+          ...(view?.enabled.filter(
+            (k): k is Channel => k === "sms" || k === "email" || k === "telegram" || k === "signal"
+          ) ?? []),
+        ])
+      ).map((group) => {
         const connection = data.connections.find((row) => row.channel === group);
+        const current = view?.methods.find((m) => m.service === group);
         return (
           <ContactGroup key={group} theme={theme} label={t(group)}>
             {connection ? (
@@ -468,6 +480,7 @@ function ProfileContacts({ data, theme, scope, m }: EditorProps) {
                 <StatusChip theme={theme} tone="success">
                   {t("contactVerified")}
                 </StatusChip>
+                <LoginControl view={view} service={group} contact={connection.id} />
                 <Button
                   theme={theme}
                   variant="icon"
@@ -485,14 +498,30 @@ function ProfileContacts({ data, theme, scope, m }: EditorProps) {
                   <Minus size={16} aria-hidden />
                 </Button>
               </ContactItem>
-            ) : (
-              <li style={{ padding: "14px 0", fontSize: "13px", color: theme.textSecondary }}>
-                {t("noneYet")}
+            ) : null}
+            {!view && !connection && <li>{t("noneYet")}</li>}
+            {view && (!connection || !view.matches.includes(connection.id)) && (
+              <ContactItem theme={theme}>
+                {current?.destination && <Address theme={theme}>{current.destination}</Address>}
+                <LoginControl service={group} view={view} />
+              </ContactItem>
+            )}
+            {view && connection && view.matches.includes(connection.id) && (
+              <li>
+                <LoginControl service={group} view={view} />
               </li>
             )}
           </ContactGroup>
         );
       })}
+      {view?.personal.map((p) => (
+        <ContactGroup theme={theme} key={p.id} label={login(p.service)}>
+          <ContactItem theme={theme}>
+            {p.label}
+            <LoginControl view={view} service={p.service} endpoint={p.id} />
+          </ContactItem>
+        </ContactGroup>
+      ))}
       <StatusLine status={m.status} section="contacts" theme={theme} />
     </Section>
   );

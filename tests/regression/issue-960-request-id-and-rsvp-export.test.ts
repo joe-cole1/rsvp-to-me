@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => {
   const empty = () => vi.fn().mockResolvedValue([]);
   return {
+    signInMethod: { findMany: empty() },
     user: { findUnique: vi.fn() },
     rSVP: { findMany: vi.fn() },
     notificationSettings: { findMany: vi.fn() },

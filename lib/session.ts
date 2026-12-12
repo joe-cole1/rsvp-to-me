@@ -38,13 +38,13 @@ export async function getSession(): Promise<SessionData | null> {
     // PostgreSQL is the sole session, revocation, and role authority.
     const record = await db.session.findUnique({
       where: { id: session.sessionId },
-      include: { user: { select: { role: true, email: true, phone: true } } },
+      include: { user: { select: { role: true, email: true, phone: true, deletedAt: true } } },
     });
     if (
       !record ||
       record.userId !== session.userId ||
       record.expiresAt <= new Date() ||
-      (record.user.email === null && record.user.phone === null)
+      record.user.deletedAt != null
     ) {
       return null;
     }
@@ -75,7 +75,11 @@ export async function createSession(data: Omit<SessionData, "sessionId">): Promi
     },
   });
 
-  const sealed = await sealData({ ...data, sessionId }, { password: getPassword(), ttl: TTL });
+  await writeSessionCookie({ ...data, sessionId });
+}
+
+export async function writeSessionCookie(data: SessionData) {
+  const sealed = await sealSession(data);
 
   const cookieStore = await cookies();
   cookieStore.set(COOKIE_NAME, sealed, {

@@ -1,7 +1,8 @@
 "use client";
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { configureGateway } from "@/app/actions/gateways";
+import { LoginToggle } from "./LoginToggle";
+import { configureGateway, impact } from "@/app/actions/gateways";
 import { appCardStyle } from "@/components/ui/AppPrimitives";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, SecretInput, Select } from "@/components/ui/Field";
@@ -24,6 +25,7 @@ export function GatewaySettings({
   config: Record<string, string>;
   changed: (patch: Record<string, string>) => void;
 }) {
+  const login = useTranslations("Ui.Login");
   const [channel, setChannel] = useState<Gateway>("email");
   const [url, setUrl] = useState("");
   const [to, setTo] = useState("");
@@ -78,6 +80,7 @@ export function GatewaySettings({
           <option value="whatsapp">WhatsApp · {t("testOnly")}</option>
         </Select>
       </Field>
+      {channel === "signal" && <LoginToggle service="signal" config={config} changed={changed} />}
       {channel === "sms" && (
         <Field theme={theme} label={t("smsProvider")}>
           <Select
@@ -118,7 +121,7 @@ export function GatewaySettings({
               config[key] &&
               !(await confirm({
                 title: t("gateway") + " · " + channel + "?",
-                message: t("gatewayHint"),
+                message: login("impact", { count: await impact(channel) }),
                 confirmLabel: url ? common("save") : common("remove"),
               }))
             )
@@ -157,6 +160,7 @@ export function GatewaySettings({
         </InlineAlert>
       )}
       <h3>{t("pushProviders")}</h3>
+      <LoginToggle service="personal" config={config} changed={changed} />
       {providers.map((p) => (
         <Toggle
           key={p}
@@ -165,9 +169,20 @@ export function GatewaySettings({
           description={isCustom(p) ? t("pushAdmin") : undefined}
           disabled={pending}
           value={config["push_" + p] === "true"}
-          onChange={(enabled) =>
-            run({ type: "allow", provider: p, enabled }, { ["push_" + p]: String(enabled) })
-          }
+          onChange={async (enabled) => {
+            if (
+              !enabled &&
+              !(await confirm({
+                title: providerNames[p],
+                message: login("impact", {
+                  count: await impact(p === "telegram" ? "personal_telegram" : p),
+                }),
+                confirmLabel: common("remove"),
+              }))
+            )
+              return;
+            run({ type: "allow", provider: p, enabled }, { ["push_" + p]: String(enabled) });
+          }}
         />
       ))}
     </div>

@@ -29,7 +29,8 @@ vi.mock("@/lib/db", () => ({
     $executeRaw: vi.fn(),
     event: { findUnique: m.event },
     rSVP: { findUnique: m.rsvp },
-    user: { findUniqueOrThrow: m.account },
+    systemConfig: { findUnique: async () => null },
+    user: { findUnique: async () => null, findUniqueOrThrow: m.account },
     notificationChallenge: { findFirst: m.recent },
   },
 }));
@@ -74,7 +75,7 @@ beforeEach(() => {
   m.headers.mockReturnValue({ "X-Forwarded-For": "203.0.113.7" });
   m.rate.mockResolvedValue({ success: true });
   m.event.mockResolvedValue(null);
-  m.register.mockResolvedValue({ success: true });
+  m.register.mockResolvedValue({ success: true, flowId: "flow" });
   m.account.mockResolvedValue({ id: "owner" });
   m.recent.mockResolvedValue({ id: "recent" }); // Stop after the actual limiter boundary.
 });

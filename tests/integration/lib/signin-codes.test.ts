@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, truncateAll } from "../helpers/db";
 import { createLoginChallenge, verifyMagicToken, verifySignInCode } from "@/lib/auth";
 const { session } = vi.hoisted(() => ({ session: vi.fn() }));
-vi.mock("@/lib/session", () => ({ createSession: session }));
+vi.mock("@/lib/session", () => ({ writeSessionCookie: session, SESSION_TTL: 604800 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: vi.fn(), set: vi.fn() }) }));
 beforeEach(async () => {
   await truncateAll();
@@ -17,7 +17,9 @@ describe("paired LOGIN code/link consumption with PostgreSQL (#844)", () => {
   it("accepts exactly one of simultaneous correct code submissions", async () => {
     const challenge = (await createLoginChallenge("code@example.test"))!;
     const results = await Promise.all(
-      Array.from({ length: 4 }, () => verifySignInCode("code@example.test", challenge.code))
+      Array.from({ length: 4 }, () =>
+        verifySignInCode("code@example.test", challenge.code, challenge.record.flowId!)
+      )
     );
     expect(results.filter(Boolean)).toHaveLength(1);
     expect(session).toHaveBeenCalledTimes(1);
@@ -27,23 +29,29 @@ describe("paired LOGIN code/link consumption with PostgreSQL (#844)", () => {
     const challenge = (await createLoginChallenge("code@example.test"))!;
     const results = await Promise.all([
       verifyMagicToken(token(challenge.link)),
-      verifySignInCode("code@example.test", challenge.code),
+      verifySignInCode("code@example.test", challenge.code, challenge.record.flowId!),
     ]);
     expect(results.filter(Boolean)).toHaveLength(1);
     expect(session).toHaveBeenCalledTimes(1);
-    expect(await verifySignInCode("code@example.test", challenge.code)).toBe(false);
+    expect(
+      await verifySignInCode("code@example.test", challenge.code, challenge.record.flowId!)
+    ).toBe(false);
     expect(await verifyMagicToken(token(challenge.link))).toBe(false);
   });
   it("serializes wrong attempts and retires both credentials on the fifth", async () => {
     const challenge = (await createLoginChallenge("code@example.test"))!;
     const wrong = challenge.code === "999999" ? "000000" : "999999";
     const results = await Promise.all(
-      Array.from({ length: 7 }, () => verifySignInCode("code@example.test", wrong))
+      Array.from({ length: 7 }, () =>
+        verifySignInCode("code@example.test", wrong, challenge.record.flowId!)
+      )
     );
     expect(results.every((result) => !result)).toBe(true);
     const record = await db.magicToken.findFirstOrThrow();
     expect(record).toMatchObject({ used: true, codeAttempts: 5 });
-    expect(await verifySignInCode("code@example.test", challenge.code)).toBe(false);
+    expect(
+      await verifySignInCode("code@example.test", challenge.code, challenge.record.flowId!)
+    ).toBe(false);
     expect(await verifyMagicToken(token(challenge.link))).toBe(false);
     expect(session).not.toHaveBeenCalled();
   });
@@ -59,7 +67,9 @@ describe("paired LOGIN code/link consumption with PostgreSQL (#844)", () => {
   it("expires code and link together without creating a session", async () => {
     const challenge = (await createLoginChallenge("code@example.test"))!;
     await db.magicToken.updateMany({ data: { expiresAt: new Date(Date.now() - 1) } });
-    expect(await verifySignInCode("code@example.test", challenge.code)).toBe(false);
+    expect(
+      await verifySignInCode("code@example.test", challenge.code, challenge.record.flowId!)
+    ).toBe(false);
     expect(await verifyMagicToken(token(challenge.link))).toBe(false);
     expect(session).not.toHaveBeenCalled();
   });

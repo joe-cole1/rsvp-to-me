@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { createHash, randomUUID } from "node:crypto";
+import { seedLoginProof } from "./login-proof";
+import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import english from "../../messages/en-US.json";
 import dutch from "../../messages/nl-NL.json";
@@ -63,23 +64,14 @@ async function expectHeader(page: Page, locale: Locale = "en-US") {
 
 async function seedLogin(pool: Pool, preferredLocale: Locale | null) {
   const userId = randomUUID();
-  const rawToken = randomUUID();
+  let rawToken: string;
   await pool.query(
     `INSERT INTO "User" (id, email, name, role, "preferredLocale", "createdAt")
      VALUES ($1, $2, 'Localization Test Host', 'HOST'::"Role", $3, now())`,
     [userId, `e2e-localization-${userId}@test.internal`, preferredLocale]
   );
   try {
-    await pool.query(
-      `INSERT INTO "MagicToken" (id, "userId", token, "expiresAt", "createdAt", used, type)
-       VALUES ($1, $2, $3, $4, now(), false, 'LOGIN'::"MagicTokenType")`,
-      [
-        randomUUID(),
-        userId,
-        createHash("sha256").update(rawToken).digest("hex"),
-        new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-      ]
-    );
+    rawToken = await seedLoginProof(pool, userId);
   } catch (error) {
     await pool.query(`DELETE FROM "User" WHERE id = $1`, [userId]);
     throw error;
@@ -291,6 +283,7 @@ test.describe("Personal language selection", () => {
         await expect(page).toHaveURL(/error=invalid-token/);
         expect(await savedLocale(pool, userId)).toBe(scenario.account);
         await page.goto(`/auth/verify?token=${fixture.rawToken}`);
+        await page.getByRole("button").click();
         await expect(page).toHaveURL(/\/dashboard(?:[?#]|$)/);
         await expect(page.locator("html")).toHaveAttribute("lang", scenario.expected);
         await expectHeader(page, scenario.expected);
@@ -321,6 +314,7 @@ test.describe("Personal language selection", () => {
       const fixture = await seedLogin(pool, "en-US");
       userId = fixture.userId;
       await page.goto(`/auth/verify?token=${fixture.rawToken}`);
+      await page.getByRole("button").click();
       await expect(page).toHaveURL(/\/dashboard(?:[?#]|$)/);
       await page.goto("/profile");
       await expect(

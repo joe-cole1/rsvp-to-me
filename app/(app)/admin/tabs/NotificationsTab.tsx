@@ -1,5 +1,7 @@
 "use client";
 
+import { LoginToggle } from "./LoginToggle";
+import { impact } from "@/app/actions/gateways";
 import { useEffect, useState, useTransition, type CSSProperties } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
@@ -43,6 +45,7 @@ export function NotificationsTab({
   config: Record<string, string>;
   onConfigChange: (patch: Record<string, string>) => void;
 }) {
+  const login = useTranslations("Ui.Login");
   const tr = useTranslations("Ui.Admin");
   const t = useTranslations("Ui.Admin.Notifications");
   const td = useTranslations("Ui.Admin.EmailDiagnostics");
@@ -123,6 +126,16 @@ export function NotificationsTab({
     setAppriseStatus(null);
     setHealth(null);
     startSavingApprise(async () => {
+      if (
+        savedUrl &&
+        savedUrl.replace(/\/+$/, "") !== appriseUrl.trim().replace(/\/+$/, "") &&
+        !(await confirm({
+          title: t("appriseTitle"),
+          message: login("impact", { count: await impact("apprise") }),
+          confirmLabel: t("saveServerSettings"),
+        }))
+      )
+        return;
       const res = await saveAppriseConfigAction({ url: appriseUrl, auth: appriseAuth });
       if (!res.success) {
         setAppriseStatus({ tone: "error", message: res.error });
@@ -154,7 +167,16 @@ export function NotificationsTab({
     });
   };
 
-  const handleToggleTelegram = (next: boolean) => {
+  const handleToggleTelegram = async (next: boolean) => {
+    if (
+      !next &&
+      !(await confirm({
+        title: t("telegramToggleLabel"),
+        message: login("impact", { count: await impact("telegram") }),
+        confirmLabel: login("remove"),
+      }))
+    )
+      return;
     const previous = telegramEnabled;
     setTelegramEnabled(next);
     setToggleStatus(null);
@@ -229,7 +251,8 @@ export function NotificationsTab({
     if (botId && candidateBotId && candidateBotId !== botId) {
       confirmReplace = await confirm({
         title: t("replaceBotTitle"),
-        message: t("replaceBotMessage"),
+        message:
+          t("replaceBotMessage") + " " + login("impact", { count: await impact("telegram") }),
         confirmLabel: t("replaceBotConfirm"),
       });
       if (!confirmReplace) return;
@@ -246,7 +269,8 @@ export function NotificationsTab({
           if (res.currentBotUsername !== undefined) setBotUsername(res.currentBotUsername ?? "");
           const confirmed = await confirm({
             title: t("replaceBotTitle"),
-            message: t("replaceBotMessage"),
+            message:
+              t("replaceBotMessage") + " " + login("impact", { count: await impact("telegram") }),
             confirmLabel: t("replaceBotConfirm"),
           });
           if (!confirmed) return;
@@ -269,7 +293,7 @@ export function NotificationsTab({
     if (!botId && !botToken) return;
     const ok = await confirm({
       title: t("removeBotTitle"),
-      message: t("removeBotMessage"),
+      message: t("removeBotMessage") + " " + login("impact", { count: await impact("telegram") }),
       confirmLabel: t("removeBotConfirm"),
     });
     if (!ok) return;
@@ -457,6 +481,7 @@ export function NotificationsTab({
           gap: "20px",
         }}
       >
+        <LoginToggle service="telegram" config={config} changed={onConfigChange} />
         <Toggle
           theme={T}
           label={t("telegramToggleLabel")}

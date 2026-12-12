@@ -5,14 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { db, truncateAll } from "@/tests/integration/helpers/db";
 import { startAdminSetupAction } from "@/app/actions/auth";
-import { createLoginChallenge, verifyMagicToken, verifySignInCode } from "@/lib/auth";
+import { requestLogin, verifyMagicToken, verifySignInCode } from "@/lib/auth";
 import { promoteInitialAdmin } from "@/lib/admin-promotion";
 import { performImmediateUserDeletion } from "@/lib/account-deletion";
-import { GET } from "@/app/auth/verify/route";
+import { GET, POST } from "@/app/auth/verify/route";
 const m = vi.hoisted(() => ({ mail: vi.fn(), session: vi.fn(), seal: vi.fn() }));
-vi.mock("@/lib/email", () => ({ sendMagicLinkEmail: m.mail }));
+vi.mock("@/lib/login-delivery", () => ({ enqueueProof: m.mail }));
 vi.mock("@/lib/session", () => ({
-  createSession: m.session,
+  writeSessionCookie: m.session,
   revokeUserSessions: vi.fn(),
   sealSession: m.seal,
   COOKIE_NAME: "rsvp-session",
@@ -37,13 +37,14 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllEnvs());
 async function requestSetup() {
-  expect(await startAdminSetupAction(email, "First owner")).toEqual({ success: true });
-  const [, link, , code] = m.mail.mock.calls.at(-1)!;
+  expect(await startAdminSetupAction(email, "First owner")).toMatchObject({ success: true });
+  const { link, code, record } = m.mail.mock.calls.at(-1)![0];
   const user = await db.user.findUniqueOrThrow({ where: { email } });
   expect(user.role).toBe("GUEST");
   expect(user.name).toBeNull();
   return {
     user,
+    flowId: record.flowId as string,
     code: code as string,
     link: link as string,
     token: new URL(link).searchParams.get("token")!,
@@ -57,11 +58,17 @@ describe("#877 seed-free administrator setup", () => {
       const challenge = await requestSetup();
       expect(await db.hostInviteCode.count()).toBe(0);
       if (method === "link") {
-        const response = await GET(new NextRequest(challenge.link));
+        expect((await GET(new NextRequest(challenge.link))).status).toBe(200);
+        const response = await POST(
+          new NextRequest(challenge.link, {
+            method: "POST",
+            headers: { origin: "http://localhost:3000" },
+          })
+        );
         expect(response.headers.get("location")).toBe("http://localhost:3000/admin");
         expect(m.seal).toHaveBeenCalledWith(expect.objectContaining({ role: "ADMIN" }));
       } else {
-        expect(await verifySignInCode(email, challenge.code)).toBe(true);
+        expect(await verifySignInCode(email, challenge.code, challenge.flowId)).toBe(true);
         expect(m.session).toHaveBeenCalledWith(expect.objectContaining({ role: "ADMIN" }));
       }
       expect(await db.user.findUniqueOrThrow({ where: { id: challenge.user.id } })).toMatchObject({
@@ -69,14 +76,14 @@ describe("#877 seed-free administrator setup", () => {
         name: "First owner",
       });
       expect(await verifyMagicToken(challenge.token)).toBe(false);
-      expect(await verifySignInCode(email, challenge.code)).toBe(false);
+      expect(await verifySignInCode(email, challenge.code, challenge.flowId)).toBe(false);
     }
   );
   it("serializes simultaneous setup link/code verification", async () => {
     const challenge = await requestSetup();
     const results = await Promise.all([
       verifyMagicToken(challenge.token),
-      verifySignInCode(email, challenge.code),
+      verifySignInCode(email, challenge.code, challenge.flowId),
     ]);
     expect(results.filter(Boolean)).toHaveLength(1);
     expect(m.session).toHaveBeenCalledTimes(1);
@@ -92,21 +99,22 @@ describe("#877 seed-free administrator setup", () => {
   it("checks changed configuration again at verification", async () => {
     const challenge = await requestSetup();
     vi.stubEnv("INITIAL_ADMIN_EMAIL", "changed@example.test");
-    expect(await verifySignInCode(email, challenge.code)).toBe(false);
+    expect(await verifySignInCode(email, challenge.code, challenge.flowId)).toBe(false);
     expect((await db.user.findUniqueOrThrow({ where: { email } })).role).toBe("GUEST");
   });
   it("preserves setup intent across resend and rejects expired credentials", async () => {
     const challenge = await requestSetup();
-    const resent = (await createLoginChallenge(email, "/admin"))!;
-    expect(await verifySignInCode(email, challenge.code)).toBe(false);
+    const resent = (await requestLogin(email, "/admin", undefined, { previous: challenge.flowId }))
+      .challenge!;
+    expect(await verifySignInCode(email, challenge.code, challenge.flowId)).toBe(false);
     expect(await verifyMagicToken(challenge.token)).toBe(false);
-    expect(await verifySignInCode(email, resent.code)).toBe(true);
+    expect(await verifySignInCode(email, resent.code, resent.record.flowId!)).toBe(true);
     expect((await db.user.findUniqueOrThrow({ where: { email } })).name).toBe("First owner");
     await truncateAll();
     const expired = await requestSetup();
     await db.magicToken.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
     expect(await verifyMagicToken(expired.token)).toBe(false);
-    expect(await verifySignInCode(email, expired.code)).toBe(false);
+    expect(await verifySignInCode(email, expired.code, expired.flowId)).toBe(false);
     expect((await db.user.findUniqueOrThrow({ where: { email } })).role).toBe("GUEST");
   });
   it("retains the old verified-login bootstrap for an existing host", async () => {

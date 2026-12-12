@@ -4,6 +4,16 @@ import "@/tests/helpers/english-request-locale";
 import { format } from "node:util";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, it, expect, vi } from "vitest";
+import { digest, budget } from "@/lib/login-methods";
+const callbacks = vi.hoisted(() => [] as Array<() => Promise<void>>);
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: (fn: () => Promise<void>) => callbacks.push(fn),
+}));
+vi.mock("@/lib/login-methods", async (original) => ({
+  ...(await original<typeof import("@/lib/login-methods")>()),
+  eligible: async () => true,
+}));
 const m = vi.hoisted(() => ({
   setting: vi.fn(),
   config: vi.fn(),
@@ -22,7 +32,9 @@ vi.mock("@/lib/db", () => ({
   db: {
     systemConfig: { findUnique: m.setting, findMany: vi.fn(async () => []) },
     user: { findUnique: m.user, create: async () => ({ id: "new-user" }) },
-    magicToken: { create: vi.fn() },
+    welcomeReference: { create: vi.fn() },
+    magicToken: { findFirst: async () => ({}) },
+    authFlow: { findUnique: async () => ({ source: "sms", identifierHash: digest("sms", phone) }) },
   },
 }));
 vi.mock("@/lib/config", () => ({
@@ -31,7 +43,23 @@ vi.mock("@/lib/config", () => ({
 }));
 vi.mock("@/lib/auth", async (orig) => ({
   ...(await orig<typeof import("@/lib/auth")>()),
-  createLoginChallenge: m.issue,
+  requestLogin: async (value: string) => {
+    const c = await m.issue();
+    return {
+      id: "a".repeat(48),
+      challenge: c
+        ? {
+            ...c,
+            record: {
+              channel: value.includes("@") ? "email" : "sms",
+              destination: value,
+              userId: "u",
+              type: "LOGIN",
+            },
+          }
+        : null,
+    };
+  },
   verifySignInCode: m.verify,
 }));
 vi.mock("@/lib/auth-guards", () => ({ assertAdmin: m.guard, assertHostOrCohost: vi.fn() }));
@@ -150,7 +178,8 @@ it("retains registration fallback and covers email and SMS sign-in failures", as
   vi.stubEnv("TWILIO_AUTH_TOKEN", token);
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(failure()));
   for (const id of [email, phone])
-    expect(await sendMagicLinkAction(id)).toEqual({ success: false, error: "auth_failed" });
+    expect(await sendMagicLinkAction(id)).toEqual({ success: true, flowId: expect.any(String) });
+  for (const callback of callbacks.splice(0)) await callback();
   expect(events()).toEqual([
     "auth.registration_config_failed",
     "auth.delivery_failed",
@@ -233,12 +262,12 @@ it("shares the setup and registration key, separates purposes and normalizes bef
   ]);
   m.limit.mockClear().mockResolvedValue({ success: true });
   await sendMagicLinkAction(email.toUpperCase());
-  await verifySignInCodeAction("+1 (555) 012-3456", "123456");
+  await verifySignInCodeAction("+1 (555) 012-3456", "123456", "a".repeat(48));
   expect(m.limit.mock.calls).toEqual([
     [authRateKey("ip", "magic-link", ip), 20, 600],
-    [authRateKey("id", "magic-link", email), 5, 600],
+    [authRateKey("id", "magic-link", budget("email", email)), 5, 600],
     [authRateKey("ip", "signin-code", ip), 20, 600],
-    [authRateKey("id", "signin-code", phone), 10, 600],
+    [authRateKey("id", "signin-code", budget("sms", phone)), 10, 600],
   ]);
   expect(events()).toEqual([]);
 });
@@ -246,7 +275,7 @@ it("fails closed before database access when there is no secret", async () => {
   vi.stubEnv("ENCRYPTION_KEY", "");
   vi.stubEnv("SESSION_SECRET", "");
   await expect(sendMagicLinkAction(email)).rejects.toThrow();
-  await expect(verifySignInCodeAction(email, "123456")).rejects.toThrow();
+  await expect(verifySignInCodeAction(email, "123456", "a".repeat(48))).rejects.toThrow();
   await expect(registerHostAction(email, "Guest", "")).rejects.toThrow();
   expect(m.issue).not.toHaveBeenCalled();
   expect(m.verify).not.toHaveBeenCalled();

@@ -1,6 +1,7 @@
 "use client";
 import { useTranslations } from "next-intl";
 
+import type { LoginService } from "@/lib/notifications/channels";
 import { useState } from "react";
 import { registerHostAction } from "@/app/actions/auth";
 import SignInCodeForm from "../SignInCodeForm";
@@ -12,9 +13,18 @@ import { Field, Input } from "@/components/ui/Field";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 
-export default function RegisterForm({ openRegistration }: { openRegistration: boolean }) {
+export default function RegisterForm({
+  openRegistration,
+  enabled = ["email", "sms"],
+}: {
+  openRegistration: boolean;
+  enabled?: LoginService[];
+}) {
   const tr = useTranslations("Ui.Auth");
 
+  const l = useTranslations("Ui.Login");
+  const [source, setSource] = useState<LoginService>("email");
+  const [flow, setFlow] = useState<string>();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -30,7 +40,7 @@ export default function RegisterForm({ openRegistration }: { openRegistration: b
     let result;
     try {
       result = await runWithCaptcha("register", (token) =>
-        registerHostAction(email, name, openRegistration ? "" : code, token)
+        registerHostAction(email, name, openRegistration ? "" : code, token, source)
       );
     } catch (reason) {
       setLoading(false);
@@ -39,6 +49,7 @@ export default function RegisterForm({ openRegistration }: { openRegistration: b
     }
     setLoading(false);
     if (result.success) {
+      setFlow(result.flowId);
       setSubmitted(true);
     } else {
       setError(result.error ?? tr("somethingWentWrong"));
@@ -75,7 +86,7 @@ export default function RegisterForm({ openRegistration }: { openRegistration: b
                   marginBottom: "8px",
                 }}
               >
-                {tr("checkYourEmail")}
+                {l("check")}
               </h2>
               <p
                 style={{
@@ -85,9 +96,9 @@ export default function RegisterForm({ openRegistration }: { openRegistration: b
                   marginBottom: "24px",
                 }}
               >
-                {tr("checkYourEmailForAMagicLinkToSign")}
+                {l("sent")}
               </p>
-              <SignInCodeForm identifier={email} />
+              <SignInCodeForm flow={flow} source={source} identifier={email} />
               <a href="/auth/sign-in" {...buttonProps(T, { variant: "link" })}>
                 {tr("goToSignIn")}
               </a>
@@ -104,14 +115,30 @@ export default function RegisterForm({ openRegistration }: { openRegistration: b
                   placeholder={tr("janeSmith")}
                 />
               </Field>
-              <Field theme={T} label={tr("emailAddress")}>
+              <label>
+                {l("sendBy")}{" "}
+                <select
+                  value={source}
+                  onChange={(e) => {
+                    setSource(e.target.value as LoginService);
+                    setEmail("");
+                  }}
+                >
+                  {enabled.map((s) => (
+                    <option key={s} value={s}>
+                      {l(s)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Field theme={T} label={source === "telegram" ? l("chat") : l(source)}>
                 <Input
                   theme={T}
-                  type="email"
+                  type={source === "email" ? "email" : "text"}
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={tr("youExampleCom")}
+                  placeholder={source === "email" ? tr("youExampleCom") : undefined}
                 />
               </Field>
               {!openRegistration && (

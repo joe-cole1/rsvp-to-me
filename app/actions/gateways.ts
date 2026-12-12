@@ -1,4 +1,11 @@
 "use server";
+import {
+  appriseRoutes,
+  disable,
+  setLoginConfig,
+  lockoutCount,
+  personalServices,
+} from "@/lib/login-controls";
 import { z } from "zod";
 import { assertAdmin } from "@/lib/auth-guards";
 import { db } from "@/lib/db";
@@ -51,16 +58,44 @@ export async function configureGateway(raw: unknown) {
     if (op.type === "save") {
       const api = await resolveAppriseConfig(await getFreshSystemConfigMap());
       if (!op.url) {
-        await db.systemConfig.deleteMany({ where: { key } });
+        await db.$transaction(async (tx) => {
+          if (op.channel !== "whatsapp") await disable(tx, [op.channel]);
+          await tx.systemConfig.deleteMany({ where: { key } });
+        });
         return true;
       }
       if (api.status !== "configured") return false;
       value = sealGateway(op.channel, op.url, api.url);
     } else value = op.type === "sms" ? op.value : String(op.enabled);
+    if (op.type === "allow")
+      return setLoginConfig(key, value, [
+        op.provider === "telegram" ? "personal_telegram" : op.provider,
+      ]);
     await db.systemConfig.upsert({ where: { key }, create: { key, value }, update: { value } });
     return true;
   } catch (error) {
     logger.warn("apprise.gateway_failed", safeErrorFields(error));
     return false;
   }
+}
+
+export async function impact(service: string) {
+  await assertAdmin();
+  return lockoutCount(
+    service === "personal"
+      ? personalServices
+      : service === "apprise"
+        ? await appriseRoutes()
+        : [service]
+  );
+}
+export async function allowLogin(service: string, enabled: boolean) {
+  await assertAdmin();
+  if (!["personal", "signal", "telegram"].includes(service) || typeof enabled !== "boolean")
+    return false;
+  return setLoginConfig(
+    service + "_login",
+    String(enabled),
+    service === "personal" ? personalServices : [service]
+  );
 }

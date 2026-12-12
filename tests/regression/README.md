@@ -1,5 +1,13 @@
 # Regression Tests
 
+## #996 · Service-qualified sign-in
+
+- `issue-996-migration.integration.ts` exercises the read-only collision check and migration in a disposable schema.
+
+- `issue-996-login.integration.ts` runs through `tests/integration/auth/phase-five.test.ts`. It covers scanner prefetch, single consumption, notification isolation, long-window caps, session-bound recovery, alternate-only accounts, deletion, personal endpoint removal and generations, source-channel pauses, and protected RSVP claims with an ambiguity recheck. The first-run browser test also checks localized client guidance.
+- `sec-48-initial-admin-login-only.test.ts` checks that a verified SMS login cannot bootstrap a matching email. `issue-1003-rsvp-cross-account-guard.integration.ts` checks recycled addresses after session-bound changes.
+- `profile-notification-contact-change.test.ts` checks the matching connection and binding retirement. `notification-challenge-retention.test.ts` covers the one-day purge.
+
 Issue #850 adds regressions for:
 
 - `issue-850-public-feed.test.tsx`: publication/count query and rendered ICU labels.

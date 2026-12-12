@@ -7,6 +7,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({ deleteMany: vi.fn(), rsvpDeleteMany: vi.fn() }));
 vi.mock("@/lib/db", () => ({
   db: {
+    authFlow: { deleteMany: vi.fn() },
+    magicToken: { deleteMany: vi.fn() },
+    welcomeReference: { deleteMany: vi.fn() },
     notificationChallenge: { deleteMany: m.deleteMany },
     notificationConnection: { deleteMany: vi.fn() },
     rsvpContactChallenge: { deleteMany: m.rsvpDeleteMany },

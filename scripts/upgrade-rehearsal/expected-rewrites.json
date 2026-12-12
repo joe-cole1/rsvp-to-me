@@ -4,7 +4,9 @@
     "table": "Event",
     "column": "guestGoingCount",
     "change": "rewrite",
-    "rows": { "guestGoingList": ["HIDDEN"] },
+    "rows": {
+      "guestGoingList": ["HIDDEN"]
+    },
     "reason": "Counts became independent of names (#811), so a count whose names were hidden is hidden too."
   },
   {
@@ -12,7 +14,9 @@
     "table": "Event",
     "column": "guestMaybeCount",
     "change": "rewrite",
-    "rows": { "guestMaybeList": ["HIDDEN"] },
+    "rows": {
+      "guestMaybeList": ["HIDDEN"]
+    },
     "reason": "Counts became independent of names (#811), so a count whose names were hidden is hidden too."
   },
   {
@@ -20,7 +24,9 @@
     "table": "Event",
     "column": "guestDeclinedCount",
     "change": "rewrite",
-    "rows": { "guestDeclinedList": ["HIDDEN"] },
+    "rows": {
+      "guestDeclinedList": ["HIDDEN"]
+    },
     "reason": "Counts became independent of names (#811), so a count whose names were hidden is hidden too."
   },
   {
@@ -64,5 +70,17 @@
     "table": "Upload",
     "change": "delete-row",
     "reason": "Startup sweep removes unreferenced uploads older than 24 hours; only the rehearsal's stale unreferenced upload row may be deleted."
+  },
+  {
+    "migration": "20261212131000_account_sign_in_methods",
+    "table": "Session",
+    "change": "delete-row",
+    "reason": "Phase 5 retires unbound pre-upgrade authentication credentials once. The rehearsal checks complete invalidation and administrator re-entry."
+  },
+  {
+    "migration": "20261212131000_account_sign_in_methods",
+    "table": "MagicToken",
+    "change": "delete-row",
+    "reason": "Phase 5 retires unbound pre-upgrade authentication credentials once. The rehearsal checks complete invalidation and administrator re-entry."
   }
 ]

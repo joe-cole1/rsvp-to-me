@@ -25,6 +25,9 @@ model User {
   createdAt           DateTime            @default(now())
   deletionRequestedAt DateTime?
   deletionScheduledAt DateTime?
+  deletedAt           DateTime?
+  activatedAt         DateTime?
+  methods             SignInMethod[]
 
   events                  Event[]
   coHostedEvents          EventCoHost[]
@@ -65,19 +68,83 @@ enum MagicTokenType {
   LOGIN
   EMAIL_CHANGE
   PHONE_CHANGE
+  METHOD_CHANGE
+  IDENTITY_CHECK
+}
+
+model SignInMethod {
+  id         String                @id @default(uuid(4))
+  userId     String
+  kind       String                @default("delivery")
+  service    String
+  verifiedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime              @default(now())
+  user       User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  delivery   AccountLoginIdentity?
+  sessions   Session[]
+
+  @@index([userId, revokedAt])
+}
+
+model AccountLoginIdentity {
+  id                   String                  @id
+  method               SignInMethod            @relation(fields: [id], references: [id], onDelete: Cascade)
+  channel              String
+  destination          String?
+  botId                String?
+  connectionId         String?
+  connectionGeneration Int?
+  connection           NotificationConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  revokedAt            DateTime?
+
+  @@index([channel, destination])
+}
+
+model AuthFailure {
+  key         String     @id
+  failures    DateTime[]
+  consecutive Int        @default(0)
+  updatedAt   DateTime   @default(now())
+}
+
+model AuthFlow {
+  id             String   @id
+  source         String
+  target         String
+  identifierHash String
+  tokenId        String?
+  expiresAt      DateTime
+
+  @@index([expiresAt])
+}
+
+model WelcomeReference {
+  hash      String   @id
+  userId    String
+  expiresAt DateTime
 }
 
 model MagicToken {
-  id           String         @id @default(cuid())
-  userId       String
-  token        String         @unique
-  expiresAt    DateTime
-  createdAt    DateTime       @default(now())
-  used         Boolean        @default(false)
-  type         MagicTokenType @default(LOGIN)
-  metadata     String?
-  codeHash     String?
-  codeAttempts Int            @default(0)
+  id                   String         @id @default(cuid())
+  userId               String
+  token                String         @unique
+  expiresAt            DateTime
+  createdAt            DateTime       @default(now())
+  used                 Boolean        @default(false)
+  type                 MagicTokenType @default(LOGIN)
+  metadata             String?
+  codeHash             String?
+  codeAttempts         Int            @default(0)
+  methodId             String?
+  channel              String?
+  destination          String?
+  botId                String?
+  connectionId         String?
+  connectionGeneration Int?
+  originSessionId      String?
+  flowId               String?
+  usedAt               DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -90,11 +157,14 @@ model SystemConfig {
 }
 
 model Session {
-  id        String   @id @default(cuid())
-  userId    String
-  token     String   @unique
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  methodId        String?
+  method          SignInMethod? @relation(fields: [methodId], references: [id], onDelete: Cascade)
+  authenticatedAt DateTime      @default(now())
+  id              String        @id @default(cuid())
+  userId          String
+  token           String        @unique
+  expiresAt       DateTime
+  createdAt       DateTime      @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -444,23 +514,24 @@ model NotificationCategoryPreference {
 }
 
 model NotificationConnection {
-  id           String                  @id @default(cuid())
-  userId       String
-  channel      String
-  destination  String
-  botId        String?
-  generation   Int                     @default(1)
-  verifiedAt   DateTime?
-  status       ConnectionStatus        @default(ACTIVE)
-  endpointKind String?
-  providerKey  String?
-  label        String?
-  selected     Boolean                 @default(false)
-  expiresAt    DateTime?
-  challenges   NotificationChallenge[]
-  revokedAt    DateTime?
-  user         User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  bindings     NotificationBinding[]
+  loginIdentities AccountLoginIdentity[]
+  id              String                  @id @default(cuid())
+  userId          String
+  channel         String
+  destination     String
+  botId           String?
+  generation      Int                     @default(1)
+  verifiedAt      DateTime?
+  status          ConnectionStatus        @default(ACTIVE)
+  endpointKind    String?
+  providerKey     String?
+  label           String?
+  selected        Boolean                 @default(false)
+  expiresAt       DateTime?
+  challenges      NotificationChallenge[]
+  revokedAt       DateTime?
+  user            User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bindings        NotificationBinding[]
 
   // Partial unique index on non-pending, non-Apprise connections in SQL.
 }

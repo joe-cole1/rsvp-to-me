@@ -39,7 +39,6 @@ interface ProfileData {
 
 export default function ProfileClient({
   initialProfile,
-  channelConfig = { email: true, sms: true },
 }: {
   initialProfile: ProfileData;
   channelConfig?: { email: boolean; sms: boolean };
@@ -51,8 +50,6 @@ export default function ProfileClient({
   const searchParams = useSearchParams();
 
   const [name, setName] = useState(initialProfile.name || "");
-  const [email, setEmail] = useState(initialProfile.email || "");
-  const [phone, setPhone] = useState(initialProfile.phone || "");
   const [avatarUrl, setAvatarUrl] = useState(initialProfile.avatarUrl || "");
 
   const [isPending, startTransition] = useTransition();
@@ -175,8 +172,6 @@ export default function ProfileClient({
           {
             name,
             avatarUrl: url,
-            email: initialProfile.email || undefined,
-            phone: initialProfile.phone || undefined,
           },
           token
         )
@@ -206,8 +201,6 @@ export default function ProfileClient({
             {
               name,
               avatarUrl,
-              email: email.trim() || undefined,
-              phone: phone.trim() || undefined,
             },
             token
           )
@@ -375,28 +368,6 @@ export default function ProfileClient({
                 onChange={(e) => setName(e.target.value)}
               />
             </Field>
-
-            <Field theme={T} label={t("email")} style={{ marginBottom: 0 }}>
-              <Input
-                theme={T}
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </Field>
-
-            {channelConfig.sms && (
-              <Field theme={T} label={t("phone")} style={{ marginBottom: 0 }}>
-                <Input
-                  theme={T}
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+15555555555"
-                />
-              </Field>
-            )}
 
             <Button theme={T} variant="primary" type="submit" disabled={isPending} fullWidth>
               {isPending ? t("saving") : t("save")}

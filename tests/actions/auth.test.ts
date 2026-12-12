@@ -1,3 +1,11 @@
+vi.mock("@/lib/login-delivery", () => ({
+  enqueueProof: vi.fn((proof, locale) => {
+    const { record, code, link } = proof;
+    const send =
+      record.channel === "sms" ? mocks.mockSendMagicLinkSms : mocks.mockSendMagicLinkEmail;
+    void Promise.resolve(send(record.destination, link, locale, code)).catch(() => {});
+  }),
+}));
 import { authRateKey } from "@/lib/auth-rate-key";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -23,10 +31,38 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/i18n/installation", () => ({ getInstallationLocale: mocks.mockInstallationLocale }));
 
-vi.mock("@/lib/db", () => ({ db: { user: { findUnique: mocks.mockRecipient } } }));
+vi.mock("@/lib/db", () => ({
+  db: {
+    authFlow: {
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const { digest } = await import("@/lib/login-methods");
+        const [source, value] = where.id.startsWith("b")
+          ? ["sms", "+15551234567"]
+          : where.id.startsWith("c")
+            ? ["email", "host@example.com"]
+            : ["email", "user@example.com"];
+        return { source, identifierHash: digest(source, value) };
+      },
+    },
+    user: { findUnique: mocks.mockRecipient },
+  },
+}));
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
-  createLoginChallenge: mocks.mockCreateLoginChallenge,
+  requestLogin: async (
+    value: string,
+    redirect: string,
+    metadata: string,
+    options: { source: string }
+  ) => {
+    const pending = await mocks.mockCreateLoginChallenge(value, redirect);
+    return {
+      id: "a".repeat(48),
+      challenge: pending
+        ? { ...pending, record: { channel: options.source, destination: value, userId: "owner" } }
+        : null,
+    };
+  },
   verifySignInCode: mocks.mockVerifySignInCode,
   registerHost: mocks.mockRegisterHost,
   isOpenRegistrationActive: mocks.mockIsOpenRegistrationActive,
@@ -76,21 +112,24 @@ describe("sendMagicLinkAction", () => {
   });
 
   it("returns error when IP rate limit is exceeded", async () => {
-    mocks.mockRateLimit.mockResolvedValueOnce({ success: false }); // IP rate limit fails
+    mocks.mockRateLimit.mockResolvedValueOnce({
+      success: false,
+      reset: new Date(Date.now() + 600000),
+    }); // IP rate limit fails
 
     const result = await sendMagicLinkAction("test@example.com");
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Too many sign-in requests from this IP");
+    expect(result.error).toContain("Too many attempts");
   });
 
   it("returns error when identifier rate limit is exceeded", async () => {
     mocks.mockRateLimit
       .mockResolvedValueOnce({ success: true }) // IP rate limit passes
-      .mockResolvedValueOnce({ success: false }); // ID rate limit fails
+      .mockResolvedValueOnce({ success: false, reset: new Date(Date.now() + 600000) }); // ID rate limit fails
 
     const result = await sendMagicLinkAction("test@example.com");
     expect(result.success).toBe(false);
-    expect(result.error).toContain("Too many sign-in requests for this email/phone");
+    expect(result.error).toContain("Too many attempts");
   });
 
   it("skips the shared per-IP limiter when no trusted proxy is configured (SEC-45)", async () => {
@@ -109,7 +148,7 @@ describe("sendMagicLinkAction", () => {
     // Only the identifier limiter is consulted — no ip:*:magic-link key.
     expect(mocks.mockRateLimit).toHaveBeenCalledTimes(1);
     expect(mocks.mockRateLimit).toHaveBeenCalledWith(
-      authRateKey("id", "magic-link", "user@example.com"),
+      authRateKey("id", "magic-link", "email:user@example.com"),
       5,
       600
     );
@@ -126,7 +165,7 @@ describe("sendMagicLinkAction", () => {
     expect(mocks.mockSendMagicLinkSms).not.toHaveBeenCalled();
   });
 
-  it("returns auth_failed when email delivery throws an error", async () => {
+  it("does not expose failure when queued delivery fails", async () => {
     mocks.mockCreateLoginChallenge.mockResolvedValue({
       link: "http://localhost:3000/auth/verify?token=abc",
       code: "012345",
@@ -134,8 +173,7 @@ describe("sendMagicLinkAction", () => {
     mocks.mockSendMagicLinkEmail.mockRejectedValueOnce(new Error("SMTP down"));
 
     const result = await sendMagicLinkAction("user@example.com");
-    expect(result.success).toBe(false);
-    expect(result.error).toBe("auth_failed");
+    expect(result).toEqual({ success: true, flowId: expect.any(String) });
   });
 
   it("sends email and returns success:true when user is found regardless of redirect", async () => {
@@ -195,7 +233,7 @@ describe("registerHostAction", () => {
   });
 
   it("returns error when IP rate limit is exceeded", async () => {
-    mocks.mockRateLimit.mockResolvedValue({ success: false });
+    mocks.mockRateLimit.mockResolvedValue({ success: false, reset: new Date(Date.now() + 600000) });
 
     const result = await registerHostAction("joe@example.com", "Joe", "code123");
     expect(result.success).toBe(false);
@@ -203,11 +241,16 @@ describe("registerHostAction", () => {
   });
   it("delegates to registerHost with parsed email, name, inviteCode on success", async () => {
     mocks.mockIsOpenRegistrationActive.mockResolvedValue(false);
-    mocks.mockRegisterHost.mockResolvedValue({ success: true });
+    mocks.mockRegisterHost.mockResolvedValue({ success: true, flowId: "flow" });
 
     const result = await registerHostAction("joe@example.com", "Joe", "code123");
     expect(result.success).toBe(true);
-    expect(mocks.mockRegisterHost).toHaveBeenCalledWith("joe@example.com", "Joe", "code123");
+    expect(mocks.mockRegisterHost).toHaveBeenCalledWith(
+      "joe@example.com",
+      "Joe",
+      "code123",
+      "email"
+    );
   });
 
   it("fails when open registration is disabled and inviteCode is empty", async () => {
@@ -221,11 +264,11 @@ describe("registerHostAction", () => {
 
   it("succeeds when open registration is enabled and inviteCode is empty", async () => {
     mocks.mockIsOpenRegistrationActive.mockResolvedValue(true);
-    mocks.mockRegisterHost.mockResolvedValue({ success: true });
+    mocks.mockRegisterHost.mockResolvedValue({ success: true, flowId: "flow" });
 
     const result = await registerHostAction("joe@example.com", "Joe", "");
     expect(result.success).toBe(true);
-    expect(mocks.mockRegisterHost).toHaveBeenCalledWith("joe@example.com", "Joe", "");
+    expect(mocks.mockRegisterHost).toHaveBeenCalledWith("joe@example.com", "Joe", "", "email");
   });
 
   describe("getClientIp headers priority", () => {
@@ -265,7 +308,7 @@ describe("registerHostAction", () => {
         600
       );
       expect(mocks.mockRateLimit).toHaveBeenCalledWith(
-        authRateKey("id", "magic-link", "test@example.com"),
+        authRateKey("id", "magic-link", "email:test@example.com"),
         5,
         600
       );
@@ -319,7 +362,7 @@ describe("magic-link recipient language", () => {
       "012345"
     );
     expect(mocks.mockRecipient).toHaveBeenCalledWith({
-      where: { email: "known@example.com" },
+      where: { id: "owner" },
       select: { preferredLocale: true },
     });
   });
@@ -381,14 +424,19 @@ it("registration delivers the paired code and link to the normalized email", asy
   mocks.mockIsOpenRegistrationActive.mockResolvedValue(true);
   mocks.mockRegisterHost.mockResolvedValue({
     success: true,
+    flowId: "flow",
     challenge: {
+      record: { userId: "owner", channel: "email", destination: "host@example.com" },
       link: "https://example.test/auth/verify?token=fixture",
       code: "012345",
     },
   });
   mocks.mockRecipient.mockResolvedValue({ preferredLocale: "nl-NL" });
-  expect(await registerHostAction(" HOST@example.com ", "Host", "")).toEqual({ success: true });
-  expect(mocks.mockRegisterHost).toHaveBeenCalledWith("host@example.com", "Host", "");
+  expect(await registerHostAction(" HOST@example.com ", "Host", "")).toEqual({
+    success: true,
+    flowId: "flow",
+  });
+  expect(mocks.mockRegisterHost).toHaveBeenCalledWith("host@example.com", "Host", "", "email");
   expect(mocks.mockSendMagicLinkEmail).toHaveBeenCalledWith(
     "host@example.com",
     "https://example.test/auth/verify?token=fixture",
@@ -400,12 +448,16 @@ it("registration delivers the paired code and link to the normalized email", asy
 describe("verifySignInCodeAction", () => {
   it("normalizes identifiers and returns success without a destination", async () => {
     mocks.mockVerifySignInCode.mockResolvedValue(true);
-    expect(await verifySignInCodeAction(" USER@example.com ", "012345")).toEqual({
+    expect(await verifySignInCodeAction(" USER@example.com ", "012345", "a".repeat(48))).toEqual({
       success: true,
     });
-    expect(mocks.mockVerifySignInCode).toHaveBeenCalledWith("user@example.com", "012345");
+    expect(mocks.mockVerifySignInCode).toHaveBeenCalledWith(
+      "user@example.com",
+      "012345",
+      "a".repeat(48)
+    );
     expect(mocks.mockRateLimit).toHaveBeenCalledWith(
-      authRateKey("id", "signin-code", "user@example.com"),
+      authRateKey("id", "signin-code", "email:user@example.com"),
       10,
       600
     );
@@ -429,8 +481,13 @@ describe("verifySignInCodeAction", () => {
     expect(mocks.mockVerifySignInCode).not.toHaveBeenCalled();
   });
   it("rejects throttled attempts without attempting verification", async () => {
-    mocks.mockRateLimit.mockResolvedValueOnce({ success: false });
-    expect((await verifySignInCodeAction("user@example.com", "012345")).success).toBe(false);
+    mocks.mockRateLimit.mockResolvedValueOnce({
+      success: false,
+      reset: new Date(Date.now() + 600000),
+    });
+    expect(
+      (await verifySignInCodeAction("user@example.com", "012345", "a".repeat(48))).success
+    ).toBe(false);
     expect(mocks.mockVerifySignInCode).not.toHaveBeenCalled();
   });
 });

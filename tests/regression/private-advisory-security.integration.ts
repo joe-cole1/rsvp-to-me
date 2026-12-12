@@ -22,12 +22,15 @@ vi.mock("@/lib/captcha", () => ({ assertCaptcha: vi.fn() }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: async () => ({ success: true }) }));
 import { createSession, getSession, revokeUserSessions, COOKIE_NAME } from "@/lib/session";
 import { performImmediateUserDeletion, scheduleUserDeletion } from "@/lib/account-deletion";
-import { registerHost, verifyMagicToken, verifySignInCode, verifyChangeToken } from "@/lib/auth";
+import { registerHost, verifyMagicToken, verifySignInCode, createLoginChallenge } from "@/lib/auth";
 import { castVote, deletePollOption } from "@/app/actions/event/polls";
 import { claimPotluckItem, unclaimPotluckItem } from "@/app/actions/event/potluck";
 import { acceptCoHost } from "@/app/auth/accept-cohost/actions";
 import { readFileSync } from "node:fs";
 import { reorderInfoSections } from "@/app/actions/event/infoSections";
+const delivery = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/login-delivery", () => ({ enqueueProof: delivery, enqueue: vi.fn() }));
+import { changeMethod } from "@/app/actions/login-methods";
 import { hashToken } from "@/lib/hash";
 
 beforeEach(async () => {
@@ -185,7 +188,9 @@ describe("ownership proof and single-use credentials", () => {
       const proof = result.challenge!;
       const token = new URL(proof.link).searchParams.get("token")!;
       const verify = () =>
-        method === "link" ? verifyMagicToken(token) : verifySignInCode(user.email!, proof.code);
+        method === "link"
+          ? verifyMagicToken(token)
+          : verifySignInCode(user.email!, proof.code, proof.record.flowId!);
       expect((await Promise.all([verify(), verify()])).filter(Boolean)).toHaveLength(1);
       expect(await db.user.findUnique({ where: { id: user.id } })).toMatchObject({
         name: "Verified name",
@@ -196,24 +201,17 @@ describe("ownership proof and single-use credentials", () => {
       );
     }
   );
-  it("allows only one concurrent profile-token use", async () => {
+  it("allows only one concurrent session-bound profile change", async () => {
     const user = await account();
-    jar.clear();
-    await db.magicToken.create({
-      data: {
-        userId: user.id,
-        token: hashToken("change-proof"),
-        type: "EMAIL_CHANGE",
-        metadata: "verified@example.test",
-        expiresAt: new Date(Date.now() + 60000),
-      },
-    });
-    const results = await Promise.all([
-      verifyChangeToken("change-proof"),
-      verifyChangeToken("change-proof"),
-    ]);
-    expect(results.filter((result) => result.success)).toHaveLength(1);
-    expect(await db.session.count()).toBe(2); // original plus exactly one new session
+    const proof = (await createLoginChallenge(user.email!))!;
+    expect(await verifySignInCode(user.email!, proof.code, proof.record.flowId!)).toBe(true);
+    const pending = await changeMethod({ service: "email", value: "verified@example.test" });
+    expect(pending.state).toBe("code");
+    const code = delivery.mock.calls.at(-1)![0].code;
+    const verify = () => changeMethod({ flow: pending.flow, code });
+    const results = await Promise.all([verify(), verify()]);
+    expect(results.filter((r) => r.state === "done")).toHaveLength(1);
+    expect(await db.session.count()).toBe(1);
   });
   it("requires the invited account and consumes explicit acceptance once", async () => {
     const { event: e, host } = await event();
@@ -234,6 +232,9 @@ describe("ownership proof and single-use credentials", () => {
     expect(await db.coHostInvitation.count()).toBe(1);
     expect(await db.eventCoHost.count()).toBe(0);
     await createSession({ userId: recipient.id, email: recipient.email!, role: "GUEST" });
+    await expect(acceptCoHost(form)).rejects.toThrow("invalid-token");
+    const proof = (await createLoginChallenge(recipient.email!))!;
+    expect(await verifySignInCode(recipient.email!, proof.code, proof.record.flowId!)).toBe(true);
     const results = await Promise.all([
       acceptCoHost(form).catch(String),
       acceptCoHost(form).catch(String),

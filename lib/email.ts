@@ -468,18 +468,12 @@ export async function sendRenderedEmail(
     html: string;
     text?: string;
   },
-  category: "admin_test" | "host_test" = "host_test"
+  category: "account" | "admin_test" | "host_test" = "host_test"
 ) {
   return send(category, opts);
 }
 
 export async function sendMagicLinkEmail(to: string, magicLink: string, locale: Locale, code = "") {
-  if (process.env.NODE_ENV !== "production") {
-    console.info(
-      `[auth:magic-link-fallback] Magic link for ${to} is: ${magicLink}${code ? `; code: ${code}` : ""}`
-    );
-  }
-
   const { subject, body } = await templateCopy("magicLink", {}, locale, !code);
   const { html, text } = await renderEmail(
     createElement(MagicLinkEmail, { theme: appShellEmailTheme(), body, magicLink, code }),
@@ -489,10 +483,6 @@ export async function sendMagicLinkEmail(to: string, magicLink: string, locale: 
 }
 
 export async function sendWelcomeEmail(to: string, magicLink: string, locale: Locale) {
-  if (process.env.NODE_ENV !== "production") {
-    console.log(`[admin:welcome-email] Welcome link for ${to} is: ${magicLink}`);
-  }
-
   const { subject, body } = await templateCopy("welcome", {}, locale);
   const { html, text } = await renderEmail(
     createElement(WelcomeEmail, { theme: appShellEmailTheme(), body, magicLink }),

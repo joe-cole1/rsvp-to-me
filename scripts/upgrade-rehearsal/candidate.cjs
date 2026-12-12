@@ -204,6 +204,22 @@ async function upgradeState(check, before, expected) {
 }
 
 async function preservation(check, before, after, expected) {
+  await check(
+    "Legacy login credentials are retired and delivery identities start unverified",
+    () => {
+      assert.equal(rows(after, "Session").length, 0);
+      assert.equal(rows(after, "MagicToken").length, 0);
+      const methods = rows(after, "SignInMethod");
+      const users = rows(after, "User").filter((u) => u.id !== "system");
+      assert.equal(
+        methods.length,
+        users.reduce((n, u) => n + Number(!!u.email) + Number(!!u.phone), 0)
+      );
+      assert.ok(methods.every((m) => m.verifiedAt === null));
+      for (const user of users)
+        assert.equal(!!user.deletedAt, !user.email && !user.phone && user.name === "Deleted User");
+    }
+  );
   await check("Existing data is preserved except declared migration rewrites", async () => {
     const rules = JSON.parse(fs.readFileSync("/rehearsal/expected-rewrites.json", "utf8"));
     const { uploads } = readJson("fixtures.json");
@@ -269,6 +285,12 @@ async function functional(check, before) {
   const fixtures = readJson("fixtures.json");
   const { event, polls, editTokens } = fixtures;
   let host;
+  await check("Administrator signs back in after session invalidation", async () => {
+    const { client } = await signInByLink("admin@test.com", "administrator");
+    const page = await client.get("/admin");
+    assert.equal(page.status, 200);
+    assert.ok(page.url.startsWith("/admin"));
+  });
   await check("Sign-in by emailed link", async () => {
     const signedIn = await signInByLink("host@test.com", "host");
     host = signedIn.client;

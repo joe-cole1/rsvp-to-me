@@ -1,6 +1,7 @@
 import { startEmailFixture } from "./email-fixture";
 import { execSync } from "child_process";
-import { randomUUID, createHash } from "crypto";
+import { seedLoginProof } from "./login-proof";
+import { randomUUID } from "crypto";
 import fs from "fs";
 import path from "path";
 import { sealData } from "iron-session";
@@ -21,10 +22,6 @@ import {
 // Inline constants to avoid importing lib/session.ts (which imports next/headers)
 const COOKIE_NAME = "rsvp-session";
 const SESSION_TTL = 60 * 60 * 24 * 7; // 7 days
-
-function hashToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
-}
 
 async function seedEvent(
   pool: Pool,
@@ -59,7 +56,7 @@ function getPassword(): string {
 }
 
 export default async function globalSetup() {
-  execSync("npx prisma db push", {
+  execSync("npx prisma migrate deploy", {
     stdio: "inherit",
     env: { ...process.env },
   });
@@ -155,18 +152,7 @@ export default async function globalSetup() {
     );
 
     // Seed a magic token for the auth flow test
-    const rawToken = randomUUID();
-    const hashed = hashToken(rawToken);
-    await pool.query(
-      `DELETE FROM "MagicToken" WHERE "userId" = $1 AND type = 'LOGIN'::"MagicTokenType" AND used = false`,
-      [hostId]
-    );
-    await pool.query(
-      `INSERT INTO "MagicToken" (id, "userId", token, "expiresAt", "createdAt", used, type)
-       VALUES ($1, $2, $3, $4, now(), false, 'LOGIN'::"MagicTokenType")`,
-      [randomUUID(), hostId, hashed, new Date(Date.now() + 15 * 60 * 1000).toISOString()]
-    );
-
+    const rawToken = await seedLoginProof(pool, hostId);
     fs.writeFileSync(MAGIC_TOKEN_PATH, rawToken);
 
     // Production sends must be acknowledged; never depend on a console fallback.

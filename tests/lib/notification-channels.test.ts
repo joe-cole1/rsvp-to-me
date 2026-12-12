@@ -43,8 +43,7 @@ describe("notification channel registry", () => {
       const descriptor = getChannelDescriptor(channel);
       expect(descriptor.adapterKinds).toEqual(expectedKinds);
       const supported = NOTIFICATION_OPERATIONS.filter(
-        (op) =>
-          (channel !== "signal" && channel !== "telegram") || !["login", "invitation"].includes(op)
+        (op) => (channel !== "signal" && channel !== "telegram") || op !== "invitation"
       );
       expect(descriptor.operations).toEqual(supported);
       for (const operation of NOTIFICATION_OPERATIONS) {

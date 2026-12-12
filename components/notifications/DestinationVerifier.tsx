@@ -48,56 +48,13 @@ export function DestinationVerifier({
       {t("cancel")}
     </Button>
   );
-  const isEmail = channel === "email";
-  const isTelegram = channel === "telegram";
+
   if (!challengeId)
     return (
       <>
-        {isTelegram && (
-          <p
-            style={{
-              margin: 0,
-              fontSize: "13px",
-              lineHeight: "19px",
-              color: theme.textSecondary,
-            }}
-          >
-            {t("telegramStartHint")}{" "}
-            {telegramBotUsername && (
-              <a
-                href={`https://t.me/${encodeURIComponent(telegramBotUsername)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                {...buttonProps(theme, { variant: "link" })}
-              >
-                {t("telegramOpenBot", { username: telegramBotUsername })}
-              </a>
-            )}
-          </p>
-        )}
-        <Field
-          theme={theme}
-          label={t(
-            isEmail
-              ? "newEmail"
-              : isTelegram
-                ? "newTelegram"
-                : channel === "signal"
-                  ? "newSignal"
-                  : "newPhone"
-          )}
-          hint={isTelegram ? t("telegramChatIdHint") : t("sendHint")}
-        >
-          <Input
-            theme={theme}
-            type={isEmail ? "email" : isTelegram ? "text" : "tel"}
-            inputMode={isTelegram ? "numeric" : undefined}
-            autoComplete={isEmail ? "email" : isTelegram ? "off" : "tel"}
-            value={destination}
-            onChange={(event) => setDestination(event.target.value)}
-            placeholder={isEmail ? "you@example.com" : isTelegram ? "123456789" : "+15551234567"}
-          />
-        </Field>
+        <DestinationInput
+          {...{ channel, theme, telegramBotUsername, destination, setDestination }}
+        />
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
           <Button
             theme={theme}
@@ -158,6 +115,74 @@ export function DestinationVerifier({
         </Button>
         {cancel}
       </div>
+    </>
+  );
+}
+
+export function DestinationInput({
+  channel,
+  theme,
+  telegramBotUsername,
+  destination,
+  setDestination,
+}: {
+  channel: Channel;
+  theme: ResolvedTheme;
+  telegramBotUsername?: string | null;
+  destination: string;
+  setDestination: (value: string) => void;
+}) {
+  const t = useTranslations("Ui.Notifications");
+  const isEmail = channel === "email",
+    isTelegram = channel === "telegram";
+  return (
+    <>
+      {" "}
+      {isTelegram && (
+        <p
+          style={{
+            margin: 0,
+            fontSize: "13px",
+            lineHeight: "19px",
+            color: theme.textSecondary,
+          }}
+        >
+          {t("telegramStartHint")}{" "}
+          {telegramBotUsername && (
+            <a
+              href={`https://t.me/${encodeURIComponent(telegramBotUsername)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              {...buttonProps(theme, { variant: "link" })}
+            >
+              {t("telegramOpenBot", { username: telegramBotUsername })}
+            </a>
+          )}
+        </p>
+      )}
+      <Field
+        theme={theme}
+        label={t(
+          isEmail
+            ? "newEmail"
+            : isTelegram
+              ? "newTelegram"
+              : channel === "signal"
+                ? "newSignal"
+                : "newPhone"
+        )}
+        hint={isTelegram ? t("telegramChatIdHint") : t("sendHint")}
+      >
+        <Input
+          theme={theme}
+          type={isEmail ? "email" : isTelegram ? "text" : "tel"}
+          inputMode={isTelegram ? "numeric" : undefined}
+          autoComplete={isEmail ? "email" : isTelegram ? "off" : "tel"}
+          value={destination}
+          onChange={(event) => setDestination(event.target.value)}
+          placeholder={isEmail ? "you@example.com" : isTelegram ? "123456789" : "+15551234567"}
+        />
+      </Field>
     </>
   );
 }

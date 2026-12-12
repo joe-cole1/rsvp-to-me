@@ -1,6 +1,6 @@
-import { lockPush, removePush } from "./notifications/push";
+import { removePush } from "./notifications/push";
 import { db } from "./db";
-import { revokeUserSessions } from "./session";
+import { lockAccount, digest } from "./login-methods";
 import { releaseUpload, releaseAccountUploads } from "./uploads";
 
 export async function scheduleUserDeletion(userId: string) {
@@ -16,12 +16,17 @@ export async function scheduleUserDeletion(userId: string) {
   }
 
   const scheduledAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-  await db.user.update({
-    where: { id: userId },
-    data: { deletionRequestedAt: now, deletionScheduledAt: scheduledAt },
-  });
+  await db.$transaction(async (tx) => {
+    await lockAccount(tx, userId);
+    await tx.user.update({
+      where: { id: userId },
+      data: { deletionRequestedAt: now, deletionScheduledAt: scheduledAt },
+    });
 
-  await revokeUserSessions(userId);
+    await tx.session.deleteMany({ where: { userId } });
+    await tx.magicToken.deleteMany({ where: { userId } });
+    await tx.welcomeReference.deleteMany({ where: { userId } });
+  });
 
   return { success: true as const, scheduledAt };
 }
@@ -45,25 +50,27 @@ export async function performImmediateUserDeletion(userId: string): Promise<void
   // them, #982), and the votes and claims made signed in without an RSVP: each
   // carries the user's name (#969). Then standalone questionnaire submissions.
   await db.$transaction(async (tx) => {
+    await lockAccount(tx, userId);
     await tx.rSVP.deleteMany({ where: { userId } });
     await tx.pollVote.deleteMany({ where: { userId } });
     await tx.potluckClaim.deleteMany({ where: { userId } });
-  });
-  await db.questionnaireSubmission.deleteMany({ where: { userId } });
+    await tx.questionnaireSubmission.deleteMany({ where: { userId } });
 
-  // Remove co-host slots on other events
-  await db.eventCoHost.deleteMany({ where: { userId } });
+    // Remove co-host slots on other events
+    await tx.eventCoHost.deleteMany({ where: { userId } });
 
-  // Clean up auth tokens and sessions
-  await db.magicToken.deleteMany({ where: { userId } });
-  await revokeUserSessions(userId);
+    // Clean up auth tokens and sessions
+    await tx.magicToken.deleteMany({ where: { userId } });
+    await tx.session.deleteMany({ where: { userId } });
+    await tx.welcomeReference.deleteMany({ where: { userId } });
+    await tx.authFailure.deleteMany({ where: { key: digest("account", userId) } });
+    await tx.signInMethod.deleteMany({ where: { userId } });
 
-  // Reassign hosted events to the SYSTEM tombstone user
-  await db.event.updateMany({ where: { hostId: userId }, data: { hostId: "system" } });
+    // Reassign hosted events to the SYSTEM tombstone user
+    await tx.event.updateMany({ where: { hostId: userId }, data: { hostId: "system" } });
 
-  // User rows are tombstoned, so notification-owned PII needs explicit deletion.
-  await db.$transaction(async (tx) => {
-    await lockPush(tx, userId);
+    // User rows are tombstoned, so notification-owned PII needs explicit deletion.
+
     await removePush(tx, userId);
     await tx.notificationChallenge.deleteMany({ where: { userId } });
     await tx.notificationBinding.updateMany({
@@ -80,6 +87,9 @@ export async function performImmediateUserDeletion(userId: string): Promise<void
         email: null,
         phone: null,
         name: "Deleted User",
+        deletedAt: new Date(),
+        activatedAt: null,
+        preferredLocale: null,
         avatarUrl: null,
         role: "GUEST",
         deletionRequestedAt: null,

@@ -21,6 +21,8 @@ export default function SetupForm({ configured }: { configured: boolean }) {
   const [email, setEmail] = useState("");
   // Starts at the language this page is shown in; saved only after verified setup.
   const [siteLocale, setSiteLocale] = useState<Locale>(resolveLocale(useLocale()));
+  const setupHint = useTranslations("Ui.Login")("setupHint");
+  const [flow, setFlow] = useState<string>();
   const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,8 +41,10 @@ export default function SetupForm({ configured }: { configured: boolean }) {
       const result = await runWithCaptcha("register", (token) =>
         startAdminSetupAction(email, name, token, siteLocale)
       );
-      if (result.success) setSubmitted(true);
-      else setError(result.error ?? t("somethingWentWrong"));
+      if (result.success) {
+        setFlow(result.flowId);
+        setSubmitted(true);
+      } else setError(result.error ?? t("somethingWentWrong"));
     } catch {
       setError(t("somethingWentWrong"));
     } finally {
@@ -70,7 +74,8 @@ export default function SetupForm({ configured }: { configured: boolean }) {
               <p style={{ color: T.textSecondary, fontSize: "14px", lineHeight: 1.6 }}>
                 {t("setupCheckEmail")}
               </p>
-              <SignInCodeForm identifier={email} redirect="/admin" />
+              <p>{setupHint}</p>
+              <SignInCodeForm flow={flow} identifier={email} redirect="/admin" />
               <Button
                 theme={T}
                 variant="link"

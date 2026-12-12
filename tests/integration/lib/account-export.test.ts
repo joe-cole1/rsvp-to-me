@@ -197,7 +197,10 @@ describe("buildAccountExport with PostgreSQL", () => {
 
     expect(data).toMatchObject({
       format: "rsvp-to-me.account-export",
-      version: 1,
+      version: 2,
+      signInMethods: expect.arrayContaining([
+        expect.objectContaining({ service: "email", verifiedAt: null }),
+      ]),
       account: { id: user.id, email: "owner@example.com", phone: "+15550001111" },
     });
     expect(data.rsvps).toEqual([

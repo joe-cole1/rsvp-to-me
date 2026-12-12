@@ -1,3 +1,4 @@
+import type { Prisma } from "@/app/generated/prisma/client";
 import { db } from "@/lib/db";
 
 /**
@@ -7,10 +8,11 @@ import { db } from "@/lib/db";
 export async function retireChangedAccountConnection(
   userId: string,
   channel: string,
-  oldDestination: string | null
+  oldDestination: string | null,
+  client?: Prisma.TransactionClient
 ) {
   if (!oldDestination) return;
-  await db.$transaction(async (tx) => {
+  const retire = async (tx: Prisma.TransactionClient) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`profile:${userId}`}, 0))`;
     const connection = await tx.notificationConnection.findFirst({
       where: { userId, channel, destination: oldDestination, revokedAt: null },
@@ -28,7 +30,8 @@ export async function retireChangedAccountConnection(
       where: { userId, channel, usedAt: null },
       data: { usedAt: new Date() },
     });
-  });
+  };
+  return client ? retire(client) : db.$transaction(retire);
 }
 
 const RETENTION_MS = 24 * 60 * 60 * 1000;
@@ -39,6 +42,11 @@ export async function purgeNotificationChallenges(now = new Date()) {
     where: { channel: "apprise", status: "PENDING", expiresAt: { lte: now } },
   });
   const cutoff = new Date(now.getTime() - RETENTION_MS);
+  await db.magicToken.deleteMany({
+    where: { OR: [{ expiresAt: { lt: cutoff } }, { usedAt: { lt: cutoff } }] },
+  });
+  await db.authFlow.deleteMany({ where: { expiresAt: { lt: cutoff } } });
+  await db.welcomeReference.deleteMany({ where: { expiresAt: { lt: now } } });
   const { count } = await db.notificationChallenge.deleteMany({
     where: { OR: [{ usedAt: { lt: cutoff } }, { expiresAt: { lt: cutoff } }] },
   });
