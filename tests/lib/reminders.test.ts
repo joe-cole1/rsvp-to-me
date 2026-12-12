@@ -136,9 +136,11 @@ describe("reminder locking and occurrence consumption", () => {
     mocks.claim.mockResolvedValue(0);
     await processReminders();
     expect(mocks.deliver).toHaveBeenCalledTimes(1);
-    expect(warning).toHaveBeenCalledWith(
-      "[reminders] Occurrence consumed; notification preparation failed"
-    );
+    expect(JSON.parse(String(warning.mock.calls[0][0]))).toMatchObject({
+      message: "reminders.preparation_failed",
+      level: "warn",
+    });
+    expect(JSON.stringify(warning.mock.calls)).not.toContain("private provider payload");
     warning.mockRestore();
   });
 });

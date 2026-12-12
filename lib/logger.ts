@@ -1,3 +1,7 @@
+import { z } from "zod";
+import { isValidRequestId } from "./request-id";
+import { CAPTCHA_ACTIONS } from "./captcha-types";
+
 type LogLevel = "debug" | "info" | "warn" | "error";
 
 const LOG_LEVELS: Record<LogLevel, number> = {
@@ -37,9 +41,8 @@ const KEYS_TO_MASK = new Set([
   "refreshtoken",
 ]);
 
-function maskPII(obj: unknown): unknown {
+export function maskPII(obj: unknown): unknown {
   if (!obj || typeof obj !== "object") return obj;
-  // Arrays (such as stack frames) stay arrays instead of becoming index-keyed objects.
   if (Array.isArray(obj)) return obj.map(maskPII);
 
   const masked = { ...(obj as Record<string, unknown>) };
@@ -55,98 +58,341 @@ function maskPII(obj: unknown): unknown {
   return masked;
 }
 
-function log(level: LogLevel, message: string, meta?: unknown) {
-  if (LOG_LEVELS[level] < LOG_LEVELS[CURRENT_LEVEL]) return;
+// #986/#999: never serialize a thrown value. Even name, code and stack can be
+// controlled by a remote provider. Only recognized scalar diagnostics survive.
+const errorKind = z.enum([
+  "Error",
+  "TypeError",
+  "RangeError",
+  "ReferenceError",
+  "SyntaxError",
+  "URIError",
+  "AggregateError",
+  "AbortError",
+  "TimeoutError",
+  "EmailDeliveryError",
+  "CaptchaVerificationError",
+  "ZodError",
+  "PrismaClientKnownRequestError",
+  "PrismaClientUnknownRequestError",
+  "PrismaClientValidationError",
+  "PrismaClientInitializationError",
+  "PrismaClientRustPanicError",
+  "object",
+  "string",
+  "number",
+  "boolean",
+  "bigint",
+  "function",
+  "symbol",
+  "undefined",
+  "unknown",
+]);
+const diagnosticCode = z.enum([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EACCES",
+  "EPERM",
+  "ENOENT",
+  "ENOSPC",
+  "EROFS",
+  "EIO",
+  "EMFILE",
+  "ENOTDIR",
+  "EISDIR",
+  "P1000",
+  "P1001",
+  "P1002",
+  "P1003",
+  "P1008",
+  "P1010",
+  "P1011",
+  "P1017",
+  "P2002",
+  "P2003",
+  "P2010",
+  "P2021",
+  "P2022",
+  "P2024",
+  "P2025",
+  "P2034",
+]);
+const failure = z.object({ error: errorKind, code: diagnosticCode.optional() });
+export type SafeErrorFields = z.infer<typeof failure>;
 
-  const logObject: Record<string, unknown> = {
-    timestamp: new Date().toISOString(),
-    level,
-    message,
-  };
-
-  if (meta !== undefined && meta !== null) {
-    // #342: a request ID sits at the top level so every line for one request
-    // can be filtered by the same field.
-    if (typeof meta === "object" && !Array.isArray(meta) && "requestId" in meta) {
-      const { requestId, ...rest } = meta as Record<string, unknown>;
-      if (typeof requestId === "string") logObject.requestId = requestId;
-      if (Object.keys(rest).length > 0) logObject.meta = maskPII(rest);
-    } else {
-      logObject.meta = maskPII(meta);
-    }
-  }
-
-  if (level === "error") {
-    console.error(JSON.stringify(logObject));
-  } else if (level === "warn") {
-    console.warn(JSON.stringify(logObject));
-  } else {
-    console.log(JSON.stringify(logObject));
-  }
+function codeOf(value: unknown) {
+  if (!value || typeof value !== "object") return;
+  const code = "code" in value ? value.code : "errorCode" in value ? value.errorCode : undefined;
+  return typeof code === "string" ? diagnosticCode.safeParse(code).data : undefined;
 }
-
-export const logger = {
-  debug: (message: string, meta?: unknown) => log("debug", message, meta),
-  info: (message: string, meta?: unknown) => log("info", message, meta),
-  warn: (message: string, meta?: unknown) => log("warn", message, meta),
-  error: (message: string, meta?: unknown) => log("error", message, meta),
-};
-
-/** The parts of a caught error that are safe to write to a log line. */
-export interface SafeErrorFields {
-  /** The error's class name (`TypeError`), or `typeof` for non-Error values. */
-  error: string;
-  /** Next.js's digest, which matches the line Next.js prints for the same error. */
-  digest?: string;
-  /** Up to {@link MAX_ERROR_FRAMES} `at …` stack frames. */
-  frames?: string[];
-}
-
-const MAX_ERROR_FRAMES = 10;
-const STACK_FRAME = /^\s+at /;
-
-/**
- * #981: an error's message, and the first line of its stack that repeats it,
- * can carry personal data (an email address, a phone number, a token), so log
- * lines record only the error's name, its Next.js digest and its stack frames.
- * Every application log site that reports a caught error uses this.
- */
 export function safeErrorFields(error: unknown): SafeErrorFields {
-  const fields: SafeErrorFields = { error: error instanceof Error ? error.name : typeof error };
-  if (typeof error === "object" && error !== null && "digest" in error) {
-    const digest = (error as { digest: unknown }).digest;
-    if (digest !== undefined && digest !== null) fields.digest = String(digest);
+  try {
+    const kind =
+      error instanceof Error ? (errorKind.safeParse(error.name).data ?? "Error") : typeof error;
+    const code =
+      codeOf(error) ??
+      (error && typeof error === "object" && "cause" in error ? codeOf(error.cause) : undefined);
+    return code ? { error: kind, code } : { error: kind };
+  } catch {
+    // Revoked proxies and throwing getters cannot break the caller.
+    return { error: "unknown" };
   }
-  if (error instanceof Error && typeof error.stack === "string") {
-    // Skip the header (`Name: message`, which may span lines) before reading
-    // frames, so a message line shaped like a frame is never kept.
-    const stack = error.stack;
-    const messageAt = error.message ? stack.indexOf(error.message) : -1;
-    const rest =
-      messageAt >= 0
-        ? stack.slice(messageAt + error.message.length)
-        : stack.slice(stack.indexOf("\n") + 1 || stack.length);
-    const frames = rest
-      .split("\n")
-      .filter((line) => STACK_FRAME.test(line))
-      .slice(0, MAX_ERROR_FRAMES)
-      .map((line) => line.trim());
-    if (frames.length > 0) fields.frames = frames;
+}
+
+// Only the Next.js instrumentation hook supplies this correlation field.
+const digest = z.string().regex(/^[0-9]{1,10}$/);
+export function requestErrorFields(error: unknown) {
+  const fields = safeErrorFields(error);
+  try {
+    if (error && typeof error === "object" && "digest" in error) {
+      const value = digest.safeParse(error.digest).data;
+      if (value) return { ...fields, digest: value };
+    }
+  } catch {
+    /* An inaccessible digest is optional. */
   }
   return fields;
 }
 
-/**
- * L-4: shared rejection handler for fire-and-forget promises whose failures
- * must never break the main flow (activity logging, best-effort notification
- * sends). Instead of `.catch(() => {})` discarding the error invisibly, the
- * swallowed error is recorded at warning level without its potentially private message. Resolves to `null` so
- * `await p.catch(logSafe("ctx"))` keeps the same "value or null" semantics
- * as the previous `.catch(() => null)` call sites.
- */
-export function logSafe(context: string) {
+const context = z.enum([
+  "addComment",
+  "addInfoSection",
+  "addPollOption",
+  "addRSVP:linkPollVotes",
+  "addWalkIn",
+  "addWalkInExisting",
+  "approveRsvp",
+  "castVote",
+  "checkInRsvp",
+  "claimPotluckItem",
+  "cleanupRateLimits",
+  "createPoll",
+  "declineRsvp",
+  "deleteDormantRsvps",
+  "deletePollOption",
+  "deleteRsvpAsHost",
+  "destroySession:db-delete",
+  "guestRSVP",
+  "inviteFriendAsGuest",
+  "reminders:expired-session-cleanup",
+  "removeInfoSection",
+  "saveEventDates",
+  "saveEventField",
+  "saveEventLocation",
+  "sendGuestInvitations",
+  "unclaimPotluckItem",
+  "undoCheckIn",
+  "updateInfoSection",
+  "updatePollSettings",
+  "updateRsvpAsHost",
+  "upload:release",
+  "upload:rollback",
+]);
+const job = z.enum([
+  "process_reminders",
+  "process_expired_deletions",
+  "process_rate_limit_cleanup",
+  "prune_delivery_diagnostics",
+  "run_backup",
+  "sync_backup",
+]);
+export type CronJob = z.infer<typeof job>;
+const phase = z.enum(["startup", "scheduled"]);
+const httpStatus = z.int().min(100).max(599);
+const transportFailure = failure.extend({
+  httpStatus: httpStatus.optional(),
+  outcome: z.enum(["failed", "uncertain"]).optional(),
+  reason: z.enum(["unavailable", "rejected", "unconfirmed"]).optional(),
+});
+const request = {
+  requestId: z.string().refine(isValidRequestId),
+  method: z
+    .string()
+    .pipe(
+      z.enum(["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD", "OTHER"]).catch("OTHER")
+    ),
+  // Framework patterns only. Never accept an actual path as a fallback.
+  route: z
+    .string()
+    .pipe(
+      z
+        .enum([
+          "/",
+          "/admin",
+          "/api/account/export",
+          "/api/admin/backups/[filename]",
+          "/api/effects/search",
+          "/api/health",
+          "/api/upload",
+          "/api/uploads/[filename]",
+          "/api/webhooks/twilio",
+          "/auth/accept-cohost",
+          "/auth/register",
+          "/auth/sign-in",
+          "/auth/sign-out",
+          "/auth/verify",
+          "/auth/verify-change",
+          "/auth/verify-cohost",
+          "/dashboard",
+          "/dashboard/events/new",
+          "/e/[slug]",
+          "/e/[slug]/calendar.ics",
+          "/e/[slug]/guests",
+          "/e/[slug]/guests.csv",
+          "/e/[slug]/notifications",
+          "/e/[slug]/questionnaire.csv",
+          "/e/[slug]/rsvp",
+          "/e/[slug]/settings",
+          "/help",
+          "/profile",
+          "/setup",
+          "/_not-found",
+          "/proxy",
+          "/e/[slug]/opengraph-image",
+          "/e/[slug]/twitter-image",
+          "unknown",
+        ])
+        .catch("unknown")
+    ),
+};
+const empty = z.object({});
+export const captchaProviderReason = z.enum([
+  "invalid-input-secret",
+  "missing-input-secret",
+  "timeout-or-duplicate",
+  "internal-error",
+  "invalid-input-response",
+  "missing-input-response",
+  "bad-request",
+]);
+const events = {
+  "http.request": z.object({
+    ...request,
+    status: httpStatus,
+    durationMs: z.number().nonnegative(),
+    ...failure.partial().shape,
+  }),
+  "http.request.error": failure.extend({
+    ...request,
+    routeType: z.string().pipe(z.enum(["render", "action", "route", "proxy"])),
+    digest: digest.optional(),
+  }),
+  "i18n.locale_fallback": failure.extend({ source: z.enum(["installation", "event", "events"]) }),
+  "background.failed": failure.extend({ context }),
+  "account.export": z.object({ userId: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/) }),
+  "apprise.config.invalid_auth": failure,
+  "apprise.telegram.invalid_token": failure,
+  "notifications.action_failed": failure,
+  "notifications.blast_failed": z.object({ channel: z.enum(["email", "sms", "telegram"]) }),
+  "notifications.update_failed": empty,
+  "profile.email_verification_failed": empty,
+  "profile.phone_verification_failed": empty,
+  "effects.search_failed": failure,
+  "effects.summaries_failed": failure,
+  "captcha.failed": failure.partial().extend({
+    action: z.enum(CAPTCHA_ACTIONS),
+    reason: z.enum([
+      "partial_configuration",
+      "missing_or_invalid_token",
+      "siteverify_unavailable",
+      "challenge_rejected",
+      "action_mismatch",
+      "hostname_mismatch",
+      ...captchaProviderReason.options,
+    ]),
+    httpStatus: httpStatus.optional(),
+  }),
+  "auth.registration_config_failed": failure,
+  "auth.delivery_failed": transportFailure.extend({ channel: z.enum(["email", "sms"]) }),
+  "admin.welcome_failed": transportFailure,
+  "admin.backup_delete_failed": failure,
+  "sms.token_failed": failure,
+  "sms.config_failed": failure,
+  "sms.test_failed": transportFailure,
+  "sms.unconfigured": empty,
+  "email.test_unavailable": empty,
+  "config.credential_invalid": empty,
+  "db.initializing": empty,
+  "backup.started": empty,
+  "backup.completed": empty,
+  "backup.failed": failure.extend({
+    phase: z.enum(["manual", "scheduled"]),
+    reason: z.enum(["pg_dump", "terminated", "configuration", "operation"]),
+    exitCode: z.int().min(1).max(255).optional(),
+  }),
+  "backup.cleanup_failed": failure,
+  "backup.list_failed": failure,
+  "backup.timestamp_failed": failure,
+  "backup.rotating": z.object({ keepCount: z.int().positive() }),
+  "backup.rotated": empty,
+  "backup.rotation_failed": failure,
+  "backup.deleted": empty,
+  "backup.delete_failed": failure,
+  "scheduler.starting": empty,
+  "scheduler.stopped": empty,
+  "scheduler.start_failed": failure,
+  "scheduler.stop_failed": failure,
+  "scheduler.job_failed": failure.extend({ job, phase }),
+  "scheduler.lock_busy": z.object({ job }),
+  "scheduler.release_failed": failure.extend({ job }),
+  "scheduler.backup_disabled": empty,
+  "scheduler.backup_scheduled": empty,
+  "scheduler.backup_invalid": empty,
+  "scheduler.deletions": z.object({ count: z.int().nonnegative() }),
+  "scheduler.deletion_skipped": z.object({ upcoming: z.int().nonnegative() }),
+  "scheduler.deleted": empty,
+  "scheduler.cleanup": empty,
+  "reminders.preparation_failed": empty,
+};
+type EventName = keyof typeof events;
+type Metadata<E extends EventName> = z.input<(typeof events)[E]>;
+type ArgumentsFor<E extends EventName> = keyof (typeof events)[E]["shape"] extends never
+  ? []
+  : [meta: Metadata<E>];
+
+function writer(level: LogLevel) {
+  return <E extends EventName>(message: E, ...args: ArgumentsFor<NoInfer<E>>) => {
+    if (LOG_LEVELS[level] < LOG_LEVELS[CURRENT_LEVEL]) return;
+    let line: string;
+    const timestamp = new Date().toISOString();
+    try {
+      const schema =
+        typeof message === "string" && Object.hasOwn(events, message) ? events[message] : undefined;
+      const parsed = schema?.safeParse(args.length ? args[0] : {});
+      if (!parsed?.success) throw new Error();
+      // Zod strips unknown keys. Only freshly parsed primitives reach the serializer.
+      const { requestId, ...meta } = parsed.data as Record<string, unknown>;
+      line = JSON.stringify({
+        timestamp,
+        level,
+        message,
+        requestId,
+        meta: Object.keys(meta).length ? maskPII(meta) : undefined,
+      });
+    } catch {
+      line = JSON.stringify({ timestamp, level, message: "logging.invalid_event" });
+    }
+    if (level === "error") console.error(line);
+    else if (level === "warn") console.warn(line);
+    else console.log(line);
+  };
+}
+export const logger = {
+  debug: writer("debug"),
+  info: writer("info"),
+  warn: writer("warn"),
+  error: writer("error"),
+};
+
+/** Best-effort rejections remain visible without changing the main result. */
+export function logSafe(source: z.infer<typeof context>) {
   return (err: unknown): null => {
-    log("warn", `Swallowed non-critical error in ${context}`, safeErrorFields(err));
+    logger.warn("background.failed", { context: source, ...safeErrorFields(err) });
     return null;
   };
 }

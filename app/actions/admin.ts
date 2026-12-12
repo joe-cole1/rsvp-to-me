@@ -1,4 +1,9 @@
 "use server";
+import { logger, safeErrorFields } from "@/lib/logger";
+import { deliveryErrorFields } from "@/lib/delivery-error";
+import { logBackupFailure } from "@/lib/backup-error";
+import { runBackup, listBackups, deleteBackup, getBackupKeepCount } from "@/lib/backup";
+
 import { validPresetPresentation } from "@/lib/theme-preset-presentation";
 import { getLibraryIconSummaries, areLibraryIconIdsKnown } from "@/lib/effect-catalog";
 import { isLibraryIconIdShape } from "@/lib/effects";
@@ -967,21 +972,15 @@ export async function testSmsConfigAction(data: {
 /**
  * Backup Management Actions
  */
-import { runBackup, listBackups, deleteBackup, getBackupKeepCount } from "@/lib/backup";
-
 export async function createBackupAction() {
   await assertAdmin();
   try {
     const filename = await runBackup();
     revalidatePath("/admin");
-    return { success: true, filename };
+    return { success: true as const, filename };
   } catch (err) {
-    console.error("[admin] Failed to trigger manual backup:", err);
-    const msg =
-      err instanceof Error
-        ? err.message
-        : (await getRequestTranslator())("Ui.Errors.Admin.manualBackupFailed");
-    throw new Error(msg);
+    logBackupFailure("manual", err);
+    return { success: false as const };
   }
 }
 
@@ -997,12 +996,8 @@ export async function deleteBackupAction(filename: string) {
     revalidatePath("/admin");
     return { success };
   } catch (err) {
-    console.error("[admin] Failed to delete backup file:", err);
-    const msg =
-      err instanceof Error
-        ? err.message
-        : (await getRequestTranslator())("Ui.Errors.Admin.deleteBackupFileFailed");
-    throw new Error(msg);
+    logger.error("admin.backup_delete_failed", safeErrorFields(err));
+    return { success: false as const };
   }
 }
 
@@ -1233,7 +1228,7 @@ export async function createAdminUser(data: {
     // A new account has no saved language yet.
     await sendWelcomeEmail(email, magicLink, await getInstallationLocale());
   } catch (err) {
-    console.error("[admin:create-user] Failed to send welcome email:", err);
+    logger.error("admin.welcome_failed", deliveryErrorFields(err));
   }
 
   revalidatePath("/admin");

@@ -107,7 +107,7 @@ describe("#981 language lookup failures", () => {
   it.each([
     ["event", "findUnique", () => (requestFor("party"), getRequestEventLocale())],
     ["events", "findMany", () => eventFallbackLocales(["event-1"]).then((f) => f("event-1"))],
-  ] as const)("logs a %s fallback with frames but no message", async (source, method, run) => {
+  ] as const)("logs a %s fallback without frames or messages", async (source, method, run) => {
     const { error, warn } = captureConsole();
     const lookup = vi
       .spyOn(db.event, method)
@@ -123,7 +123,7 @@ describe("#981 language lookup failures", () => {
         meta: expect.objectContaining({ source, error: "Error" }),
       }),
     ]);
-    expect(lines[0].meta.frames.length).toBeGreaterThan(0);
+    expect(lines[0].meta).not.toHaveProperty("frames");
     for (const fragment of SECRET.split(" ")) {
       expect(JSON.stringify(warn.mock.calls)).not.toContain(fragment);
     }

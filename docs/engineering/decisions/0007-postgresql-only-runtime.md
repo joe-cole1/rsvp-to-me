@@ -29,6 +29,23 @@ Remove Redis (`lib/redis.ts`, the `redis` npm package, the `redis` Compose servi
    - **Fire-and-forget isolation:** Writes are never awaited by delivery paths and execute in a short transaction with `SET LOCAL statement_timeout = '750ms'` and `SET LOCAL lock_timeout = '250ms'` (`maxWait: 250`, `timeout: 1000`), swallowing any error so a slow or locked database releases its pooled connection quickly without delaying or altering delivery outcomes.
    - **Bounded history & pruning:** Reads return `at > CURRENT_TIMESTAMP - INTERVAL '24 hours'` ordered `at DESC` capped at `200` rows, surviving app restarts. A `prune_delivery_diagnostics` cron job runs on startup and hourly under its own `CronLock` to delete rows older than 24 hours or beyond the newest 200.
 
+## Authentication counter privacy (#986, #999)
+
+The PostgreSQL limiter receives only keyed digests of normalized sign-in contacts,
+registration emails and configured client IPs for authentication actions.
+`lib/auth-rate-key.ts` applies HMAC-SHA-256 to a versioned tuple containing
+the identity kind, purpose and value, using the configuration secret helper.
+The separate domains prevent matching equal inputs across purposes. Setup and
+host registration intentionally share a domain. A database-only reader cannot
+check guesses with a public hash, which matters especially for phone numbers.
+
+Missing key material fails closed. All replicas must use the same effective
+secret. Rotation or adoption of the new format gives those counters a fresh
+window. This is an accepted tradeoff for ephemeral quotas. Existing rows
+expire through normal cleanup, with no plaintext lookup or backfill. LOGIN
+challenge attempts, session records, other limiters and the atomic SQL window
+algorithm are independent of this change.
+
 ## Upgrade Notes
 
 - Existing `v2.2.x` operators upgrade with `docker compose -f docker-compose.release.yml up -d --remove-orphans` (or `docker compose up -d --remove-orphans`) so Compose stops and removes the retired `redis` container.

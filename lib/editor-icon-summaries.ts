@@ -1,6 +1,6 @@
 import { getLibraryIconSummaries } from "@/lib/effect-catalog";
 import type { LibraryIconSummary } from "@/lib/effect-catalog-shared";
-import { logger } from "@/lib/logger";
+import { logger, safeErrorFields } from "@/lib/logger";
 import { presetPresentation } from "@/lib/theme-preset-presentation";
 
 /**
@@ -23,9 +23,7 @@ export async function getEditorIconSummaries(
   try {
     return await getLibraryIconSummaries(ids);
   } catch (error) {
-    logger.warn("Effect icon summaries unavailable for the settings editor", {
-      error: error instanceof Error ? error.message : String(error),
-    });
+    logger.warn("effects.summaries_failed", safeErrorFields(error));
     return [];
   }
 }

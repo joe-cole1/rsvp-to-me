@@ -18,6 +18,7 @@
 // and only apply the per-IP limiter when a trusted proxy IP is configured,
 // relying on the per-identifier limiter otherwise.
 
+import { authRateKey } from "@/lib/auth-rate-key";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("@/i18n/server", async (importOriginal) => {
@@ -106,8 +107,16 @@ describe("SEC-45: no shared-bucket sign-in lockout", () => {
 
     // The shared ip:127.0.0.1:magic-link key must never be used — only the
     // per-identifier limiter runs in this mode.
-    expect(mocks.mockRateLimit).not.toHaveBeenCalledWith("ip:127.0.0.1:magic-link", 20, 600);
-    expect(mocks.mockRateLimit).toHaveBeenCalledWith("id:user@example.com:magic-link", 5, 600);
+    expect(mocks.mockRateLimit).not.toHaveBeenCalledWith(
+      authRateKey("ip", "magic-link", "127.0.0.1"),
+      20,
+      600
+    );
+    expect(mocks.mockRateLimit).toHaveBeenCalledWith(
+      authRateKey("id", "magic-link", "user@example.com"),
+      5,
+      600
+    );
   });
 
   it("restores per-client IP limiting when a trusted proxy IP is configured", async () => {
@@ -122,7 +131,11 @@ describe("SEC-45: no shared-bucket sign-in lockout", () => {
 
     await sendMagicLinkAction("user@example.com");
 
-    expect(mocks.mockRateLimit).toHaveBeenCalledWith("ip:203.0.113.7:magic-link", 20, 600);
+    expect(mocks.mockRateLimit).toHaveBeenCalledWith(
+      authRateKey("ip", "magic-link", "203.0.113.7"),
+      20,
+      600
+    );
   });
 });
 
@@ -144,7 +157,7 @@ describe("SEC-40/45: sign-in code verification", () => {
     delete process.env.TRUSTED_IP_HEADER;
     await verifySignInCodeAction(" +1 (555) 123-4567 ", "012345");
     expect(mocks.mockRateLimit).toHaveBeenCalledExactlyOnceWith(
-      "id:+15551234567:signin-code",
+      authRateKey("id", "signin-code", "+15551234567"),
       10,
       600
     );
@@ -153,7 +166,15 @@ describe("SEC-40/45: sign-in code verification", () => {
     process.env.TRUSTED_IP_HEADER = "x-real-ip";
     mocks.mockHeadersGet.mockReturnValue("203.0.113.7");
     await verifySignInCodeAction(" HOST@example.com ", "012345");
-    expect(mocks.mockRateLimit).toHaveBeenCalledWith("ip:203.0.113.7:signin-code", 20, 600);
-    expect(mocks.mockRateLimit).toHaveBeenCalledWith("id:host@example.com:signin-code", 10, 600);
+    expect(mocks.mockRateLimit).toHaveBeenCalledWith(
+      authRateKey("ip", "signin-code", "203.0.113.7"),
+      20,
+      600
+    );
+    expect(mocks.mockRateLimit).toHaveBeenCalledWith(
+      authRateKey("id", "signin-code", "host@example.com"),
+      10,
+      600
+    );
   });
 });

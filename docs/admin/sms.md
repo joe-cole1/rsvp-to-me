@@ -190,6 +190,11 @@ You can test your connection directly from the Admin Panel:
 4. Type your verified phone number (in E.164 format) and click Send.
 5. Verify that the text message arrives.
 
+If a test fails, check `sms.test_failed` and its HTTP status or network code.
+For `sms.token_failed` or `sms.config_failed`, verify database access and
+the fallback environment settings. `sms.unconfigured` means the SMS could
+not be sent. Check Twilio's own messaging history for recipient-level details.
+
 _Note: If using a trial account, you can only send test messages to verified caller IDs (see below)._
 
 ---

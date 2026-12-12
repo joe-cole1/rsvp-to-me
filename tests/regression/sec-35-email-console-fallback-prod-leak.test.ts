@@ -67,7 +67,11 @@ describe("SEC-35: production email console fallback does not leak credentials", 
     expect(loggedText).not.toContain("SUPER_SECRET_TOKEN");
     expect(loggedText).not.toContain("victim@example.com");
     // A generic warning still signals the misconfiguration.
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("No email transport configured"));
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(warnSpy.mock.calls[0][0]))).toMatchObject({
+      level: "warn",
+      message: "email.test_unavailable",
+    });
     // The full-payload dev dump must not fire in production.
     expect(logSpy).not.toHaveBeenCalledWith("[email:dev]", expect.anything());
 

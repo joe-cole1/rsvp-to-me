@@ -1,3 +1,4 @@
+import { logger } from "./logger";
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync, createHmac } from "crypto";
 
 const ALGORITHM = "aes-256-gcm";
@@ -57,7 +58,7 @@ export function decryptConfig(value: string): string {
     return decryptConfigStrict(value);
   } catch {
     // SEC-26 / #339: never return raw input or log credential/key values.
-    console.error("[crypto] Invalid or undecryptable stored credential; treating as unconfigured.");
+    logger.error("config.credential_invalid");
     return "";
   }
 }

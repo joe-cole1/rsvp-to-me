@@ -33,7 +33,7 @@ describe("installation default language", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     findUnique.mockRejectedValue(new Error("database unavailable for admin@example.com"));
     expect(await getInstallationLocale()).toBe("en-US");
-    // #981: one structured warning with the error's name and frames, never its message.
+    // #981: one structured warning with the error's name only, never its message.
     expect(error).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(1);
     const line = JSON.parse(String(warn.mock.calls[0][0]));
@@ -42,7 +42,7 @@ describe("installation default language", () => {
       message: "i18n.locale_fallback",
       meta: { source: "installation", error: "Error" },
     });
-    expect(line.meta.frames.length).toBeGreaterThan(0);
+    expect(line.meta).not.toHaveProperty("frames");
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/admin@example\.com|unavailable/);
     error.mockRestore();
     warn.mockRestore();

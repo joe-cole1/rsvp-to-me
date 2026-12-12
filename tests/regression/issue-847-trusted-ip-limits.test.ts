@@ -1,3 +1,4 @@
+import { authRateKey } from "@/lib/auth-rate-key";
 import { db } from "@/lib/db";
 // #847 root cause: absent TRUSTED_IP_HEADER mapped every visitor to loopback.
 // IP quotas then blocked unrelated people; destination/owner quotas must survive
@@ -94,7 +95,7 @@ describe("#847: registration and RSVP limits", () => {
     for (let i = 0; i < 3; i++) await registerHostAction("User@example.com", "Guest", "");
     expect((await registerHostAction(" user@EXAMPLE.COM ", "Guest", "")).success).toBe(false);
     expect(m.register).toHaveBeenCalledTimes(3);
-    expect(keys().at(-1)).toBe(`id:${hashToken("user@example.com")}:register`);
+    expect(keys().at(-1)).toBe(authRateKey("id", "register", "user@example.com"));
   });
   it("enforces the trusted registration IP bucket before registration", async () => {
     proxy();
@@ -102,7 +103,7 @@ describe("#847: registration and RSVP limits", () => {
     for (let i = 0; i < 3; i++) await registerHostAction(`user${i}@example.com`, "Guest", "");
     expect((await registerHostAction("fourth@example.com", "Guest", "")).success).toBe(false);
     expect(m.register).toHaveBeenCalledTimes(3);
-    expect(keys().at(-1)).toBe("ip:203.0.113.7:register");
+    expect(keys().at(-1)).toBe(authRateKey("ip", "register", "203.0.113.7"));
   });
   it("lets ten distinct guests reach the same event without a shared eight-RSVP bucket", async () => {
     counter();

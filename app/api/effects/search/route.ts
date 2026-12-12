@@ -9,7 +9,7 @@ import {
   type EffectSearchErrorCode,
   type EffectSearchErrorResponse,
 } from "@/lib/effect-catalog-shared";
-import { logger } from "@/lib/logger";
+import { logger, safeErrorFields } from "@/lib/logger";
 import { withRequestLogging } from "@/lib/request-logging";
 
 // #825: read-only, same-origin search over the local effect icon library for
@@ -72,9 +72,7 @@ async function handleGet(request: NextRequest) {
     });
     return NextResponse.json(result, { headers: NO_STORE });
   } catch (error) {
-    logger.error("Effect icon search failed", {
-      error: error instanceof Error ? error.message : String(error),
-    });
+    logger.error("effects.search_failed", safeErrorFields(error));
     return fail(500, "search_failed");
   }
 }

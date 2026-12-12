@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { db } from "./db";
-import { logSafe } from "./logger";
+import { logger, safeErrorFields, type CronJob } from "./logger";
 
 // Leases do not renew while a job runs. Every caller's lockDurationSeconds
 // (600s today) must exceed its worst-case runtime, including pg_dump in run_backup.
@@ -46,25 +46,22 @@ export async function releaseCronLock(jobName: string, owner: string): Promise<b
  * the acquiring owner token. Returns false when skipped due to contention.
  */
 export async function runWithCronLock(
-  jobName: string,
+  jobName: CronJob,
   lockDurationSeconds: number,
-  fn: () => Promise<void>,
-  logContext = "cron"
+  fn: () => Promise<void>
 ): Promise<boolean> {
   const owner = await acquireCronLock(jobName, lockDurationSeconds);
   if (!owner) {
-    console.log(
-      `[${logContext}] Failed to acquire database lock for job "${jobName}" (another instance is running). Skipping.`
-    );
+    logger.info("scheduler.lock_busy", { job: jobName });
     return false;
   }
 
   try {
     await fn();
   } finally {
-    await releaseCronLock(jobName, owner).catch(
-      logSafe(`${logContext}:release-db-lock:${jobName}`)
-    );
+    await releaseCronLock(jobName, owner).catch((error) => {
+      logger.warn("scheduler.release_failed", { job: jobName, ...safeErrorFields(error) });
+    });
   }
   return true;
 }

@@ -114,7 +114,7 @@ describe("withRequestLogging", () => {
 
   it("uses error level for 5xx and debug level for quiet successful routes", async () => {
     const lines = captureLogs();
-    const failing = withRequestLogging("/api/x", () => new Response(null, { status: 503 }));
+    const failing = withRequestLogging("/api/upload", () => new Response(null, { status: 503 }));
     const quiet = withRequestLogging("/api/health", () => new Response("ok"), { quiet: true });
     const quietDenied = withRequestLogging(
       "/api/health",
@@ -124,7 +124,7 @@ describe("withRequestLogging", () => {
       }
     );
 
-    await failing(request("/api/x"));
+    await failing(request("/api/upload"));
     await quiet(request("/api/health"));
     await quietDenied(request("/api/health"));
 
@@ -146,11 +146,11 @@ describe("withRequestLogging", () => {
   it("answers a thrown handler error with a 500 that keeps the request ID", async () => {
     const lines = captureLogs();
     const error = new TypeError("guest@example.com is broken");
-    const GET = withRequestLogging("/api/x", () => {
+    const GET = withRequestLogging("/api/upload", () => {
       throw error;
     });
 
-    const res = await GET(request("/api/x"));
+    const res = await GET(request("/api/upload"));
     expect(res.status).toBe(500);
     expect(await res.text()).toBe("");
     expect(res.headers.get("cache-control")).toBe("private, no-store");
@@ -161,33 +161,29 @@ describe("withRequestLogging", () => {
     expect(lines[0]).toMatchObject({
       level: "error",
       requestId: id,
-      meta: { status: 500, error: "TypeError", route: "/api/x" },
+      meta: { status: 500, error: "TypeError", route: "/api/upload" },
     });
     expect(JSON.stringify(lines[0])).not.toContain("guest@example.com");
-    // #981: the stack frames ride on the same line; the raw error is never printed.
-    const frames = (lines[0].meta as Line).frames as string[];
-    expect(frames.length).toBeGreaterThan(0);
-    expect(frames.length).toBeLessThanOrEqual(10);
-    for (const frame of frames) expect(frame).toMatch(/^at /);
+    expect(lines[0].meta).not.toHaveProperty("frames");
     expect(lines.raw).toEqual([]);
   });
 
   it("keeps an upstream ID on a thrown handler error", async () => {
     captureLogs();
-    const GET = withRequestLogging("/api/x", async () => {
+    const GET = withRequestLogging("/api/upload", async () => {
       throw new Error("boom");
     });
-    const res = await GET(request("/api/x", { [REQUEST_ID_HEADER]: "upstream-1234" }));
+    const res = await GET(request("/api/upload", { [REQUEST_ID_HEADER]: "upstream-1234" }));
     expect(res.headers.get(REQUEST_ID_HEADER)).toBe("upstream-1234");
   });
 
   it("adds the ID to responses whose headers are immutable", async () => {
     captureLogs();
-    const GET = withRequestLogging("/api/x", () =>
+    const GET = withRequestLogging("/api/upload", () =>
       Response.redirect("http://localhost:3000/elsewhere", 307)
     );
 
-    const res = await GET(request("/api/x"));
+    const res = await GET(request("/api/upload"));
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("http://localhost:3000/elsewhere");
     expect(isValidRequestId(res.headers.get(REQUEST_ID_HEADER))).toBe(true);
@@ -219,7 +215,6 @@ describe("logRequestError", () => {
           routeType: "action",
           error: "Error",
           digest: "12345",
-          frames: expect.arrayContaining([expect.stringMatching(/^at /)]),
         },
       }),
     ]);
@@ -239,17 +234,21 @@ describe("logRequestError", () => {
 });
 
 describe("logger requestId", () => {
-  it("lifts requestId to the top level and still masks personal fields", async () => {
+  it("lifts requestId and discards unapproved personal fields", async () => {
     const lines = captureLogs();
     const { logger } = await import("@/lib/logger");
-
-    logger.info("example", { requestId: "upstream-1234", email: "guest@example.com" });
-    logger.info("only-id", { requestId: "upstream-1234" });
-
-    expect(lines[0]).toMatchObject({ requestId: "upstream-1234", meta: { email: "••••••••" } });
-    expect(lines[1]).toEqual(
-      expect.objectContaining({ requestId: "upstream-1234", message: "only-id" })
-    );
-    expect(lines[1]).not.toHaveProperty("meta");
+    const meta = {
+      requestId: "upstream-1234",
+      email: "guest@example.com",
+      method: "GET",
+      route: "/api/health",
+      status: 200,
+      durationMs: 10,
+    };
+    logger.info("http.request", meta);
+    expect(lines[0]).toMatchObject({ requestId: meta.requestId, meta: { status: 200 } });
+    expect(lines[0].meta).not.toHaveProperty("requestId");
+    expect(lines[0].meta).not.toHaveProperty("email");
+    expect(JSON.stringify(lines)).not.toContain(meta.email);
   });
 });

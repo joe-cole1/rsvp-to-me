@@ -93,7 +93,7 @@ export async function updateProfileSettings(
         const verifyUrl = `${appUrl}/auth/verify-change?token=${token}`;
         // The signed-in requester: account language, then browser choice, then site default.
         await sendMagicLinkEmail(newEmail, verifyUrl, await getRequestLocale()).catch(() => {
-          logger.warn("Profile email verification delivery failed.");
+          logger.warn("profile.email_verification_failed");
         });
         messages.push(t("Ui.Errors.Profile.emailSent"));
       }
@@ -134,7 +134,7 @@ export async function updateProfileSettings(
 
         const verifyUrl = `${appUrl}/auth/verify-change?token=${token}`;
         await sendMagicLinkSms(newPhone, verifyUrl, await getRequestLocale()).catch(() => {
-          logger.warn("Profile phone verification delivery failed.");
+          logger.warn("profile.phone_verification_failed");
         });
         messages.push(t("Ui.Errors.Profile.phoneSent"));
       }

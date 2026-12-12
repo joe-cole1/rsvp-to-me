@@ -1,3 +1,5 @@
+import { logger, safeErrorFields, type CronJob } from "./logger";
+import { logBackupFailure } from "./backup-error";
 import cron from "node-cron";
 import { processReminders } from "./reminders";
 import { runBackup } from "./backup";
@@ -10,11 +12,11 @@ import { purgeNotificationChallenges } from "./notifications/lifecycle";
 import { cleanupOrphanedUploads } from "./uploads";
 
 async function runWithLock(
-  jobName: string,
+  jobName: CronJob,
   lockDurationSeconds: number,
   fn: () => Promise<void>
 ): Promise<void> {
-  await runWithCronLock(jobName, lockDurationSeconds, fn, "cron-scheduler");
+  await runWithCronLock(jobName, lockDurationSeconds, fn);
 }
 
 async function processExpiredDeletions() {
@@ -26,7 +28,7 @@ async function processExpiredDeletions() {
     });
 
     if (pending.length === 0) return;
-    console.log(`[cron-scheduler] Processing ${pending.length} expired account deletion(s)...`);
+    logger.info("scheduler.deletions", { count: pending.length });
 
     for (const user of pending) {
       const upcomingEvents = await db.event.count({
@@ -34,22 +36,20 @@ async function processExpiredDeletions() {
       });
 
       if (upcomingEvents > 0) {
-        console.warn(
-          `[cron-scheduler] Skipping deletion for user ${user.id} — still has ${upcomingEvents} upcoming published event(s).`
-        );
+        logger.warn("scheduler.deletion_skipped", { upcoming: upcomingEvents });
         continue;
       }
 
       await performImmediateUserDeletion(user.id);
 
-      console.log(`[cron-scheduler] Anonymized account for user ${user.id}.`);
+      logger.info("scheduler.deleted");
     }
   });
 }
 
 async function processRateLimitCleanup() {
   await runWithLock("process_rate_limit_cleanup", 600, async () => {
-    console.log("[cron-scheduler] Running rate limit database cleanup...");
+    logger.info("scheduler.cleanup");
     await cleanupRateLimits();
     await purgeNotificationChallenges();
     await cleanupOrphanedUploads();
@@ -61,8 +61,6 @@ async function processDiagnosticsCleanup() {
     await pruneDeliveryDiagnostics();
   });
 }
-
-console.log("[cron-scheduler] Module loaded");
 
 const activeTasks: ReturnType<typeof cron.schedule>[] = [];
 let currentBackupSchedule = "";
@@ -77,7 +75,7 @@ export function stopInProcessCron() {
     backupTask.stop();
     backupTask = null;
   }
-  console.log("[cron-scheduler] All scheduled tasks stopped.");
+  logger.info("scheduler.stopped");
 }
 
 async function syncBackupJob() {
@@ -96,7 +94,6 @@ async function syncBackupJob() {
 
   if (schedule !== currentBackupSchedule) {
     if (backupTask) {
-      console.log("[cron-scheduler] Stopping existing database backup task...");
       backupTask.stop();
       backupTask = null;
     }
@@ -104,93 +101,47 @@ async function syncBackupJob() {
     currentBackupSchedule = schedule;
 
     if (schedule && schedule !== "disabled" && schedule !== "false") {
-      console.log('[cron-scheduler] Scheduling database backup job with pattern: "%s"', schedule);
-      try {
-        if (cron.validate(schedule)) {
-          backupTask = cron.schedule(schedule, () => {
-            console.log("[cron-scheduler] Starting scheduled database backup...");
-            runWithLock("run_backup", 600, async () => {
-              await runBackup();
-            }).catch((err) =>
-              console.error("[cron-scheduler] Scheduled database backup failed:", err)
-            );
-          });
-        } else {
-          console.error('[cron-scheduler] Invalid database backup cron pattern: "%s"', schedule);
-        }
-      } catch (err) {
-        console.error("[cron-scheduler] Failed to schedule database backup cron:", err);
+      if (cron.validate(schedule)) {
+        backupTask = cron.schedule(schedule, () => {
+          runWithLock("run_backup", 600, async () => {
+            await runBackup();
+          }).catch((err) => logBackupFailure("scheduled", err));
+        });
+        logger.info("scheduler.backup_scheduled");
+      } else {
+        logger.error("scheduler.backup_invalid");
       }
     } else {
-      console.log("[cron-scheduler] Automated database backups are disabled.");
+      logger.info("scheduler.backup_disabled");
     }
   }
 }
 
+function runJob(job: CronJob, phase: "startup" | "scheduled", task: () => Promise<void>) {
+  return task().catch((error) => {
+    logger.error("scheduler.job_failed", { job, phase, ...safeErrorFields(error) });
+  });
+}
+
 export async function startInProcessCron() {
-  console.log("[cron-scheduler] In-process reminder & backup scheduler starting...");
-
-  // Run reminders immediately on startup
-  processReminders().catch((err) =>
-    console.error("[cron-scheduler] Startup reminders check failed:", err)
-  );
-
-  // Schedule reminders check every 15 minutes
-  activeTasks.push(
-    cron.schedule("*/15 * * * *", () => {
-      processReminders().catch((err) =>
-        console.error("[cron-scheduler] Reminders check failed:", err)
-      );
-    })
-  );
-
-  // Run account deletion processing on startup and once daily
-  processExpiredDeletions().catch((err) =>
-    console.error("[cron-scheduler] Startup account deletion check failed:", err)
-  );
-  activeTasks.push(
-    cron.schedule("0 0 * * *", () => {
-      processExpiredDeletions().catch((err) =>
-        console.error("[cron-scheduler] Account deletion processing failed:", err)
-      );
-    })
-  );
-
-  // Run rate limit database cleanup on startup and once daily (at 1:00 AM)
-  processRateLimitCleanup().catch((err) =>
-    console.error("[cron-scheduler] Startup rate limit cleanup failed:", err)
-  );
-  activeTasks.push(
-    cron.schedule("0 1 * * *", () => {
-      processRateLimitCleanup().catch((err) =>
-        console.error("[cron-scheduler] Daily rate limit cleanup failed:", err)
-      );
-    })
-  );
-
-  // Prune expired/overflow delivery diagnostics on startup and hourly
-  processDiagnosticsCleanup().catch((err) =>
-    console.error("[cron-scheduler] Startup delivery diagnostics cleanup failed:", err)
-  );
-  activeTasks.push(
-    cron.schedule("0 * * * *", () => {
-      processDiagnosticsCleanup().catch((err) =>
-        console.error("[cron-scheduler] Hourly delivery diagnostics cleanup failed:", err)
-      );
-    })
-  );
-
-  // Initial backup schedule sync
-  await syncBackupJob().catch((err) =>
-    console.error("[cron-scheduler] Initial backup sync failed:", err)
-  );
-
-  // Sync backup schedule config every 5 minutes
+  const jobs = [
+    ["process_reminders", "*/15 * * * *", processReminders],
+    ["process_expired_deletions", "0 0 * * *", processExpiredDeletions],
+    ["process_rate_limit_cleanup", "0 1 * * *", processRateLimitCleanup],
+    ["prune_delivery_diagnostics", "0 * * * *", processDiagnosticsCleanup],
+  ] as const;
+  for (const [job, pattern, task] of jobs) {
+    void runJob(job, "startup", task);
+    activeTasks.push(
+      cron.schedule(pattern, () => {
+        void runJob(job, "scheduled", task);
+      })
+    );
+  }
+  await runJob("sync_backup", "startup", syncBackupJob);
   activeTasks.push(
     cron.schedule("*/5 * * * *", () => {
-      syncBackupJob().catch((err) =>
-        console.error("[cron-scheduler] Sync backup job failed:", err)
-      );
+      void runJob("sync_backup", "scheduled", syncBackupJob);
     })
   );
 }

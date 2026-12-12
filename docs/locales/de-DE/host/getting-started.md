@@ -14,18 +14,13 @@ Mit **RSVP to Me** erstellst du eine schöne Veranstaltungsseite, lädst Gäste 
 
 ## Anmelden {#signing-in}
 
-RSVP to Me funktioniert **ohne Passwort** — du meldest dich mit einem Anmeldelink statt mit einem Passwort an.
+RSVP to Me funktioniert **ohne Passwort**. Gib auf der Anmeldeseite deine E-Mail-Adresse oder, falls SMS aktiviert ist, deine Telefonnummer ein. Öffne den Link in der Nachricht oder gib den sechsstelligen Code ein.
 
-1. Gib auf der Seite „Anmelden“ deine E-Mail-Adresse ein (oder deine Telefonnummer, wenn SMS aktiviert ist).
-2. Du erhältst einen einmaligen Anmeldelink per E-Mail oder SMS.
-3. Klicke auf den Link, um dich anzumelden.
-
-Gut zu wissen:
-
-- Anmeldelinks laufen nach **15 Minuten** ab und können nur einmal verwendet werden.
-- Nach dem Anmelden bleibt deine Sitzung **7 Tage** gültig. Danach brauchst du einen neuen Link.
-- Zum Abmelden klickst du auf deinen Avatar in der oberen Navigation und wählst **Abmelden**.
-- Zum Schutz der Privatsphäre und damit niemand registrierte E-Mail-Adressen oder Telefonnummern ermitteln kann, zeigt die Anmeldeseite eine allgemeine Meldung „Anmelden fehlgeschlagen“, wenn die Adresse oder Nummer keinem aktiven Konto zugeordnet ist oder die Zustellung fehlschlägt. Prüfe dann deine Eingabe oder bitte den Administrator, deine Registrierung zu überprüfen.
+- Link und Code sind zusammen **15 Minuten** lang gültig. Wenn du einen davon verwendest, fünfmal einen falschen Code eingibst oder eine neue Nachricht anforderst, werden beide ungültig.
+- Die Bestätigung verrät nicht, ob es ein Konto für diese Adresse oder Nummer gibt. Prüfe deine Eingabe, falls keine Nachricht ankommt.
+- Pro Adresse oder Nummer kannst du in zehn Minuten fünf Nachrichten anfordern und zehn Codes ausprobieren. Für die Registrierung sind drei Versuche pro Stunde möglich. Für gemeinsam genutzte Netzwerke kann zusätzlich ein Limit gelten.
+- Warte bei einer Sperre, bis das Zeitfenster abgelaufen ist. Falls weiterhin keine Nachricht ankommt, nenne dem Administrator den Zeitpunkt und den Versandweg (E-Mail oder SMS). Gib niemals deinen Link oder Code weiter.
+- Deine Sitzung bleibt **7 Tage** gültig. Zum Abmelden klickst du oben auf deinen Avatar und wählst **Abmelden**.
 
 Unter [Dein Profil und Konto](faq.md) erfährst du, wie du deinen Namen, dein Foto und deine Benachrichtigungseinstellungen verwaltest.
 

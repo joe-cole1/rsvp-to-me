@@ -13,7 +13,8 @@ export async function register() {
     process.env.NODE_ENV !== "test" &&
     process.env.NEXT_PHASE !== "phase-production-build"
   ) {
-    console.log("[instrumentation] Bootstrapping background tasks in nodejs runtime...");
+    const { logger, safeErrorFields } = await import("./lib/logger");
+    logger.info("scheduler.starting");
     try {
       const { startInProcessCron, stopInProcessCron } = await import("./lib/cron-scheduler");
       await startInProcessCron();
@@ -21,9 +22,8 @@ export async function register() {
       const shutdown = () => {
         try {
           stopInProcessCron();
-          console.log("[instrumentation] Graceful shutdown — cron stopped.");
         } catch (err) {
-          console.error("[instrumentation] Error during shutdown:", err);
+          logger.error("scheduler.stop_failed", safeErrorFields(err));
         }
         // Next.js owns termination and drains in-flight requests before exiting.
       };
@@ -31,7 +31,7 @@ export async function register() {
       process.once("SIGTERM", shutdown);
       process.once("SIGINT", shutdown);
     } catch (err) {
-      console.error("[instrumentation] Failed to initialize in-process cron scheduler:", err);
+      logger.error("scheduler.start_failed", safeErrorFields(err));
     }
   }
 }

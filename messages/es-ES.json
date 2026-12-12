@@ -1711,6 +1711,7 @@
       "noteMessage": "Nota:{value0}",
       "backupCreatedValue0Message": "Copia de seguridad creada: {value0}",
       "testEmailSentSuccessfullyToValue0PleaseCheckYourMessage": "Correo de prueba enviado correctamente a {value0}. ¡Revisa tu bandeja de entrada y la carpeta de spam!",
+      "emailProviderRequired": "Configura un proveedor de correo antes de enviar un mensaje de prueba.",
       "testConnectionFailedValue0Message": "Error al probar la conexión: {value0}",
       "testSmsFailedValue0Message": "Error al enviar el SMS de prueba: {value0}",
       "cannotScheduleDeletionValue0HasUpcomingPublishedEventsValue1Message": "No se puede programar la eliminación: {value0} tiene próximos eventos publicados: {value1}. Elimina primero esos eventos.",

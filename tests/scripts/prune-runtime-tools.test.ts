@@ -122,6 +122,7 @@ describe("prune-runtime-tools", () => {
       "bcryptjs",
       "sharp",
       "iron-session",
+      "zod",
     ]) {
       expect(kept.has(required), `${required} must be kept`).toBe(true);
     }

@@ -14,18 +14,13 @@ order: 10
 
 ## Iniciar sesión {#signing-in}
 
-RSVP to Me funciona **sin contraseñas**: inicias sesión con un enlace de acceso en lugar de una contraseña.
+RSVP to Me funciona **sin contraseña**. Introduce tu correo electrónico o, si los SMS están habilitados, tu número de teléfono. Abre el enlace del mensaje o introduce el código de seis dígitos.
 
-1. En la página de inicio de sesión, introduce tu dirección de correo electrónico (o tu número de teléfono, si los SMS están habilitados).
-2. Recibirás un enlace de inicio de sesión de un solo uso por correo electrónico o SMS.
-3. Haz clic en el enlace para iniciar sesión.
-
-Ten en cuenta lo siguiente:
-
-- Los enlaces caducan a los **15 minutos** y solo pueden usarse una vez.
-- Una vez dentro, tu sesión dura **7 días** antes de que necesites un enlace nuevo.
-- Para cerrar sesión, haz clic en tu avatar en la navegación superior y elige **Cerrar sesión**.
-- Para proteger la privacidad de los usuarios y evitar que se averigüe qué correos o teléfonos están registrados, la página de inicio de sesión muestra una tarjeta genérica de «Error al iniciar sesión» si el correo o teléfono no está vinculado a una cuenta activa, o si falla la entrega. Si la ves, comprueba que has escrito bien tu dirección o contacta con el administrador para verificar tu registro.
+- El enlace y el código caducan juntos en **15 minutos**. Ambos dejan de funcionar cuando usas uno de ellos, introduces cinco códigos incorrectos o solicitas otro mensaje.
+- La confirmación no revela si existe una cuenta asociada a esa dirección o número. Si no recibes el mensaje, comprueba los datos que has introducido.
+- Por cada dirección o número puedes solicitar cinco mensajes y probar diez códigos en diez minutos. El registro permite tres intentos por hora. Las redes compartidas pueden tener un límite adicional.
+- Si alcanzas un límite, espera a que termine el plazo. Si sigues sin recibir el mensaje, indica al administrador la hora del intento y si elegiste correo o SMS. Nunca compartas el enlace ni el código.
+- La sesión dura **7 días**. Para cerrarla, haz clic en tu avatar en la barra superior y elige **Cerrar sesión**.
 
 Consulta [Tu perfil y tu cuenta](faq.md) para gestionar tu nombre, foto y preferencias de notificaciones.
 

@@ -1,3 +1,4 @@
+import { logger, safeErrorFields } from "@/lib/logger";
 import { normalizePhone } from "./phone";
 import { RegisterHostSchema } from "@/lib/schemas";
 import { cookies } from "next/headers";
@@ -87,7 +88,7 @@ export async function isOpenRegistrationActive(): Promise<boolean> {
       return config.value === "true";
     }
   } catch (err) {
-    console.warn("[auth] Failed to check system config from DB, falling back to env:", err);
+    logger.warn("auth.registration_config_failed", safeErrorFields(err));
   }
   return process.env.OPEN_REGISTRATION === "true";
 }

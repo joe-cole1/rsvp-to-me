@@ -295,10 +295,11 @@ export default function AdminClient({
         const updated = await listBackupsAction();
         setBackups(updated);
         setLastBackupTime(new Date().toISOString());
+      } else {
+        setFeedback({ type: "error", message: tr("failedToCreateBackup") });
       }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : tr("failedToCreateBackup");
-      setFeedback({ type: "error", message: msg });
+    } catch {
+      setFeedback({ type: "error", message: tr("failedToCreateBackup") });
     } finally {
       setIsBackupRunning(false);
     }
@@ -321,9 +322,8 @@ export default function AdminClient({
       } else {
         setFeedback({ type: "error", message: tr("failedToDeleteBackup") });
       }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : tr("failedToDeleteBackup");
-      setFeedback({ type: "error", message: msg });
+    } catch {
+      setFeedback({ type: "error", message: tr("failedToDeleteBackup") });
     }
   };
 
