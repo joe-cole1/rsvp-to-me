@@ -1,25 +1,33 @@
-import { smsProvider } from "./apprise/gateways";
+import { gatewayKey, smsProvider, type Gateway } from "./apprise/gateways";
 import { db } from "./db";
 import { config, services, starts, type Tx } from "./login-methods";
 import { loginServices } from "./notifications/channels";
 
 export const personalServices = loginServices.filter((k) => !starts(k));
-// Resolve the selected routes inside the same configuration lock as the write.
-export async function appriseRoutes(tx: Tx = db) {
+export async function lockLoginConfig(tx: Tx) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('telegram:bot-config',0))`;
+}
+
+// A stored gateway need not be the selected transport. An individual removal
+// also cannot remove a route configured solely through the environment.
+export async function appriseRoutes(tx: Tx = db, gateway?: Gateway) {
   const map = await config(tx);
-  return [
+  const routes = [
     "telegram",
     "signal",
     ...personalServices,
     ...(smsProvider(map) === "apprise" ? ["sms"] : []),
     ...((map.email_provider || process.env.EMAIL_PROVIDER) === "apprise" ? ["email"] : []),
   ];
+  if (!gateway) return routes;
+  return map[gatewayKey(gateway)] && routes.includes(gateway) ? [gateway] : [];
 }
 export async function disableApprise(tx: Tx) {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('telegram:bot-config',0))`;
+  await lockLoginConfig(tx);
   await disable(tx, await appriseRoutes(tx));
 }
 export async function lockoutCount(affected: string[], tx: Tx = db) {
+  if (!affected.length) return 0;
   const enabled = (await services(await config(tx))).filter(
     (s) => starts(s) && !affected.includes(s)
   );
@@ -45,7 +53,8 @@ export async function lockoutCount(affected: string[], tx: Tx = db) {
   });
 }
 export async function disable(tx: Tx, affected: string[], replace = false) {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('telegram:bot-config',0))`;
+  if (!affected.length) return;
+  await lockLoginConfig(tx);
   if (affected.some(starts) && (await lockoutCount(affected, tx)))
     throw new Error("Sign-in required");
   // A different delivery service can depend on this source or identity check.
@@ -68,7 +77,7 @@ export async function disable(tx: Tx, affected: string[], replace = false) {
 }
 export async function setLoginConfig(key: string, value: string, affected: string[]) {
   return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('telegram:bot-config',0))`;
+    await lockLoginConfig(tx);
     if (value === "false") await disable(tx, affected);
     else if (key.endsWith("_login")) {
       const enabled = await services({ ...(await config(tx)), [key]: value });

@@ -6,7 +6,7 @@ import { LOGIN_SERVICES, type LoginService } from "@/lib/notifications/channels"
 import { DestinationInput } from "./DestinationVerifier";
 import { isRegisteredChannel } from "@/lib/notifications/channels";
 import { Button } from "@/components/ui/Button";
-import { Field, Input, Select } from "@/components/ui/Field";
+import { Check, Field, Input, Select } from "@/components/ui/Field";
 import { APP_SHELL_THEME as T } from "@/lib/theme";
 import { InlineAlert } from "@/components/ui/Feedback";
 type View = NonNullable<Awaited<ReturnType<typeof contactMethods>>>;
@@ -200,11 +200,7 @@ export function LoginControl({
               />
             )}
             <label>
-              <input
-                type="checkbox"
-                checked={notify}
-                onChange={(e) => setNotify(e.target.checked)}
-              />
+              <Check theme={T} checked={notify} onChange={(e) => setNotify(e.target.checked)} />
               {t("also")}
             </label>
           </>

@@ -9,7 +9,7 @@ import { AppShell } from "@/components/ui/AppShell";
 import { APP_SHELL, APP_SHELL_THEME as T } from "@/lib/theme";
 import { AppCard } from "@/components/ui/AppPrimitives";
 import { Button, buttonProps } from "@/components/ui/Button";
-import { Field, Input } from "@/components/ui/Field";
+import { Field, Input, Select } from "@/components/ui/Field";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 
@@ -115,9 +115,9 @@ export default function RegisterForm({
                   placeholder={tr("janeSmith")}
                 />
               </Field>
-              <label>
-                {l("sendBy")}{" "}
-                <select
+              <Field theme={T} label={l("sendBy")}>
+                <Select
+                  theme={T}
                   value={source}
                   onChange={(e) => {
                     setSource(e.target.value as LoginService);
@@ -129,8 +129,8 @@ export default function RegisterForm({
                       {l(s)}
                     </option>
                   ))}
-                </select>
-              </label>
+                </Select>
+              </Field>
               <Field theme={T} label={source === "telegram" ? l("chat") : l(source)}>
                 <Input
                   theme={T}
