@@ -149,10 +149,11 @@ describe("Docker production image hardening", () => {
     expect(command).not.toMatch(/\b(npm|npx|corepack|yarn)\b/);
   });
 
-  it("calls the installed Prisma CLI and keeps app tools last on PATH (#978)", () => {
+  // issue-1000-migrate-db.test.ts executes the runner against a local CLI
+  // with a decoy on PATH to verify the executable and arguments (#978).
+  it("avoids npx and keeps app tools last on PATH (#978)", () => {
     const migrate = readFileSync(join(REPO_ROOT, "scripts", "migrate-db.js"), "utf8");
     expect(migrate).not.toMatch(/["'`]npx\b/);
-    expect(migrate).toMatch(/execFileSync\(PRISMA_CLI, \["migrate", "deploy"\]/);
     const toolDir = "/app/node_modules/.bin";
     const imagePath = runner.match(/^ENV PATH=(\S+)$/m)?.[1] ?? "";
     const entrypointPath = entrypoint.match(/^PATH=(\S+)$/m)?.[1] ?? "";

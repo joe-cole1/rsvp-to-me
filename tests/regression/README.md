@@ -683,3 +683,7 @@ and the `20261208120000_rate_limit_cron_lock_timestamptz` migration SQL
 preserve active rate-limit windows, accurate `Retry-After` / diagnostic
 timestamps, `UNLOGGED` persistence, and cross-zone cron lock exclusion under
 non-UTC PostgreSQL session `TimeZone` values (`America/New_York` and `Asia/Seoul`).
+
+Issue #1000 (`01a26803`) uses a disposable Prisma CLI in `issue-1000-migrate-db.test.ts`
+to verify direct local CLI execution, live output, P3009 detection across chunks,
+conditional recovery guidance, transient retries, and database URL privacy.
