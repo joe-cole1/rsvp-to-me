@@ -50,6 +50,30 @@ do not replace a working configuration or move its data as part of this upgrade.
 
 > **Note:** Docker does not automatically update running containers. You must manually pull and restart services to run the updated code.
 
+### Authentication counters and logs
+
+When upgrading to the v3.0.0 logging changes, replace all app replicas together.
+Verify that they share the same `ENCRYPTION_KEY` or, where absent, the same
+`SESSION_SECRET`. Changing the effective key also changes authentication
+buckets. Do not rotate credentials as part of this upgrade.
+
+The new format grants a fresh allowance for link requests and code checks
+(10-minute windows) and registration including first-admin setup (one hour).
+This also affects their configured IP limits. Mixed versions or different
+keys split quotas. A rollback may reactivate old counters. Existing challenges
+retain their five-guess limit, and sessions stay valid.
+
+No data conversion is required. Earlier rows may contain plaintext contacts
+and IP addresses until the first successful startup or daily cleanup after
+expiry. Existing dumps and historical logs can still contain sensitive data.
+Keep them private under your retention policy.
+
+Update log filters before cutover. Match the JSON `message` field instead of
+bracketed prefixes, collect stdout and stderr, and remove dependencies on
+`meta.frames` and account-deletion user IDs. After rollout, verify request
+correlation, the next backup and sign-in delivery. See the
+[diagnostic guide](configuration.md#troubleshooting-application-events).
+
 ### Commands inside the app container
 
 From v2.2.1 the app image has no package manager: npm, npx, corepack and yarn

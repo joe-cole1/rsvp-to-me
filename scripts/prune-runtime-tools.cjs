@@ -16,6 +16,8 @@ const DEFAULT_ROOTS = [
   "bcryptjs",
   "sharp",
   "iron-session",
+  // The unbundled migration and seed entry points use the structured logger via db/crypto.
+  "zod",
 ];
 
 function isExcludedPackage(packageName) {

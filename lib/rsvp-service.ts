@@ -212,8 +212,7 @@ function sendHostRsvpAlerts(
     status: "GOING" | "MAYBE" | "NO";
     plusOneCount: number;
     note: string | null;
-  },
-  source: string
+  }
 ) {
   if (!event.hostAlertEmail && !event.hostAlertSms) return;
   const alertBase = { ...alert, eventTitle: event.title, eventSlug: event.slug };
@@ -236,7 +235,7 @@ function sendHostRsvpAlerts(
         theme: event.theme,
       },
     });
-  })().catch(logSafe(source));
+  })().catch(logSafe("guestRSVP"));
 }
 
 /**
@@ -247,11 +246,10 @@ function sendHostRsvpAlerts(
 function sendRsvpConfirmations(
   rsvpId: string,
   opts: ConfirmationMessage["options"],
-  source: string,
   browserLocale?: Locale | null
 ) {
   void notifyRsvp(rsvpId, { kind: "confirmation", id: rsvpId, options: opts }, browserLocale).catch(
-    logSafe(source)
+    logSafe("guestRSVP")
   );
 }
 
@@ -300,19 +298,14 @@ function notifyResponse(
       theme: event.theme,
       replyTo: event.host.email || undefined,
     },
-    "guestRSVP",
     browserLocale
   );
-  sendHostRsvpAlerts(
-    event,
-    {
-      guestName: rsvp.guestName,
-      status: rsvp.status,
-      plusOneCount: rsvp.plusOneCount,
-      note: rsvp.note,
-    },
-    "guestRSVP"
-  );
+  sendHostRsvpAlerts(event, {
+    guestName: rsvp.guestName,
+    status: rsvp.status,
+    plusOneCount: rsvp.plusOneCount,
+    note: rsvp.note,
+  });
 }
 
 /** Parsed public-form input only; callers enforce CAPTCHA and delivery rate limits. */

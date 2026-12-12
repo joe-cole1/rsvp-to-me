@@ -1711,6 +1711,7 @@
       "noteMessage": "Notitie: {value0}",
       "backupCreatedValue0Message": "Back-up gemaakt: {value0}",
       "testEmailSentSuccessfullyToValue0PleaseCheckYourMessage": "Testmail verstuurd naar {value0}. Bekijk je inbox (en spammap).",
+      "emailProviderRequired": "Stel een e-mailprovider in voordat je een testbericht verstuurt.",
       "testConnectionFailedValue0Message": "Verbindingstest mislukt: {value0}",
       "testSmsFailedValue0Message": "Test-sms mislukt: {value0}",
       "cannotScheduleDeletionValue0HasUpcomingPublishedEventsValue1Message": "Verwijdering kan niet worden ingepland: {value0} heeft aankomende gepubliceerde evenementen: {value1}. Verwijder eerst die evenementen.",

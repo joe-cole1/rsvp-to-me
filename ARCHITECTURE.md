@@ -119,12 +119,14 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   status, duration) and echoes the ID. `instrumentation.ts#onRequestError`
   logs page, action, route and Proxy failures through `logRequestError`.
   Request logs never contain the URL path, query, error message or body.
-  `lib/logger.ts` lifts a `requestId` meta field to the top level, and
-  `safeErrorFields` is the one way a caught error enters a log line (name,
-  digest, up to 10 stack frames; never the message or the stack's first line),
-  used by request logging, `logSafe` and the i18n language fallbacks (#981).
-  `lib/backup.ts` and `lib/cron-scheduler.ts` still print raw
-  errors and are outside that guarantee.
+  `lib/logger.ts` owns production application output (#981, #986, #999).
+  Register stable event names and closed metadata schemas there. Request IDs
+  are promoted after validation. Only registered operation contexts reach
+  `logSafe`. Use `safeErrorFields` for caught values and `requestErrorFields`
+  for the framework hook's numeric digest. No messages, frames or arbitrary
+  error properties are serialized. The delivery and backup boundaries add
+  typed HTTP and subprocess diagnostics. Development credential output and
+  framework-owned logs have separate rules (see the admin configuration guide).
 - `lib/csp.ts` is the shared CSP policy source of truth for the request-time
   nonce policy and the no-nonce fallback. It keeps the existing theme-safe
   inline styles and Cloudflare Turnstile source in both policies.
@@ -186,7 +188,9 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   Rate limits use fixed windows on an `UNLOGGED` `RateLimit` table with one
   atomic upsert. IP tiers require `lib/clientIp.ts#isTrustedIpConfigured`;
   contact/owner/token limits remain active without it, and password attempts
-  retain a shared per-event cap.
+  retain a shared per-event cap. `lib/auth-rate-key.ts` builds purpose-separated
+  HMAC keys for authentication identifiers and trusted IPs before calling
+  the shared limiter. Setup and registration use the same counters.
 
 - `lib/crypto.ts` owns authenticated v2 configuration-secret reads/writes.
   `lib/config-secret-migration.ts` is the only legacy decryption boundary.
@@ -519,7 +523,10 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   redundant comment activity previews before serialization, so moderation cannot
   leave deleted text in the client payload.
 - `lib/backup.ts` and `app/api/admin/backups/[filename]/route.ts` own ordinary
-  backup creation/listing/download behavior. `scripts/pre-migration-backups.cjs`
+  backup creation/listing/download behavior. Manual and scheduled callers
+  own primary failure logging via `lib/backup-error.ts`. The service logs
+  independent cleanup and best-effort maintenance failures. Manual actions
+  return safe results to the admin client. `scripts/pre-migration-backups.cjs`
   shares startup retention and metadata listing between migration tooling and
   the admin list: seven schema snapshots and seven secret-recovery snapshots,
   rotated only after a successful dump. Migration snapshots are read-only in

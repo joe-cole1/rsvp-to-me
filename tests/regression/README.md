@@ -138,10 +138,14 @@ also excludes generated fixture tests.
   printed its raw error after the request ID to keep the stack, and the site and
   event language lookups printed theirs on fallback, so error messages holding
   an email address, a phone number or a token reached the logs despite the
-  v2.2.0 promise. `safeErrorFields` now keeps only the name, the digest and up
-  to 10 stack frames, never the message or the stack's first line, for request
-  lines, `logSafe` and the language fallbacks. Captures every console channel
-  and checks that request ID, route, status and frames remain. Task `32b5bc8b`.
+  v2.2.0 promise. Capture every console channel and preserve correlation
+  without error text. #986 supersedes the original frame retention. Task `32b5bc8b`.
+- [#986/#999 logging](issue-986-logging.test.ts) — arbitrary metadata and stack
+  text bypassed masking. Check hostile objects and allowlists, [server failures](issue-999-server-diagnostics.test.ts),
+  [backup and scheduler ownership](issue-986-backup-scheduler.test.ts) and
+  [the application output guard](issue-986-logging-boundary.test.ts).
+  [Authentication counters](issue-986-auth-rate-keys.integration.ts) verify
+  HMAC separation, concurrency and legacy expiry on PostgreSQL. Task `01a26846`.
 - [#982 §1 RSVP-linked foreign keys](issue-982-rsvp-linked-foreign-keys.integration.ts)
   (loaded by `tests/integration/actions/rsvp-linked-foreign-keys.test.ts`) —
   `castVote` and `claimPotluckItem` proved the RSVP before their write

@@ -1,3 +1,5 @@
+import { logger, captchaProviderReason } from "./logger";
+import { ProviderHttpError, deliveryErrorFields } from "./delivery-error";
 import { randomUUID } from "crypto";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 import { getSession } from "@/lib/session";
@@ -70,7 +72,7 @@ async function callSiteverify(
       cache: "no-store",
     });
     if (!response.ok) {
-      throw new Error(`Siteverify returned HTTP ${response.status}`);
+      throw new ProviderHttpError(response.status);
     }
     return (await response.json()) as TurnstileResponse;
   } finally {
@@ -78,12 +80,14 @@ async function callSiteverify(
   }
 }
 
-function logFailure(action: CaptchaAction, reason: string, errorCodes?: string[]) {
-  console.warn("[captcha] Turnstile verification failed", {
-    action,
-    reason,
-    errorCodes: errorCodes ?? [],
-  });
+function rejectionReason(codes: unknown) {
+  if (Array.isArray(codes)) {
+    for (const code of codes) {
+      const parsed = captchaProviderReason.safeParse(code);
+      if (parsed.success) return parsed.data;
+    }
+  }
+  return "challenge_rejected" as const;
 }
 
 export async function assertCaptcha(
@@ -97,12 +101,12 @@ export async function assertCaptcha(
   if (session?.role === "ADMIN") return;
 
   if (config.state === "partial") {
-    logFailure(action, "partial_configuration");
+    logger.warn("captcha.failed", { action, reason: "partial_configuration" });
     throw new CaptchaVerificationError();
   }
 
   if (typeof token !== "string" || token.length === 0 || token.length > 2048) {
-    logFailure(action, "missing_or_invalid_token");
+    logger.warn("captcha.failed", { action, reason: "missing_or_invalid_token" });
     throw new CaptchaVerificationError();
   }
 
@@ -116,24 +120,31 @@ export async function assertCaptcha(
       if (!verification["error-codes"]?.includes("internal-error")) break;
     } catch (error) {
       if (attempt === 1) {
-        logFailure(action, error instanceof Error ? error.message : "siteverify_unavailable");
+        logger.warn("captcha.failed", {
+          action,
+          ...deliveryErrorFields(error),
+          reason: "siteverify_unavailable",
+        });
         throw new CaptchaVerificationError();
       }
     }
   }
 
   if (!verification?.success) {
-    logFailure(action, "challenge_rejected", verification?.["error-codes"]);
+    logger.warn("captcha.failed", {
+      action,
+      reason: rejectionReason(verification?.["error-codes"]),
+    });
     throw new CaptchaVerificationError();
   }
   if (verification.action !== action) {
-    logFailure(action, "action_mismatch");
+    logger.warn("captcha.failed", { action, reason: "action_mismatch" });
     throw new CaptchaVerificationError();
   }
 
   const hostname = expectedHostname();
   if (hostname && verification.hostname !== hostname) {
-    logFailure(action, "hostname_mismatch");
+    logger.warn("captcha.failed", { action, reason: "hostname_mismatch" });
     throw new CaptchaVerificationError();
   }
 }

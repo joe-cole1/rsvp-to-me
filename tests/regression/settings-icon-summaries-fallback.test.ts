@@ -5,7 +5,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/effect-catalog", () => ({ getLibraryIconSummaries: vi.fn() }));
-vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn() } }));
 
 import { getLibraryIconSummaries } from "@/lib/effect-catalog";
 import { getEditorIconSummaries } from "@/lib/editor-icon-summaries";

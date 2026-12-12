@@ -7,13 +7,8 @@
 // same way. An error message (and the first stack line, which repeats it) can
 // hold an email address, a phone number or a token taken from the request.
 //
-// Fix: `lib/logger.ts#safeErrorFields` keeps the error's name, its Next.js
-// digest and up to 10 `at …` stack frames, never the message or the stack's
-// first line. `withRequestLogging`, `logRequestError`, `logSafe` and the three
-// language fallbacks log through it, on one structured line each.
-// `lib/backup.ts` and `lib/cron-scheduler.ts` are outside this guarantee
-// (see docs/admin/configuration.md).
-
+// #986/#999 extend this to all production app events. Frames, names and
+// digests can contain injected text, even when the first stack line is removed.
 import { format } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -57,13 +52,10 @@ function expectNoSecrets() {
   for (const secret of SECRETS) expect(everything()).not.toContain(secret);
   expect(everything()).not.toContain("RSVP failed");
 }
-function expectFrames(meta: Record<string, unknown> | undefined) {
-  const frames = meta?.frames as string[];
-  expect(frames.length).toBeGreaterThan(0);
-  expect(frames.length).toBeLessThanOrEqual(10);
-  for (const frame of frames) expect(frame).toMatch(/^at /);
+function expectNoFrames(meta: Record<string, unknown> | undefined) {
+  expect(meta).not.toHaveProperty("frames");
+  expect(meta).not.toHaveProperty("stack");
 }
-
 beforeEach(() => {
   output = [];
   // Every console channel is captured, so a raw print anywhere would show up.
@@ -76,11 +68,11 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("#981 safeErrorFields", () => {
-  it("keeps the name and stack frames, never the message or the first stack line", () => {
+  it("keeps the name without stack frames, never the message or the first stack line", () => {
     const error = secretError();
     const fields = safeErrorFields(error);
     expect(fields.error).toBe("TypeError");
-    expectFrames(fields as unknown as Record<string, unknown>);
+    expectNoFrames(fields as unknown as Record<string, unknown>);
     const json = JSON.stringify(fields);
     for (const secret of SECRETS) expect(json).not.toContain(secret);
     expect(json).not.toContain(error.stack!.split("\n")[0]);
@@ -88,20 +80,13 @@ describe("#981 safeErrorFields", () => {
 
   it("drops message lines shaped like stack frames", () => {
     const fields = safeErrorFields(new Error(`first line\n    at ${EMAIL} (${TOKEN}:1:1)`));
-    expect(fields.frames?.length).toBeGreaterThan(0);
+    expect(fields).not.toHaveProperty("frames");
     expect(JSON.stringify(fields)).not.toMatch(new RegExp(`${EMAIL}|${TOKEN}`));
   });
 
-  it("caps frames at 10 and keeps a digest", () => {
-    const error = Object.assign(new Error(EMAIL), { digest: "4242" });
-    error.stack = [`Error: ${EMAIL}`, ...Array.from({ length: 15 }, (_, i) => `    at f${i}`)].join(
-      "\n"
-    );
-    expect(safeErrorFields(error)).toEqual({
-      error: "Error",
-      digest: "4242",
-      frames: Array.from({ length: 10 }, (_, i) => `at f${i}`),
-    });
+  it("drops forged frames and reserves digests for the Next.js hook", () => {
+    const error = Object.assign(new Error(EMAIL), { digest: "4242", stack: "    at " + TOKEN });
+    expect(safeErrorFields(error)).toEqual({ error: "Error" });
   });
 
   it("records only the type of a non-Error value", () => {
@@ -111,12 +96,12 @@ describe("#981 safeErrorFields", () => {
 });
 
 describe("#981 request logs", () => {
-  it("a thrown route handler logs one line with ID, route, status and frames", async () => {
-    const GET = withRequestLogging("/api/rsvp/[token]", () => {
+  it("a thrown route handler logs one line with ID, route, status and safe error type", async () => {
+    const GET = withRequestLogging("/api/uploads/[filename]", () => {
       throw secretError();
     });
     const response = await GET(
-      new Request("http://localhost:3000/api/rsvp/x", {
+      new Request("http://localhost:3000/api/uploads/x", {
         headers: { [REQUEST_ID_HEADER]: "upstream-9810" },
       })
     );
@@ -128,18 +113,18 @@ describe("#981 request logs", () => {
         requestId: "upstream-9810",
         meta: expect.objectContaining({
           method: "GET",
-          route: "/api/rsvp/[token]",
+          route: "/api/uploads/[filename]",
           status: 500,
           error: "TypeError",
           durationMs: expect.any(Number),
         }),
       }),
     ]);
-    expectFrames(lines()[0].meta);
+    expectNoFrames(lines()[0].meta);
     expectNoSecrets();
   });
 
-  it("onRequestError logs ID, route, digest and frames", () => {
+  it("onRequestError logs ID, route, digest without frames", () => {
     logRequestError(
       Object.assign(secretError(), { digest: "981" }),
       { method: "POST", headers: { [REQUEST_ID_HEADER]: "upstream-9811" } },
@@ -152,19 +137,19 @@ describe("#981 request logs", () => {
         meta: expect.objectContaining({ route: "/e/[slug]", digest: "981", error: "TypeError" }),
       }),
     ]);
-    expectFrames(lines()[0].meta);
+    expectNoFrames(lines()[0].meta);
     expectNoSecrets();
   });
 
-  it("logSafe records a swallowed error with frames", async () => {
-    expect(await Promise.reject(secretError()).catch(logSafe("activity"))).toBeNull();
+  it("logSafe records a swallowed error without frames", async () => {
+    expect(await Promise.reject(secretError()).catch(logSafe("guestRSVP"))).toBeNull();
     expect(lines()).toEqual([
       expect.objectContaining({
         level: "warn",
         meta: expect.objectContaining({ error: "TypeError" }),
       }),
     ]);
-    expectFrames(lines()[0].meta);
+    expectNoFrames(lines()[0].meta);
     expectNoSecrets();
   });
 });
@@ -203,7 +188,7 @@ describe("#981 language fallbacks", () => {
         meta: expect.objectContaining({ source, error: "TypeError" }),
       }),
     ]);
-    expectFrames(lines()[0].meta);
+    expectNoFrames(lines()[0].meta);
     expectNoSecrets();
   });
 });

@@ -62,8 +62,7 @@ retrying may duplicate accepted copies. No automatic retry is added.
 Console-only handling remains available for local development and tests. Production
 without a transport reports failure and never logs private message contents.
 Swallowed best-effort failures now emit warnings with context and error type,
-without raw error messages or provider payloads. Account-deletion job logs retain
-only the internal user ID, not the erased name or email address.
+without raw error messages or provider payloads. Account-deletion jobs report counts and outcomes without identifying the account.
 
 The scheduler queries due schedules before loading event recipients. Its PostgreSQL
 `CronLock` leases use unique ownership tokens (`owner`) and ownership-checked release
@@ -168,13 +167,11 @@ Use the same Compose file selection as the running test stack, then look for `Ma
 
 If you use the optional [native WSL development workflow](local-development.md), the app runs outside Docker: read the terminal running `npm run dev` instead. PostgreSQL logs do not contain application sign-in links.
 
-**In production**, the fallback deliberately does **not** write recipients, message bodies, or magic-link/RSVP tokens to the logs — codes are also live credentials and must not sit in log storage. Instead it logs only a generic warning that no transport is configured:
-
-```
-[email:dev] No email transport configured — message not sent. Configure SMTP or a Cloudflare provider.
-```
-
-_Note:_ The console fallback is for local development only. A production deployment **must** configure a real email provider (SMTP or Cloudflare) — otherwise link/code sign-in and all notifications silently fail to send.
+**In production**, configure SMTP or a Cloudflare provider. A console-only
+admin test returns a configuration error and emits `email.test_unavailable`.
+For failed sign-in and welcome messages, check `auth.delivery_failed` and
+`admin.welcome_failed` alongside the admin delivery diagnostics. Check
+provider acceptance before retrying an uncertain send to avoid duplicates.
 
 The published image and the repository's Dockerfile both run in production mode. `SEED_TEST_DATA=true` loads sample content; it does not enable development logging or make production magic links appear in container logs.
 

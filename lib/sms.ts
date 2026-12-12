@@ -1,3 +1,5 @@
+import { ProviderHttpError, deliveryErrorFields } from "./delivery-error";
+import { logger, safeErrorFields } from "@/lib/logger";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 import { getTranslator } from "@/i18n/server";
 import { decryptConfig } from "./crypto";
@@ -40,7 +42,7 @@ async function createTwilioMessage(
 ): Promise<unknown> {
   const response = await requestTwilioMessage(config);
   if (!response.ok) {
-    throw new Error(`Twilio Messages API returned HTTP ${response.status}`);
+    throw new ProviderHttpError(response.status);
   }
 
   return response.json();
@@ -68,7 +70,7 @@ export async function resolveTwilioAuthToken(configMap?: Record<string, string>)
     const stored = map.twilio_auth_token;
     if (stored) return decryptConfig(stored);
   } catch (err) {
-    console.error("[sms] Failed to read Twilio auth token from DB, falling back to env:", err);
+    logger.error("sms.token_failed", safeErrorFields(err));
   }
   return process.env.TWILIO_AUTH_TOKEN || "";
 }
@@ -81,7 +83,7 @@ async function resolveSmsConfig() {
     const phone = configMap.twilio_phone_number || process.env.TWILIO_PHONE_NUMBER || "";
     return { sid, token, phone };
   } catch (err) {
-    console.error("[sms] Failed to resolve dynamic SMS config, falling back to environment:", err);
+    logger.error("sms.config_failed", safeErrorFields(err));
     return {
       sid: process.env.TWILIO_ACCOUNT_SID || "",
       token: process.env.TWILIO_AUTH_TOKEN || "",
@@ -96,7 +98,7 @@ async function send(to: string, body: string) {
     if (process.env.NODE_ENV !== "production") {
       console.log("[sms:dev]", { to, body });
     } else {
-      console.log("[sms:dev] SMS fallback triggered (Twilio credentials not configured)");
+      logger.warn("sms.unconfigured");
     }
     return;
   }
@@ -125,7 +127,7 @@ export async function testSmsConfig(
     });
     return { success: true };
   } catch (err: unknown) {
-    console.error("[sms:config-test] Twilio test SMS failed:", err);
+    logger.error("sms.test_failed", deliveryErrorFields(err));
     return {
       success: false,
       error: t("Sms.configFailed"),

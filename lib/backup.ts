@@ -1,3 +1,5 @@
+import { logger, safeErrorFields } from "./logger";
+import { BackupError } from "./backup-error";
 import fs from "fs";
 import path from "path";
 import { execFile } from "child_process";
@@ -67,7 +69,7 @@ export async function listBackups(): Promise<BackupFile[]> {
     }
     return backups.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   } catch (err) {
-    console.error("[backup] Failed to list backups:", err);
+    logger.error("backup.list_failed", safeErrorFields(err));
     return [];
   }
 }
@@ -83,19 +85,20 @@ export async function runBackup(): Promise<string> {
   const filename = `backup_${timestamp}.sql`;
   const outputPath = path.join(backupsDir, filename);
 
-  console.log("[backup] Starting PostgreSQL backup to %s...", filename);
+  logger.info("backup.started");
 
   let dbUrl: URL;
+  let password: string;
   try {
     dbUrl = new URL(url);
-  } catch {
-    throw new Error("Invalid DATABASE_URL format for PostgreSQL backup.");
+    password = decodeURIComponent(dbUrl.password || "");
+  } catch (error) {
+    throw new BackupError("configuration", error);
   }
 
   const host = dbUrl.hostname || "localhost";
   const port = dbUrl.port || "5432";
   const username = dbUrl.username || "postgres";
-  const password = decodeURIComponent(dbUrl.password || "");
   const database = dbUrl.pathname.slice(1) || "rsvp-to-me";
 
   try {
@@ -108,12 +111,14 @@ export async function runBackup(): Promise<string> {
         killSignal: "SIGKILL",
       }
     );
-    console.log(`[backup] PostgreSQL backup successful: ${filename}`);
+    logger.info("backup.completed");
   } catch (err) {
-    console.error("[backup] pg_dump execution failed:", err);
-    if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
-    const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`pg_dump failed: ${msg}`);
+    try {
+      if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
+    } catch (cleanupError) {
+      logger.error("backup.cleanup_failed", safeErrorFields(cleanupError));
+    }
+    throw new BackupError("pg_dump", err);
   }
 
   try {
@@ -123,7 +128,7 @@ export async function runBackup(): Promise<string> {
       create: { key: "last_backup_time", value: new Date().toISOString() },
     });
   } catch (err) {
-    console.error("[backup] Failed to update last_backup_time in DB:", err);
+    logger.error("backup.timestamp_failed", safeErrorFields(err));
   }
 
   await rotateBackups();
@@ -132,7 +137,7 @@ export async function runBackup(): Promise<string> {
 
 async function rotateBackups(): Promise<void> {
   const keepCount = await getBackupKeepCount();
-  console.log("[backup] Rotating backups. Keeping last %d files...", keepCount);
+  logger.info("backup.rotating", { keepCount });
 
   const list = (await listBackups()).filter((backup) => !backup.kind);
   if (list.length <= keepCount) return;
@@ -144,10 +149,10 @@ async function rotateBackups(): Promise<void> {
     try {
       if (fs.existsSync(filePath)) {
         fs.unlinkSync(filePath);
-        console.log("[backup] Deleted old backup file: %s", item.filename);
+        logger.info("backup.rotated");
       }
     } catch (err) {
-      console.error("[backup] Failed to delete old backup %s:", item.filename, err);
+      logger.error("backup.rotation_failed", safeErrorFields(err));
     }
   }
 }
@@ -160,12 +165,12 @@ export async function deleteBackup(filename: string): Promise<boolean> {
   try {
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
-      console.log("[backup] Manually deleted backup file: %s", safeFilename);
+      logger.info("backup.deleted");
       return true;
     }
     return false;
   } catch (err) {
-    console.error("[backup] Failed to delete backup file %s:", safeFilename, err);
+    logger.error("backup.delete_failed", safeErrorFields(err));
     return false;
   }
 }

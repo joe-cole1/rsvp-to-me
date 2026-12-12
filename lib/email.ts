@@ -1,3 +1,5 @@
+import { logger } from "./logger";
+import { EmailDeliveryError } from "./delivery-error";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 import { getTranslator } from "@/i18n/server";
 import { createElement } from "react";
@@ -333,18 +335,7 @@ export async function verifySavedSmtp() {
   );
 }
 
-/** Safe to surface through legacy action error handling: never contains provider data. */
-export class EmailDeliveryError extends Error {
-  constructor(public readonly outcome: AttemptOutcome) {
-    super(
-      outcome.status === "uncertain"
-        ? "Email delivery could not be confirmed. Retrying may send a duplicate."
-        : "Email could not be sent. Check the email provider configuration."
-    );
-    this.name = "EmailDeliveryError";
-  }
-}
-
+export { EmailDeliveryError } from "./delivery-error";
 async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<AttemptOutcome> {
   const config = await resolveEmailConfig();
   const resolvedTo = opts.to === "FROM" ? config.from : opts.to;
@@ -426,7 +417,11 @@ async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<
     console.log("[email:dev]", { to: resolvedTo, subject: opts.subject, html: opts.html });
     return { status: "skipped", reason: "unavailable" };
   }
-  console.warn("[email] No email transport configured or provider rejected the message.");
+  // Sign-in and welcome actions own their diagnostics. Template tests
+  // propagate the failure and have no delivery handler of their own.
+  if ((category === "admin_test" || category === "host_test") && outcome.reason === "unavailable") {
+    logger.warn("email.test_unavailable");
+  }
   throw new EmailDeliveryError(outcome);
 }
 
@@ -957,6 +952,16 @@ export async function testEmailConfig(
   },
   locale: Locale = DEFAULT_LOCALE
 ): Promise<{ success: boolean; error?: string }> {
+  if (
+    process.env.NODE_ENV === "production" &&
+    !["smtp", "cloudflare", "cloudflare_api"].includes(config.provider)
+  ) {
+    logger.warn("email.test_unavailable");
+    return {
+      success: false,
+      error: (await getTranslator(locale))("Ui.Admin.emailProviderRequired"),
+    };
+  }
   const { subject, body } = await templateCopy("test", {}, locale);
   const { html, text } = await renderEmail(
     createElement(TestEmail, { theme: appShellEmailTheme(), body }),
@@ -1091,8 +1096,10 @@ export async function testEmailConfig(
     };
   }
 
-  // console provider fallback
-  console.log("[email:dev-test]", { to: testTo, subject });
+  // Only the development console provider reaches this branch.
+  if (process.env.NODE_ENV !== "production") {
+    console.log("[email:dev-test]", { to: testTo, subject });
+  }
   return { success: true };
 }
 

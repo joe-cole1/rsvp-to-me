@@ -1,5 +1,6 @@
 "use server";
 
+import { logger, safeErrorFields } from "@/lib/logger";
 import { getRequestTranslator } from "@/i18n/server";
 import { assertCaptcha } from "@/lib/captcha";
 import { normalizeDestination, CHANNELS, type Channel } from "@/lib/notifications/preferences";
@@ -36,13 +37,7 @@ async function result<T>(operation: () => Promise<T>) {
       "telegramStartRequired",
     ] as const;
     const key = keys.find((key) => error instanceof Error && key === error.message);
-    // Unexpected failures were invisible to operators. Log the error's kind only: messages
-    // from validation or the database can carry addresses.
-    if (!key)
-      console.error("[notifications] Unexpected action failure", {
-        name: error instanceof Error ? error.name : typeof error,
-        code: (error as { code?: unknown } | null)?.code,
-      });
+    if (!key) logger.error("notifications.action_failed", safeErrorFields(error));
     return {
       success: false as const,
       code: key ?? "saveFailed",

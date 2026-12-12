@@ -142,7 +142,7 @@ async function sendManualBlast(
     }
   } catch {
     // Preserve completed chunks, but never expose private preparation/provider errors.
-    logger.warn("Manual-blast notification processing failed", { eventId, channel });
+    logger.warn("notifications.blast_failed", { channel });
     return { success: false, sent: summary.accepted, summary };
   }
   return { success: true, sent: summary.accepted, summary };
@@ -172,7 +172,7 @@ export async function addEventUpdate(
     } catch {
       // Preparation errors can include private DB/provider values. Never return
       // them to the client or let notification failure undo a posted update.
-      logger.warn("Event-update notification processing failed", { updateId: update.id });
+      logger.warn("notifications.update_failed");
       notifications = { status: "failed" };
     }
   }

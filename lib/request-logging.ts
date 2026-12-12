@@ -1,4 +1,4 @@
-import { logger, safeErrorFields } from "./logger";
+import { logger, safeErrorFields, requestErrorFields } from "./logger";
 import { REQUEST_ID_HEADER, requestIdFrom, resolveRequestId } from "./request-id";
 
 /**
@@ -51,7 +51,7 @@ export function withRequestLogging<Req extends Request, Args extends unknown[]>(
       // Answer here instead of rethrowing: a rethrown error reaches Next.js's
       // own 500 (no request ID header) and onRequestError, which can't see this
       // ID and would log the failure under a different one. The one line keeps
-      // the stack frames but never the message (#981).
+      // only approved diagnostics (#981, #986).
       logger.error("http.request", {
         ...base,
         status: 500,
@@ -96,6 +96,6 @@ export function logRequestError(
     method: request.method,
     route: context.routePath,
     routeType: context.routeType,
-    ...safeErrorFields(error),
+    ...requestErrorFields(error),
   });
 }

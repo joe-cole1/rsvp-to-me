@@ -1711,6 +1711,7 @@
       "noteMessage": "Note:{value0}",
       "backupCreatedValue0Message": "Backup created: {value0}",
       "testEmailSentSuccessfullyToValue0PleaseCheckYourMessage": "Test email sent successfully to {value0}. Please check your inbox (and spam folder)!",
+      "emailProviderRequired": "Configure an email provider before sending a test email.",
       "testConnectionFailedValue0Message": "Test connection failed: {value0}",
       "testSmsFailedValue0Message": "Test SMS failed: {value0}",
       "cannotScheduleDeletionValue0HasUpcomingPublishedEventsValue1Message": "Cannot schedule deletion — {value0} has upcoming published events: {value1}. Delete those events first.",

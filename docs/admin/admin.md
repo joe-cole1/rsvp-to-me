@@ -269,6 +269,13 @@ Pick a schedule from the preset dropdown: **Disabled**, **Every hour**, **Every 
 ### Manual Actions
 
 - **Create Backup Now:** trigger an immediate `pg_dump` snapshot.
+  If creation or deletion fails, the panel shows a generic error. Check
+  `backup.failed`, `backup.delete_failed` or `admin.backup_delete_failed` at that
+  time. A `terminated` dump may have reached its nine-minute timeout. For
+  `backup.cleanup_failed`, inspect the backup directory for an incomplete dump
+  before using any file for recovery. A separate timestamp or rotation error
+  can follow a successful dump. Verify the file and retention settings.
+  See [troubleshooting](configuration.md#troubleshooting-application-events).
 - **Download:** stream an ordinary backup archive to your browser via a secure, admin-authenticated route.
 - **Delete:** permanently remove a backup file from disk.
 

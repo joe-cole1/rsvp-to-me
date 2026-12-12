@@ -268,9 +268,14 @@ including blocked retries, do not extend them in PostgreSQL):
 | Guest invitations on private events | Per guest token: 10 per 10 minutes; per inviting RSVP: 20 per day                                 | Per IP: 30 per hour                                                       |
 | Notification destination proofs     | Per owner and per normalized destination: 5 per hour; minimum 60 seconds between owner requests   | Per IP: 5 per hour                                                        |
 
-**Code verification (`signin-code`):** Always limited to 10 attempts per normalized email/phone per 10 minutes (`id:<identifier>:signin-code`). The additional `ip:<ip>:signin-code` bucket allows 20 per 10 minutes only when `TRUSTED_IP_HEADER` is configured (SEC-45). Each token also allows at most five incorrect attempts, then retires both code and link. Codes and links share a 15-minute expiry and single-use state; resend invalidates previous tokens. These limits also apply to verification after registration. Administrator-created welcome links remain link-only with a 48-hour expiry.
+For sign-in, code verification and registration, PostgreSQL stores a keyed
+digest in each contact and IP bucket. Initial administrator setup shares the
+registration limits. See [the upgrade guide](upgrading.md#authentication-counters-and-logs)
+for deployment and key rotation effects. Other features have separate limits.
 
-> **No account enumeration (SEC-40):** The sign-in screen shows the same "check your inbox" confirmation whether or not the identifier has an account — it never reveals which emails or phone numbers are registered. Self-hosters diagnosing a missing link should check the mail/SMS logs (look for `[auth:magic-link-fallback]`) rather than the on-screen state. Code format, unknown account, wrong code, expiration and lockout return the same error.
+**Code verification (`signin-code`):** Always limited to 10 attempts per normalized email/phone per 10 minutes (`id:<digest>:signin-code`). The additional `ip:<digest>:signin-code` bucket allows 20 per 10 minutes only when `TRUSTED_IP_HEADER` is configured (SEC-45). Each token also allows at most five incorrect attempts, then retires both code and link. Codes and links share a 15-minute expiry and single-use state; resend invalidates previous tokens. These limits also apply to verification after registration. Administrator-created welcome links remain link-only with a 48-hour expiry.
+
+> **No account enumeration (SEC-40):** The sign-in screen shows the same "check your inbox" confirmation whether or not the identifier has an account — it never reveals which emails or phone numbers are registered. For a missing link, check `auth.delivery_failed` and the provider’s delivery history. The `[auth:magic-link-fallback]` line appears only outside production. Code format, unknown account, wrong code, expiration and lockout return the same error.
 
 Registration returns the same confirmation for new and existing accounts. Names
 and host privileges are applied only after the recipient verifies the short-lived
@@ -454,9 +459,11 @@ on demand during account deletion. No baseline-seeding flag is needed.
 - **Default**: `"info"`
 - **Type**: Enum string (`"debug"`, `"info"`, `"warn"`, `"error"`)
 
-**What it does:** Controls the verbosity of application logs written to stdout. Use `"debug"` to troubleshoot setup or database issues, and `"info"` for standard production runs.
-
-At `"debug"`, the app also surfaces errors from non-critical background work (activity logging, best-effort notification sends, cleanup jobs) that are intentionally swallowed at higher levels so they never break the main request.
+The default `info` level includes warnings and errors. Use `debug` for successful
+health checks or `error` to suppress warnings. Best-effort background failures
+emit warnings even at the default level. Debug mode never enables stack traces
+or credential output in production. Info and debug use stdout. Warnings and
+errors use stderr.
 
 #### Request IDs and request logs
 
@@ -466,8 +473,9 @@ letters, digits and `.` `_` `:` `-` (8–128 characters), the app keeps it, so
 one ID appears in both the proxy's log and the app's. Any other value is
 replaced. The ID only links log lines together; it grants no access.
 
-Log lines are JSON written to stdout. Lines tied to a request carry a top-level
-`requestId` field:
+Configure the reverse proxy to replace client-supplied IDs with opaque values.
+Even an ID that passes the format check can contain a phone number or IP address.
+The JSON request records carry a top-level `requestId` field.
 
 - **API routes** (`/api/...`) write one `http.request` line per call with
   `method`, `route` (the route pattern, such as `/api/uploads/[filename]`),
@@ -475,32 +483,41 @@ Log lines are JSON written to stdout. Lines tied to a request carry a top-level
   (5xx) are logged at `error` and other responses at `info`. Successful
   `/api/health` checks are logged only at `debug`. If a route fails
   unexpectedly, it answers with an empty 500 that still carries the request ID.
-  Its `http.request` line adds the error's class name (`error`) and up to 10
-  stack frames (`frames`), and nothing else is printed for that failure.
-- **Pages and form actions** are logged only when they fail, as
-  `http.request.error` with the route pattern, `routeType` (`render`, `action`,
-  `route` or `proxy`), the error's class name, its stack frames and the error
-  `digest` that Next.js also prints. Next.js doesn't report their status or
-  duration, so use your reverse proxy's access log for those and match lines by
-  request ID.
+  Its request record includes the error category and an approved code if available.
+- **Pages and form actions** report framework failures as `http.request.error`
+  with the route pattern, method, route type, error category and a numeric
+  Next.js digest when available. Use the request ID to match access logs for
+  status and duration. Unknown route patterns appear as `unknown`.
 
-**What stays out of the logs.** Request lines never include the URL path, query
-string or request body. Error details are reduced to the class name, the
-Next.js digest and the stack frames (`at …` lines, which name code locations).
-The error message and the first line of the stack trace, which repeats the
-message, are never written, because they can hold an email address, a phone
-number or a token. The same rule covers swallowed background errors and the
-`i18n.locale_fallback` warning written when the site or event language can't be
-read.
+**What stays out of the logs.** Production application events use a fixed set
+of fields. Request records omit actual URL paths, query strings and bodies.
+Caught errors contribute no messages, stack frames, commands, file paths,
+database URLs, provider response bodies or raw causes. The same rule covers
+backups, scheduler jobs, sign-in, SMS, language fallbacks and admin actions.
+No rate-limit keys are logged. The `account.export` audit event retains the
+internal user ID.
 
-This guarantee covers the request, background-error and language log lines
-above. The database backup (`[backup]`) and scheduler (`[cron-scheduler]`)
-messages still print raw errors by design. Until a
-later release, so do SMS configuration and test sends (`[sms]`), manual backups
-and welcome emails from the admin panel (`[admin]`), startup and shutdown
-(`[instrumentation]`), session invalidation (`[session]`), and sign-in
-configuration and magic-link delivery (`[auth]`). Next.js's own console output
-is outside the app's control, so keep treating logs as private.
+Treat logs as private. Next.js, database servers, reverse proxies, providers
+and startup tools can write their own output. Development email, welcome
+link, sign-in and SMS previews can contain addresses, links and live codes.
+Do not forward these previews into production log storage.
+
+#### Troubleshooting application events
+
+Filter by the JSON `message` field. Check the timestamp, operation and
+approved metadata together. Unknown error codes are omitted. A downstream
+failure may appear under a network code from its immediate cause.
+
+| Event or field                                                    | What to check                                                                                                                                                                                            |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `P1000`, `P1001`, `P2024`                                         | Verify database credentials, connectivity or connection pool availability, respectively.                                                                                                                 |
+| `ENOTFOUND`, `ECONNREFUSED`, `ETIMEDOUT`                          | Check DNS, the listening service or network timeouts from the application environment.                                                                                                                   |
+| `backup.failed`                                                   | Check `phase` and `reason`. For `configuration`, verify the database URL. For `pg_dump`, check the executable, client version and database permissions. An exit status alone cannot establish the cause. |
+| `ENOENT`, `EACCES`, `ENOSPC`                                      | Check executable and mount availability, app-user permissions and disk space.                                                                                                                            |
+| `scheduler.job_failed`, `scheduler.backup_invalid`                | Check the job, startup or scheduled phase, database availability and the configured cron expression.                                                                                                     |
+| `auth.delivery_failed`, `admin.welcome_failed`, `sms.test_failed` | Check the selected transport, HTTP status where available and provider history. Verify uncertain delivery before resending.                                                                              |
+| `captcha.failed`                                                  | Check the reason, site keys, configured hostname and outbound connectivity.                                                                                                                              |
+| `logging.invalid_event`                                           | The app rejected a diagnostic. Report its timestamp and app version to the maintainer.                                                                                                                   |
 
 ```json
 {
@@ -512,7 +529,7 @@ is outside the app's control, so keep treating logs as private.
 }
 ```
 
-A route that fails unexpectedly writes one line like this (frames shortened):
+Example of a failed request
 
 ```json
 {
@@ -526,7 +543,7 @@ A route that fails unexpectedly writes one line like this (frames shortened):
     "status": 500,
     "durationMs": 8.1,
     "error": "TypeError",
-    "frames": ["at handler (/app/.next/server/app/api/upload/route.js:1:2345)"]
+    "code": "EACCES"
   }
 }
 ```

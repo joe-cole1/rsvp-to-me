@@ -17,7 +17,9 @@ import {
 import { sendMagicLinkEmail } from "@/lib/email";
 import { sendMagicLinkSms } from "@/lib/sms";
 import { SendMagicLinkSchema, RegisterHostSchema, VerifySignInCodeSchema } from "@/lib/schemas";
-import { hashToken } from "@/lib/hash";
+import { authRateKey } from "@/lib/auth-rate-key";
+import { logger } from "@/lib/logger";
+import { deliveryErrorFields } from "@/lib/delivery-error";
 import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 import { assertCaptcha } from "@/lib/captcha";
@@ -39,8 +41,8 @@ async function signInMessageLocale(saved: string | null | undefined): Promise<Lo
 }
 
 async function registrationRateLimited(email: string): Promise<boolean> {
-  const keys = [`id:${hashToken(email)}:register`];
-  if (isTrustedIpConfigured()) keys.unshift(`ip:${await getClientIp()}:register`);
+  const keys = [authRateKey("id", "register", email)];
+  if (isTrustedIpConfigured()) keys.unshift(authRateKey("ip", "register", await getClientIp()));
   for (const key of keys) {
     if (!(await rateLimit(key, 3, 3600)).success) return true;
   }
@@ -84,7 +86,8 @@ export async function startAdminSetupAction(
   const locale = await signInMessageLocale(recipient?.preferredLocale);
   try {
     await sendMagicLinkEmail(email, challenge.link, locale, challenge.code);
-  } catch {
+  } catch (error) {
+    logger.error("auth.delivery_failed", { channel: "email", ...deliveryErrorFields(error) });
     return { success: false, error: t("Ui.Auth.setupDeliveryFailed") };
   }
   return { success: true };
@@ -112,7 +115,7 @@ export async function sendMagicLinkAction(
   // TRUSTED_IP_HEADER to restore per-client granularity.
   if (isTrustedIpConfigured()) {
     const ip = await getClientIp();
-    const ipLimit = await rateLimit(`ip:${ip}:magic-link`, 20, 600);
+    const ipLimit = await rateLimit(authRateKey("ip", "magic-link", ip), 20, 600);
     if (!ipLimit.success) {
       return {
         success: false,
@@ -122,7 +125,7 @@ export async function sendMagicLinkAction(
   }
 
   // Rate limit by identifier: max 5 per 10 minutes
-  const idLimit = await rateLimit(`id:${identifier.toLowerCase()}:magic-link`, 5, 600);
+  const idLimit = await rateLimit(authRateKey("id", "magic-link", identifier), 5, 600);
   if (!idLimit.success) {
     return {
       success: false,
@@ -155,7 +158,10 @@ export async function sendMagicLinkAction(
       await sendMagicLinkEmail(identifier, challenge.link, recipientLocale, challenge.code);
     }
   } catch (err) {
-    console.error("[auth] Magic link delivery failed:", err);
+    logger.error("auth.delivery_failed", {
+      channel: isPhone ? "sms" : "email",
+      ...deliveryErrorFields(err),
+    });
     return { success: false, error: "auth_failed" };
   }
 
@@ -224,9 +230,10 @@ export async function verifySignInCodeAction(
   // SEC-45: never turn the loopback fallback into a shared sign-in bucket.
   if (isTrustedIpConfigured()) {
     const ip = await getClientIp();
-    if (!(await rateLimit(`ip:${ip}:signin-code`, 20, 600)).success) return failure;
+    if (!(await rateLimit(authRateKey("ip", "signin-code", ip), 20, 600)).success) return failure;
   }
-  if (!(await rateLimit(`id:${identifier}:signin-code`, 10, 600)).success) return failure;
+  if (!(await rateLimit(authRateKey("id", "signin-code", identifier), 10, 600)).success)
+    return failure;
   if (!(await verifySignInCode(identifier, parsed.data.code))) return failure;
   return { success: true };
 }

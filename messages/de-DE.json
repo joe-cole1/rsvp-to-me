@@ -1711,6 +1711,7 @@
       "noteMessage": "Notiz:{value0}",
       "backupCreatedValue0Message": "Sicherung erstellt: {value0}",
       "testEmailSentSuccessfullyToValue0PleaseCheckYourMessage": "Test-E-Mail erfolgreich an {value0} gesendet. Bitte prüfe deinen Posteingang (und den Spamordner)!",
+      "emailProviderRequired": "Richte zuerst einen E-Mail-Anbieter ein, um eine Test-E-Mail zu senden.",
       "testConnectionFailedValue0Message": "Verbindungstest fehlgeschlagen: {value0}",
       "testSmsFailedValue0Message": "Test-SMS fehlgeschlagen: {value0}",
       "cannotScheduleDeletionValue0HasUpcomingPublishedEventsValue1Message": "Löschung kann nicht geplant werden — {value0} hat bevorstehende veröffentlichte Veranstaltungen: {value1}. Lösche zuerst diese Veranstaltungen.",

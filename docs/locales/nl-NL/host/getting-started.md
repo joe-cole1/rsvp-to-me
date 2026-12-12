@@ -14,18 +14,13 @@ Met **RSVP to Me** maak je een mooie evenementpagina, nodig je gasten uit, verza
 
 ## Inloggen {#signing-in}
 
-RSVP to Me werkt **zonder wachtwoord**: je logt in met een eenmalige inloglink.
+RSVP to Me werkt **zonder wachtwoord**. Vul je e-mailadres in of je telefoonnummer als sms is ingeschakeld. Open de link in het bericht of voer de zescijferige code in.
 
-1. Vul op de pagina **Inloggen** je e-mailadres in (of je telefoonnummer als sms is ingeschakeld).
-2. Je ontvangt een eenmalige inloglink per e-mail of sms.
-3. Klik op de link om in te loggen.
-
-Een paar dingen om te weten:
-
-- Inloglinks verlopen na **15 minuten** en kunnen maar één keer worden gebruikt.
-- Nadat je bent ingelogd, blijft je sessie **7 dagen** geldig. Daarna heb je een nieuwe link nodig.
-- Klik op je avatar in de bovenste navigatie en kies **Uitloggen** om uit te loggen.
-- Om de privacy van gebruikers te beschermen en te voorkomen dat e-mailadressen of telefoonnummers kunnen worden achterhaald, toont de inlogpagina een algemene melding dat inloggen is mislukt als het adres of nummer niet aan een actief account is gekoppeld of als de bezorging mislukt. Controleer in dat geval je invoer of vraag de beheerder om je registratie te controleren.
+- De link en de code verlopen samen na **15 minuten**. Beide vervallen zodra je een van beide gebruikt, vijf keer een verkeerde code invoert of een nieuw bericht aanvraagt.
+- De bevestiging geeft niet aan of er een account voor dit adres of nummer bestaat. Controleer je invoer als je geen bericht ontvangt.
+- Per adres of nummer kun je in tien minuten vijf berichten aanvragen en tien codes proberen. Voor registratie heb je drie pogingen per uur. Voor een gedeeld netwerk kan een extra limiet gelden.
+- Wacht bij het bereiken van een limiet tot de periode voorbij is. Krijg je daarna nog steeds geen bericht, vertel de beheerder dan wanneer je het probeerde en of je e-mail of sms koos. Deel je link of code nooit.
+- Je sessie blijft **7 dagen** geldig. Klik bovenaan op je avatar en kies **Uitloggen** om uit te loggen.
 
 Zie [Je profiel en account](faq.md) voor het beheren van je naam, foto en meldingsvoorkeuren.
 

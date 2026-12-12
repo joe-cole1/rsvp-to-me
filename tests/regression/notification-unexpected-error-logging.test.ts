@@ -37,9 +37,10 @@ describe("notification action failures", () => {
     m.save.mockRejectedValue(error);
     const result = await saveNotificationPreferences({ kind: "profile" }, {});
     expect(result).toMatchObject({ success: false, code: "saveFailed" });
-    expect(log).toHaveBeenCalledWith("[notifications] Unexpected action failure", {
-      name: "PrismaClientKnownRequestError",
-      code: "P2002",
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({
+      message: "notifications.action_failed",
+      meta: { error: "PrismaClientKnownRequestError", code: "P2002" },
     });
     expect(JSON.stringify(log.mock.calls)).not.toContain("riley.alerts");
   });

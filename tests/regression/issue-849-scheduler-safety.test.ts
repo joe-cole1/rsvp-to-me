@@ -73,7 +73,7 @@ describe("#849 scheduler safety", () => {
     const { startInProcessCron, stopInProcessCron } = await import("@/lib/cron-scheduler");
     await startInProcessCron();
     await vi.waitFor(() => expect(m.deleted).toHaveBeenCalledWith("erased-user"));
-    expect(JSON.stringify(log.mock.calls)).not.toMatch(/erased@example|Erased Person/);
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/erased@example|Erased Person|erased-user/);
     expect(m.user).toHaveBeenCalledWith(expect.objectContaining({ select: { id: true } }));
     expect(m.queryRaw).toHaveBeenCalledWith(
       expect.arrayContaining([expect.stringContaining('INSERT INTO "CronLock"')]),
@@ -105,7 +105,7 @@ describe("#849 scheduler safety", () => {
     vi.stubEnv("LOG_LEVEL", "info");
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { logSafe } = await import("@/lib/logger");
-    expect(logSafe("fixture")(new Error("erased@example.test private-token"))).toBeNull();
+    expect(logSafe("guestRSVP")(new Error("erased@example.test private-token"))).toBeNull();
     expect(warning).toHaveBeenCalled();
     const output = JSON.stringify(warning.mock.calls);
     expect(output).toContain("warn");

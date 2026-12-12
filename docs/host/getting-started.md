@@ -31,6 +31,8 @@ A few things to know:
 - To sign out, click your avatar in the top navigation and choose **Sign Out**.
 - To protect privacy, the confirmation looks the same whether an account exists or not. Invalid, expired, incorrect and locked-out codes show the same error. Check the identifier and request a fresh pair if you cannot sign in.
 
+You can request five sign-in messages and try ten codes per email address or phone number in ten minutes. Registration allows three attempts per hour. A shared network may have an additional limit. If you reach a limit, wait for the window to end. If delivery still fails, tell the administrator when you tried and whether you chose email or SMS. Never share your link or code.
+
 See [Your Profile & Account](faq.md) for managing your name, photo, and notification preferences.
 
 ---

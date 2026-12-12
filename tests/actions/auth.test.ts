@@ -1,3 +1,4 @@
+import { authRateKey } from "@/lib/auth-rate-key";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Mock the request-locale boundary; translation rendering remains the real English ICU catalog.
@@ -107,7 +108,11 @@ describe("sendMagicLinkAction", () => {
     expect(result.success).toBe(true);
     // Only the identifier limiter is consulted — no ip:*:magic-link key.
     expect(mocks.mockRateLimit).toHaveBeenCalledTimes(1);
-    expect(mocks.mockRateLimit).toHaveBeenCalledWith("id:user@example.com:magic-link", 5, 600);
+    expect(mocks.mockRateLimit).toHaveBeenCalledWith(
+      authRateKey("id", "magic-link", "user@example.com"),
+      5,
+      600
+    );
   });
 
   it("returns success and sends nothing when user is not found (no enumeration, SEC-40)", async () => {
@@ -235,7 +240,11 @@ describe("registerHostAction", () => {
         return "127.0.0.1";
       });
       await sendMagicLinkAction("test@example.com");
-      expect(mocks.mockRateLimit).toHaveBeenCalledWith("ip:9.9.9.9:magic-link", 20, 600);
+      expect(mocks.mockRateLimit).toHaveBeenCalledWith(
+        authRateKey("ip", "magic-link", "9.9.9.9"),
+        20,
+        600
+      );
     });
 
     it("skips the per-IP limiter entirely when only spoofable headers are present (SEC-22 + SEC-45)", async () => {
@@ -250,8 +259,16 @@ describe("registerHostAction", () => {
         return null;
       });
       await sendMagicLinkAction("test@example.com");
-      expect(mocks.mockRateLimit).not.toHaveBeenCalledWith("ip:127.0.0.1:magic-link", 20, 600);
-      expect(mocks.mockRateLimit).toHaveBeenCalledWith("id:test@example.com:magic-link", 5, 600);
+      expect(mocks.mockRateLimit).not.toHaveBeenCalledWith(
+        authRateKey("ip", "magic-link", "127.0.0.1"),
+        20,
+        600
+      );
+      expect(mocks.mockRateLimit).toHaveBeenCalledWith(
+        authRateKey("id", "magic-link", "test@example.com"),
+        5,
+        600
+      );
     });
 
     it("uses the LAST hop of a trusted X-Forwarded-For chain (SEC-22)", async () => {
@@ -263,7 +280,11 @@ describe("registerHostAction", () => {
         return null;
       });
       await sendMagicLinkAction("test@example.com");
-      expect(mocks.mockRateLimit).toHaveBeenCalledWith("ip:4.4.4.4:magic-link", 20, 600);
+      expect(mocks.mockRateLimit).toHaveBeenCalledWith(
+        authRateKey("ip", "magic-link", "4.4.4.4"),
+        20,
+        600
+      );
     });
   });
 });
@@ -383,8 +404,16 @@ describe("verifySignInCodeAction", () => {
       success: true,
     });
     expect(mocks.mockVerifySignInCode).toHaveBeenCalledWith("user@example.com", "012345");
-    expect(mocks.mockRateLimit).toHaveBeenCalledWith("id:user@example.com:signin-code", 10, 600);
-    expect(mocks.mockRateLimit).toHaveBeenCalledWith("ip:127.0.0.1:signin-code", 20, 600);
+    expect(mocks.mockRateLimit).toHaveBeenCalledWith(
+      authRateKey("id", "signin-code", "user@example.com"),
+      10,
+      600
+    );
+    expect(mocks.mockRateLimit).toHaveBeenCalledWith(
+      authRateKey("ip", "signin-code", "127.0.0.1"),
+      20,
+      600
+    );
   });
   it("rejects invalid formats without attempting verification", async () => {
     expect((await verifySignInCodeAction("user@example.com", "12345")).success).toBe(false);
