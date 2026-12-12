@@ -135,6 +135,9 @@ vi.mock("@/lib/db", () => {
       update: mockUserUpdate,
       delete: mockUserDelete,
     },
+    welcomeReference: { create: mockMagicTokenCreate, deleteMany: vi.fn() },
+    authFailure: { deleteMany: vi.fn() },
+    signInMethod: { deleteMany: vi.fn(), updateMany: vi.fn() },
     magicToken: {
       create: mockMagicTokenCreate,
       deleteMany: mockMagicTokenDeleteMany,
@@ -254,6 +257,8 @@ describe("app/actions/admin.ts", () => {
   const ADMIN_ID = "admin-1";
 
   beforeEach(() => {
+    mockUserCount.mockResolvedValue(0);
+    mockSystemConfigFindMany.mockResolvedValue([]);
     vi.clearAllMocks();
   });
 
@@ -521,7 +526,7 @@ describe("app/actions/admin.ts", () => {
         "Configure a valid Apprise API URL"
       );
       await expect(updateSystemConfig("telegram_bot_token", "invalid-token")).rejects.toThrow(
-        "Invalid Telegram bot token format."
+        "Use the Telegram gateway settings."
       );
       expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
 
@@ -577,10 +582,7 @@ describe("app/actions/admin.ts", () => {
         )
       );
       try {
-        await updateSystemConfig(
-          "telegram_bot_token",
-          " 123456789:AAHfiqksKZ8WmR2zSjiQ7_v4TMAKdiHm9T0 "
-        );
+        await saveTelegramBotAction(" 123456789:AAHfiqksKZ8WmR2zSjiQ7_v4TMAKdiHm9T0 ");
       } finally {
         fetchSpy.mockRestore();
       }
@@ -608,7 +610,10 @@ describe("app/actions/admin.ts", () => {
       // Whitespace-only telegram_bot_token clears the token and bot identity cleanly.
       mockSystemConfigUpsert.mockClear();
       mockSystemConfigDeleteMany.mockClear();
-      await updateSystemConfig("telegram_bot_token", "   ");
+      await expect(updateSystemConfig("telegram_bot_token", "   ")).rejects.toThrow(
+        "Use the Telegram gateway settings."
+      );
+      await saveTelegramBotAction("   ");
       expect(mockSystemConfigDeleteMany).toHaveBeenCalledWith({
         where: {
           key: {
@@ -1130,7 +1135,7 @@ describe("app/actions/admin.ts", () => {
         );
         expect(mockSendWelcomeEmail).toHaveBeenCalledWith(
           "new@example.com",
-          expect.stringContaining("/auth/verify?token="),
+          expect.stringContaining("/auth/sign-in?welcome="),
           "en-US"
         );
         expect(revalidatePath).toHaveBeenCalledWith("/admin");
@@ -1240,6 +1245,7 @@ describe("app/actions/admin.ts", () => {
         mockUserFindUnique.mockResolvedValue({ id: "u-1", name: "Joe", email: "joe@example.com" });
         mockUserUpdate.mockResolvedValue({});
         const tx = {
+          ...mockDbProxy,
           rSVP: { deleteMany: vi.fn() },
           pollVote: { deleteMany: vi.fn() },
           potluckClaim: { deleteMany: vi.fn() },
@@ -1250,10 +1256,6 @@ describe("app/actions/admin.ts", () => {
           return [];
         });
 
-        const { db } = await import("@/lib/db");
-        mockTransaction.mockImplementationOnce(async (run) =>
-          (run as (client: typeof db) => Promise<unknown>)(db)
-        );
         const res = await deleteUserAccountImmediately("u-1");
         expect(res.success).toBe(true);
         // #969, #982: guest RSVPs go in the transaction, and their votes and claims cascade.
@@ -1262,7 +1264,7 @@ describe("app/actions/admin.ts", () => {
         expect(tx.potluckClaim.deleteMany).toHaveBeenCalledWith({ where: { userId: "u-1" } });
         expect(mockCoHostDeleteMany).toHaveBeenCalledWith({ where: { userId: "u-1" } });
         expect(mockMagicTokenDeleteMany).toHaveBeenCalledWith({ where: { userId: "u-1" } });
-        expect((await import("@/lib/session")).revokeUserSessions).toHaveBeenCalledWith("u-1");
+        expect(mockSessionDeleteMany).toHaveBeenCalledWith({ where: { userId: "u-1" } });
         expect(mockEventUpdateMany).toHaveBeenCalledWith({
           where: { hostId: "u-1" },
           data: { hostId: "system" },
@@ -1273,6 +1275,9 @@ describe("app/actions/admin.ts", () => {
             email: null,
             phone: null,
             name: "Deleted User",
+            deletedAt: expect.any(Date),
+            activatedAt: null,
+            preferredLocale: null,
             avatarUrl: null,
             role: "GUEST",
             deletionRequestedAt: null,

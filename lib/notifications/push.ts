@@ -9,6 +9,7 @@ import { getTranslator } from "@/i18n/server";
 import { resolveLocale, type Locale } from "@/i18n/config";
 import { isEventTitlePublic } from "@/lib/event-social";
 import { startDeliveryDiagnostic } from "@/lib/delivery-diagnostics";
+import { recipientTiers } from "./channels";
 import { legacySettings } from "./preferences";
 import { hashToken } from "@/lib/hash";
 import { buildReviewedProviderUrl, type ReviewedProviderInput } from "@/lib/apprise/builders";
@@ -125,6 +126,7 @@ export async function pushView(userId: string, eventId?: string) {
         providerKey: true,
         selected: true,
         status: true,
+        loginIdentities: { where: { revokedAt: null }, select: { id: true }, take: 1 },
         bindings: { where: { settingsId, revokedAt: null }, select: { id: true } },
       },
     }),
@@ -147,6 +149,7 @@ export async function pushView(userId: string, eventId?: string) {
         label: row.label,
         provider: row.providerKey as ProviderKey,
         pending: row.status === "PENDING",
+        ...(!eventId && row.loginIdentities?.length ? { signIn: true } : {}),
         paused:
           api.status !== "configured" ||
           !permits(map, user.role, row.providerKey, row.endpointKind) ||
@@ -309,6 +312,14 @@ export async function changePush(userId: string, input: Input, locale: Locale, e
     await lockPush(tx, userId);
     const user = await account(tx, userId, eventId);
     if (input.action === "remove") {
+      // Interactive removal must go through the session-bound identity check
+      // first. The DB trigger still handles lifecycle and generation changes.
+      if (
+        await tx.accountLoginIdentity.findFirst({
+          where: { connectionId: input.id, revokedAt: null, method: { userId, revokedAt: null } },
+        })
+      )
+        return false;
       await removePush(tx, userId, input.id);
       return true;
     }
@@ -600,4 +611,27 @@ export async function deliverPush(
       )
     )
   );
+}
+
+export async function loginEndpoint(
+  userId: string,
+  id: string,
+  generation: number,
+  providerKey: string
+) {
+  const map = await getFreshSystemConfigMap();
+  if (
+    map.personal_login === "false" ||
+    recipientTiers[providerKey as keyof typeof recipientTiers] !== "private"
+  )
+    return null;
+  const row = await db.notificationConnection.findFirst({
+    where: { ...active, userId, id, generation, providerKey, user: { deletedAt: null } },
+    include: { user: { select: { role: true } } },
+  });
+  if (!row || !permits(map, row.user.role, providerKey, row.endpointKind)) return null;
+  const api = await resolveAppriseConfig(map);
+  if (api.status !== "configured") return null;
+  const urls = decodeEndpoint(row, api.url);
+  return urls ? { api, urls } : null;
 }

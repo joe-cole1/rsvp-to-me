@@ -464,6 +464,8 @@ export async function saveTelegramBotToken(
   if (trimmed === "") {
     await db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('telegram:bot-config', 0))`;
+      const { disable } = await import("../login-controls");
+      await disable(tx, ["telegram"], true);
       await tx.systemConfig.deleteMany({
         where: {
           key: {
@@ -527,6 +529,10 @@ export async function saveTelegramBotToken(
 
     const now = new Date();
 
+    if (botChanged) {
+      const { disable } = await import("../login-controls");
+      await disable(tx, ["telegram"], true);
+    }
     const mismatchWhere = {
       channel: "telegram",
       revokedAt: null,

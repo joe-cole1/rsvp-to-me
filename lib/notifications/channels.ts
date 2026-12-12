@@ -34,6 +34,10 @@ export type PayloadField = (typeof PAYLOAD_FIELDS)[number];
 
 export type ChannelDescriptor<Id extends string = string> = {
   readonly id: Id;
+  readonly loginCredential: "code" | "link+code";
+  readonly selfStarting: boolean;
+  readonly phoneBudgetGroup: boolean;
+  readonly recipientTier: "private" | "shared";
   readonly operations: readonly NotificationOperation[];
   readonly adapterKinds: readonly NotificationMessage["kind"][];
   readonly payloadFields: Readonly<Partial<Record<NotificationOperation, readonly PayloadField[]>>>;
@@ -57,6 +61,10 @@ const ACTIVE_ADAPTER_KINDS = [
 export const CHANNEL_REGISTRY = {
   email: {
     id: "email",
+    loginCredential: "link+code",
+    selfStarting: true,
+    phoneBudgetGroup: false,
+    recipientTier: "private",
     operations: NOTIFICATION_OPERATIONS,
     adapterKinds: ACTIVE_ADAPTER_KINDS,
     payloadFields: {
@@ -97,6 +105,10 @@ export const CHANNEL_REGISTRY = {
   },
   sms: {
     id: "sms",
+    loginCredential: "link+code",
+    selfStarting: true,
+    phoneBudgetGroup: true,
+    recipientTier: "private",
     operations: NOTIFICATION_OPERATIONS,
     adapterKinds: ACTIVE_ADAPTER_KINDS,
     payloadFields: {
@@ -121,9 +133,14 @@ export const CHANNEL_REGISTRY = {
   },
   telegram: {
     id: "telegram",
-    operations: NOTIFICATION_OPERATIONS.filter((op) => op !== "login" && op !== "invitation"),
+    loginCredential: "code",
+    selfStarting: true,
+    phoneBudgetGroup: false,
+    recipientTier: "private",
+    operations: NOTIFICATION_OPERATIONS.filter((op) => op !== "invitation"),
     adapterKinds: ACTIVE_ADAPTER_KINDS,
     payloadFields: {
+      login: ["one_time_code"],
       rsvp_proof: ["one_time_code"],
       connection_verification: ["one_time_code"],
       confirmation: [
@@ -146,9 +163,14 @@ export const CHANNEL_REGISTRY = {
   },
   signal: {
     id: "signal",
-    operations: NOTIFICATION_OPERATIONS.filter((op) => op !== "login" && op !== "invitation"),
+    loginCredential: "code",
+    selfStarting: true,
+    phoneBudgetGroup: true,
+    recipientTier: "private",
+    operations: NOTIFICATION_OPERATIONS.filter((op) => op !== "invitation"),
     adapterKinds: ACTIVE_ADAPTER_KINDS,
     payloadFields: {
+      login: ["one_time_code"],
       rsvp_proof: ["one_time_code"],
       connection_verification: ["one_time_code"],
 
@@ -250,3 +272,33 @@ export function maskDestination(channel: string, destination: string): string {
   }
   return `•••• ${destination.slice(-4)}`;
 }
+
+const privateCode = {
+  loginCredential: "code",
+  selfStarting: false,
+  phoneBudgetGroup: false,
+  recipientTier: "private",
+} as const;
+export const LOGIN_SERVICES = {
+  ...CHANNEL_REGISTRY,
+  pushover: privateCode,
+  pushbullet: privateCode,
+  personal_telegram: privateCode,
+  barks: privateCode,
+} as const;
+export type LoginService = keyof typeof LOGIN_SERVICES;
+export function isLoginService(key: string): key is LoginService {
+  return Object.hasOwn(LOGIN_SERVICES, key);
+}
+export const loginServices = Object.keys(LOGIN_SERVICES) as LoginService[];
+export const recipientTiers = {
+  discord: "shared",
+  slack: "shared",
+  ntfy: "shared",
+  ntfys: "shared",
+  custom: "shared",
+  pushover: "private",
+  pushbullet: "private",
+  telegram: "private",
+  barks: "private",
+} as const;
