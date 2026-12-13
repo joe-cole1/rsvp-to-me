@@ -15,7 +15,6 @@ import {
   eligible,
   issue,
   lockAccount,
-  newSession,
   normalizeSource,
   recentMs,
   services,
@@ -23,6 +22,7 @@ import {
   type Binding,
   type Tx,
 } from "@/lib/login-methods";
+import { completeMethodChange, usableMethodIds } from "@/lib/method-policy";
 import { enqueue, enqueueProof } from "@/lib/login-delivery";
 import { claimable } from "@/lib/login-claims";
 import { retireChangedAccountConnection } from "@/lib/notifications/lifecycle";
@@ -175,10 +175,6 @@ export async function changeMethod(raw: unknown): Promise<Result> {
         include: { delivery: true },
       });
       const map = await config(tx);
-      const enabled = await services(
-        map,
-        (await tx.user.findUniqueOrThrow({ where: { id: userId } })).role
-      );
       let intent: Intent;
       let confirmed = false;
       const flow = randomBytes(24).toString("hex");
@@ -208,7 +204,7 @@ export async function changeMethod(raw: unknown): Promise<Result> {
         if (!begin.success) return error;
         const { service, remove, notify, check, invite } = begin.data;
         if (!isLoginService(service)) return error;
-        const old = rows.find((r) => r.service === service);
+        const old = rows.find((r) => r.kind === "delivery" && r.service === service);
         if (remove && !old?.delivery) return error;
         let value = begin.data.value;
         if (begin.data.contact && starts(service)) {
@@ -259,7 +255,7 @@ export async function changeMethod(raw: unknown): Promise<Result> {
           Date.now() - live.authenticatedAt.getTime() <= recentMs &&
           !(remove && current.id === old?.id);
         const authority = recent ? current : rows.find((r) => r.service === check && r.verifiedAt);
-        if (!authority?.delivery || (remove && old?.id === authority.id))
+        if (!authority || (remove && old?.id === authority.id))
           return { state: "identity" } as const;
         intent = {
           service,
@@ -271,7 +267,11 @@ export async function changeMethod(raw: unknown): Promise<Result> {
           checkedAt: live.authenticatedAt.getTime(),
         };
         if (!recent) {
-          if (!(await eligible(tx, userId, authority.delivery, authority.id))) return error;
+          if (
+            !authority.delivery ||
+            !(await eligible(tx, userId, authority.delivery, authority.id))
+          )
+            return error;
           const proof = await issue(
             tx,
             userId,
@@ -286,7 +286,7 @@ export async function changeMethod(raw: unknown): Promise<Result> {
         }
       }
       const { service, target, remove, previous, authority, checkedAt } = intent;
-      const old = rows.find((r) => r.service === service);
+      const old = rows.find((r) => r.kind === "delivery" && r.service === service);
       if (
         (old?.id ?? null) !== previous ||
         !rows.some((r) => r.id === authority && r.verifiedAt) ||
@@ -316,11 +316,8 @@ export async function changeMethod(raw: unknown): Promise<Result> {
         }
       }
       if (
-        !rows.some(
-          (r) =>
-            r.id !== previous && r.verifiedAt && starts(r.service) && enabled.includes(r.service)
-        ) &&
-        (remove || !starts(service))
+        (remove || !starts(service)) &&
+        !(await usableMethodIds(tx, userId, map)).some((id) => id !== previous)
       )
         return { state: "last" } as const;
       const now = new Date();
@@ -354,13 +351,12 @@ export async function changeMethod(raw: unknown): Promise<Result> {
           where: { id: userId },
           data: service === "email" ? { email: value } : { phone: value },
         });
-      await tx.session.deleteMany({ where: { userId } });
-      await tx.magicToken.updateMany({
-        where: { userId, used: false },
-        data: { used: true, usedAt: now },
-      });
-      await tx.welcomeReference.deleteMany({ where: { userId } });
-      const renewed = await newSession(tx, userId, methodId, remove ? new Date(checkedAt) : now);
+      const renewed = await completeMethodChange(
+        tx,
+        userId,
+        methodId,
+        remove ? new Date(checkedAt) : now
+      );
       const notices = rows.flatMap((r) =>
         r.delivery && r.verifiedAt ? [binding(r.delivery)] : []
       );

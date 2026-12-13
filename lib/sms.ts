@@ -1,11 +1,11 @@
-import { gatewayConfig, sendGateway, smsProvider } from "./apprise/gateways";
+import { gatewayConfig, sendGateway } from "./apprise/gateways";
 import { createTransportContext } from "./notifications/transport";
 import { normalizePhone } from "./phone";
 import { ProviderHttpError, deliveryErrorFields } from "./delivery-error";
 import { logger, safeErrorFields } from "@/lib/logger";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 import { getTranslator } from "@/i18n/server";
-import { decryptConfig } from "./crypto";
+import { smsConfig, twilioToken } from "./delivery-config";
 import { isChannelEnabled, getSystemConfigMap } from "./config";
 import { AddRsvpSchema } from "./schemas";
 import { getChannelDescriptor } from "./notifications/channels";
@@ -70,8 +70,7 @@ async function createTwilioMessage(
 export async function resolveTwilioAuthToken(configMap?: Record<string, string>): Promise<string> {
   try {
     const map = configMap || (await getSystemConfigMap());
-    const stored = map.twilio_auth_token;
-    if (stored) return decryptConfig(stored);
+    return twilioToken(map);
   } catch (err) {
     logger.error("sms.token_failed", safeErrorFields(err));
   }
@@ -80,11 +79,7 @@ export async function resolveTwilioAuthToken(configMap?: Record<string, string>)
 
 async function resolveSmsConfig() {
   try {
-    const configMap = await getSystemConfigMap();
-    const sid = configMap.twilio_account_sid || process.env.TWILIO_ACCOUNT_SID || "";
-    const token = await resolveTwilioAuthToken(configMap);
-    const phone = configMap.twilio_phone_number || process.env.TWILIO_PHONE_NUMBER || "";
-    return { sid, token, phone, apprise: smsProvider(configMap) === "apprise" };
+    return smsConfig(await getSystemConfigMap());
   } catch (err) {
     logger.error("sms.config_failed", safeErrorFields(err));
     return {

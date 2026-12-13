@@ -40,6 +40,8 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.0",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "dotenv": "^18.0.10",
@@ -51,6 +53,7 @@
     "next-intl": "^4.16.2",
     "node-cron": "^4.6.0",
     "nodemailer": "^10.6.2",
+    "openid-client": "^6.9.1",
     "pg": "^8.23.1",
     "prisma": "^7.10.1",
     "qrcode": "^1.5.4",

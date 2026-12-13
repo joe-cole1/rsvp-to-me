@@ -136,6 +136,7 @@ vi.mock("@/lib/db", () => {
       delete: mockUserDelete,
     },
     welcomeReference: { create: mockMagicTokenCreate, deleteMany: vi.fn() },
+    authTransaction: { deleteMany: vi.fn() },
     authFailure: { deleteMany: vi.fn() },
     signInMethod: { deleteMany: vi.fn(), updateMany: vi.fn() },
     magicToken: {
@@ -169,6 +170,7 @@ vi.mock("@/lib/db", () => {
       deleteMany: mockCoHostDeleteMany,
     },
     session: {
+      findFirstOrThrow: vi.fn(async () => ({ id: "admin-session" })),
       deleteMany: mockSessionDeleteMany,
     },
     systemConfig: {
@@ -248,8 +250,8 @@ import {
   resetAllEmailTemplatesAction,
   getEmailTemplatesAdmin,
   previewEmailTemplateAction,
-  saveAppriseConfigAction,
   saveTelegramBotAction,
+  previewTelegramBotAction,
 } from "@/app/actions/admin";
 import { resolveEmailTheme } from "@/lib/email-theme";
 
@@ -277,6 +279,7 @@ describe("app/actions/admin.ts", () => {
     beforeEach(() => {
       mockGetSession.mockResolvedValue({
         userId: ADMIN_ID,
+        sessionId: "admin-session",
         email: "admin@example.com",
         role: "ADMIN",
       });
@@ -419,6 +422,7 @@ describe("app/actions/admin.ts", () => {
         { key: "twilio_auth_token", value: "iv:tag:encrypted-twilio-token" },
         { key: "apprise_api_auth", value: "v2:salt:iv:tag:cipher" },
         { key: "telegram_bot_token", value: "v2:salt:iv:tag:cipher" },
+        { key: "oidc_example_secret", value: "hidden" },
       ]);
       const config = await getSystemConfig();
       expect(config.open_registration).toBe("true");
@@ -430,6 +434,7 @@ describe("app/actions/admin.ts", () => {
       expect(config.twilio_auth_token).toBe("••••••••");
       expect(config.apprise_api_auth).toBe("••••••••");
       expect(config.telegram_bot_token).toBe("••••••••");
+      expect(config).not.toHaveProperty("oidc_example_secret");
     });
 
     it("masks the Twilio auth token even when it comes from the env fallback (L-5)", async () => {
@@ -510,68 +515,33 @@ describe("app/actions/admin.ts", () => {
       expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
     });
 
-    it("validates apprise_api_url, binds apprise_api_auth to the normalized URL, and encrypts Track A secrets", async () => {
+    it.each([
+      "email_provider",
+      "smtp_pass",
+      "sms_provider",
+      "twilio_auth_token",
+      "sms_enabled",
+      "signal_login",
+      "apprise_api_url",
+      "apprise_api_auth",
+      "apprise_api_auth_url",
+      "apprise_sms_url",
+      "oidc_google_secret",
+      "passkeys_enabled",
+    ])("rejects raw writes to %s outside the validated preview flow", async (key) => {
+      mockSystemConfigUpsert.mockClear();
+      await expect(updateSystemConfig(key, "true")).rejects.toThrow();
+      expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
+    });
+
+    it("keeps Telegram credentials and identity behind their dedicated action", async () => {
       mockSystemConfigUpsert.mockClear();
       mockSystemConfigDeleteMany.mockClear();
-      mockSystemConfigFindUnique.mockResolvedValue(null);
-      delete process.env.APPRISE_API_URL;
-
-      await expect(
-        updateSystemConfig("apprise_api_url", "http://public.example.com")
-      ).rejects.toThrow("https://");
-      await expect(updateSystemConfig("apprise_api_auth", "missing-colon")).rejects.toThrow(
-        "username:password"
-      );
-      await expect(updateSystemConfig("apprise_api_auth", "user:secret")).rejects.toThrow(
-        "Configure a valid Apprise API URL"
-      );
       await expect(updateSystemConfig("telegram_bot_token", "invalid-token")).rejects.toThrow(
         "Use the Telegram gateway settings."
       );
       expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
 
-      // Changing apprise_api_url atomically clears stored apprise_api_auth + apprise_api_auth_url.
-      await updateSystemConfig("apprise_api_url", "http://apprise:8000/");
-      expect(mockSystemConfigUpsert).toHaveBeenCalledWith({
-        where: { key: "apprise_api_url" },
-        update: { value: "http://apprise:8000" },
-        create: { key: "apprise_api_url", value: "http://apprise:8000" },
-      });
-      expect(mockSystemConfigDeleteMany).toHaveBeenCalledWith({
-        where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
-      });
-
-      // Re-saving the same normalized URL preserves stored auth.
-      mockSystemConfigUpsert.mockClear();
-      mockSystemConfigDeleteMany.mockClear();
-      mockSystemConfigFindUnique.mockResolvedValue({
-        key: "apprise_api_url",
-        value: "http://apprise:8000",
-      });
-      await updateSystemConfig("apprise_api_url", "http://apprise:8000/");
-      expect(mockSystemConfigDeleteMany).not.toHaveBeenCalled();
-
-      // Saving apprise_api_auth binds apprise_api_auth_url to the normalized URL.
-      mockSystemConfigUpsert.mockClear();
-      await updateSystemConfig("apprise_api_auth", "user:secret");
-      const authUpsert = mockSystemConfigUpsert.mock.calls.find(
-        (c) => c[0]?.where?.key === "apprise_api_auth"
-      )?.[0];
-      const authUrlUpsert = mockSystemConfigUpsert.mock.calls.find(
-        (c) => c[0]?.where?.key === "apprise_api_auth_url"
-      )?.[0];
-      expect(authUpsert.create.value).toMatch(/^v2:/);
-      expect(authUrlUpsert.create.value).toBe("http://apprise:8000");
-
-      // Clearing apprise_api_auth deletes both auth and bound URL.
-      mockSystemConfigDeleteMany.mockClear();
-      await updateSystemConfig("apprise_api_auth", "");
-      expect(mockSystemConfigDeleteMany).toHaveBeenCalledWith({
-        where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
-      });
-
-      mockSystemConfigUpsert.mockClear();
-      mockSystemConfigDeleteMany.mockClear();
       const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
         new Response(
           JSON.stringify({
@@ -613,7 +583,8 @@ describe("app/actions/admin.ts", () => {
       await expect(updateSystemConfig("telegram_bot_token", "   ")).rejects.toThrow(
         "Use the Telegram gateway settings."
       );
-      await saveTelegramBotAction("   ");
+      mockUserFindMany.mockResolvedValue([]);
+      await saveTelegramBotAction("   ", await previewTelegramBotAction(""));
       expect(mockSystemConfigDeleteMany).toHaveBeenCalledWith({
         where: {
           key: {
@@ -622,6 +593,10 @@ describe("app/actions/admin.ts", () => {
               "telegram_bot_id",
               "telegram_bot_username",
               "telegram_server",
+              "oidc_telegram_enabled",
+              "oidc_telegram_client_id",
+              "oidc_telegram_secret",
+              "oidc_telegram_generation",
             ],
           },
         },
@@ -632,34 +607,6 @@ describe("app/actions/admin.ts", () => {
       await updateSystemConfig("apprise_api_auth", "••••••••");
       await updateSystemConfig("telegram_bot_token", "••••••••");
       expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
-    });
-
-    it("saveAppriseConfigAction reports credentialsCleared=true when changing URL with empty auth after local clear", async () => {
-      mockSystemConfigFindUnique.mockImplementation(
-        async ({ where }: { where: { key: string } }) => {
-          if (where.key === "apprise_api_url") {
-            return { key: "apprise_api_url", value: "http://apprise:8000" };
-          }
-          if (where.key === "apprise_api_auth") {
-            return { key: "apprise_api_auth", value: encryptConfig("user:secret") };
-          }
-          return null;
-        }
-      );
-
-      const res = await saveAppriseConfigAction({
-        url: "https://apprise.example.com",
-        auth: "",
-      });
-      expect(res).toEqual({
-        success: true,
-        url: "https://apprise.example.com",
-        credentialsCleared: true,
-        hasAuth: false,
-      });
-      expect(mockSystemConfigDeleteMany).toHaveBeenCalledWith({
-        where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
-      });
     });
 
     it("saveTelegramBotAction returns structured errorCode and enforces server-side replacement confirmation", async () => {
@@ -681,7 +628,8 @@ describe("app/actions/admin.ts", () => {
       );
 
       try {
-        // Without confirmReplace, stale browser state cannot bypass replacement confirmation.
+        mockUserFindMany.mockResolvedValue([]);
+        // A confirmation is bound to the exact change and previous configuration.
         expect(
           await saveTelegramBotAction("987654321:CCDifferentBotTokenValueForReplacement12")
         ).toEqual({
@@ -693,7 +641,9 @@ describe("app/actions/admin.ts", () => {
 
         expect(
           await saveTelegramBotAction("987654321:CCDifferentBotTokenValueForReplacement12", {
-            confirmReplace: true,
+            ...(await previewTelegramBotAction(
+              "987654321:CCDifferentBotTokenValueForReplacement12"
+            )),
           })
         ).toMatchObject({
           success: true,
@@ -1277,6 +1227,7 @@ describe("app/actions/admin.ts", () => {
             name: "Deleted User",
             deletedAt: expect.any(Date),
             activatedAt: null,
+            passkeyOfferedAt: null,
             preferredLocale: null,
             avatarUrl: null,
             role: "GUEST",

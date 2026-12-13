@@ -1,5 +1,5 @@
 "use client";
-import { LoginControl, useMethods, RecoveryHint } from "./LoginControl";
+import { LoginControl, useMethods } from "./LoginControl";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useTranslations } from "next-intl";
@@ -461,7 +461,6 @@ function ProfileContacts({ data, theme, scope, m }: EditorProps) {
           />
         </div>
       )}
-      {view && <RecoveryHint view={view} />}
       {Array.from(
         new Set([
           ...data.offered,

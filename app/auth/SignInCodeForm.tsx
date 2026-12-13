@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { sendMagicLinkAction, verifySignInCodeAction } from "@/app/actions/auth";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { Button } from "@/components/ui/Button";
-import { Field, Input } from "@/components/ui/Field";
+import { LOGIN_SERVICES, type LoginService } from "@/lib/notifications/channels";
+import { Field, Input, Select } from "@/components/ui/Field";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { safeRedirectPath } from "@/lib/safe-redirect";
 import { APP_SHELL_THEME as T } from "@/lib/theme";
@@ -14,19 +15,32 @@ export default function SignInCodeForm({
   identifier,
   flow,
   source,
-  target,
+  enabled = [],
   redirect,
 }: {
   identifier: string;
   flow?: string;
-  source?: string;
-  target?: string;
+  source?: LoginService;
+  enabled?: LoginService[];
   redirect?: string;
 }) {
   const tr = useTranslations("Ui.Auth");
+  const common = useTranslations("Ui.Common");
+  const t = useTranslations("Ui.SignInOptions");
+  const l = useTranslations("Ui.Login");
   const errors = useTranslations("Ui.Errors.Auth");
   const { runWithCaptcha } = useCaptcha();
   const [flowId, setFlowId] = useState(flow);
+  const [target, setTarget] = useState(source);
+  const [alternate, setAlternate] = useState<LoginService>();
+  const choices = enabled.filter((service) => service !== target);
+  const input = useRef<HTMLInputElement>(null);
+  const select = useRef<HTMLSelectElement>(null);
+  const serviceName = (service: LoginService) => (service === "sms" ? t("sms") : l(service));
+  useEffect(() => {
+    if (alternate) select.current?.focus();
+    else input.current?.focus();
+  }, [alternate, flowId]);
   const [code, setCode] = useState("");
   const [pending, setPending] = useState<"verify" | "resend" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,18 +66,24 @@ export default function SignInCodeForm({
     }
   }
 
-  async function resend() {
+  async function resend(nextTarget = target) {
     if (pending) return;
     setPending("resend");
     setError(null);
     setResent(false);
     try {
       const result = await runWithCaptcha("signin", (token) =>
-        sendMagicLinkAction(identifier, redirect, token, { source, target, previous: flowId })
+        sendMagicLinkAction(identifier, redirect, token, {
+          source,
+          target: nextTarget,
+          previous: flowId,
+        })
       );
       if (result.success) {
         setCode("");
         setFlowId(result.flowId);
+        setTarget(nextTarget);
+        setAlternate(undefined);
         setResent(true);
       } else {
         setError(
@@ -79,10 +99,64 @@ export default function SignInCodeForm({
     }
   }
 
+  if (alternate) {
+    return (
+      <form
+        key="delivery"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void resend(alternate);
+        }}
+        style={{ marginTop: 24, textAlign: "left" }}
+      >
+        <Field theme={T} label={l("sendBy")} hint={t("useExisting")}>
+          <Select
+            ref={select}
+            theme={T}
+            value={alternate}
+            disabled={!!pending}
+            onChange={(event) => setAlternate(event.target.value as LoginService)}
+          >
+            {choices.map((key) => (
+              <option value={key} key={key}>
+                {serviceName(key)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {error && <InlineAlert theme={T}>{error}</InlineAlert>}
+        <Button theme={T} variant="primary" type="submit" fullWidth disabled={!!pending}>
+          {pending ? tr("sending") : t("sendVia", { method: serviceName(alternate) })}
+        </Button>
+        <Button
+          theme={T}
+          variant="link"
+          type="button"
+          style={{ marginTop: 12 }}
+          disabled={!!pending}
+          onClick={() => {
+            setAlternate(undefined);
+            setError(null);
+          }}
+        >
+          {common("cancel")}
+        </Button>
+      </form>
+    );
+  }
   return (
-    <form onSubmit={verify} style={{ marginTop: "24px", textAlign: "left" }}>
-      <Field theme={T} label={tr("signInCode")} hint={tr("codeExpiry")}>
+    <form key="code" onSubmit={verify} style={{ marginTop: "24px", textAlign: "left" }}>
+      <Field
+        theme={T}
+        label={tr("signInCode")}
+        hint={
+          target && LOGIN_SERVICES[target].loginCredential === "code"
+            ? t("codeOnlyExpiry")
+            : tr("codeExpiry")
+        }
+      >
         <Input
+          ref={input}
           theme={T}
           type="text"
           inputMode="numeric"
@@ -97,7 +171,7 @@ export default function SignInCodeForm({
       {error && <InlineAlert theme={T}>{error}</InlineAlert>}
       {resent && (
         <InlineAlert theme={T} tone="success">
-          {tr("codeResent")}
+          {t("resendNotice")}
         </InlineAlert>
       )}
       <Button
@@ -110,9 +184,32 @@ export default function SignInCodeForm({
         {pending === "verify" ? tr("signingIn") : tr("signIn")}
       </Button>
       <div style={{ marginTop: "16px", textAlign: "center" }}>
-        <Button theme={T} variant="link" type="button" disabled={pending !== null} onClick={resend}>
+        <Button
+          theme={T}
+          variant="link"
+          type="button"
+          disabled={pending !== null}
+          onClick={() => void resend()}
+        >
           {pending === "resend" ? tr("sending") : tr("resend")}
         </Button>
+        {choices.length > 0 && (
+          <div style={{ marginTop: 8 }}>
+            <Button
+              theme={T}
+              type="button"
+              variant="link"
+              disabled={!!pending}
+              onClick={() => {
+                setError(null);
+                setResent(false);
+                setAlternate(choices[0]);
+              }}
+            >
+              {t("sendAnother")}
+            </Button>
+          </div>
+        )}
       </div>
     </form>
   );

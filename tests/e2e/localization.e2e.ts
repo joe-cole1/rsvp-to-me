@@ -91,6 +91,36 @@ async function savedLocale(pool: Pool, userId: string) {
 test.describe("Personal language selection", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
+  test("the sign-in controls fit a 390px screen in all four languages", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/auth/sign-in");
+    for (const [locale, catalog] of [
+      ["en-US", english],
+      ["de-DE", german],
+      ["es-ES", spanish],
+      ["nl-NL", dutch],
+    ] as const) {
+      if (locale !== "en-US") await chooseLanguage(page, locale);
+      const t = catalog.Ui.SignInOptions;
+      const main = page.getByRole("main");
+      const send = main.getByRole("button", { name: t.sendEmail, exact: true });
+      await expect(send).toBeInViewport();
+      const identifier = main.getByRole("textbox");
+      await expect(identifier).toBeInViewport();
+      await identifier.press("Tab");
+      await expect(send).toBeFocused();
+      await expect(main.getByRole("button", { name: t.sendAnother })).toHaveCount(0);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+      ).toBe(true);
+      for (const control of await main.locator("button, label, a").all()) {
+        expect(
+          await control.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)
+        ).toBe(true);
+      }
+    }
+  });
+
   test("shared language button appears beside the profile on public, auth, access and missing pages", async ({
     page,
   }) => {

@@ -1,15 +1,16 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { useTranslations } from "next-intl";
 import { changeMethod, contactMethods } from "@/app/actions/login-methods";
-import { LOGIN_SERVICES, type LoginService } from "@/lib/notifications/channels";
+import type { LoginService } from "@/lib/notifications/channels";
 import { DestinationInput } from "./DestinationVerifier";
 import { isRegisteredChannel } from "@/lib/notifications/channels";
 import { Button } from "@/components/ui/Button";
-import { Check, Field, Input, Select } from "@/components/ui/Field";
+import { Check, Field, Input } from "@/components/ui/Field";
 import { APP_SHELL_THEME as T } from "@/lib/theme";
 import { InlineAlert } from "@/components/ui/Feedback";
 type View = NonNullable<Awaited<ReturnType<typeof contactMethods>>>;
+const IdentityCheck = lazy(() => import("@/components/auth/IdentityCheck"));
 export function useMethods(revision?: unknown) {
   const [view, set] = useState<View | null>(null);
   useEffect(() => {
@@ -24,25 +25,6 @@ export function useMethods(revision?: unknown) {
     };
   }, [revision]);
   return view;
-}
-export function RecoveryHint({ view }: { view: View }) {
-  const t = useTranslations("Ui.Login");
-  const close = useTranslations("Ui.Common");
-  const [hidden, setHidden] = useState(false);
-  const methods = view.methods.filter((m) => m.verified && LOGIN_SERVICES[m.service].selfStarting);
-  if (hidden || methods.length !== 1) return null;
-  return (
-    <p>
-      {["signal", "telegram"].includes(methods[0].service) ? (
-        <strong>{t("backup")}</strong>
-      ) : (
-        t("backup")
-      )}{" "}
-      <Button theme={T} variant="link" type="button" onClick={() => setHidden(true)}>
-        {close("close")}
-      </Button>
-    </p>
-  );
 }
 export function LoginControl({
   view,
@@ -66,7 +48,6 @@ export function LoginControl({
     common = useTranslations("Ui.Common");
   const [edit, setEdit] = useState<"add" | "remove" | null>(null);
   const [value, setValue] = useState("");
-  const [check, setCheck] = useState("");
   const [notify, setNotify] = useState(false);
   const [step, setStep] = useState<Awaited<ReturnType<typeof changeMethod>>>();
   const [code, setCode] = useState("");
@@ -80,12 +61,6 @@ export function LoginControl({
       ? current?.connectionId === endpoint
       : !!current?.verified;
   const allowed = model.enabled.includes(service);
-  const methods = model.methods.filter(
-    (m) =>
-      m.verified &&
-      model.enabled.includes(m.service) &&
-      !(edit === "remove" && service === m.service)
-  );
   const needsValue = !contact && !endpoint && !invite && edit !== "remove";
   const prompt = invite
     ? t("invite", { address: address ?? "" })
@@ -106,14 +81,12 @@ export function LoginControl({
               invite,
               notify,
               remove,
-              check: check || undefined,
             }
       );
       if (result.state === "done") {
         window.location.reload();
         return;
       }
-      if (result.state === "identity") setCheck(methods[0]?.service ?? "");
       setCode("");
       if (result.state === "error" && step?.flow) setInvalid(true);
       else setStep(result);
@@ -147,6 +120,20 @@ export function LoginControl({
         )}
       </>
     );
+  if (step?.state === "identity")
+    return (
+      <Suspense fallback={<p>{common("loading")}</p>}>
+        <IdentityCheck
+          invite={invite}
+          excludeService={edit === "remove" ? service : undefined}
+          onSuccess={() => void submit(edit === "remove")}
+          onCancel={() => {
+            setStep(undefined);
+            setEdit(null);
+          }}
+        />
+      </Suspense>
+    );
   return (
     <form
       style={{ display: "grid", gap: 12, width: "100%" }}
@@ -169,24 +156,6 @@ export function LoginControl({
             onChange={(e) => setCode(e.target.value)}
           />
         </Field>
-      ) : step?.state === "identity" ? (
-        methods.length ? (
-          <Field theme={T} label={t("recent")}>
-            <Select
-              theme={T}
-              value={check || methods[0].service}
-              onChange={(e) => setCheck(e.target.value)}
-            >
-              {methods.map((m) => (
-                <option key={m.service} value={m.service}>
-                  {t(m.service)}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        ) : (
-          <InlineAlert theme={T}>{t("last")}</InlineAlert>
-        )
       ) : (
         needsValue && (
           <>
@@ -220,7 +189,6 @@ export function LoginControl({
         disabled={busy}
         onClick={() => {
           setInvalid(false);
-          setCheck("");
           setEdit(null);
           setStep(undefined);
           setCode("");

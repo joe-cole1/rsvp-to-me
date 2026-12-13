@@ -14,15 +14,25 @@ Mit **RSVP to Me** erstellst du eine schöne Veranstaltungsseite, lädst Gäste 
 
 ## Anmelden {#signing-in}
 
-RSVP to Me funktioniert **ohne Passwort**. Gib auf der Anmeldeseite deine E-Mail-Adresse oder, falls SMS aktiviert ist, deine Telefonnummer ein. Öffne den Link in der Nachricht oder gib den sechsstelligen Code ein.
+Wähle eine Anmeldemethode, die du auf dieser Website eingerichtet hast.
 
-- Link und Code sind zusammen **15 Minuten** lang gültig. Wenn du einen davon verwendest, fünfmal einen falschen Code eingibst oder eine neue Nachricht anforderst, werden beide ungültig.
-- Die Bestätigung verrät nicht, ob es ein Konto für diese Adresse oder Nummer gibt. Prüfe deine Eingabe, falls keine Nachricht ankommt.
-- Pro Adresse oder Nummer kannst du in zehn Minuten fünf Nachrichten anfordern und zehn Codes ausprobieren. Für die Registrierung sind drei Versuche pro Stunde möglich. Für gemeinsam genutzte Netzwerke kann zusätzlich ein Limit gelten.
-- Warte bei einer Sperre, bis das Zeitfenster abgelaufen ist. Falls weiterhin keine Nachricht ankommt, nenne dem Administrator den Zeitpunkt und den Versandweg (E-Mail oder SMS). Gib niemals deinen Link oder Code weiter.
-- Deine Sitzung bleibt **7 Tage** gültig. Zum Abmelden klickst du oben auf deinen Avatar und wählst **Abmelden**.
+- **Passkey.** Wähle **Passkey verwenden** oder einen gespeicherten Passkey aus den Vorschlägen deines Browsers. Folge den Anweisungen auf deinem Gerät. Du kannst abbrechen und eine andere Methode wählen.
+- **Google, Telegram oder ein anderer Anbieter der Website.** Wähle den Anbieter und melde dich dort an. Du siehst nur Anbieter, die der Administrator aktiviert hat.
+- **Code per E-Mail, SMS, Signal oder Telegram.** Wähle den Dienst neben dem Eingabefeld und gib deine E-Mail-Adresse, Telefonnummer oder private Telegram-Chat-ID ein. Beim Wechsel zwischen SMS und Signal bleibt die eingegebene Nummer erhalten. Verwende den Dienst, mit dem du dich registriert hast. Dieselbe Nummer kann bei einem anderen Dienst zu einem anderen Konto gehören.
 
-Unter [Dein Profil und Konto](faq.md) erfährst du, wie du deinen Namen, dein Foto und deine Benachrichtigungseinstellungen verwaltest.
+Gib den sechsstelligen Code innerhalb von 15 Minuten ein. Bei E-Mail oder SMS kannst du auch den Link öffnen, die teilweise ausgeblendete Adresse oder Nummer prüfen und **Anmelden** wählen. Link und Code verfallen zusammen, sobald du einen davon verwendest oder fünfmal einen falschen Code eingibst. Ein Willkommenslink vom Administrator trägt deine Adresse ein, damit du selbst einen Code anfordern kannst.
+
+Kommt nichts an, prüfe deine Eingabe und den Dienst. Fordere auf der Codeseite einen neuen Code an oder wähle, falls verfügbar, **Code auf anderem Weg senden**. Du kannst z. B. deine E-Mail-Adresse eingeben und den Code in einer bereits bestätigten privaten App empfangen. Alle sehen dieselben Optionen, auch wenn sie diese nicht eingerichtet haben. Ein neuer Code ersetzt den vorherigen. Die Limits gelten weiter. Gib niemals deinen Link oder Code weiter.
+
+Deine Sitzung läuft nach sieben Tagen ab. Du kannst dich im Profilmenü abmelden. Richte eine [zweite Anmeldemethode](faq.md#what-if-i-lose-access) ein, falls du den Zugriff auf ein Gerät oder einen Anbieter verlierst.
+
+### Bei einem Anbieter registrieren {#signing-up-with-a-provider}
+
+Wenn du bereits angemeldet bist und dich über einen Anbieter anmeldest, der mit einem anderen Konto verknüpft ist, wechselst du zu diesem Konto. Um einen Anbieter mit deinem aktuellen Konto zu verknüpfen, öffne dein Profil. Beim Abbrechen bleibst du angemeldet. Brichst du im letzten Schritt der Registrierung oder Verknüpfung ab, musst du den Vorgang neu starten.
+
+Du kannst mit einem Anbieter ein Veranstalterkonto anlegen, auch wenn er weder E-Mail-Adresse noch Telefonnummer übermittelt. Gib deinen Namen und bei geschlossener Registrierung einen Einladungscode ein. Falls deine bestätigte E-Mail-Adresse oder dein privater Telegram-Chat zu einem bestehenden Konto gehört, melde dich zuerst bei diesem Konto an und bestätige die Verknüpfung.
+
+Die Anmeldung per Anbieter oder Passkey bestätigt keine Einladungsadresse und aktiviert keine Benachrichtigungen. Für eine Einladung als Mitveranstalter bestätigst du die eingeladene E-Mail-Adresse und nimmst dann die Einladung an. Bei einer noch nicht zugeordneten Gasteinladung kannst du nach Bestätigung des passenden Kontakts im Dashboard eventuell **Passende Einladung übernehmen** wählen.
 
 ---
 

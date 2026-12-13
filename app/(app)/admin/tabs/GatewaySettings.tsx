@@ -2,7 +2,8 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { LoginToggle } from "./LoginToggle";
-import { configureGateway, impact } from "@/app/actions/gateways";
+import { testGateway } from "@/app/actions/gateways";
+import { useDeliveryChange, type DeliveryConfirmation } from "./useDeliveryChange";
 import { appCardStyle } from "@/components/ui/AppPrimitives";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, SecretInput, Select } from "@/components/ui/Field";
@@ -25,7 +26,6 @@ export function GatewaySettings({
   config: Record<string, string>;
   changed: (patch: Record<string, string>) => void;
 }) {
-  const login = useTranslations("Ui.Login");
   const [channel, setChannel] = useState<Gateway>("email");
   const [url, setUrl] = useState("");
   const [to, setTo] = useState("");
@@ -35,18 +35,26 @@ export function GatewaySettings({
   const t = useTranslations("Ui.Notifications"),
     a = useTranslations("Ui.Admin"),
     common = useTranslations("Ui.Common");
-  function run(op: object, patch?: Record<string, string>) {
+  const saveDelivery = useDeliveryChange(confirm);
+  function run(op: object, patch: Record<string, string>, confirmation?: DeliveryConfirmation) {
     setStatus(null);
     start(async () => {
-      const ok = await configureGateway(op).catch(() => false);
-      if (ok && patch) {
-        changed(patch);
-        if ("url" in op) setUrl("");
-      }
-      setStatus({
-        ok,
-        message: ok ? t(patch ? "pushSaved" : "testAccepted") : t("errors.saveFailed"),
-      });
+      const result = await saveDelivery(
+        op,
+        (message) => setStatus({ ok: false, message }),
+        confirmation
+      );
+      if (!result) return;
+      changed({ ...patch, sms_provider: result.smsProvider });
+      if ("url" in op) setUrl("");
+      setStatus({ ok: true, message: t("pushSaved") });
+    });
+  }
+  function test() {
+    setStatus(null);
+    start(async () => {
+      const ok = await testGateway({ channel, to }).catch(() => false);
+      setStatus({ ok, message: ok ? t("testAccepted") : t("errors.saveFailed") });
     });
   }
   const key = "apprise_" + channel + "_url";
@@ -115,21 +123,21 @@ export function GatewaySettings({
         <Button
           type="button"
           theme={theme}
-          disabled={pending || (!url && !config[key])}
-          onClick={async () => {
-            if (
-              config[key] &&
-              !(await confirm({
-                title: t("gateway") + " · " + channel + "?",
-                message: login("impact", { count: await impact(channel, "gateway") }),
-                confirmLabel: url ? common("save") : common("remove"),
-              }))
+          disabled={pending || (!url.trim() && !config[key])}
+          onClick={() =>
+            run(
+              { type: "save", channel, url },
+              { [key]: url.trim() ? "••••••••" : "" },
+              config[key]
+                ? {
+                    title: t("gateway") + " · " + channel + "?",
+                    confirmLabel: url.trim() ? common("save") : common("remove"),
+                  }
+                : undefined
             )
-              return;
-            run({ type: "save", channel, url }, { [key]: url ? "••••••••" : "" });
-          }}
+          }
         >
-          {!url && config[key] ? common("remove") : common("save")}
+          {!url.trim() && config[key] ? common("remove") : common("save")}
         </Button>
       </div>
       {channel !== "email" && (
@@ -148,7 +156,7 @@ export function GatewaySettings({
             theme={theme}
             variant="secondary"
             disabled={pending || !!url || !to}
-            onClick={() => run({ type: "test", channel, to })}
+            onClick={test}
           >
             {t("gatewayTest")}
           </Button>
@@ -169,20 +177,13 @@ export function GatewaySettings({
           description={isCustom(p) ? t("pushAdmin") : undefined}
           disabled={pending}
           value={config["push_" + p] === "true"}
-          onChange={async (enabled) => {
-            if (
-              !enabled &&
-              !(await confirm({
-                title: providerNames[p],
-                message: login("impact", {
-                  count: await impact(p === "telegram" ? "personal_telegram" : p),
-                }),
-                confirmLabel: common("remove"),
-              }))
+          onChange={(enabled) =>
+            run(
+              { type: "allow", provider: p, enabled },
+              { ["push_" + p]: String(enabled) },
+              enabled ? undefined : { title: providerNames[p], confirmLabel: common("remove") }
             )
-              return;
-            run({ type: "allow", provider: p, enabled }, { ["push_" + p]: String(enabled) });
-          }}
+          }
         />
       ))}
     </div>

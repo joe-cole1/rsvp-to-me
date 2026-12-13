@@ -11,7 +11,7 @@ import DocsPanel, { type PanelDoc } from "@/components/docs/DocsPanel";
 import { APP_SHELL_THEME as T } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { Toast } from "@/components/ui/Feedback";
-import { impact } from "@/app/actions/gateways";
+import { useDeliveryChange } from "./tabs/useDeliveryChange";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { AppShell } from "@/components/ui/AppShell";
 import {
@@ -42,6 +42,7 @@ import { AdminSidebar } from "./tabs/AdminSidebar";
 import { BackupsTab } from "./tabs/BackupsTab";
 import { CreateUserModal } from "./tabs/CreateUserModal";
 import { DefaultsTab } from "./tabs/DefaultsTab";
+import { SignInSettingsTab } from "./tabs/SignInSettingsTab";
 import { GatewaySettings } from "./tabs/GatewaySettings";
 import { EmailTab } from "./tabs/EmailTab";
 import { EventsTab } from "./tabs/EventsTab";
@@ -99,9 +100,11 @@ export default function AdminClient({
   sessionUser,
 }: AdminClientProps) {
   const tr = useTranslations("Ui.Admin");
-  const login = useTranslations("Ui.Login");
+  const signIn = useTranslations("Ui.ProviderSettings");
+
   const locale = useLocale();
   const { confirm, dialog: confirmDialog } = useConfirm(T);
+  const saveDelivery = useDeliveryChange(confirm);
 
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -405,21 +408,7 @@ export default function AdminClient({
     startTransition(async () => {
       try {
         const formattedUrl = getFormattedWorkerUrl(cfWorkerUrl);
-        await updateSystemConfig("email_provider", emailProvider);
-        await updateSystemConfig("email_from", emailFrom.trim());
-        await updateSystemConfig("smtp_host", smtpHost.trim());
-        await updateSystemConfig("smtp_port", smtpPort.trim());
-        await updateSystemConfig("smtp_secure", smtpSecure ? "true" : "false");
-        await updateSystemConfig("smtp_user", smtpUser.trim());
-        await updateSystemConfig("smtp_pass", smtpPass.trim());
-        await updateSystemConfig("cloudflare_worker_email_url", formattedUrl);
-        await updateSystemConfig("cloudflare_worker_api_secret", cfWorkerSecret.trim());
-        await updateSystemConfig("cloudflare_inbound_forward_to", cfInboundForwardTo.trim());
-        await updateSystemConfig("cloudflare_account_id", cfAccountId.trim());
-        await updateSystemConfig("cloudflare_api_token", cfApiToken.trim());
-
-        setConfig((prev) => ({
-          ...prev,
+        const values = {
           email_provider: emailProvider,
           email_from: emailFrom.trim(),
           smtp_host: smtpHost.trim(),
@@ -432,7 +421,20 @@ export default function AdminClient({
           cloudflare_inbound_forward_to: cfInboundForwardTo.trim(),
           cloudflare_account_id: cfAccountId.trim(),
           cloudflare_api_token: cfApiToken.trim(),
-        }));
+        };
+        if (
+          !(await saveDelivery({ type: "email", values }, (message) =>
+            setFeedback({ type: "error", message })
+          ))
+        )
+          return;
+        if (values.smtp_pass) values.smtp_pass = "••••••••";
+        setSmtpPass(values.smtp_pass);
+        if (values.cloudflare_worker_api_secret) values.cloudflare_worker_api_secret = "••••••••";
+        setCfWorkerSecret(values.cloudflare_worker_api_secret);
+        if (values.cloudflare_api_token) values.cloudflare_api_token = "••••••••";
+        setCfApiToken(values.cloudflare_api_token);
+        setConfig((prev) => ({ ...prev, ...values }));
         setFeedback({
           type: "success",
           message: tr("emailDeliveryConfigurationSavedSuccessfully"),
@@ -483,16 +485,20 @@ export default function AdminClient({
     setFeedback(null);
     startTransition(async () => {
       try {
-        await updateSystemConfig("twilio_account_sid", twilioAccountSid.trim());
-        await updateSystemConfig("twilio_auth_token", twilioAuthToken.trim());
-        await updateSystemConfig("twilio_phone_number", twilioPhoneNumber.trim());
-
-        setConfig((prev) => ({
-          ...prev,
+        const values = {
           twilio_account_sid: twilioAccountSid.trim(),
           twilio_auth_token: twilioAuthToken.trim(),
           twilio_phone_number: twilioPhoneNumber.trim(),
-        }));
+        };
+        if (
+          !(await saveDelivery({ type: "twilio", values }, (message) =>
+            setFeedback({ type: "error", message })
+          ))
+        )
+          return;
+        if (values.twilio_auth_token) values.twilio_auth_token = "••••••••";
+        setTwilioAuthToken(values.twilio_auth_token);
+        setConfig((prev) => ({ ...prev, ...values }));
         setFeedback({ type: "success", message: tr("smsConfigurationSavedSuccessfully") });
       } catch (err) {
         const message = err instanceof Error ? err.message : tr("failedToSaveSmsConfiguration");
@@ -782,41 +788,24 @@ export default function AdminClient({
   const handleToggleSmsEnabled = async () => {
     setFeedback(null);
     const nextVal = config.sms_enabled === "true" ? "false" : "true";
-    if (nextVal === "false") {
-      try {
-        const count = await impact("sms");
-        const message = login("impact", { count });
-        if (count) {
-          setFeedback({ type: "error", message });
-          return;
-        }
-        if (
-          !(await confirm({ title: tr("smsNotifications"), message, confirmLabel: tr("disabled") }))
-        )
-          return;
-      } catch {
-        setFeedback({ type: "error", message: tr("failedToUpdateConfiguration") });
-        return;
-      }
-    }
-    setConfig((prev) => ({ ...prev, sms_enabled: nextVal }));
     startTransition(async () => {
-      try {
-        await updateSystemConfig("sms_enabled", nextVal);
-        setFeedback({
-          type: "success",
-          message: tr("smsNotificationsValue0Message", {
-            value0: nextVal === "true" ? tr("enabled") : tr("disabled"),
-          }),
-        });
-      } catch (err) {
-        setConfig((prev) => ({
-          ...prev,
-          sms_enabled: nextVal === "true" ? "false" : "true",
-        }));
-        const message = err instanceof Error ? err.message : tr("failedToUpdateConfiguration");
-        setFeedback({ type: "error", message });
-      }
+      if (
+        !(await saveDelivery(
+          { type: "enabled", service: "sms", enabled: nextVal === "true" },
+          (message) => setFeedback({ type: "error", message }),
+          nextVal === "false"
+            ? { title: tr("smsNotifications"), confirmLabel: tr("disabled") }
+            : undefined
+        ))
+      )
+        return;
+      setConfig((prev) => ({ ...prev, sms_enabled: nextVal }));
+      setFeedback({
+        type: "success",
+        message: tr("smsNotificationsValue0Message", {
+          value0: nextVal === "true" ? tr("enabled") : tr("disabled"),
+        }),
+      });
     });
   };
 
@@ -968,6 +957,7 @@ export default function AdminClient({
       title: tr("hostSettings"),
       description: tr("controlHowNewHostsAccessThePlatformViaInvite"),
     },
+    signin: { title: signIn("title"), description: signIn("description") },
     notifications: {
       title: tr("notificationsSettings"),
       description: tr("Notifications.appriseDescription"),
@@ -1065,6 +1055,7 @@ export default function AdminClient({
           <div className="flex-1 min-w-0">
             {/* PANEL: OVERVIEW */}
             {activeTab === "overview" && <OverviewTab initialStats={initialStats} />}
+            {activeTab === "signin" && <SignInSettingsTab />}
 
             {/* PANEL: USERS */}
             {activeTab === "users" && (

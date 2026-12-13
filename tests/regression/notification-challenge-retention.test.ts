@@ -4,10 +4,15 @@
 // expired challenges kept private destinations (and the RSVP's previous contact)
 // indefinitely. The existing cleanup job now purges them a day after they stop mattering.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const m = vi.hoisted(() => ({ deleteMany: vi.fn(), rsvpDeleteMany: vi.fn() }));
+const m = vi.hoisted(() => ({
+  deleteMany: vi.fn(),
+  rsvpDeleteMany: vi.fn(),
+  transactions: vi.fn(),
+}));
 vi.mock("@/lib/db", () => ({
   db: {
     authFlow: { deleteMany: vi.fn() },
+    authTransaction: { deleteMany: m.transactions },
     magicToken: { deleteMany: vi.fn() },
     welcomeReference: { deleteMany: vi.fn() },
     notificationChallenge: { deleteMany: m.deleteMany },
@@ -26,6 +31,7 @@ describe("verification challenge retention", () => {
   it("deletes challenges used or expired more than a day ago", async () => {
     const now = new Date("2026-11-05T12:00:00Z");
     expect(await purgeNotificationChallenges(now)).toBe(5);
+    expect(m.transactions).toHaveBeenCalledWith({ where: { expiresAt: { lte: now } } });
     const cutoff = new Date("2026-11-04T12:00:00Z");
     expect(m.rsvpDeleteMany).toHaveBeenCalledWith({
       where: { OR: [{ usedAt: { lt: cutoff } }, { expiresAt: { lt: cutoff } }] },

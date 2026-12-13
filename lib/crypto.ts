@@ -72,3 +72,12 @@ export function getUnlockSignature(slug: string, passwordHash: string | null): s
     .update(JSON.stringify([slug, passwordHash]))
     .digest("hex");
 }
+
+// Keyed KDF digest for internal configuration comparison and admin confirmation tokens
+// that may include credentials or secret-bearing settings. Never used for user passwords.
+export function configDigest(domain: string, ...values: unknown[]): string {
+  const salt = createHmac("sha256", getConfigEncryptionSecret())
+    .update(`config-digest:salt:v1:${domain}`)
+    .digest();
+  return scryptSync(JSON.stringify([domain, ...values]), salt, 32).toString("hex");
+}

@@ -323,6 +323,7 @@ const events = {
   }),
   "auth.registration_config_failed": failure,
   "auth.method_failed": failure,
+  "auth.passkey_counter": empty,
   "auth.delivery_failed": transportFailure.extend({
     channel: z.enum(["email", "sms", "telegram", "signal", "apprise"]),
   }),

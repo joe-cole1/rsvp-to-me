@@ -12,7 +12,7 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { ChevronDown, Eye, EyeOff } from "lucide-react";
 import { isDarkTheme, type ResolvedTheme } from "@/lib/theme";
 import { Button, DISABLED_OPACITY } from "./Button";
 
@@ -213,6 +213,49 @@ export const Select = forwardRef<
     />
   );
 });
+
+/** A compact, named native picker. Keep the text options for keyboard and mobile menus. */
+export function IconSelect({
+  theme,
+  icon,
+  ...props
+}: Themed<SelectHTMLAttributes<HTMLSelectElement>> & { icon: ReactNode }) {
+  return (
+    <span
+      className="rsvp-field-within"
+      style={{
+        ...fieldStyle(theme, props.disabled),
+        position: "relative",
+        display: "flex",
+        justifyContent: "center",
+        minHeight: 44,
+        padding: 0,
+      }}
+    >
+      <Select
+        {...props}
+        theme={theme}
+        style={{ position: "absolute", inset: 0, height: "100%", opacity: 0 }}
+      />
+      <span
+        aria-hidden="true"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          position: "absolute",
+          inset: 0,
+          pointerEvents: "none",
+          color: theme.inputText,
+          gap: 4,
+        }}
+      >
+        {icon}
+        <ChevronDown size={16} />
+      </span>
+    </span>
+  );
+}
 
 /** A password-style input with a show/hide icon button inside its right edge. */
 export function SecretInput({

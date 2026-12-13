@@ -14,15 +14,25 @@ order: 10
 
 ## Iniciar sesión {#signing-in}
 
-RSVP to Me funciona **sin contraseña**. Introduce tu correo electrónico o, si los SMS están habilitados, tu número de teléfono. Abre el enlace del mensaje o introduce el código de seis dígitos.
+Elige un método que hayas configurado en este sitio.
 
-- El enlace y el código caducan juntos en **15 minutos**. Ambos dejan de funcionar cuando usas uno de ellos, introduces cinco códigos incorrectos o solicitas otro mensaje.
-- La confirmación no revela si existe una cuenta asociada a esa dirección o número. Si no recibes el mensaje, comprueba los datos que has introducido.
-- Por cada dirección o número puedes solicitar cinco mensajes y probar diez códigos en diez minutos. El registro permite tres intentos por hora. Las redes compartidas pueden tener un límite adicional.
-- Si alcanzas un límite, espera a que termine el plazo. Si sigues sin recibir el mensaje, indica al administrador la hora del intento y si elegiste correo o SMS. Nunca compartas el enlace ni el código.
-- La sesión dura **7 días**. Para cerrarla, haz clic en tu avatar en la barra superior y elige **Cerrar sesión**.
+- **Llave de acceso.** Elige **Usar una llave de acceso** o selecciona una llave guardada en las sugerencias del navegador. Sigue las instrucciones de tu dispositivo. Puedes cancelar y usar otro método.
+- **Google, Telegram u otro proveedor del sitio.** Elige el proveedor e inicia sesión allí. Solo aparecen los proveedores que ha habilitado el administrador.
+- **Código por correo, SMS, Signal o Telegram.** Elige el servicio junto al campo e introduce tu correo, número de teléfono o ID del chat privado de Telegram. Al cambiar entre SMS y Signal se conserva el número que has escrito. Usa el servicio con el que te registraste, ya que en otro servicio ese número puede pertenecer a otra cuenta.
 
-Consulta [Tu perfil y tu cuenta](faq.md) para gestionar tu nombre, foto y preferencias de notificaciones.
+Introduce el código de seis dígitos en un plazo de 15 minutos. Si recibes un correo o SMS, también puedes abrir el enlace, comprobar la dirección o el número parcialmente ocultos y elegir **Iniciar sesión**. El enlace y el código caducan cuando usas uno de los dos o introduces cinco códigos incorrectos. El enlace de bienvenida del administrador rellena tu dirección para que puedas solicitar un código.
+
+Si no llega el mensaje, comprueba tus datos y el servicio. En la pantalla del código, solicita otro o elige **Enviar el código de otra forma** si está disponible. Por ejemplo, puedes introducir tu correo y recibir el código en una aplicación privada que ya hayas verificado. Todo el mundo ve las mismas opciones, aunque no las haya configurado. El nuevo código sustituye al anterior y se mantienen los límites. Nunca compartas el enlace ni el código.
+
+La sesión dura siete días. Puedes cerrarla desde el menú de tu perfil. Configura [otro método para iniciar sesión](faq.md#what-if-i-lose-access) por si pierdes el acceso a un dispositivo o proveedor.
+
+### Registrarse con un proveedor {#signing-up-with-a-provider}
+
+Si ya has iniciado sesión y accedes con un proveedor vinculado a otra cuenta, pasarás a esa cuenta. Para vincular un proveedor a tu cuenta actual, empieza desde tu perfil. Si cancelas, la sesión seguirá abierta. Si cancelas en el último paso del registro o de la vinculación, tendrás que empezar el proceso de nuevo.
+
+Puedes crear una cuenta de anfitrión con un proveedor aunque no facilite un correo ni un número de teléfono. Introduce tu nombre y, si el registro está cerrado, un código de invitación para anfitriones. Si tu correo verificado o tu chat privado de Telegram ya está asociado a una cuenta, inicia sesión en esa cuenta y confirma que quieres vincular el proveedor.
+
+Iniciar sesión con un proveedor o una llave de acceso no verifica la dirección de una invitación ni activa las notificaciones. Si te invitan como coanfitrión, verifica el correo al que llegó la invitación y acéptala. Si tienes una invitación de invitado sin vincular, al verificar el contacto correspondiente puede aparecer la opción **Reclamar una invitación coincidente** en el panel.
 
 ---
 

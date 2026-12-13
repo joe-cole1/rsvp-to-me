@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { InlineAlert, Toast, type ToastMessage } from "@/components/ui/Feedback";
 import { NotificationPreferences } from "@/components/notifications/NotificationPreferences";
+import { SecurityMethods, type SecurityView } from "@/components/auth/SecurityMethods";
 import { Dialog } from "@/components/ui/Dialog";
 import { Section } from "@/components/event/settings-page/ui";
 import { compressImage } from "@/lib/client-image";
@@ -39,9 +40,11 @@ interface ProfileData {
 
 export default function ProfileClient({
   initialProfile,
+  security,
 }: {
   initialProfile: ProfileData;
   channelConfig?: { email: boolean; sms: boolean };
+  security?: SecurityView | null;
 }) {
   const t = useTranslations("Ui.Profile");
   const locale = useLocale();
@@ -375,6 +378,9 @@ export default function ProfileClient({
           </div>
         </form>
 
+        {security && !scheduledDeletionDate && (
+          <SecurityMethods view={security} providerError={searchParams.get("error") === "oidc"} />
+        )}
         <NotificationPreferences scope={{ kind: "profile" }} />
 
         <Section title={t("yourData")} t={T}>

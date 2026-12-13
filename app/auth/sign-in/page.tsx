@@ -1,4 +1,5 @@
-import { services } from "@/lib/login-methods";
+import { publicMethods } from "@/lib/oidc-config";
+import { config, services } from "@/lib/login-methods";
 import { db } from "@/lib/db";
 import { hashToken } from "@/lib/hash";
 import { getRequestTranslator } from "@/i18n/server";
@@ -36,10 +37,12 @@ export default async function SignInPage(props: {
         })
       )?.email
     : null;
-  const [openRegistration, sessionUser] = await Promise.all([
+  const [openRegistration, sessionUser, map] = await Promise.all([
     isOpenRegistrationActive(),
     getSessionUser(),
+    config(),
   ]);
+  const enabled = await services(map);
   return (
     <CaptchaProvider
       siteKey={getCaptchaSiteKey()}
@@ -47,8 +50,9 @@ export default async function SignInPage(props: {
       nonce={nonce}
     >
       <SignInForm
-        initial={prefill ?? ""}
-        enabled={await services()}
+        initial={enabled.includes("email") ? (prefill ?? "") : ""}
+        options={publicMethods(map)}
+        enabled={enabled}
         openRegistration={openRegistration}
         redirect={redirect}
       />

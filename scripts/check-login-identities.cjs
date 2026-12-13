@@ -8,7 +8,8 @@ async function checkLoginIdentities(client) {
   const {
     rows: [schema],
   } = await client.query(
-    `SELECT to_regclass('"User"') AS users,to_regclass('"SignInMethod"') AS methods`
+    `SELECT to_regclass('"User"') AS users,to_regclass('"SignInMethod"') AS methods,
+     to_regclass('"Passkey"') AS passkeys,to_regclass('"FederatedIdentity"') AS federated`
   );
   if (!schema.users) return [];
   if (!schema.methods) {
@@ -36,12 +37,28 @@ async function checkLoginIdentities(client) {
         issues.push({ id: row.id, reason: "malformed_email" });
     return issues;
   }
+  // A Phase 5 database can be checked before applying the Phase 5B migration.
+  // Only interpolate static SQL fragments, never account data.
+  const expanded = schema.passkeys && schema.federated;
+  const extensions = expanded
+    ? `
+ LEFT JOIN "Passkey" p ON p.id=m.id
+ LEFT JOIN "FederatedIdentity" f ON f.id=m.id`
+    : "";
+  const invalid = expanded
+    ? `
+ OR (m.kind='passkey') IS DISTINCT FROM (p.id IS NOT NULL)
+ OR (m.kind='federated') IS DISTINCT FROM (f.id IS NOT NULL)
+ OR (m.kind='delivery') IS DISTINCT FROM (d.id IS NOT NULL)
+ OR (p.id IS NOT NULL AND (m.service<>'passkey' OR p."credentialId"='' OR p."rpId"='' OR length(p."publicKey")=0))
+ OR (f.id IS NOT NULL AND (m.service<>'oidc:' || f.provider OR f.issuer='' OR f.subject=''))`
+    : "";
   return (
     await client.query(`SELECT DISTINCT u.id,'conflicting_identity' reason FROM "User" u
  LEFT JOIN "SignInMethod" m ON m."userId"=u.id AND m."revokedAt" IS NULL
- LEFT JOIN "AccountLoginIdentity" d ON d.id=m.id
+ LEFT JOIN "AccountLoginIdentity" d ON d.id=m.id${extensions}
  WHERE u.id<>'system' AND u."deletedAt" IS NULL AND
- (m.id IS NULL OR (m.kind='delivery' AND (m.service IS DISTINCT FROM d.channel OR d."revokedAt" IS NOT NULL
+ (m.id IS NULL ${invalid} OR (m.kind='delivery' AND (m.service IS DISTINCT FROM d.channel OR d."revokedAt" IS NOT NULL
  OR (d.channel='signal' AND d.destination !~ '^[+][1-9][0-9]{6,14}$')
  OR (d.channel='telegram' AND (d."botId" IS NULL OR d.destination !~ '^[1-9][0-9]{4,19}$'))
  OR (d.channel='sms' AND d.destination IS DISTINCT FROM u.phone)

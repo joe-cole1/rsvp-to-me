@@ -4,6 +4,9 @@ import type { PrismaClient } from "@/app/generated/prisma/client";
 import { decryptConfigStrict, encryptConfig, getConfigEncryptionSecret } from "./crypto";
 
 export const CONFIG_SECRET_KEYS = [
+  "oidc_google_secret",
+  "oidc_telegram_secret",
+  "oidc_custom_secret",
   "smtp_pass",
   "cloudflare_worker_api_secret",
   "cloudflare_api_token",

@@ -27,6 +27,8 @@ model User {
   deletionScheduledAt DateTime?
   deletedAt           DateTime?
   activatedAt         DateTime?
+  passkeyHandle       String              @unique @default(dbgenerated("(gen_random_uuid())::text"))
+  passkeyOfferedAt    DateTime?
   methods             SignInMethod[]
 
   events                  Event[]
@@ -82,9 +84,54 @@ model SignInMethod {
   createdAt  DateTime              @default(now())
   user       User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   delivery   AccountLoginIdentity?
+  passkey    Passkey?
+  federated  FederatedIdentity?
   sessions   Session[]
 
   @@index([userId, revokedAt])
+}
+
+model Passkey {
+  id             String       @id
+  method         SignInMethod @relation(fields: [id], references: [id], onDelete: Cascade)
+  credentialId   String       @unique
+  publicKey      Bytes
+  counter        BigInt
+  transports     String[]
+  aaguid         String
+  backupEligible Boolean
+  backedUp       Boolean
+  name           String
+  rpId           String
+  lastUsedAt     DateTime?
+}
+
+model FederatedIdentity {
+  id         String       @id
+  method     SignInMethod @relation(fields: [id], references: [id], onDelete: Cascade)
+  provider   String
+  issuer     String
+  subject    String
+  botId      String?
+  lastUsedAt DateTime?
+
+  @@unique([issuer, subject])
+}
+
+model AuthTransaction {
+  id          String   @id
+  purpose     String
+  browserHash String
+  userId      String?
+  sessionId   String?
+  provider    String?
+  revision    String?
+  data        String
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([expiresAt])
+  @@index([userId])
 }
 
 model AccountLoginIdentity {

@@ -180,9 +180,26 @@ Editing details doesn't automatically message guests. To tell them about a chang
 Manage your profile at `/profile`:
 
 - **Details:** edit your display name and upload a profile picture.
-- **Contact info:** changing your email sends a verification link to the new address; changing your phone sends a verification code to the new number.
+- **Sign-in methods:** see which method you're using and when you last used each passkey or provider. Choose **Rename** or **Remove** for a passkey, or **Disconnect** for a provider.
+- **Contact methods:** verify a new email address or number with a code. After your first sign-in following an upgrade, verify any other imported contact here before using it to sign in.
 - **Notification preferences:** turn email or SMS notifications on or off, and (when both are available) choose whether you'd like to be reached by **Email**, **SMS**, or **Both**.
 - **Your data:** download a copy of your account data (see below).
+
+### How do I add a passkey?
+
+Choose **Create a passkey** when offered after sign-in or open **Sign-in methods** in Profile. **Not now** dismisses this invitation for future visits. You can still add a passkey in Profile later. Follow the prompts on your device to save a passkey. Give each one a recognizable name, such as “Home laptop”. Your fingerprint, face or PIN stays on your device.
+
+### Can I connect another provider?
+
+In **Sign-in methods**, choose **Connect** for the provider and sign in there. You can disconnect it later without deleting your account at the provider. Manage notification addresses separately under **Contact methods**.
+
+If your administrator changes the site's provider, your old connection may appear as **Previous sign-in provider** and **Unavailable**. Sign in another way, choose **Connect** for the new provider and confirm the replacement. The old connection stays on file if you cancel or the new sign-in fails.
+
+### What if I lose access?
+
+Keep a second way to sign in that you can use without the first device. A private app that receives codes only after you enter another identifier cannot serve as your only method.
+
+Sign in with a remaining method, then remove the lost one in Profile. You must keep at least one usable method. To remove the one you signed in with, first prove another. If your last identity check was more than 15 minutes ago, the site asks you to verify again before changing methods. Adding or removing a method keeps you signed in on this browser and ends other sessions.
 
 ### Downloading your data
 
@@ -190,7 +207,8 @@ Under **Your data** on your profile page, select **Download my data** to save a
 JSON file with your profile, RSVPs and answers, poll votes, potluck claims,
 comments, co-host roles and the details of events you host. It doesn't include
 your guests' names, contact details or answers. You can download it up to five
-times an hour. If you plan to delete your account, download it first.
+times an hour. The file includes passkey names and dates. It cannot restore a
+passkey or sign you into a provider. If you plan to delete your account, download it first.
 
 ### Deleting your account
 

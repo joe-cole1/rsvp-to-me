@@ -2,7 +2,7 @@ import "server-only";
 import type { Locale } from "@/i18n/config";
 import { getTranslator } from "@/i18n/server";
 import * as configModule from "@/lib/config";
-import { decryptConfigStrict, encryptConfig } from "@/lib/crypto";
+import { configDigest, decryptConfigStrict, encryptConfig } from "@/lib/crypto";
 import { startDeliveryDiagnostic } from "@/lib/delivery-diagnostics";
 import { db } from "@/lib/db";
 import { logger, safeErrorFields } from "@/lib/logger";
@@ -145,7 +145,7 @@ async function readBoundedTelegramJson(
   }
 }
 
-function resolveTelegramBotCredentials(
+export function resolveTelegramBotCredentials(
   map: Record<string, string>,
   respectEnabledToggle: boolean
 ): ResolvedTelegramBotConfig {
@@ -449,6 +449,55 @@ export async function verifyTelegramPrivateChat(
   );
 }
 
+// The administrator confirms this particular change to this bot. A second
+// administrator may have replaced it while the confirmation was on screen.
+export async function previewBotChange(
+  token: string,
+  sessionId: string,
+  tx: import("../login-methods").Tx = db
+) {
+  const { config } = await import("../login-methods");
+  const { lockoutCount } = await import("../login-controls");
+  const map = await config(tx);
+  const blocked = await lockoutCount(["telegram", "oidc:telegram"], tx);
+  return {
+    blocked,
+    revision: configDigest(
+      "telegram-change",
+      sessionId,
+      token.trim(),
+      String(blocked),
+      JSON.stringify(
+        Object.keys(map)
+          .sort()
+          .map((k) => [k, map[k]])
+      )
+    ),
+  };
+}
+
+async function enforceBotChange(
+  tx: import("../login-methods").Tx,
+  token: string,
+  revision: string | undefined,
+  admin?: { userId: string; sessionId: string }
+) {
+  if (admin)
+    await tx.session.findFirstOrThrow({
+      where: {
+        id: admin.sessionId,
+        userId: admin.userId,
+        expiresAt: { gt: new Date() },
+        user: { role: "ADMIN", deletedAt: null, deletionScheduledAt: null },
+      },
+      select: { id: true },
+    });
+  if (revision === undefined) return; // Internal writers perform their own lockout check.
+  const current = await previewBotChange(token, admin?.sessionId ?? "", tx);
+  if (current.blocked || current.revision !== revision)
+    throw new Error("Telegram settings changed");
+}
+
 /**
  * Save, rotate, replace, or clear the Telegram bot token.
  * - Same `botId` rotation preserves active Telegram enrollments and bindings.
@@ -457,7 +506,13 @@ export async function verifyTelegramPrivateChat(
  */
 export async function saveTelegramBotToken(
   rawToken: string,
-  options?: { context?: TransportContext; apiBaseUrl?: string; requireConfirmOnReplace?: boolean }
+  options?: {
+    context?: TransportContext;
+    apiBaseUrl?: string;
+    admin?: { userId: string; sessionId: string };
+    requireConfirmOnReplace?: boolean;
+    revision?: string;
+  }
 ): Promise<SaveTelegramBotResult> {
   const trimmed = rawToken.trim();
 
@@ -465,7 +520,8 @@ export async function saveTelegramBotToken(
     await db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('telegram:bot-config', 0))`;
       const { disable } = await import("../login-controls");
-      await disable(tx, ["telegram"], true);
+      await enforceBotChange(tx, trimmed, options?.revision, options?.admin);
+      await disable(tx, ["telegram", "oidc:telegram"], true);
       await tx.systemConfig.deleteMany({
         where: {
           key: {
@@ -474,6 +530,10 @@ export async function saveTelegramBotToken(
               "telegram_bot_id",
               "telegram_bot_username",
               "telegram_server",
+              "oidc_telegram_enabled",
+              "oidc_telegram_client_id",
+              "oidc_telegram_secret",
+              "oidc_telegram_generation",
             ],
           },
         },
@@ -529,9 +589,22 @@ export async function saveTelegramBotToken(
 
     const now = new Date();
 
+    await enforceBotChange(tx, trimmed, options?.revision, options?.admin);
     if (botChanged) {
       const { disable } = await import("../login-controls");
-      await disable(tx, ["telegram"], true);
+      await disable(tx, ["telegram", "oidc:telegram"], true);
+      await tx.systemConfig.deleteMany({
+        where: {
+          key: {
+            in: [
+              "oidc_telegram_enabled",
+              "oidc_telegram_client_id",
+              "oidc_telegram_secret",
+              "oidc_telegram_generation",
+            ],
+          },
+        },
+      });
     }
     const mismatchWhere = {
       channel: "telegram",

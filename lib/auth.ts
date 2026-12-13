@@ -121,7 +121,6 @@ export async function requestLogin(
             where: {
               id: options.previous,
               source,
-              target,
               identifierHash,
               expiresAt: { gt: new Date() },
             },
@@ -133,12 +132,21 @@ export async function requestLogin(
             id: previous.tokenId,
             userId,
             type: "LOGIN",
-            methodId: destination.id,
+            flowId: previous.id,
             used: false,
             expiresAt: { gt: new Date() },
           },
         })
       : null;
+    // Switching channels retires the paired code/link. Registration intent
+    // may only follow a resend to the very same method.
+    const sameMethod = prior && prior.methodId === destination.id && previous?.target === target;
+    if (prior && !sameMethod) {
+      await tx.magicToken.updateMany({
+        where: { id: prior.id, used: false },
+        data: { used: true, usedAt: new Date() },
+      });
+    }
     const proof = await issue(
       tx,
       userId,
@@ -146,7 +154,7 @@ export async function requestLogin(
       destination.id,
       "LOGIN",
       id,
-      registration ?? prior?.metadata ?? null
+      registration ?? (sameMethod ? prior.metadata : null)
     );
     await tx.authFlow.update({ where: { id }, data: { tokenId: proof.record.id } });
     const suffix =

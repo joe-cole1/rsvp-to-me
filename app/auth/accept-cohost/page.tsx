@@ -7,13 +7,14 @@ import { hashToken } from "@/lib/hash";
 import { getRequestTranslator } from "@/i18n/server";
 import { StatePage } from "@/components/ui/StatePage";
 import { Button, buttonProps } from "@/components/ui/Button";
+import { InlineAlert } from "@/components/ui/Feedback";
 import { APP_SHELL_THEME } from "@/lib/theme";
 import { acceptCoHost } from "./actions";
 
 export default async function AcceptCoHostPage(props: {
-  searchParams: Promise<{ token?: string }>;
+  searchParams: Promise<{ token?: string; error?: string }>;
 }) {
-  const { token } = await props.searchParams;
+  const { token, error } = await props.searchParams;
   if (!token || token.length > 128) redirect("/auth/sign-in?error=invalid-token");
   const returnTo = `/auth/accept-cohost?token=${encodeURIComponent(token)}`;
   const session = await getSession();
@@ -51,6 +52,9 @@ export default async function AcceptCoHostPage(props: {
           </form>
         ) : (
           <>
+            {error === "oidc" && (
+              <InlineAlert theme={APP_SHELL_THEME}>{t("Ui.Login.unavailable")}</InlineAlert>
+            )}
             {invitation && invitation.expiresAt > new Date() && (
               <LoginControl
                 service="email"

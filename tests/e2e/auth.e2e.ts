@@ -35,7 +35,7 @@ test.describe("Auth flow", () => {
 
   test("sign-in page renders and accepts email input", async ({ page }) => {
     await page.goto("/auth/sign-in");
-    await expect(page.getByRole("button", { name: "Try another way" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send email code" })).toBeVisible();
     await page.getByRole("textbox").fill("e2e-host@test.internal");
     await page.getByRole("button", { name: /send/i }).click();
     // Should show a "check your email/phone" confirmation state
@@ -68,10 +68,9 @@ test("keyboard recovery and a stale-session contact change keep only the renewed
       email,
     ]);
     await page.goto("/auth/sign-in");
-    await page.getByRole("textbox", { name: "Email or phone number" }).fill(email);
-    await page.getByRole("button", { name: "Try another way" }).press("Enter");
-    await page.getByRole("combobox", { name: "Send code by" }).selectOption("email");
-    await page.getByRole("button", { name: "Send code" }).click();
+    await page.getByRole("textbox", { name: /^Email( or phone number)?$/ }).fill(email);
+    await expect(page.getByRole("button", { name: "Send code another way" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Send email code" }).press("Enter");
     const input = page.getByLabel("6-digit code", { exact: true });
     await expect(input).toBeVisible();
     await setProof("LOGIN");
@@ -90,16 +89,18 @@ test("keyboard recovery and a stale-session contact change keep only the renewed
     await page.getByRole("textbox", { name: "Email address" }).fill("new-" + email);
     const send = page.getByRole("button", { name: "Send code", exact: true });
     await send.click();
-    await expect(page.getByRole("combobox", { name: "Confirm your identity" })).toHaveValue(
-      "email"
-    );
+    const picker = page.getByRole("combobox", { name: "Confirm your identity" });
+    await expect(picker.locator("option:checked")).toHaveText("Email");
     await send.press("Enter");
-    const check = page.getByRole("textbox", { name: "Confirm your identity" });
+    const check = page
+      .getByRole("form", { name: "Confirm your identity" })
+      .getByLabel("6-digit code", { exact: true });
     await expect(check).toBeVisible();
     await setProof("IDENTITY_CHECK");
     await check.fill("012345");
     const verify = page.getByRole("button", { name: "Confirm code" });
     await verify.click();
+    await expect(check).toBeHidden();
     await expect(input).toBeVisible();
     await setProof("METHOD_CHANGE");
     await input.fill("012345");
@@ -161,7 +162,7 @@ test.describe("code sign-in (#844)", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/auth/sign-in");
     await page.getByRole("textbox").fill(email);
-    await page.getByRole("button", { name: /send code/i }).click();
+    await page.getByRole("button", { name: "Send email code" }).click();
     await expect(page.getByRole("heading", { name: "Check your messages" })).toBeVisible();
     expect(
       await page.evaluate(
@@ -188,7 +189,7 @@ test.describe("code sign-in (#844)", () => {
     await prepareUser();
     await page.goto("/auth/sign-in");
     await page.getByRole("textbox").fill(email);
-    await page.getByRole("button", { name: /send code/i }).click();
+    await page.getByRole("button", { name: "Send email code" }).click();
     await expect(page.getByRole("heading", { name: "Check your messages" })).toBeVisible();
     const raw = await fixtureChallenge();
     const other = await browser.newContext();

@@ -5,7 +5,7 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Toggle } from "@/components/ui/Toggle";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { APP_SHELL_THEME as theme } from "@/lib/theme";
-import { impact, allowLogin } from "@/app/actions/gateways";
+import { useDeliveryChange } from "./useDeliveryChange";
 export function LoginToggle({
   service,
   config,
@@ -19,6 +19,7 @@ export function LoginToggle({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const { confirm, dialog } = useConfirm(theme);
+  const saveDelivery = useDeliveryChange(confirm);
   const key = service + "_login";
   const label = t("allow") + " · " + t(service === "personal" ? "apps" : service);
   return (
@@ -33,25 +34,14 @@ export function LoginToggle({
           setBusy(true);
           setError("");
           try {
-            if (!enabled) {
-              const count = await impact(service);
-              if (count) {
-                setError(t("impact", { count }));
-                return;
-              }
-              if (
-                !(await confirm({
-                  title: label,
-                  message: t("impact", { count }),
-                  confirmLabel: t("remove"),
-                }))
+            if (
+              await saveDelivery(
+                { type: "login", service, enabled },
+                setError,
+                enabled ? undefined : { title: label, confirmLabel: t("remove") }
               )
-                return;
-            }
-            if (await allowLogin(service, enabled)) changed({ [key]: String(enabled) });
-            else setError(t("unavailable"));
-          } catch {
-            setError(t("unavailable"));
+            )
+              changed({ [key]: String(enabled) });
           } finally {
             setBusy(false);
           }

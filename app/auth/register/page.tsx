@@ -1,4 +1,5 @@
-import { services, starts } from "@/lib/login-methods";
+import { publicMethods } from "@/lib/oidc-config";
+import { config, services, starts } from "@/lib/login-methods";
 import { getRequestTranslator } from "@/i18n/server";
 import type { Metadata } from "next";
 import RegisterForm from "./RegisterForm";
@@ -17,9 +18,10 @@ export const dynamic = "force-dynamic";
 
 export default async function RegisterPage() {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
-  const [openRegistration, sessionUser] = await Promise.all([
+  const [openRegistration, sessionUser, map] = await Promise.all([
     isOpenRegistrationActive(),
     getSessionUser(),
+    config(),
   ]);
   return (
     <CaptchaProvider
@@ -28,7 +30,8 @@ export default async function RegisterPage() {
       nonce={nonce}
     >
       <RegisterForm
-        enabled={(await services()).filter(starts)}
+        options={publicMethods(map)}
+        enabled={(await services(map)).filter(starts)}
         openRegistration={openRegistration}
       />
     </CaptchaProvider>

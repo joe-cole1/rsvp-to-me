@@ -1,5 +1,5 @@
 import { expect, it, vi, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent } from "./render";
+import { render, screen, cleanup, fireEvent, waitFor } from "./render";
 import { APP_SHELL_THEME, resolveTheme } from "@/lib/theme";
 import { PersonalPush } from "@/components/notifications/PersonalPush";
 import { GatewaySettings } from "@/app/(app)/admin/tabs/GatewaySettings";
@@ -7,7 +7,16 @@ import en from "@/messages/en-US.json";
 import es from "@/messages/es-ES.json";
 import de from "@/messages/de-DE.json";
 import nl from "@/messages/nl-NL.json";
-vi.mock("@/app/actions/gateways", () => ({ configureGateway: vi.fn() }));
+const gateway = vi.hoisted(() => ({
+  previewDelivery: vi.fn(async () => ({
+    blocked: 0,
+    revision: "reviewed",
+    smsProvider: "apprise",
+  })),
+  configureGateway: vi.fn(async () => true),
+  testGateway: vi.fn(async () => true),
+}));
+vi.mock("@/app/actions/gateways", () => gateway);
 vi.mock("@/app/actions/notifications", () => ({ updatePush: vi.fn() }));
 afterEach(cleanup);
 const themes = [
@@ -35,6 +44,26 @@ for (const [locale, messages] of [
     expect(screen.getAllByRole("switch")).toHaveLength(9);
   });
 }
+it("submits the reviewed gateway then tests the saved channel without sending the URL again", async () => {
+  const changed = vi.fn();
+  const { container } = render(<GatewaySettings config={{}} changed={changed} />);
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "sms" } });
+  const secret = container.querySelector("input[type=password]") as HTMLInputElement;
+  const url = "msgbird://" + "a".repeat(25) + "/+15550001001";
+  fireEvent.change(secret, { target: { value: url } });
+  fireEvent.click(screen.getByRole("button", { name: en.Ui.Common.save }));
+  const operation = { type: "save", channel: "sms", url };
+  await waitFor(() => expect(gateway.configureGateway).toHaveBeenCalledWith(operation, "reviewed"));
+  expect(gateway.previewDelivery).toHaveBeenCalledWith(operation);
+  expect(changed).toHaveBeenCalledWith({ apprise_sms_url: "••••••••", sms_provider: "apprise" });
+  await waitFor(() => expect(secret.value).toBe(""));
+  const to = "+15550001002";
+  fireEvent.change(screen.getByPlaceholderText("+15551234567"), { target: { value: to } });
+  fireEvent.click(screen.getByRole("button", { name: en.Ui.Notifications.gatewayTest }));
+  expect(await screen.findByText(en.Ui.Notifications.testAccepted)).toBeTruthy();
+  expect(gateway.testGateway).toHaveBeenCalledWith({ channel: "sms", to });
+  expect(gateway.configureGateway).toHaveBeenCalledOnce();
+});
 themes.forEach((theme, i) =>
   it("labels inherited and paused personal endpoints on theme " + i, () => {
     render(
