@@ -99,13 +99,15 @@ export async function linkContinuationState(
       user: { deletedAt: null, deletionScheduledAt: null, id: { not: "system" } },
       method: { userId, revokedAt: null, verifiedAt: { not: null } },
     },
-    select: { methodId: true, authenticatedAt: true },
+    select: { methodId: true, authenticatedAt: true, user: { select: { role: true, name: true } } },
   });
   if (!live || Date.now() - live.authenticatedAt.getTime() > recentMs) {
-    return { canLink: false, replaceMethodId: undefined } as const;
+    return { canLink: false, replaceMethodId: undefined, isGuest: false, name: "" } as const;
   }
+  const isGuest = live.user.role === "GUEST";
+  const name = live.user.name ?? "";
   if (provider.id !== "custom") {
-    return { canLink: true, replaceMethodId: undefined } as const;
+    return { canLink: true, replaceMethodId: undefined, isGuest, name } as const;
   }
   const existing = await db.signInMethod.findFirst({
     where: {
@@ -119,9 +121,9 @@ export async function linkContinuationState(
   });
   const replaceMethodId = existing ? replacementReceipt(existing, provider) : undefined;
   if (replaceMethodId && existing?.id === live.methodId) {
-    return { canLink: false, replaceMethodId: undefined } as const;
+    return { canLink: false, replaceMethodId: undefined, isGuest: false, name: "" } as const;
   }
-  return { canLink: true, replaceMethodId } as const;
+  return { canLink: true, replaceMethodId, isGuest, name } as const;
 }
 
 async function attach(
@@ -332,9 +334,27 @@ export async function finishAuthorization(
   const action = continuationAction(row, session);
   const login = await db.$transaction(
     async (tx) => {
-      if (action === "link" && session?.sessionId && !registration) {
+      if (action === "link" && session?.sessionId) {
         const live = await requireRecentSession(tx, session.userId, session.sessionId);
+        const owner = proof.register
+          ? await tx.user.findUniqueOrThrow({
+              where: { id: session.userId },
+              select: { role: true },
+            })
+          : null;
+        const promote = owner?.role === "GUEST";
+        if (promote ? !registration : !!registration)
+          throw new Error(
+            promote ? "Registration details required" : "Existing account proof required"
+          );
         const provider = await consumeTransaction(tx, row, "oidc:finish", proof);
+        if (promote && registration) {
+          await requireRegistration(tx, registration.inviteCode);
+          await tx.user.update({
+            where: { id: session.userId },
+            data: { role: "HOST", name: registration.name },
+          });
+        }
         const method = await attach(
           tx,
           session.userId,
@@ -360,6 +380,6 @@ export async function finishAuthorization(
     { isolationLevel: "Serializable" }
   );
   (await cookies()).delete(finishCookie);
-  await publish(login, !registration);
+  await publish(login, action === "link");
   return proof.redirect;
 }

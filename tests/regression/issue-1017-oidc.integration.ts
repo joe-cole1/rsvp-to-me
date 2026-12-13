@@ -167,4 +167,81 @@ export function oidcRegressionCases(begin: Begin, browser: Browser) {
     expect(await callback(query)).toBe(invite);
     expect(browser.session).toEqual(original);
   });
+
+  it("promotes an existing guest account when registration matches its verified email, after independent proof and invite check", async () => {
+    await db.systemConfig.upsert({
+      where: { key: "open_registration" },
+      create: { key: "open_registration", value: "false" },
+      update: { value: "false" },
+    });
+    await db.hostInviteCode.create({ data: { code: "HOST-PROMOTE", maxUses: 1 } });
+    const email = "invited-guest@example.test";
+    const guest = await account(email);
+    const query = await begin(
+      { email, email_verified: true },
+      { provider: "google", purpose: "register", redirect: "/dashboard" }
+    );
+    expect(await callback(query)).toBe("/auth/oidc/finish");
+    const { row, proof } = await pendingIdentity();
+    expect(proof.register).toBe(true);
+    browser.session = guest;
+    const receipt = formReceipt(row.id, guest.sessionId);
+    expect(await finishOidc(receipt)).toEqual({ error: true });
+    expect(await finishOidc(receipt, { name: "Promoted Host", inviteCode: "WRONG" })).toEqual({
+      error: true,
+    });
+    expect(await db.federatedIdentity.count()).toBe(0);
+    expect(
+      await finishOidc(receipt, { name: "Promoted Host", inviteCode: "HOST-PROMOTE" })
+    ).toEqual({ url: "/dashboard" });
+    expect(
+      await db.user.findUniqueOrThrow({
+        where: { id: guest.userId },
+        select: { role: true, name: true },
+      })
+    ).toEqual({ role: "HOST", name: "Promoted Host" });
+    expect(
+      (await db.hostInviteCode.findUniqueOrThrow({ where: { code: "HOST-PROMOTE" } })).uses
+    ).toBe(1);
+    expect(await db.federatedIdentity.count()).toBe(1);
+    expect(browser.session.sessionId).not.toBe(guest.sessionId);
+
+    const secondQuery = await begin(
+      { sub: "second-google-sub", email, email_verified: true },
+      { provider: "google", purpose: "register" }
+    );
+    expect(await callback(secondQuery)).toBe("/auth/oidc/finish");
+    const second = await pendingIdentity();
+    expect(second.proof.register).toBe(true);
+    expect(await finishOidc(formReceipt(second.row.id, browser.session.sessionId))).toEqual({
+      error: true,
+    });
+
+    const loginGuest = await account("stay-guest@example.test");
+    const loginQuery = await begin(
+      { sub: "login-sub", email: "stay-guest@example.test", email_verified: true },
+      { provider: "google", purpose: "login" }
+    );
+    expect(await callback(loginQuery)).toBe("/auth/oidc/finish");
+    const loginPending = await pendingIdentity();
+    expect(loginPending.proof.register).toBeUndefined();
+    browser.session = loginGuest;
+    expect(
+      await finishOidc(formReceipt(loginPending.row.id, loginGuest.sessionId), {
+        name: "Bypass",
+        inviteCode: "HOST-PROMOTE",
+      })
+    ).toEqual({ error: true });
+    expect(await finishOidc(formReceipt(loginPending.row.id, loginGuest.sessionId))).toEqual({
+      url: "/dashboard",
+    });
+    expect(
+      (
+        await db.user.findUniqueOrThrow({
+          where: { id: loginGuest.userId },
+          select: { role: true },
+        })
+      ).role
+    ).toBe("GUEST");
+  });
 }

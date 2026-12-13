@@ -35,7 +35,7 @@ export async function finishOidc(
       replaceMethodId !== undefined &&
       (typeof replaceMethodId !== "string" ||
         replaceMethodId.length !== 64 ||
-        registration !== undefined ||
+        (!proof.register && registration !== undefined) ||
         row.provider !== "custom")
     )
       return { error: true };

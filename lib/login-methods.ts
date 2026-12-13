@@ -45,7 +45,7 @@ export async function config(tx: Tx = db) {
 }
 export async function services(map?: Record<string, string>, role = "ADMIN") {
   const settings = map ?? (await config());
-  const available = await deliveryRoutes(settings);
+  const available = await deliveryRoutes(settings, false);
   const personal = allowedProviders(settings, role);
   return loginServices.filter(
     (s) => available[s] && (starts(s) || personal.some((p) => p === provider(s)))

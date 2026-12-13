@@ -27,8 +27,8 @@ const select = {
 type Method = Prisma.SignInMethodGetPayload<{ select: typeof select }>;
 type Owner = { activatedAt: Date | null; email: string | null; phone: string | null };
 
-async function routes(map: Settings) {
-  const result = await deliveryRoutes(map);
+async function routes(map: Settings, fingerprintRoutes = true) {
+  const result = await deliveryRoutes(map, fingerprintRoutes);
   const rp = passkeyOrigin(map);
   if (rp) result.passkey = rp.rpID;
   for (const id of providerIds) {
@@ -83,7 +83,7 @@ export async function usableMethodIds(tx: Tx, userId: string, map?: Settings) {
   });
   if (!owner || owner.id === "system") return [];
   const settings = map ?? (await config(tx));
-  const active = await routes(settings);
+  const active = await routes(settings, false);
   return owner.methods.filter((m) => usable(owner, m, settings, active)).map((m) => m.id);
 }
 
@@ -126,7 +126,7 @@ async function lostAccess(
 
 export async function countDisabled(tx: Tx, affected: string[]) {
   const map = await config(tx);
-  const current = await routes(map);
+  const current = await routes(map, false);
   const proposed = { ...current };
   for (const key of affected) delete proposed[key];
   return lostAccess(tx, affected, map, map, current, proposed);

@@ -14,6 +14,7 @@ export default function FinishForm({
   action,
   provider,
   replaceMethodId,
+  promote = false,
   receipt,
   initialName,
   open,
@@ -21,6 +22,7 @@ export default function FinishForm({
   action: "link" | "signin" | "register" | "wrong";
   provider: string;
   replaceMethodId?: string;
+  promote?: boolean;
   receipt: string;
   initialName: string;
   open: boolean;
@@ -41,7 +43,11 @@ export default function FinishForm({
       const response = cancel
         ? await cancelOidc(receipt)
         : action === "link"
-          ? await finishOidc(receipt, undefined, undefined, replaceMethodId)
+          ? promote
+            ? await runWithCaptcha("register", (token) =>
+                finishOidc(receipt, { name, inviteCode }, token, replaceMethodId)
+              )
+            : await finishOidc(receipt, undefined, undefined, replaceMethodId)
           : await runWithCaptcha("register", (token) =>
               finishOidc(receipt, { name, inviteCode }, token)
             );
@@ -53,7 +59,9 @@ export default function FinishForm({
       // Never display untrusted provider or transport error details.
     }
     setBusy(false);
-    setFailed(cancel ? "cancelError" : action === "register" ? "signupError" : "linkError");
+    setFailed(
+      cancel ? "cancelError" : action === "register" || promote ? "signupError" : "linkError"
+    );
   }
   return (
     <AppShell center>
@@ -90,16 +98,16 @@ export default function FinishForm({
               }}
               style={{ display: "grid", gap: 16 }}
             >
-              {action === "link" ? (
-                replaceMethodId ? (
+              {action === "link" &&
+                (replaceMethodId ? (
                   <>
                     <p>{security("replace", { provider })}</p>
                     <p>{security("replaceHint")}</p>
                   </>
                 ) : (
                   <p>{t("confirm", { provider })}</p>
-                )
-              ) : (
+                ))}
+              {(action === "register" || (action === "link" && promote)) && (
                 <>
                   <Field theme={theme} label={auth("yourName")}>
                     <Input

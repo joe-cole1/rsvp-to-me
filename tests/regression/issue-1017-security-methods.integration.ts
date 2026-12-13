@@ -133,6 +133,8 @@ it.each(["enroll", "link"] as const)(
     expect(await linkContinuationState("owner", sessionId, provider)).toEqual({
       canLink: true,
       replaceMethodId: consent,
+      isGuest: true,
+      name: "",
     });
     const row = await db.authTransaction.create({
       data: {
@@ -165,6 +167,8 @@ it.each(["enroll", "link"] as const)(
     expect(await linkContinuationState("owner", sessionId, provider)).toEqual({
       canLink: false,
       replaceMethodId: undefined,
+      isGuest: false,
+      name: "",
     });
     await expect(connect(consent)).rejects.toThrow();
     await db.session.update({ where: { id: sessionId }, data: { methodId: emailMethod } });
@@ -175,6 +179,8 @@ it.each(["enroll", "link"] as const)(
     expect(await linkContinuationState("owner", sessionId, provider)).toEqual({
       canLink: false,
       replaceMethodId: undefined,
+      isGuest: false,
+      name: "",
     });
     await db.session.update({ where: { id: sessionId }, data: { authenticatedAt: new Date() } });
     await db.user.update({
@@ -184,6 +190,8 @@ it.each(["enroll", "link"] as const)(
     expect(await linkContinuationState("owner", sessionId, provider)).toEqual({
       canLink: false,
       replaceMethodId: undefined,
+      isGuest: false,
+      name: "",
     });
     await db.user.update({ where: { id: "owner" }, data: { deletionScheduledAt: null } });
     await db.user.create({ data: { id: "other" } });

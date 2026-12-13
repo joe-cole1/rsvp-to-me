@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => {
     accountLoginIdentity: { findFirst: vi.fn() },
     federatedIdentity: { findUnique: vi.fn(), updateMany: vi.fn() },
     signInMethod: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), delete: vi.fn() },
-    user: { findFirst: vi.fn(), create: vi.fn() },
+    user: { findFirst: vi.fn(), findUniqueOrThrow: vi.fn(), create: vi.fn(), update: vi.fn() },
     systemConfig: { findUnique: vi.fn() },
     hostInviteCode: { findUnique: vi.fn(), update: vi.fn() },
   };
@@ -366,5 +366,36 @@ describe("registration and explicit linking", () => {
     expect(mocks.change).toHaveBeenCalledWith(tx, account.userId, "attached");
     expect(tx.user.create).not.toHaveBeenCalled();
     expect(mocks.publish).toHaveBeenCalledOnce();
+  });
+
+  it("promotes a matching guest account during OIDC registration linking and sends security notices", async () => {
+    const matched = { ...pending, userId: account.userId };
+    const registerProof = { ...proof, register: true };
+    mocks.session.mockResolvedValue(account);
+    tx.user.findUniqueOrThrow.mockResolvedValue({ role: "GUEST" });
+    tx.hostInviteCode.findUnique.mockResolvedValue({
+      id: "invite",
+      active: true,
+      maxUses: 1,
+      uses: 0,
+    });
+    tx.signInMethod.findMany.mockResolvedValue([
+      { delivery: { channel: "email", revokedAt: null } },
+    ]);
+    await expect(finishAuthorization(matched, registerProof, consent)).rejects.toThrow();
+    await finishAuthorization(matched, registerProof, consent, {
+      name: "Promoted",
+      inviteCode: "HOST",
+    });
+    expect(tx.hostInviteCode.update).toHaveBeenCalledWith({
+      where: { id: "invite" },
+      data: { uses: { increment: 1 } },
+    });
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: account.userId },
+      data: { role: "HOST", name: "Promoted" },
+    });
+    expect(mocks.change).toHaveBeenCalledWith(tx, account.userId, "attached");
+    expect(mocks.notify).toHaveBeenCalledOnce();
   });
 });

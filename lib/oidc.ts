@@ -50,6 +50,7 @@ const identity = z.object({
   name: z.string(),
   chatId: z.string().nullable(),
   redirect: z.string(),
+  register: z.boolean().optional(),
 });
 export type Identity = z.infer<typeof identity>;
 export const oidcLifetime = 600;
@@ -157,7 +158,8 @@ export async function currentProvider(
 export async function readIdentity(
   settings: ProviderConfig,
   claims: client.IDToken,
-  redirect: string
+  redirect: string,
+  register = false
 ): Promise<Identity> {
   if (
     claims.iss !== settings.issuer ||
@@ -198,6 +200,7 @@ export async function readIdentity(
     name: name.success ? name.data : "",
     chatId,
     redirect,
+    ...(register ? { register: true } : {}),
   });
 }
 
@@ -247,7 +250,12 @@ export async function exchangeAuthorization(
   });
   const claims = tokens.claims();
   if (!claims) throw new Error("Identity required");
-  const proof = await readIdentity(settings, claims, request.redirect);
+  const proof = await readIdentity(
+    settings,
+    claims,
+    request.redirect,
+    request.purpose === "register"
+  );
   return {
     row,
     proof,

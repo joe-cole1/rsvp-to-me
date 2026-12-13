@@ -137,4 +137,7 @@ it("keeps the same bot's route on rotation and excludes disabled and shared pers
   expect(
     (await deliveryRoutes({ ...bot, apprise_api_url: "https://different.example.test" })).telegram
   ).toBeUndefined();
+  const presence = await deliveryRoutes(bot, false);
+  expect(Object.keys(presence).sort()).toEqual(Object.keys(active).sort());
+  expect(presence).toEqual({ email: "1", telegram: "1", personal_telegram: "1" });
 });

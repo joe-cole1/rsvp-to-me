@@ -188,6 +188,7 @@ describe("Admin NotificationsTab", () => {
     expect(await screen.findByText(/Accounts with no other sign-in method: 2/)).toBeInTheDocument();
     expect(m.configure).not.toHaveBeenCalled();
     expect(toggle).toHaveAttribute("aria-checked", "true");
+    await waitFor(() => expect(toggle).toBeEnabled());
     m.configure.mockResolvedValueOnce(false);
     fireEvent.click(toggle);
     const dialog = await screen.findByRole("dialog");
@@ -231,7 +232,9 @@ describe("Admin NotificationsTab", () => {
       revokedConnections: 1,
       revokedBindings: 0,
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save bot token" }));
+    const retrySaveBot = await screen.findByRole("button", { name: "Save bot token" });
+    await waitFor(() => expect(retrySaveBot).toBeEnabled());
+    fireEvent.click(retrySaveBot);
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Replace bot" }));
     await waitFor(() =>

@@ -24,12 +24,16 @@ export default async function FinishPage() {
   const session = await getSession();
   let action = continuationAction(row, session);
   let replaceMethodId: string | undefined;
+  let promote = false;
+  let existingName = "";
   if (action === "link" && session?.sessionId) {
     const linkState = await linkContinuationState(session.userId, session.sessionId, provider);
     if (!linkState.canLink) {
       action = "signin";
     } else {
       replaceMethodId = linkState.replaceMethodId;
+      promote = Boolean(proof.register && linkState.isGuest);
+      existingName = linkState.name;
     }
   }
   return (
@@ -42,9 +46,10 @@ export default async function FinishPage() {
         action={action}
         provider={provider.label}
         replaceMethodId={replaceMethodId}
+        promote={promote}
         receipt={formReceipt(row.id, session?.sessionId)}
-        initialName={action === "register" ? proof.name : ""}
-        open={action === "register" && (await isOpenRegistrationActive())}
+        initialName={action === "register" ? proof.name : promote ? existingName || proof.name : ""}
+        open={(action === "register" || promote) && (await isOpenRegistrationActive())}
       />
     </CaptchaProvider>
   );

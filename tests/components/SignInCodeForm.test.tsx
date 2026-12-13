@@ -24,7 +24,7 @@ vi.mock("@/components/ui/CaptchaProvider", () => ({
   useCaptcha: () => ({ runWithCaptcha: mocks.captcha }),
 }));
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   mocks.send.mockResolvedValue({ success: true });
   mocks.register.mockResolvedValue({ success: true });
   mocks.captcha.mockImplementation((_action: string, callback: (token: string) => unknown) =>
@@ -139,7 +139,7 @@ describe("SignInForm and shared code entry", () => {
       target: "signal",
     });
     const alternate = screen.getByRole("combobox", { name: "Send code by" });
-    expect(alternate).toHaveFocus();
+    await waitFor(() => expect(alternate).toHaveFocus());
     expect(screen.queryByRole("option", { name: "Signal" })).toBeNull();
     fireEvent.change(alternate, { target: { value: "pushover" } });
     fireEvent.click(screen.getByRole("button", { name: "Send code via Pushover" }));
@@ -149,7 +149,7 @@ describe("SignInForm and shared code entry", () => {
       target: "pushover",
       previous: "first",
     });
-    expect(screen.getByLabelText("6-digit code")).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText("6-digit code")).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "Resend" }));
     await screen.findByRole("status");
     expect(mocks.send).toHaveBeenLastCalledWith(phone, "/profile", "captcha-token", {
