@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { assertAdmin } from "@/lib/auth-guards";
 import { db } from "@/lib/db";
 import { lockLoginConfig } from "@/lib/login-controls";
-import { config, digest } from "@/lib/login-methods";
+import { configDigest } from "@/lib/crypto";
+import { config } from "@/lib/login-methods";
 import { applyAuthChange, previewAuthChange } from "@/lib/method-policy";
 import {
   discoverProvider,
@@ -33,7 +34,7 @@ function version(map: Settings, id: Change["id"]) {
         : k.startsWith("oidc_" + id + "_") || (id === "telegram" && k === "telegram_bot_id")
     )
     .sort();
-  return digest("signin-version", id, JSON.stringify(keys.map((key) => [key, map[key]])));
+  return configDigest("signin-version", id, JSON.stringify(keys.map((key) => [key, map[key]])));
 }
 
 function summary(map: Settings) {
@@ -99,7 +100,7 @@ export async function changeSignInSettings(raw: unknown, expected: string, confi
       if (op.id === "passkey" && op.enabled && !passkeyOrigin(after))
         return { state: "invalid" } as const;
       const { blocked, revision } = await previewAuthChange(tx, before, after);
-      const token = digest("signin-confirm", admin.sessionId, revision, JSON.stringify(op));
+      const token = configDigest("signin-confirm", admin.sessionId, revision, JSON.stringify(op));
       if (!confirmation || blocked) return { state: "preview", blocked, token } as const;
       if (confirmation !== token) return { state: "stale" } as const;
       await applyAuthChange(tx, before, after, revision);

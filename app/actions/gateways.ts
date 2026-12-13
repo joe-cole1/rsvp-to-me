@@ -4,7 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { assertAdmin } from "@/lib/auth-guards";
 import { db } from "@/lib/db";
-import { config, digest, services, starts, type Tx } from "@/lib/login-methods";
+import { config, services, starts, type Tx } from "@/lib/login-methods";
 import { lockLoginConfig } from "@/lib/login-controls";
 import { applyAuthChange, previewAuthChange } from "@/lib/method-policy";
 import {
@@ -24,7 +24,7 @@ import { getRequestTranslator } from "@/i18n/server";
 import { createTransportContext } from "@/lib/notifications/transport";
 import { rateLimit } from "@/lib/rateLimit";
 import { logger, safeErrorFields } from "@/lib/logger";
-import { encryptConfig } from "@/lib/crypto";
+import { configDigest, encryptConfig } from "@/lib/crypto";
 import { CONFIG_SECRET_KEYS } from "@/lib/config-secret-migration";
 
 const field = z.string().trim().max(2048);
@@ -171,7 +171,7 @@ async function plan(tx: Tx, admin: Admin, op: Change) {
 }
 
 function signature(admin: Admin, op: Change, revision: string) {
-  return digest(
+  return configDigest(
     "delivery-change",
     admin.userId,
     admin.sessionId ?? "",

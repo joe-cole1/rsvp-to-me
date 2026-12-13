@@ -2,7 +2,7 @@ import "server-only";
 import type { Locale } from "@/i18n/config";
 import { getTranslator } from "@/i18n/server";
 import * as configModule from "@/lib/config";
-import { decryptConfigStrict, encryptConfig } from "@/lib/crypto";
+import { configDigest, decryptConfigStrict, encryptConfig } from "@/lib/crypto";
 import { startDeliveryDiagnostic } from "@/lib/delivery-diagnostics";
 import { db } from "@/lib/db";
 import { logger, safeErrorFields } from "@/lib/logger";
@@ -456,13 +456,13 @@ export async function previewBotChange(
   sessionId: string,
   tx: import("../login-methods").Tx = db
 ) {
-  const { config, digest } = await import("../login-methods");
+  const { config } = await import("../login-methods");
   const { lockoutCount } = await import("../login-controls");
   const map = await config(tx);
   const blocked = await lockoutCount(["telegram", "oidc:telegram"], tx);
   return {
     blocked,
-    revision: digest(
+    revision: configDigest(
       "telegram-change",
       sessionId,
       token.trim(),

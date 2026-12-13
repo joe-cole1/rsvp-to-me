@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import * as fc from "fast-check";
-import { encryptConfig, decryptConfig, getUnlockSignature } from "@/lib/crypto";
+import { configDigest, encryptConfig, decryptConfig, getUnlockSignature } from "@/lib/crypto";
 
 describe("encryptConfig", () => {
   it("returns empty string for empty input", () => {
@@ -115,5 +115,37 @@ describe("encryptConfig / decryptConfig — property tests", () => {
       }),
       { numRuns: 20 }
     );
+  });
+});
+
+describe("configDigest", () => {
+  const origEncryptionKey = process.env.ENCRYPTION_KEY;
+  const origSessionSecret = process.env.SESSION_SECRET;
+
+  afterEach(() => {
+    if (origEncryptionKey === undefined) delete process.env.ENCRYPTION_KEY;
+    else process.env.ENCRYPTION_KEY = origEncryptionKey;
+    if (origSessionSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = origSessionSecret;
+  });
+
+  it("returns a deterministic 64-char lowercase hex digest", () => {
+    const first = configDigest("delivery-change", { token: "alpha" }, "rev-1");
+    const second = configDigest("delivery-change", { token: "alpha" }, "rev-1");
+    expect(first).toMatch(/^[0-9a-f]{64}$/);
+    expect(first).toBe(second);
+  });
+
+  it("separates domains and changes when any secret value changes", () => {
+    expect(configDigest("domain-a", "same")).not.toBe(configDigest("domain-b", "same"));
+    expect(configDigest("d", { token: "alpha" })).not.toBe(configDigest("d", { token: "beta" }));
+  });
+
+  it("changes when the encryption key / session secret changes", () => {
+    process.env.ENCRYPTION_KEY = "key-one-secret-value-for-testing";
+    const first = configDigest("d", { token: "alpha" });
+    process.env.ENCRYPTION_KEY = "key-two-secret-value-for-testing";
+    const second = configDigest("d", { token: "alpha" });
+    expect(first).not.toBe(second);
   });
 });

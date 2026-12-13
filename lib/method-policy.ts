@@ -11,6 +11,7 @@ import {
   type Tx,
 } from "./login-methods";
 import { passkeyOrigin, providerIds, resolveProvider } from "./oidc-config";
+import { configDigest } from "./crypto";
 import { deliveryRoutes, supportsDestination } from "./delivery-routes";
 import { retireProofs } from "./login-controls";
 
@@ -151,7 +152,7 @@ async function evaluate(tx: Tx, before: Settings, after: Settings) {
         .sort()
         .map((key) => [key, settings[key]])
     );
-  const revision = digest(
+  const revision = configDigest(
     "config-preview",
     sorted(before),
     sorted(current),

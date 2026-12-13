@@ -1,6 +1,5 @@
 import "server-only";
-import { createHmac, scryptSync } from "node:crypto";
-import { getConfigEncryptionSecret } from "./crypto";
+import { configDigest } from "./crypto";
 import { configuredCloudflare, emailConfig, smsConfig } from "./delivery-config";
 import { gatewayConfig, gatewayRequest, smsProvider } from "./apprise/gateways";
 import { resolveFreshTelegramAndAppriseConfig } from "./apprise/telegram";
@@ -11,10 +10,7 @@ type Settings = Record<string, string>;
 
 // Compare effective values, not randomized ciphertext. These digests never leave the server.
 function fingerprint(...values: unknown[]) {
-  const salt = createHmac("sha256", getConfigEncryptionSecret())
-    .update("auth:delivery:salt:v1")
-    .digest();
-  return scryptSync(JSON.stringify(["auth:delivery:v1", ...values]), salt, 32).toString("hex");
+  return configDigest("auth:delivery:v1", ...values);
 }
 
 export function supportsDestination(map: Settings, service: string, destination: string) {
