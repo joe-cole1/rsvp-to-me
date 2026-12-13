@@ -13,8 +13,7 @@ import {
 } from "./notifications/channels";
 import { TELEGRAM_PRIVATE_CHAT_ID_PATTERN } from "./apprise/builders";
 import { allowedProviders } from "./apprise/personal-providers";
-import { gatewayConfig, smsProvider } from "./apprise/gateways";
-import { resolveFreshTelegramAndAppriseConfig } from "./apprise/telegram";
+import { deliveryRoutes, supportsDestination } from "./delivery-routes";
 import { RegisterHostSchema } from "./schemas";
 import { SESSION_TTL } from "./session";
 
@@ -46,37 +45,11 @@ export async function config(tx: Tx = db) {
 }
 export async function services(map?: Record<string, string>, role = "ADMIN") {
   const settings = map ?? (await config());
-  const { telegramConfig, appriseConfig } = await resolveFreshTelegramAndAppriseConfig(settings);
+  const available = await deliveryRoutes(settings);
   const personal = allowedProviders(settings, role);
-  const sms =
-    settings.sms_enabled !== "false" &&
-    (smsProvider(settings) === "apprise"
-      ? !!(await gatewayConfig("sms", settings))
-      : !!(
-          (settings.twilio_account_sid || process.env.TWILIO_ACCOUNT_SID) &&
-          (settings.twilio_auth_token || process.env.TWILIO_AUTH_TOKEN) &&
-          (settings.twilio_phone_number || process.env.TWILIO_PHONE_NUMBER)
-        ));
-  const signal =
-    settings.signal_enabled !== "false" &&
-    settings.signal_login !== "false" &&
-    !!(await gatewayConfig("signal", settings));
-  return loginServices.filter((s) => {
-    if (s === "email") return true;
-    if (s === "sms") return sms;
-    if (s === "signal") return signal;
-    if (s === "telegram")
-      return (
-        settings.telegram_login !== "false" &&
-        telegramConfig.status === "configured" &&
-        appriseConfig.status === "configured"
-      );
-    return (
-      settings.personal_login !== "false" &&
-      appriseConfig.status === "configured" &&
-      personal.some((p) => p === provider(s))
-    );
-  });
+  return loginServices.filter(
+    (s) => available[s] && (starts(s) || personal.some((p) => p === provider(s)))
+  );
 }
 export function digest(...data: string[]) {
   return createHmac("sha256", getConfigEncryptionSecret())
@@ -111,21 +84,21 @@ export async function eligible(
         userId,
         service: channel,
         revokedAt: null,
-        ...(!allowPending ? { verifiedAt: { not: null } } : {}),
+        ...(!allowPending || user.activatedAt ? { verifiedAt: { not: null } } : {}),
         delivery: { ...binding(target), revokedAt: null },
       },
     }))
   )
     return false;
+  const map = await config(tx);
+  if (!(await services(map, user.role)).includes(channel)) return false;
+  if (starts(channel) && (!destination || !supportsDestination(map, channel, destination)))
+    return false;
   if (channel === "email" || channel === "sms")
     return (
       !!destination &&
-      (channel !== "sms" ||
-        (await tx.systemConfig.findUnique({ where: { key: "sms_enabled" } }))?.value !== "false") &&
       (!methodId || destination === (channel === "email" ? user.email : user.phone))
     );
-  const map = await config(tx);
-  if (!(await services(map, user.role)).includes(channel)) return false;
   if (channel === "telegram") return !!botId && botId === map.telegram_bot_id;
   if (channel === "signal") return !!destination;
   return (

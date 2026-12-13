@@ -28,35 +28,29 @@ export async function disableApprise(tx: Tx) {
 }
 export async function lockoutCount(affected: string[], tx: Tx = db) {
   if (!affected.length) return 0;
-  const enabled = (await services(await config(tx))).filter(
-    (s) => starts(s) && !affected.includes(s)
-  );
-  const impact = { service: { in: affected }, revokedAt: null };
-  return tx.user.count({
-    where: {
-      deletedAt: null,
-      id: { not: "system" },
-      OR: [
-        {
-          activatedAt: null,
-          methods: { some: impact, none: { service: { in: enabled }, revokedAt: null } },
-        },
-        {
-          activatedAt: { not: null },
-          methods: {
-            some: { ...impact, verifiedAt: { not: null } },
-            none: { service: { in: enabled }, revokedAt: null, verifiedAt: { not: null } },
-          },
-        },
-      ],
-    },
-  });
+  const { countDisabled } = await import("./method-policy");
+  return countDisabled(tx, affected);
 }
 export async function disable(tx: Tx, affected: string[], replace = false) {
   if (!affected.length) return;
   await lockLoginConfig(tx);
-  if (affected.some(starts) && (await lockoutCount(affected, tx)))
-    throw new Error("Sign-in required");
+  if (await lockoutCount(affected, tx)) throw new Error("Sign-in required");
+  await retireProofs(tx, affected);
+  if (replace) {
+    await tx.signInMethod.deleteMany({ where: { kind: "federated", service: { in: affected } } });
+    await tx.signInMethod.updateMany({
+      where: { revokedAt: null, service: { in: affected } },
+      data: { revokedAt: new Date() },
+    });
+  }
+}
+
+export async function retireProofs(tx: Tx, affected: string[]) {
+  if (!affected.length) return;
+  const providers = affected.filter((s) => s.startsWith("oidc:")).map((s) => s.slice(5));
+  if (affected.includes("passkey")) providers.push("passkey");
+  if (providers.length)
+    await tx.authTransaction.deleteMany({ where: { provider: { in: providers } } });
   // A different delivery service can depend on this source or identity check.
   // Retire those proofs too, even if the operator immediately re-enables it.
   await tx.$executeRaw`
@@ -69,11 +63,6 @@ export async function disable(tx: Tx, affected: string[], replace = false) {
       ) ELSE false END
     )`;
   await tx.magicToken.deleteMany({ where: { channel: { in: affected }, used: false } });
-  if (replace)
-    await tx.signInMethod.updateMany({
-      where: { revokedAt: null, service: { in: affected } },
-      data: { revokedAt: new Date() },
-    });
 }
 export async function setLoginConfig(key: string, value: string, affected: string[]) {
   return db.$transaction(async (tx) => {

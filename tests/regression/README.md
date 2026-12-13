@@ -1,5 +1,13 @@
 # Regression Tests
 
+## #1017 · Passkeys and federated sign-in
+
+- `issue-1017-auth.integration.ts` exercises anonymous workload limits, passkey cookies and origins, Telegram private-chat identity, bot lifecycle and administrator session binding.
+- `issue-1017-oidc.integration.ts` exercises signed-in switching, callback errors, cancellation, pending account ownership and optional provider claims.
+
+- `issue-1017-security-methods.integration.ts` covers session-bound identity checks, OIDC link continuation prechecks, passkey management, sole-method protection, the one-time offer, export and deletion.
+- `issue-1017-delivery-routes.test.ts` checks effective transport selection. The #1019 gateway cases exercise confirmation races, and the #996 login cases cover activation and switching delivery without carrying registration intent.
+
 ## #996 · Service-qualified sign-in
 
 - `issue-1019-auth-controls.test.tsx` checks labels, theme focus styling and selection behavior on the sign-in, registration and contact forms in all four locales.

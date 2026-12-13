@@ -3,6 +3,7 @@ import { getSessionUser } from "@/lib/session-user";
 import { CaptchaProvider } from "@/components/ui/CaptchaProvider";
 import { getCaptchaSiteKey } from "@/lib/captcha";
 import { headers } from "next/headers";
+import { PasskeyOffer } from "@/components/auth/PasskeyOffer";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
@@ -22,6 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           fontFamily: "inherit",
         }}
       >
+        {sessionUser && !sessionUser.hasSeenPasskeyOffer && <PasskeyOffer key={sessionUser.id} />}
         {children}
       </div>
     </CaptchaProvider>

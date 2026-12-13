@@ -63,7 +63,9 @@ Gateway and personal endpoint secrets use authenticated encryption. Changing the
 
 Signal and Telegram allow sign-in by default with a working, enabled gateway. Personal notification apps default to allowed for approved private recipients when their provider is enabled. Each user must explicitly prove a method. Review the account impact before disabling delivery or changing the bot. If an account would lose its only route, have the owner enroll another first. Rotation on the same Telegram bot preserves methods. Replacement or clearing invalidates site-bot login methods, affected challenges and sessions.
 
-Removing a saved Apprise email or SMS gateway affects sign-in only when that service uses Apprise. For example, if Twilio handles SMS directly, removing the unused Apprise SMS gateway preserves pending text codes and links. Disabling SMS itself still checks every affected account. The server checks the selected provider again when you confirm removal.
+An administrator can also configure [Telegram sign-in through OpenID Connect](admin.md#sign-in-methods). Replacing or clearing the site bot removes identities linked to that bot. Signing in through Telegram does not enroll a user for notifications.
+
+The server checks the effective delivery route again when you save settings. Removing a saved gateway can restore an environment default. If the route stays the same, pending codes and links still work. For example, removing an unused Apprise SMS gateway while Twilio handles SMS preserves pending text codes. If you replace an active route, people with pending codes or links for that route need to request new ones. Test the replacement with an address or number you control.
 
 WhatsApp sign-in is deferred. An approved Meta authentication template must name the language and expiry and supply the same code in the body and copy button. The pinned Apprise plugin lacks the required button support. Authentication pricing depends on destination and Meta's current rates. Do not substitute a utility template.
 

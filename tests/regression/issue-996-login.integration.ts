@@ -42,6 +42,10 @@ beforeEach(async () => {
   m.session = null;
   vi.stubEnv("NEXT_PUBLIC_APP_URL", origin);
   vi.stubEnv("OPEN_REGISTRATION", "true");
+  vi.stubEnv("EMAIL_FROM", "ci@example.com");
+  vi.stubEnv("TWILIO_ACCOUNT_SID", "fixture");
+  vi.stubEnv("TWILIO_AUTH_TOKEN", "fixture");
+  vi.stubEnv("TWILIO_PHONE_NUMBER", "+15550001000");
   await db.user.create({ data: { id: "owner", email, phone, role: "HOST" } });
 });
 
@@ -86,7 +90,18 @@ it.each([
 );
 it("includes primary routes selected through Apprise when protecting sole sign-in methods", async () => {
   await login();
+  const api = "http://apprise:8000";
+  await db.systemConfig.createMany({
+    data: [
+      { key: "apprise_api_url", value: api },
+      {
+        key: "apprise_email_url",
+        value: sealGateway("email", "mailtos://mail.example.test?mode=starttls", api),
+      },
+    ],
+  });
   await db.systemConfig.create({ data: { key: "email_provider", value: "apprise" } });
+  expect((await requestLogin(email)).challenge).toBeTruthy();
   await expect(db.$transaction((tx) => disableApprise(tx))).rejects.toThrow("Sign-in required");
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -250,6 +265,13 @@ it("limits personal login to an active reference and invalidates on generation c
 });
 it("only offers a claim after verification and withholds private event data before claim", async () => {
   await login();
+  // A second legacy mirror needs independent proof once the account is activated.
+  expect((await requestLogin(phone)).challenge).toBeNull();
+  const step = await changeMethod({ service: "sms", value: phone });
+  expect(step.state).toBe("code");
+  expect(await changeMethod({ flow: step.flow, code: m.send.mock.calls.at(-1)![0].code })).toEqual({
+    state: "done",
+  });
   await login("sms", phone);
   const host = await db.user.create({ data: { email: "host@example.test" } });
   const event = await db.event.create({
@@ -287,4 +309,18 @@ it("only offers a claim after verification and withholds private event data befo
   await db.rSVP.delete({ where: { id: second.id } });
   await claimInvite(rsvp.id);
   expect(await getDashboardInvites()).toMatchObject([{ userRsvpEditToken: rsvp.editToken }]);
+});
+it("switches delivery without carrying a prior registration or retaining its link", async () => {
+  await db.signInMethod.updateMany({
+    where: { userId: "owner" },
+    data: { verifiedAt: new Date() },
+  });
+  const first = await requestLogin(email, undefined, JSON.stringify({ registrationName: "Test" }));
+  const next = await requestLogin(email, undefined, undefined, {
+    target: "sms",
+    previous: first.id,
+  });
+  expect(next.challenge?.record.metadata).toBeNull();
+  expect(await verifySignInCode(email, first.challenge!.code, first.id)).toBe(false);
+  expect(await verifySignInCode(email, next.challenge!.code, next.id)).toBe(true);
 });

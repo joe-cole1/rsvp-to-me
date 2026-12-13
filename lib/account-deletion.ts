@@ -24,6 +24,7 @@ export async function scheduleUserDeletion(userId: string) {
     });
 
     await tx.session.deleteMany({ where: { userId } });
+    await tx.authTransaction.deleteMany({ where: { userId } });
     await tx.magicToken.deleteMany({ where: { userId } });
     await tx.welcomeReference.deleteMany({ where: { userId } });
   });
@@ -60,6 +61,7 @@ export async function performImmediateUserDeletion(userId: string): Promise<void
     await tx.eventCoHost.deleteMany({ where: { userId } });
 
     // Clean up auth tokens and sessions
+    await tx.authTransaction.deleteMany({ where: { userId } });
     await tx.magicToken.deleteMany({ where: { userId } });
     await tx.session.deleteMany({ where: { userId } });
     await tx.welcomeReference.deleteMany({ where: { userId } });
@@ -89,6 +91,7 @@ export async function performImmediateUserDeletion(userId: string): Promise<void
         name: "Deleted User",
         deletedAt: new Date(),
         activatedAt: null,
+        passkeyOfferedAt: null,
         preferredLocale: null,
         avatarUrl: null,
         role: "GUEST",

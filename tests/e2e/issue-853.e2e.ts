@@ -23,9 +23,9 @@ test("#853 public pages have one main and a keyboard skip link", async ({ page }
   await page.goto(`/e/${PUBLIC_EVENT_SLUG}/rsvp?status=GOING`);
   await expect(page).toHaveTitle("RSVP · E2E Test Event | RSVP to Me");
   await page.goto("/auth/sign-in");
-  await expect(page.getByRole("textbox", { name: "Email or phone number" })).toHaveAttribute(
+  await expect(page.getByRole("textbox", { name: /^Email( or phone number)?$/ })).toHaveAttribute(
     "autocomplete",
-    "username"
+    /^username(?: webauthn)?$/
   );
 });
 

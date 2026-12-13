@@ -1,16 +1,15 @@
 "use client";
 
 import { LoginToggle } from "./LoginToggle";
-import { impact } from "@/app/actions/gateways";
+import { useDeliveryChange } from "./useDeliveryChange";
 import { useEffect, useState, useTransition, type CSSProperties } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   checkAppriseHealthAction,
   getDeliveryDiagnosticsAction,
-  saveAppriseConfigAction,
   saveTelegramBotAction,
+  previewTelegramBotAction,
   testTelegramConfigAction,
-  updateSystemConfig,
 } from "@/app/actions/admin";
 import { appCardStyle } from "@/components/ui/AppPrimitives";
 import { Button, buttonProps } from "@/components/ui/Button";
@@ -51,6 +50,7 @@ export function NotificationsTab({
   const td = useTranslations("Ui.Admin.EmailDiagnostics");
   const format = useFormatter();
   const { confirm, dialog: confirmDialog } = useConfirm(T);
+  const saveDelivery = useDeliveryChange(confirm);
 
   // Apprise server state
   const [savedUrl, setSavedUrl] = useState((config.apprise_api_url || "").trim());
@@ -117,6 +117,7 @@ export function NotificationsTab({
       setAppriseAuth("");
       setUrlChangedClearedAuth(true);
     } else if (normalizedNext === normalizedSaved) {
+      if (urlChangedClearedAuth) setAppriseAuth("••••••••");
       setUrlChangedClearedAuth(false);
     }
   };
@@ -126,21 +127,21 @@ export function NotificationsTab({
     setAppriseStatus(null);
     setHealth(null);
     startSavingApprise(async () => {
-      if (
-        savedUrl &&
-        savedUrl.replace(/\/+$/, "") !== appriseUrl.trim().replace(/\/+$/, "") &&
-        !(await confirm({
-          title: t("appriseTitle"),
-          message: login("impact", { count: await impact("apprise") }),
-          confirmLabel: t("saveServerSettings"),
-        }))
-      )
-        return;
-      const res = await saveAppriseConfigAction({ url: appriseUrl, auth: appriseAuth });
-      if (!res.success) {
-        setAppriseStatus({ tone: "error", message: res.error });
-        return;
-      }
+      const preview = await saveDelivery(
+        {
+          type: "apprise",
+          url: appriseUrl,
+          // A blank URL can revert to the same server via the environment.
+          // Only the server knows whether its bound credential still matches.
+          auth: !appriseUrl.trim() && urlChangedClearedAuth ? "••••••••" : appriseAuth,
+        },
+        (message) => setAppriseStatus({ tone: "error", message }),
+        savedUrl && savedUrl.replace(/\/+$/, "") !== appriseUrl.trim().replace(/\/+$/, "")
+          ? { title: t("appriseTitle"), confirmLabel: t("saveServerSettings") }
+          : undefined
+      );
+      if (!preview || !preview.server) return;
+      const res = preview.server;
       setSavedUrl(res.url);
       setAppriseUrl(res.url);
       setAppriseAuth(res.hasAuth ? "••••••••" : "");
@@ -167,31 +168,23 @@ export function NotificationsTab({
     });
   };
 
-  const handleToggleTelegram = async (next: boolean) => {
-    if (
-      !next &&
-      !(await confirm({
-        title: t("telegramToggleLabel"),
-        message: login("impact", { count: await impact("telegram") }),
-        confirmLabel: login("remove"),
-      }))
-    )
-      return;
-    const previous = telegramEnabled;
-    setTelegramEnabled(next);
+  const handleToggleTelegram = (next: boolean) => {
     setToggleStatus(null);
     startTogglingTelegram(async () => {
-      try {
-        await updateSystemConfig("telegram_enabled", next ? "true" : "false");
-        onConfigChange({ telegram_enabled: next ? "true" : "false" });
-        setToggleStatus({
-          tone: "success",
-          message: t(next ? "telegramEnabledDone" : "telegramDisabledDone"),
-        });
-      } catch {
-        setTelegramEnabled(previous);
-        setToggleStatus({ tone: "error", message: t("telegramToggleFailed") });
-      }
+      if (
+        !(await saveDelivery(
+          { type: "enabled", service: "telegram", enabled: next },
+          (message) => setToggleStatus({ tone: "error", message }),
+          next ? undefined : { title: t("telegramToggleLabel"), confirmLabel: login("remove") }
+        ))
+      )
+        return;
+      setTelegramEnabled(next);
+      onConfigChange({ telegram_enabled: String(next) });
+      setToggleStatus({
+        tone: "success",
+        message: t(next ? "telegramEnabledDone" : "telegramDisabledDone"),
+      });
     });
   };
 
@@ -233,6 +226,26 @@ export function NotificationsTab({
     }
   };
 
+  const confirmBotChange = async (token: string) => {
+    try {
+      const preview = await previewTelegramBotAction(token);
+      const message = login("impact", { count: preview.blocked });
+      if (preview.blocked) {
+        setBotStatus({ tone: "error", message });
+        return;
+      }
+      if (
+        await confirm({
+          title: token ? t("replaceBotTitle") : t("removeBotTitle"),
+          message: (token ? t("replaceBotMessage") : t("removeBotMessage")) + " " + message,
+          confirmLabel: token ? t("replaceBotConfirm") : t("removeBotConfirm"),
+        })
+      )
+        return { revision: preview.revision };
+    } catch {
+      setBotStatus({ tone: "error", message: t("botErrors.save_failed") });
+    }
+  };
   const handleSaveBotToken = async (e: React.FormEvent) => {
     e.preventDefault();
     setBotStatus(null);
@@ -247,34 +260,18 @@ export function NotificationsTab({
     }
 
     const candidateBotId = trimmed.split(":")[0];
-    let confirmReplace = false;
-    if (botId && candidateBotId && candidateBotId !== botId) {
-      confirmReplace = await confirm({
-        title: t("replaceBotTitle"),
-        message:
-          t("replaceBotMessage") + " " + login("impact", { count: await impact("telegram") }),
-        confirmLabel: t("replaceBotConfirm"),
-      });
-      if (!confirmReplace) return;
-    }
-
+    const replacing = botId && candidateBotId && candidateBotId !== botId;
+    const approval = replacing ? await confirmBotChange(trimmed) : undefined;
+    if (replacing && !approval) return;
     startSavingBot(async () => {
-      const res = await saveTelegramBotAction(
-        trimmed,
-        confirmReplace ? { confirmReplace: true } : undefined
-      );
+      const res = await saveTelegramBotAction(trimmed, approval);
       if (!res.success) {
         if (res.errorCode === "replace_confirmation_required") {
           if (res.currentBotId) setBotId(res.currentBotId);
           if (res.currentBotUsername !== undefined) setBotUsername(res.currentBotUsername ?? "");
-          const confirmed = await confirm({
-            title: t("replaceBotTitle"),
-            message:
-              t("replaceBotMessage") + " " + login("impact", { count: await impact("telegram") }),
-            confirmLabel: t("replaceBotConfirm"),
-          });
-          if (!confirmed) return;
-          const retry = await saveTelegramBotAction(trimmed, { confirmReplace: true });
+          const updated = await confirmBotChange(trimmed);
+          if (!updated) return;
+          const retry = await saveTelegramBotAction(trimmed, updated);
           if (!retry.success) {
             setBotStatus({ tone: "error", message: t(botErrorKey(retry.errorCode)) });
             return;
@@ -291,15 +288,11 @@ export function NotificationsTab({
 
   const handleRemoveBot = async () => {
     if (!botId && !botToken) return;
-    const ok = await confirm({
-      title: t("removeBotTitle"),
-      message: t("removeBotMessage") + " " + login("impact", { count: await impact("telegram") }),
-      confirmLabel: t("removeBotConfirm"),
-    });
-    if (!ok) return;
+    const approval = await confirmBotChange("");
+    if (!approval) return;
     setBotStatus(null);
     startSavingBot(async () => {
-      const res = await saveTelegramBotAction("");
+      const res = await saveTelegramBotAction("", approval);
       if (!res.success) {
         setBotStatus({ tone: "error", message: t(botErrorKey(res.errorCode)) });
         return;

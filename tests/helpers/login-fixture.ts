@@ -60,7 +60,15 @@ const fixture = vi.hoisted(() => {
     },
     rSVP: { findMany: vi.fn(async () => []) },
     session: { create: vi.fn(), deleteMany: vi.fn() },
-    systemConfig: { findUnique: vi.fn() },
+    systemConfig: {
+      findUnique: vi.fn(),
+      findMany: vi.fn(async () => [
+        { key: "smtp_host", value: "127.0.0.1" },
+        { key: "email_provider", value: "smtp" },
+        { key: "twilio_account_sid", value: "test" },
+        { key: "twilio_phone_number", value: "+15550001000" },
+      ]),
+    },
     hostInviteCode: { findFirst: vi.fn() },
     $executeRaw: vi.fn(),
     $transaction: vi.fn(async (run) => run(store)),
@@ -92,6 +100,7 @@ vi.mock("next/headers", () => ({
 }));
 export const token = "f".repeat(64);
 export function resetProof(channel: "sms" | "email" = "email") {
+  vi.stubEnv("TWILIO_AUTH_TOKEN", "fixture");
   vi.clearAllMocks();
   const { stored, user, store } = fixture;
   const destination = channel === "sms" ? user.phone : user.email;

@@ -582,6 +582,10 @@ Use a single Notifications navigation item. Keep the gateway selector, one maske
 
 ## Sign-in and account recovery
 
-Use one email or phone field on the sign-in card. Reveal a compact radio group when several phone services are available. Keep **Try another way** below the form and on the code screen. Show site-wide choices, a neutral delivery message and a labeled six-digit field with one-time-code autofill. Public throttles show a retry time.
+**Sign in.** Pair the shared `IconSelect` in a visible **Method** field with one labeled identifier input. Keep the phone number when switching between SMS and Signal. Name the service in the send action so the selected route is clear even without the icon.
 
-Magic links open a single-action confirmation with a masked destination. In Profile use one grouped **Contact methods** list. Distinguish the notification verification chip from the sign-in status. Show the identity check inline, explain the effect on other sessions and keep cancellation available. Administrator confirmations state how many accounts would lose access and block unsafe changes.
+**Passkeys and providers.** Put **Use a passkey** below the send action and show enabled providers together in a compact row beneath it. Give each shared button a visible provider name, a localized accessible action name and a visible keyboard focus ring. Let long labels and the row wrap on narrow screens. The Google mark keeps its brand colors inside the themed button.
+
+**Delivery.** Offer **Send code another way** only beside the resend action on the sign-in code screen, when alternatives are available. Label the alternate service picker **Send code by**. Keep the identifier and change the destination service for the next code. Show site-wide choices, a neutral delivery message and a retry time for public throttles. Magic links open a single-action confirmation with a masked destination.
+
+**Recovery.** Offer passkey creation once in a dismissible prompt after sign-in. Wait for an explicit choice before opening the device enrollment dialog. In Profile group passkeys and connected providers under **Sign-in methods** and keep **Contact methods** distinct. Distinguish notification verification from sign-in status. Show the identity check inline, explain the effect on other sessions and keep cancellation available. Administrator confirmations state how many accounts would lose access and block unsafe changes.

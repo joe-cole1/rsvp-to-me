@@ -24,6 +24,7 @@ const TRUNCATE_ORDER = [
   "Event",
   "AuthFailure",
   "AuthFlow",
+  "AuthTransaction",
   "WelcomeReference",
   "RateLimit",
   "MagicToken",

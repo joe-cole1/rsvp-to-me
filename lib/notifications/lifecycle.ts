@@ -46,6 +46,7 @@ export async function purgeNotificationChallenges(now = new Date()) {
     where: { OR: [{ expiresAt: { lt: cutoff } }, { usedAt: { lt: cutoff } }] },
   });
   await db.authFlow.deleteMany({ where: { expiresAt: { lt: cutoff } } });
+  await db.authTransaction.deleteMany({ where: { expiresAt: { lte: now } } });
   await db.welcomeReference.deleteMany({ where: { expiresAt: { lt: now } } });
   const { count } = await db.notificationChallenge.deleteMany({
     where: { OR: [{ usedAt: { lt: cutoff } }, { expiresAt: { lt: cutoff } }] },

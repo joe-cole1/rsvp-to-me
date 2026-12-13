@@ -51,13 +51,12 @@ for (const [locale, messages] of [
       <SignInForm initial="+15550001001" enabled={["email", "sms", "signal"]} openRegistration />,
       { locale, messages }
     );
-    const radio = screen.getByRole("radio", { name: t.signal });
-    themed(radio);
-    fireEvent.click(radio);
-    expect((radio as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: t.other }));
-    const service = screen.getByRole("combobox", { name: t.sendBy });
+    const service = screen.getByRole("combobox", { name: messages.Ui.SignInOptions.method });
     themed(service);
+    fireEvent.change(service, { target: { value: "signal" } });
+    expect((service as HTMLSelectElement).value).toBe("signal");
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("+15550001001");
+    expect(screen.getByRole("button", { name: messages.Ui.SignInOptions.sendSignal })).toBeTruthy();
     fireEvent.change(service, { target: { value: "sms" } });
     expect((service as HTMLSelectElement).value).toBe("sms");
     signIn.unmount();
@@ -65,10 +64,12 @@ for (const [locale, messages] of [
       <RegisterForm openRegistration enabled={["email", "sms", "signal"]} />,
       { locale, messages }
     );
-    const source = screen.getByRole("combobox", { name: t.sendBy });
+    const source = screen.getByRole("combobox", { name: messages.Ui.SignInOptions.method });
     themed(source);
     fireEvent.change(source, { target: { value: "signal" } });
-    expect(screen.getByRole("textbox", { name: t.signal })).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: messages.Ui.SignInOptions.phoneNumber })
+    ).toBeTruthy();
     register.unmount();
     render(
       <LoginControl

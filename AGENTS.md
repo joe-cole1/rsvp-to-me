@@ -61,6 +61,26 @@ Read it before building or changing a screen. Use its tokens, shared components 
 
 If a change needs a pattern the document doesn't cover, propose it in the plan and add it to the document in the same PR.
 
+## UI Compliance Review
+
+Before shipping any UI change, complete these checks.
+
+- Inspect the actual diff for newly introduced native inputs, selects, buttons, checkboxes and radios.
+- Use existing `components/ui` primitives wherever available.
+- Verify themed appearance, keyboard navigation, focus treatment, accessible names and localization.
+- Justify any exception in the implementation plan and document it in `docs/engineering/design-language.md`.
+
+## Configuration and Dependency Impact
+
+Apply these checks when changing configuration, provider selection, authorization or availability.
+
+- Trace the effective runtime configuration from its source through the actual consumer.
+- Distinguish configured, selected, enabled and operational providers.
+- Apply lockout protection, invalidation and other destructive effects only to affected routes.
+- Ensure previews and mutations share the same eligibility logic.
+- Recheck mutable configuration inside the transaction under the appropriate lock.
+- Test active and inactive providers, environment fallbacks, stale previews, concurrent changes and preservation of unaffected state.
+
 ## Development Environment
 
 Native Next.js dev server:
@@ -293,6 +313,17 @@ After push/PR creation/update, monitor CI.
 On failure, gather workflow/job/check, failing command/test, concise logs, relevant files/lines, likely cause, and suggested correction; then assess the failure before changing code.
 
 Any substantive correction requires review and another `"ship it"`.
+
+## Automated PR Review
+
+After every push, complete these checks.
+
+- Monitor CI and automated review independently.
+- Check review summaries, inline comments and unresolved review threads against the current head SHA.
+- Evaluate each finding against the actual code.
+- Report confirmed defects, disputed findings and outstanding review status.
+- Do not recommend merging while confirmed defects remain unresolved.
+- Obtain fresh `"ship it"` authorization for fixes.
 
 ## Post-Merge
 

@@ -53,6 +53,7 @@ vi.mock("@/lib/db", () => ({
       deleteMany: mockCoHostDeleteMany,
     },
     welcomeReference: { deleteMany: vi.fn() },
+    authTransaction: { deleteMany: vi.fn() },
     authFailure: { deleteMany: vi.fn() },
     signInMethod: { deleteMany: vi.fn() },
     magicToken: {
@@ -116,6 +117,7 @@ describe("lib/account-deletion.ts", () => {
           name: "Deleted User",
           deletedAt: expect.any(Date),
           activatedAt: null,
+          passkeyOfferedAt: null,
           preferredLocale: null,
           avatarUrl: null,
           role: "GUEST",

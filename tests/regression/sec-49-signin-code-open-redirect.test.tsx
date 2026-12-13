@@ -42,7 +42,7 @@ describe("SEC-49 sign-in redirect validation", () => {
     mocks.verify.mockResolvedValue({ success: true });
     render(<SignInForm openRegistration redirect={"/\t/evil.example"} />);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "host@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send email code" }));
     await screen.findByLabelText("6-digit code");
 
     const assign = vi.fn();

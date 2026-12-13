@@ -211,8 +211,36 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   cleanup. Host invite codes are database records managed by administrators;
   `HOST_INVITE_CODE` is retired.
 
-1. `app/actions/auth.ts` validates input, CAPTCHA and public limits. `lib/auth.ts` issues opaque flows, handles registration and consumes LOGIN proofs. `lib/login-methods.ts` binds identities, purposes, session provenance and failure counters. `lib/notifications/channels.ts` is the login capability registry. `lib/login-delivery.ts` queues delivery after the response and rechecks authorization. `lib/login-controls.ts` protects against administrator lockouts.
-2. `app/auth/verify/route.ts` displays a masked confirmation on GET. Same-origin POST and `app/auth/SignInCodeForm.tsx` use the same atomic verifier. `lib/safe-redirect.ts` bounds redirects. Only an email LOGIN for INITIAL_ADMIN_EMAIL can bootstrap. `app/actions/login-methods.ts` manages profile proofs and renewal. `lib/login-claims.ts` limits linking and dashboard claims to exact, verified and unambiguous matches. Co-host acceptance requires a verified invited email. PostgreSQL controls revocation and current roles in `lib/session.ts`. See [ADR 0009](docs/engineering/decisions/0009-sign-in-methods.md).
+1. `lib/method-policy.ts` evaluates sign-in methods across delivery, passkey and
+   federated identities. It handles account lockout checks and session renewal.
+   `lib/delivery-config.ts` resolves provider settings. `lib/delivery-routes.ts`
+   identifies effective routes for change previews and proof invalidation.
+   `lib/login-controls.ts` coordinates configuration locks and affected methods.
+   `app/actions/login-methods.ts` manages delivery proofs and
+   `app/actions/security-methods.ts` manages passkeys and provider links in Profile.
+   PostgreSQL controls revocation and current roles in `lib/session.ts`.
+   See [ADR 0009](docs/engineering/decisions/0009-sign-in-methods.md).
+2. Each sign-in path verifies its own proof before granting a session.
+   - **Codes and links.** `app/actions/auth.ts` validates input, CAPTCHA and
+     public limits. `lib/auth.ts` issues opaque flows, handles registration and
+     consumes LOGIN proofs. `lib/login-methods.ts` binds identities, purposes,
+     session provenance and failure counters. `lib/notifications/channels.ts`
+     defines delivery capabilities. `lib/login-delivery.ts` rechecks queued
+     delivery. `app/auth/verify/route.ts` displays a masked confirmation on GET.
+     Same-origin POST and `app/auth/SignInCodeForm.tsx` use the same atomic verifier.
+   - **Passkeys.** `app/actions/passkeys.ts` calls `lib/passkeys.ts` for WebAuthn
+     sign-in, enrollment and identity checks. `components/auth/PasskeyButton.tsx`
+     handles the browser prompt and conditional autofill.
+   - **OpenID Connect.** `app/actions/oidc.ts` starts authorization.
+     `app/auth/oidc/` handles callbacks and continuation.
+     `lib/oidc.ts` verifies provider assertions and `lib/oidc-account.ts`
+     applies account changes. `lib/oidc-config.ts` resolves provider settings.
+     `lib/oidc-network.ts` constrains outbound requests.
+     `app/actions/signin-settings.ts` owns administrator configuration.
+   - **Shared boundaries.** `lib/safe-redirect.ts` bounds redirects. Only email
+     LOGIN proof for `INITIAL_ADMIN_EMAIL` can bootstrap. `lib/login-claims.ts`
+     limits RSVP linking and dashboard claims to verified, unambiguous matches.
+     Co-host acceptance requires proof of the invited email.
 3. `lib/session-user.ts` wraps the current-user lookup in `React.cache()` for
    Server Component reuse. `lib/account-deletion.ts` owns account deletion;
    `lib/account-export.ts` owns the self-service data export (#346), served
@@ -521,7 +549,9 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 
 The Prisma schema is organized around:
 
-- identity and access: `User`, `MagicToken`, `Session`, `HostInviteCode`;
+- identity and access: `User`, `SignInMethod`, `AccountLoginIdentity`, `Passkey`,
+  `FederatedIdentity`, `AuthTransaction`, `AuthFlow`, `AuthFailure`, `MagicToken`,
+  `Session`, `WelcomeReference`, `HostInviteCode`;
 - events and presentation: `Event`, `EventCoHost`, `EventTheme`, `ThemePreset`,
   `EventInfoSection`, `EventReminderSettings`;
 - attendance: `RSVP`, `RsvpContact`, `PlusOneGuest`, `RSVPField`, `RSVPAnswer`,

@@ -15,6 +15,7 @@ export function AdminSidebar({
   setFeedback: React.Dispatch<React.SetStateAction<AdminFeedback | null>>;
 }) {
   const tr = useTranslations("Ui.Admin");
+  const signIn = useTranslations("Ui.ProviderSettings");
 
   return (
     <div className="hidden lg:flex lg:flex-col lg:w-[240px] shrink-0 lg:border-b-0 mb-4 lg:mb-0">
@@ -25,6 +26,7 @@ export function AdminSidebar({
           { id: "events", label: tr("eventModeration") },
           { id: "defaults", label: tr("defaults") },
           { id: "invites", label: tr("hostSettings") },
+          { id: "signin", label: signIn("title") },
           { id: "notifications", label: tr("notificationsSettings") },
           { id: "themes", label: tr("themePresets2") },
           { id: "backups", label: tr("databaseBackups") },

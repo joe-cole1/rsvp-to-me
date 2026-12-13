@@ -67,7 +67,7 @@ describe("admin, dashboard and auth locale rendering", () => {
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "alex@example.com" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Code verzenden" }));
+    fireEvent.click(screen.getByRole("button", { name: "Code per e-mail verzenden" }));
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "Controleer je berichten" })).toBeInTheDocument()
     );

@@ -16,7 +16,7 @@
 
 import "@/tests/helpers/english-request-locale";
 import { randomUUID } from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, truncateAll } from "../integration/helpers/db";
 import { daysFromNow } from "../helpers/dates";
 import { hashToken } from "@/lib/hash";
@@ -84,7 +84,12 @@ async function seedEvent(hostId: string, overrides: Record<string, unknown> = {}
   });
 }
 
+afterEach(() => vi.unstubAllEnvs());
+
 beforeEach(async () => {
+  vi.stubEnv("TWILIO_ACCOUNT_SID", "fixture");
+  vi.stubEnv("TWILIO_AUTH_TOKEN", "fixture");
+  vi.stubEnv("TWILIO_PHONE_NUMBER", "+15550001000");
   await truncateAll();
   vi.clearAllMocks();
   m.session = null;

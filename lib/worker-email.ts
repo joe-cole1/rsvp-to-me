@@ -36,7 +36,7 @@ nonPublicIpv6.addSubnet("2001:db8::", 32, "ipv6");
 nonPublicIpv6.addSubnet("2002::", 16, "ipv6");
 nonPublicIpv6.addSubnet("3fff::", 20, "ipv6");
 
-function isPublicAddress(address: string): boolean {
+export function isPublicAddress(address: string): boolean {
   const family = isIP(address);
   if (family === 4) return !nonPublicIpv4.check(address);
   return family === 6 && globalIpv6.check(address, "ipv6") && !nonPublicIpv6.check(address, "ipv6");

@@ -21,6 +21,7 @@ export function AdminMobileDrawer({
   setFeedback: React.Dispatch<React.SetStateAction<AdminFeedback | null>>;
 }) {
   const tr = useTranslations("Ui.Admin");
+  const signIn = useTranslations("Ui.ProviderSettings");
   const common = useTranslations("Ui.Common");
 
   return (
@@ -104,6 +105,7 @@ export function AdminMobileDrawer({
                   { id: "events", label: tr("eventModeration") },
                   { id: "defaults", label: tr("defaults") },
                   { id: "invites", label: tr("hostSettings") },
+                  { id: "signin", label: signIn("title") },
                   { id: "notifications", label: tr("notificationsSettings") },
                   { id: "themes", label: tr("themePresets2") },
                   { id: "backups", label: tr("databaseBackups") },

@@ -8,6 +8,7 @@ export type SessionUser = {
   name: string | null;
   avatarUrl: string | null;
   preferredLocale: string | null;
+  hasSeenPasskeyOffer?: boolean;
   role: "GUEST" | "HOST" | "ADMIN";
 };
 
@@ -28,6 +29,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
       avatarUrl: true,
       role: true,
       preferredLocale: true,
+      passkeyOfferedAt: true,
     },
   });
   if (!dbUser) return null;
@@ -37,6 +39,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     name: dbUser.name,
     avatarUrl: dbUser.avatarUrl,
     preferredLocale: dbUser.preferredLocale,
+    hasSeenPasskeyOffer: !!dbUser.passkeyOfferedAt,
     role: dbUser.role as "GUEST" | "HOST" | "ADMIN",
   };
 });

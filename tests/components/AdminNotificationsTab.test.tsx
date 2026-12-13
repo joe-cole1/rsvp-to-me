@@ -6,31 +6,33 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@/tests/components/
 import { NotificationsTab } from "@/app/(app)/admin/tabs/NotificationsTab";
 
 const m = vi.hoisted(() => ({
-  saveApprise: vi.fn(),
+  preview: vi.fn(),
   checkHealth: vi.fn(),
   saveBot: vi.fn(),
   testTelegram: vi.fn(),
-  updateSystemConfig: vi.fn(),
+  configure: vi.fn(),
   getDiagnostics: vi.fn(),
 }));
 
 vi.mock("@/app/actions/admin", () => ({
-  saveAppriseConfigAction: m.saveApprise,
   checkAppriseHealthAction: m.checkHealth,
   saveTelegramBotAction: m.saveBot,
+  previewTelegramBotAction: vi.fn(async () => ({ blocked: 0, revision: "reviewed" })),
   testTelegramConfigAction: m.testTelegram,
-  updateSystemConfig: m.updateSystemConfig,
   getDeliveryDiagnosticsAction: m.getDiagnostics,
 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   m.getDiagnostics.mockResolvedValue({ available: true, entries: [] });
-  m.saveApprise.mockResolvedValue({
-    success: true,
-    url: "https://apprise.example.com",
-    credentialsCleared: true,
-    hasAuth: false,
+  m.preview.mockResolvedValue({
+    blocked: 0,
+    revision: "revision",
+    server: {
+      url: "https://apprise.example.com",
+      credentialsCleared: true,
+      hasAuth: false,
+    },
   });
   m.checkHealth.mockResolvedValue({ ok: true, version: "2.2.0", schemaCount: 112 });
   m.saveBot.mockResolvedValue({
@@ -42,14 +44,48 @@ beforeEach(() => {
     revokedBindings: 3,
   });
   m.testTelegram.mockResolvedValue({ success: true });
-  m.updateSystemConfig.mockResolvedValue({ success: true });
+  m.configure.mockResolvedValue(true);
 });
 
-vi.mock("@/app/actions/gateways", () => ({ impact: vi.fn(async () => 0), allowLogin: vi.fn() }));
+vi.mock("@/app/actions/gateways", () => ({
+  previewDelivery: m.preview,
+  configureGateway: m.configure,
+}));
 
 afterEach(cleanup);
 
 describe("Admin NotificationsTab", () => {
+  it("preserves a masked credential when reverting to the same inherited server", async () => {
+    const changed = vi.fn();
+    const url = "http://apprise:8000";
+    const mask = "••••••••";
+    render(
+      <NotificationsTab
+        config={{ apprise_api_url: url, apprise_api_auth: mask }}
+        onConfigChange={changed}
+      />
+    );
+    const input = screen.getByLabelText(/Apprise API URL/);
+    const auth = screen.getByLabelText(/Apprise Basic Auth/);
+    fireEvent.change(input, { target: { value: "https://other.example.test" } });
+    expect(auth).toHaveValue("");
+    fireEvent.change(input, { target: { value: url } });
+    expect(auth).toHaveValue(mask);
+    fireEvent.change(input, { target: { value: "" } });
+    m.preview.mockResolvedValueOnce({
+      blocked: 0,
+      revision: "inherited",
+      server: { url, hasAuth: true, credentialsCleared: false },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save server settings" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save server settings" }));
+    await waitFor(() =>
+      expect(changed).toHaveBeenCalledWith({ apprise_api_url: url, apprise_api_auth: mask })
+    );
+    expect(m.configure).toHaveBeenCalledWith({ type: "apprise", url: "", auth: mask }, "inherited");
+    expect(auth).toHaveValue(mask);
+  });
   it("warns and clears masked Basic Auth locally when changing Apprise URL, checks health, and manages Telegram bot", async () => {
     const onConfigChange = vi.fn();
     render(
@@ -84,10 +120,10 @@ describe("Admin NotificationsTab", () => {
     expect(warning).toHaveTextContent("Accounts with no other sign-in method: 0");
     fireEvent.click(within(warning).getByRole("button", { name: "Save server settings" }));
     await waitFor(() =>
-      expect(m.saveApprise).toHaveBeenCalledWith({
-        url: "https://apprise.example.com",
-        auth: "",
-      })
+      expect(m.configure).toHaveBeenCalledWith(
+        { type: "apprise", url: "https://apprise.example.com", auth: "" },
+        "revision"
+      )
     );
     expect(
       await screen.findByText("Apprise server URL saved and previous credentials cleared.")
@@ -105,7 +141,10 @@ describe("Admin NotificationsTab", () => {
     // Toggle Telegram enabled.
     fireEvent.click(screen.getByRole("switch", { name: /Telegram notifications/ }));
     await waitFor(() =>
-      expect(m.updateSystemConfig).toHaveBeenCalledWith("telegram_enabled", "true")
+      expect(m.configure).toHaveBeenCalledWith(
+        { type: "enabled", service: "telegram", enabled: true },
+        "revision"
+      )
     );
 
     // Replacing bot with a different bot ID opens confirm dialog before saving.
@@ -120,7 +159,7 @@ describe("Admin NotificationsTab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Replace bot" }));
     await waitFor(() =>
       expect(m.saveBot).toHaveBeenCalledWith("987654321:CCDifferentBotTokenValueForReplacement12", {
-        confirmReplace: true,
+        revision: "reviewed",
       })
     );
     expect(
@@ -138,6 +177,25 @@ describe("Admin NotificationsTab", () => {
     fireEvent.click(sendTestButton);
     await waitFor(() => expect(m.testTelegram).toHaveBeenCalledWith("555666777"));
     expect(await screen.findByText("Test message sent via Apprise.")).toBeInTheDocument();
+  });
+
+  it("does not submit a blocked toggle or reflect a stale confirmation", async () => {
+    const changed = vi.fn();
+    render(<NotificationsTab config={{}} onConfigChange={changed} />);
+    const toggle = screen.getByRole("switch", { name: /Telegram notifications/ });
+    m.preview.mockResolvedValueOnce({ blocked: 2, revision: "blocked" });
+    fireEvent.click(toggle);
+    expect(await screen.findByText(/Accounts with no other sign-in method: 2/)).toBeInTheDocument();
+    expect(m.configure).not.toHaveBeenCalled();
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    m.configure.mockResolvedValueOnce(false);
+    fireEvent.click(toggle);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: /Remove/ }));
+    await waitFor(() => expect(m.configure).toHaveBeenCalledOnce());
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(changed).not.toHaveBeenCalled();
+    expect(toggle).toHaveAttribute("aria-checked", "true");
   });
 
   it("defaults Telegram switch to enabled when unset, surfaces localized bot errors, and handles server replacement prompt", async () => {
@@ -180,7 +238,7 @@ describe("Admin NotificationsTab", () => {
       expect(m.saveBot).toHaveBeenLastCalledWith(
         "987654321:CCBadTokenRejectedByTelegramAPI1234567",
         {
-          confirmReplace: true,
+          revision: "reviewed",
         }
       )
     );

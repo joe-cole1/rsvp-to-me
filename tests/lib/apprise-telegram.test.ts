@@ -27,9 +27,10 @@ vi.mock("@/lib/db", () => {
     $executeRaw: state.mockExecuteRaw,
     $transaction: async <T>(fn: (tx: Record<string, unknown>) => Promise<T>) =>
       fn(db as unknown as Record<string, unknown>),
-    user: { count: vi.fn(async () => 0) },
+    user: { count: vi.fn(async () => 0), findMany: vi.fn(async () => []) },
     magicToken: { deleteMany: vi.fn() },
-    signInMethod: { updateMany: vi.fn() },
+    authTransaction: { deleteMany: vi.fn() },
+    signInMethod: { updateMany: vi.fn(), deleteMany: vi.fn() },
     systemConfig: {
       findMany: async ({ where }: { where?: { key?: { in?: string[] } } } = {}) => {
         const keys = where?.key?.in ?? [...state.config.keys()];

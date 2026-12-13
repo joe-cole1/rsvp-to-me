@@ -14,15 +14,25 @@ Met **RSVP to Me** maak je een mooie evenementpagina, nodig je gasten uit, verza
 
 ## Inloggen {#signing-in}
 
-RSVP to Me werkt **zonder wachtwoord**. Vul je e-mailadres in of je telefoonnummer als sms is ingeschakeld. Open de link in het bericht of voer de zescijferige code in.
+Kies een inlogmethode die je op deze site hebt ingesteld.
 
-- De link en de code verlopen samen na **15 minuten**. Beide vervallen zodra je een van beide gebruikt, vijf keer een verkeerde code invoert of een nieuw bericht aanvraagt.
-- De bevestiging geeft niet aan of er een account voor dit adres of nummer bestaat. Controleer je invoer als je geen bericht ontvangt.
-- Per adres of nummer kun je in tien minuten vijf berichten aanvragen en tien codes proberen. Voor registratie heb je drie pogingen per uur. Voor een gedeeld netwerk kan een extra limiet gelden.
-- Wacht bij het bereiken van een limiet tot de periode voorbij is. Krijg je daarna nog steeds geen bericht, vertel de beheerder dan wanneer je het probeerde en of je e-mail of sms koos. Deel je link of code nooit.
-- Je sessie blijft **7 dagen** geldig. Klik bovenaan op je avatar en kies **Uitloggen** om uit te loggen.
+- **Passkey.** Kies **Een passkey gebruiken** of selecteer je opgeslagen passkey in de suggesties van je browser. Volg de instructies op je apparaat. Je kunt annuleren en een andere methode kiezen.
+- **Google, Telegram of een andere aanbieder van de site.** Kies de aanbieder en log daar in. Je ziet alleen aanbieders die de beheerder heeft ingeschakeld.
+- **Code via e-mail, sms, Signal of Telegram.** Kies de dienst naast het invoerveld en vul je e-mailadres, telefoonnummer of privéchat-ID van Telegram in. Als je wisselt tussen sms en Signal blijft het ingevulde nummer staan. Gebruik de dienst waarmee je je hebt geregistreerd. Hetzelfde nummer kan bij een andere dienst bij een ander account horen.
 
-Zie [Je profiel en account](faq.md) voor het beheren van je naam, foto en meldingsvoorkeuren.
+Voer de zescijferige code binnen 15 minuten in. Bij e-mail of sms kun je ook de link openen, het deels verborgen adres of nummer controleren en **Inloggen** kiezen. De link en de code vervallen allebei zodra je een van beide gebruikt of vijf keer een verkeerde code invoert. Een welkomstlink van de beheerder vult je adres in zodat je zelf een code kunt aanvragen.
+
+Komt er niets aan, controleer dan je gegevens en de gekozen dienst. Vraag op het codescherm een nieuwe code aan of kies **Code op een andere manier verzenden** als die optie beschikbaar is. Zo kun je je e-mailadres invullen en de code ontvangen in een persoonlijke app die je al hebt geverifieerd. Iedereen ziet dezelfde opties, ook als ze nog niet zijn ingesteld. Een nieuwe code vervangt de vorige en de limieten blijven gelden. Deel je link of code nooit.
+
+Je sessie blijft zeven dagen geldig. Log uit via je profielmenu. Stel een [tweede inlogmethode](faq.md#what-if-i-lose-access) in voor het geval je geen toegang meer hebt tot een apparaat of aanbieder.
+
+### Registreren via een aanbieder {#signing-up-with-a-provider}
+
+Als je al bent ingelogd en inlogt via een aanbieder die aan een ander account is gekoppeld, wissel je naar dat account. Wil je een aanbieder aan je huidige account koppelen, begin dan in je profiel. Bij annuleren blijf je ingelogd. Als je bij de laatste stap van de registratie of koppeling annuleert, moet je opnieuw beginnen.
+
+Je kunt via een aanbieder een organisatorenaccount maken, ook als de aanbieder geen e-mailadres of telefoonnummer doorgeeft. Vul je naam in en bij gesloten registratie ook een uitnodigingscode voor organisatoren. Als je geverifieerde e-mailadres of je privéchat in Telegram al aan een account is gekoppeld, log dan eerst in op dat account en bevestig de koppeling.
+
+Inloggen via een aanbieder of passkey bevestigt geen uitnodigingsadres en schakelt geen meldingen in. Ben je uitgenodigd als medeorganisator, verifieer dan het e-mailadres van de uitnodiging en accepteer de uitnodiging. Bij een nog niet gekoppelde uitnodiging voor een gast kun je na verificatie van de juiste contactgegevens op het dashboard soms **Bijpassende uitnodiging claimen** kiezen.
 
 ---
 

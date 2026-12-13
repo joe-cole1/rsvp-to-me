@@ -27,7 +27,7 @@ import {
   performImmediateUserDeletion,
 } from "@/lib/account-deletion";
 import { revalidatePath } from "next/cache";
-import { encryptConfig, decryptConfig } from "@/lib/crypto";
+import { decryptConfig } from "@/lib/crypto";
 import { hashToken } from "@/lib/hash";
 import { sendWelcomeEmail } from "@/lib/email";
 import { normalizePhone } from "@/lib/auth";
@@ -41,7 +41,6 @@ import { assertAdmin } from "@/lib/auth-guards";
 import { isValidFontId } from "@/lib/fonts";
 import { getSystemConfigMap } from "@/lib/config";
 import { CONFIG_SECRET_KEYS } from "@/lib/config-secret-migration";
-import { encodeAppriseBasicAuth, validateAppriseApiUrl } from "@/lib/apprise/config";
 import type { DeliveryDiagnosticChannel } from "@/lib/delivery-diagnostics";
 
 export async function getAdminStats() {
@@ -271,6 +270,8 @@ export async function getSystemConfig() {
   await assertAdmin();
 
   const configMap = { ...(await getSystemConfigMap()) };
+  // Only the dedicated identity settings projection may expose provider data.
+  for (const key of Object.keys(configMap)) if (key.startsWith("oidc_")) delete configMap[key];
 
   // The effective installation language: a missing or unsupported value reads as English.
   configMap[INSTALLATION_LOCALE_KEY] = await getInstallationLocale();
@@ -394,130 +395,29 @@ export async function getSystemConfig() {
 export async function updateSystemConfig(key: string, value: string) {
   await assertAdmin();
 
-  if (
-    key === "email_provider" ||
-    ["signal_enabled", "telegram_enabled", "sms_enabled"].includes(key)
-  ) {
-    const { setLoginConfig } = await import("@/lib/login-controls");
-    const allowed =
-      key === "email_provider"
-        ? ["console", "smtp", "cloudflare", "cloudflare_api", "apprise"]
-        : ["true", "false"];
-    if (!allowed.includes(value)) throw new Error("Invalid setting");
-    await setLoginConfig(key, value, [key.split("_")[0]]);
-    revalidatePath("/admin");
-    return { success: true };
-  }
-  if (
-    key.endsWith("_login") ||
-    key.startsWith("push_") ||
-    (/^apprise_.*_url$/.test(key) && key !== "apprise_api_url") ||
-    key === "sms_provider" ||
-    key === "telegram_server"
-  )
+  // Delivery and sign-in settings require their dedicated, previewed operations.
+  if (key.startsWith("oidc_") || key === "passkeys_enabled")
     throw new Error("Invalid configuration key");
-  // Only a registered language may become the installation default.
-  if (key === INSTALLATION_LOCALE_KEY && !isLocale(value)) {
-    const tr = await getRequestTranslator();
-    throw new Error(tr("Ui.Errors.Admin.unsupportedDefaultLanguage"));
-  }
-
-  const isSecretKey = (CONFIG_SECRET_KEYS as readonly string[]).includes(key);
-  if (isSecretKey && value === "••••••••") {
+  if ((CONFIG_SECRET_KEYS as readonly string[]).includes(key) && value === "••••••••")
     return { success: true };
-  }
-
-  let finalValue = value;
-  if (key === "apprise_api_url") {
-    const trimmed = value.trim();
-    if (trimmed === "") {
-      finalValue = "";
-    } else {
-      const validated = validateAppriseApiUrl(trimmed);
-      if (!validated.ok) {
-        throw new Error(
-          validated.reason === "insecure_url"
-            ? "External Apprise URLs must use https://."
-            : "Invalid Apprise API URL."
-        );
-      }
-      finalValue = validated.url;
-    }
-
-    const existing = await db.systemConfig.findUnique({ where: { key: "apprise_api_url" } });
-    const prevRaw = (existing?.value ?? "").trim();
-    const prevValidated = prevRaw ? validateAppriseApiUrl(prevRaw) : null;
-    const prevNormalized = prevValidated?.ok ? prevValidated.url : prevRaw;
-
-    if (prevNormalized !== finalValue) {
-      await db.$transaction(async (tx) => {
-        {
-          const { disableApprise } = await import("@/lib/login-controls");
-          await disableApprise(tx);
-        }
-        await Promise.all([
-          tx.systemConfig.upsert({
-            where: { key },
-            update: { value: finalValue },
-            create: { key, value: finalValue },
-          }),
-          tx.systemConfig.deleteMany({
-            where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
-          }),
-        ]);
-      });
-      revalidatePath("/admin");
-      return { success: true };
-    }
-  } else if (key === "apprise_api_auth") {
-    if (value === "") {
-      await db.$transaction([
-        db.systemConfig.deleteMany({
-          where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
-        }),
-      ]);
-      revalidatePath("/admin");
-      return { success: true };
-    }
-    const encoded = encodeAppriseBasicAuth(value);
-    if (!encoded.ok) {
-      throw new Error("Apprise Basic Auth must be in username:password format.");
-    }
-    const existingUrl = await db.systemConfig.findUnique({ where: { key: "apprise_api_url" } });
-    const effectiveRawUrl = (existingUrl?.value || process.env.APPRISE_API_URL || "").trim();
-    const effectiveUrl = effectiveRawUrl ? validateAppriseApiUrl(effectiveRawUrl) : null;
-    if (!effectiveUrl?.ok) {
-      throw new Error("Configure a valid Apprise API URL before saving credentials.");
-    }
-    const encryptedAuth = encryptConfig(value);
-    await db.$transaction([
-      db.systemConfig.upsert({
-        where: { key: "apprise_api_auth" },
-        update: { value: encryptedAuth },
-        create: { key: "apprise_api_auth", value: encryptedAuth },
-      }),
-      db.systemConfig.upsert({
-        where: { key: "apprise_api_auth_url" },
-        update: { value: effectiveUrl.url },
-        create: { key: "apprise_api_auth_url", value: effectiveUrl.url },
-      }),
-    ]);
-    revalidatePath("/admin");
-    return { success: true };
-  } else if (key === "telegram_bot_token") {
-    throw new Error("Use the Telegram gateway settings.");
-  } else if (key === "telegram_bot_id" || key === "telegram_bot_username") {
+  if (key === "telegram_bot_token") throw new Error("Use the Telegram gateway settings.");
+  if (key === "telegram_bot_id" || key === "telegram_bot_username")
     throw new Error("Telegram bot identity is derived automatically from the bot token.");
+  if (key === INSTALLATION_LOCALE_KEY) {
+    if (!isLocale(value)) {
+      const tr = await getRequestTranslator();
+      throw new Error(tr("Ui.Errors.Admin.unsupportedDefaultLanguage"));
+    }
+  } else if (
+    !["email_enabled", "open_registration"].includes(key) ||
+    !["true", "false"].includes(value)
+  ) {
+    throw new Error("Invalid configuration key");
   }
-
-  if (isSecretKey) {
-    finalValue = encryptConfig(finalValue);
-  }
-
   await db.systemConfig.upsert({
     where: { key },
-    update: { value: finalValue },
-    create: { key, value: finalValue },
+    update: { value },
+    create: { key, value },
   });
 
   revalidatePath("/admin");
@@ -605,128 +505,6 @@ export async function getDeliveryDiagnosticsAction(channel?: DeliveryDiagnosticC
   return recentDeliveryDiagnostics(parsed);
 }
 
-export async function saveAppriseConfigAction(data: { url: string; auth: string }) {
-  await assertAdmin();
-  const trimmedUrl = data.url.trim();
-  let finalUrl = "";
-  if (trimmedUrl !== "") {
-    const validated = validateAppriseApiUrl(trimmedUrl);
-    if (!validated.ok) {
-      return {
-        success: false as const,
-        error:
-          validated.reason === "insecure_url"
-            ? "External Apprise URLs must use https://."
-            : "Invalid Apprise API URL.",
-      };
-    }
-    finalUrl = validated.url;
-  }
-
-  const [existing, existingAuth] = await Promise.all([
-    db.systemConfig.findUnique({ where: { key: "apprise_api_url" } }),
-    db.systemConfig.findUnique({ where: { key: "apprise_api_auth" } }),
-  ]);
-  const prevRaw = (existing?.value ?? "").trim();
-  const prevValidated = prevRaw ? validateAppriseApiUrl(prevRaw) : null;
-  const prevNormalized = prevValidated?.ok ? prevValidated.url : prevRaw;
-  const urlChanged = prevNormalized !== finalUrl;
-
-  const envRawUrl = (process.env.APPRISE_API_URL || "").trim();
-  const envValidated = envRawUrl ? validateAppriseApiUrl(envRawUrl) : null;
-  const envAuthDropped =
-    !existingAuth?.value &&
-    !!process.env.APPRISE_API_AUTH &&
-    (!envValidated?.ok || envValidated.url !== finalUrl);
-
-  const keepExistingAuth = data.auth === "••••••••";
-  let credentialsCleared = false;
-
-  if (finalUrl === "" || data.auth === "" || (urlChanged && keepExistingAuth)) {
-    credentialsCleared = urlChanged && (!!existingAuth?.value || envAuthDropped);
-    await db.$transaction(async (tx) => {
-      if (urlChanged) {
-        const { disableApprise } = await import("@/lib/login-controls");
-        await disableApprise(tx);
-      }
-      await Promise.all([
-        tx.systemConfig.upsert({
-          where: { key: "apprise_api_url" },
-          update: { value: finalUrl },
-          create: { key: "apprise_api_url", value: finalUrl },
-        }),
-        tx.systemConfig.deleteMany({
-          where: { key: { in: ["apprise_api_auth", "apprise_api_auth_url"] } },
-        }),
-      ]);
-    });
-    revalidatePath("/admin");
-    return {
-      success: true as const,
-      url: finalUrl,
-      credentialsCleared,
-      hasAuth: false,
-    };
-  }
-
-  if (!keepExistingAuth) {
-    const encoded = encodeAppriseBasicAuth(data.auth);
-    if (!encoded.ok) {
-      return {
-        success: false as const,
-        error: "Apprise Basic Auth must be in username:password format.",
-      };
-    }
-    const effectiveRawUrl = finalUrl || (process.env.APPRISE_API_URL || "").trim();
-    const effectiveUrl = effectiveRawUrl ? validateAppriseApiUrl(effectiveRawUrl) : null;
-    if (!effectiveUrl?.ok) {
-      return {
-        success: false as const,
-        error: "Configure a valid Apprise API URL before saving credentials.",
-      };
-    }
-    const encryptedAuth = encryptConfig(data.auth);
-    await db.$transaction(async (tx) => {
-      if (urlChanged) {
-        const { disableApprise } = await import("@/lib/login-controls");
-        await disableApprise(tx);
-      }
-      await Promise.all([
-        tx.systemConfig.upsert({
-          where: { key: "apprise_api_url" },
-          update: { value: finalUrl },
-          create: { key: "apprise_api_url", value: finalUrl },
-        }),
-        tx.systemConfig.upsert({
-          where: { key: "apprise_api_auth" },
-          update: { value: encryptedAuth },
-          create: { key: "apprise_api_auth", value: encryptedAuth },
-        }),
-        tx.systemConfig.upsert({
-          where: { key: "apprise_api_auth_url" },
-          update: { value: effectiveUrl.url },
-          create: { key: "apprise_api_auth_url", value: effectiveUrl.url },
-        }),
-      ]);
-    });
-    revalidatePath("/admin");
-    return {
-      success: true as const,
-      url: finalUrl,
-      credentialsCleared: false,
-      hasAuth: true,
-    };
-  }
-
-  revalidatePath("/admin");
-  return {
-    success: true as const,
-    url: finalUrl,
-    credentialsCleared: false,
-    hasAuth: true,
-  };
-}
-
 export async function checkAppriseHealthAction() {
   const session = await assertAdmin();
   const { rateLimit } = await import("@/lib/rateLimit");
@@ -752,15 +530,24 @@ export async function checkAppriseHealthAction() {
   };
 }
 
-export async function saveTelegramBotAction(token: string, options?: { confirmReplace?: boolean }) {
-  await assertAdmin();
+export async function previewTelegramBotAction(token: string) {
+  const admin = await assertAdmin();
+  if (!admin.sessionId) throw new Error("Session required");
+  const { previewBotChange } = await import("@/lib/apprise/telegram");
+  return previewBotChange(token, admin.sessionId);
+}
+export async function saveTelegramBotAction(token: string, options?: { revision?: string }) {
+  const admin = await assertAdmin();
+  if (!admin.sessionId) throw new Error("Session required");
   if (token === "••••••••") {
     return { success: true as const, status: "unchanged" as const };
   }
   const { saveTelegramBotToken, TelegramBotSaveError } = await import("@/lib/apprise/telegram");
   try {
     const result = await saveTelegramBotToken(token, {
-      requireConfirmOnReplace: !options?.confirmReplace,
+      admin: { userId: admin.userId, sessionId: admin.sessionId },
+      requireConfirmOnReplace: !options?.revision,
+      revision: options?.revision ?? (token.trim() ? undefined : ""),
     });
     revalidatePath("/admin");
     return { success: true as const, ...result };
