@@ -22,6 +22,19 @@ function listFiles(dir: string): string[] {
   return files;
 }
 
+/**
+ * Detects consecutive `api`, `twilio`, `com` hostname tokens without substring URL matching.
+ */
+function containsRetiredTwilioHost(source: string): boolean {
+  const tokens = source.toLowerCase().split(/[^a-z0-9]+/);
+  for (let i = 0; i <= tokens.length - 3; i += 1) {
+    if (tokens[i] === "api" && tokens[i + 1] === "twilio" && tokens[i + 2] === "com") {
+      return true;
+    }
+  }
+  return false;
+}
+
 describe("#997 retired transports removal and fail-closed guards", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -36,12 +49,17 @@ describe("#997 retired transports removal and fail-closed guards", () => {
   });
 
   it("contains zero references to api.twilio.com in app, lib, components, and messages", () => {
+    expect(containsRetiredTwilioHost(`https://${["api", "twilio", "com"].join(".")}/v1`)).toBe(
+      true
+    );
+    expect(containsRetiredTwilioHost("https://example.com/status")).toBe(false);
+
     const root = process.cwd();
     const matches: string[] = [];
     for (const dir of ["app", "lib", "components", "messages"]) {
       for (const file of listFiles(path.join(root, dir))) {
         const text = fs.readFileSync(file, "utf8");
-        if (text.includes("api.twilio.com")) {
+        if (containsRetiredTwilioHost(text)) {
           matches.push(path.relative(root, file));
         }
       }
