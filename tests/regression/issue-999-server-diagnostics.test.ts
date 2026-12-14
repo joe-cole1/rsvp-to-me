@@ -39,6 +39,7 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/lib/config", () => ({
   getSystemConfigMap: m.config,
+  getFreshSystemConfigMap: m.config,
   isChannelEnabled: async () => true,
 }));
 vi.mock("@/lib/auth", async (orig) => ({
@@ -92,7 +93,7 @@ import { isOpenRegistrationActive } from "@/lib/auth";
 import { createAdminUser, createBackupAction, deleteBackupAction } from "@/app/actions/admin";
 import { BackupError } from "@/lib/backup-error";
 import { testEmailConfig } from "@/lib/email";
-import { resolveTwilioAuthToken, testSmsConfig, sendMagicLinkSms } from "@/lib/sms";
+import { sendMagicLinkSms, sendSavedEffectiveSmsTestNoFallback } from "@/lib/sms";
 import { assertCaptcha } from "@/lib/captcha";
 import { GET } from "@/app/api/effects/search/route";
 import { getEditorIconSummaries } from "@/lib/editor-icon-summaries";
@@ -124,6 +125,9 @@ beforeEach(() => {
   vi.stubEnv("TURNSTILE_SECRET_KEY", "");
   vi.stubEnv("TWILIO_ACCOUNT_SID", "");
   vi.stubEnv("TWILIO_AUTH_TOKEN", "");
+  vi.stubEnv("SMS_PROVIDER", "");
+  vi.stubEnv("APPRISE_API_URL", "");
+  vi.stubEnv("APPRISE_SMS_URL", "");
   m.setting.mockResolvedValue(null);
   m.config.mockResolvedValue({});
   m.limit.mockResolvedValue({ success: true });
@@ -174,8 +178,9 @@ it("retains registration fallback and covers email and SMS sign-in failures", as
   expect(await isOpenRegistrationActive()).toBe(true);
   m.issue.mockResolvedValue({ link: token, code: "123456" });
   m.email.mockRejectedValueOnce(failure());
-  m.config.mockResolvedValue({ twilio_account_sid: token });
-  vi.stubEnv("TWILIO_AUTH_TOKEN", token);
+  vi.stubEnv("SMS_PROVIDER", "apprise");
+  vi.stubEnv("APPRISE_API_URL", "http://apprise:8000");
+  vi.stubEnv("APPRISE_SMS_URL", "msgbird://" + "a".repeat(25) + "/+15559999999");
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(failure()));
   for (const id of [email, phone])
     expect(await sendMagicLinkAction(id)).toEqual({ success: true, flowId: expect.any(String) });
@@ -191,27 +196,21 @@ it("retains registration fallback and covers email and SMS sign-in failures", as
       .map((l) => l.meta.channel)
   ).toEqual(["email", "sms"]);
 });
-it("keeps both SMS configuration fallbacks and safe test diagnostics", async () => {
+it("keeps SMS configuration fallbacks and redacts gateway test failures", async () => {
   m.config.mockRejectedValue(failure());
-  expect(await resolveTwilioAuthToken()).toBe("");
   await sendMagicLinkSms(phone, token, "en-US");
+  expect(events()).toEqual(["sms.config_failed", "sms.unconfigured"]);
+
   const fetch = vi
     .fn()
     .mockRejectedValueOnce(failure())
     .mockResolvedValueOnce(new Response(token, { status: 403 }));
   vi.stubGlobal("fetch", fetch);
+  vi.stubEnv("SMS_PROVIDER", "apprise");
+  vi.stubEnv("APPRISE_API_URL", "http://apprise:8000");
+  vi.stubEnv("APPRISE_SMS_URL", "msgbird://" + "a".repeat(25) + "/+15559999999");
   for (let i = 0; i < 2; i++)
-    expect(await testSmsConfig(phone, { sid: token, token, phone })).toMatchObject({
-      success: false,
-    });
-  expect(events()).toEqual([
-    "sms.token_failed",
-    "sms.config_failed",
-    "sms.unconfigured",
-    "sms.test_failed",
-    "sms.test_failed",
-  ]);
-  expect(lines().at(-1).meta.httpStatus).toBe(403);
+    expect(await sendSavedEffectiveSmsTestNoFallback(phone, {})).toEqual({ success: false });
 });
 it("reports unavailable instead of a successful console test in production", async () => {
   const result = await testEmailConfig(email, {

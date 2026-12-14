@@ -1,7 +1,8 @@
 import "server-only";
 import { configDigest } from "./crypto";
 import { configuredCloudflare, emailConfig, smsConfig } from "./delivery-config";
-import { gatewayConfig, gatewayRequest, smsProvider } from "./apprise/gateways";
+import { supportsDestinationSync } from "./delivery-policy.cjs";
+import { gatewayConfig, gatewayRequest } from "./apprise/gateways";
 import { resolveFreshTelegramAndAppriseConfig } from "./apprise/telegram";
 import { allowedProviders } from "./apprise/personal-providers";
 import { recipientTiers } from "./notifications/channels";
@@ -14,9 +15,7 @@ function fingerprint(...values: unknown[]) {
 }
 
 export function supportsDestination(map: Settings, service: string, destination: string) {
-  if (service === "signal" || (service === "sms" && smsProvider(map) === "apprise"))
-    return /^\+[1-9]\d{6,14}$/.test(destination);
-  return true;
+  return supportsDestinationSync(map, process.env, service, destination);
 }
 
 // This is a local configuration check. It never probes a provider or holds a lock across I/O.
@@ -31,10 +30,16 @@ export async function deliveryRoutes(
   const mail = emailConfig(map);
   const { smtp, from } = mail;
   const fallback =
-    smtp.host?.trim() && smtp.port > 0 && smtp.port <= 65535 && (!smtp.user || smtp.pass)
+    smtp.host?.trim() &&
+    Number.isInteger(smtp.port) &&
+    smtp.port > 0 &&
+    smtp.port <= 65535 &&
+    (!smtp.user || smtp.pass)
       ? { ...smtp, pass: smtp.user ? smtp.pass : undefined }
       : null;
+
   // Account mail is independent of the guest notification toggle.
+  // Retired/invalid selections stay unavailable and never auto-promote dormant fallback SMTP.
   if (mail.provider === "apprise") {
     const gateway = await gatewayConfig("email", map);
     if (gateway) {
@@ -50,22 +55,18 @@ export async function deliveryRoutes(
         // An unavailable Apprise gateway does not allow SMTP fallback.
       }
     }
-  } else {
+  } else if (mail.provider === "cloudflare_api") {
     const primary = configuredCloudflare(mail);
-    if (primary || fallback) routes.email = route("mail", primary, fallback, from);
-    else if (mail.provider === "console" && process.env.NODE_ENV !== "production")
-      routes.email = route("console");
+    if (primary) routes.email = route("mail", primary, fallback, from);
+  } else if (mail.provider === "smtp") {
+    if (fallback) routes.email = route("mail", null, fallback, from);
+  } else if (mail.provider === "console" && process.env.NODE_ENV !== "production") {
+    routes.email = route("console");
   }
 
-  if (map.sms_enabled !== "false") {
-    if (smsProvider(map) === "apprise") {
-      const gateway = await gatewayConfig("sms", map);
-      if (gateway) routes.sms = route("apprise", gateway);
-    } else {
-      const twilio = smsConfig(map);
-      if (twilio.sid.trim() && twilio.token.trim() && twilio.phone.trim())
-        routes.sms = route("twilio", twilio);
-    }
+  if (map.sms_enabled !== "false" && smsConfig(map).apprise) {
+    const gateway = await gatewayConfig("sms", map);
+    if (gateway) routes.sms = route("apprise", gateway);
   }
   if (api.status !== "configured") return routes;
   if (map.signal_enabled !== "false" && map.signal_login !== "false") {

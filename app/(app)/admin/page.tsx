@@ -10,6 +10,7 @@ import {
   listBackupsAction,
   getThemePresets,
 } from "@/app/actions/admin";
+import { getLegacyNotificationStatusAction } from "@/app/actions/legacy-cleanup";
 import AdminClient from "./AdminClient";
 import { getSessionUser } from "@/lib/session-user";
 import { loadDocs } from "@/lib/docs";
@@ -32,6 +33,7 @@ export default async function AdminPage() {
     backupConfig,
     backupsList,
     themePresets,
+    legacyStatus,
     docs,
   ] = await Promise.all([
     getAdminStats(),
@@ -42,6 +44,7 @@ export default async function AdminPage() {
     getBackupConfig(),
     listBackupsAction(),
     getThemePresets(),
+    getLegacyNotificationStatusAction(),
     loadDocs("admin", await getRequestLocale()),
   ]);
 
@@ -55,6 +58,7 @@ export default async function AdminPage() {
       initialBackupConfig={backupConfig}
       initialBackups={backupsList}
       initialThemePresets={themePresets}
+      initialLegacyStatus={legacyStatus}
       initialDocs={docs}
       sessionUser={{
         id: sessionUser.id,

@@ -46,9 +46,6 @@ vi.mock("@/lib/db", () => ({
     deliveryDiagnostic: { create: mockCreate },
   },
 }));
-vi.mock("@/lib/worker-email", async () =>
-  (await import("@/tests/helpers/worker-email-fixture")).mockWorkerEmailTransport()
-);
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -60,12 +57,12 @@ afterEach(() => {
 });
 
 describe("email operations", () => {
-  it("submits to a custom HTTPS domain and exports only safe diagnostic fields", async () => {
+  it("submits to Cloudflare Email REST API and exports only safe diagnostic fields", async () => {
     Object.assign(config, {
-      email_provider: "cloudflare",
-      cloudflare_worker_email_url: "https://mailer.example.com",
+      email_provider: "cloudflare_api",
+      cloudflare_account_id: "0123456789abcdef0123456789abcdef",
     });
-    vi.stubEnv("CLOUDFLARE_WORKER_API_SECRET", "worker-fixture-secret");
+    vi.stubEnv("CLOUDFLARE_API_TOKEN", "cf-api-fixture-secret");
     mockTransaction.mockImplementation(
       async (
         fn: (tx: {
@@ -79,7 +76,7 @@ describe("email operations", () => {
       rows.push(data);
       return data;
     });
-    const fetch = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+    const fetch = vi.fn().mockResolvedValue(Response.json({ success: true }));
     vi.stubGlobal("fetch", fetch);
     await expect(
       sendRenderedEmail(
@@ -92,7 +89,7 @@ describe("email operations", () => {
       )
     ).resolves.toEqual({ status: "accepted" });
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
-      "https://mailer.example.com/send",
+      "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/email/sending/send",
       expect.objectContaining({ method: "POST" })
     );
     await vi.waitFor(() => expect(mockCreate).toHaveBeenCalledOnce());
@@ -105,7 +102,7 @@ describe("email operations", () => {
       elapsedMs: expect.any(Number),
       channel: "email",
       category: "admin_test",
-      provider: "cloudflare",
+      provider: "cloudflare_api",
       outcome: "accepted",
       reason: null,
     });
@@ -114,7 +111,7 @@ describe("email operations", () => {
       at: (raw.at as Date).getTime(),
       elapsedMs: raw.elapsedMs,
       category: "admin_test",
-      provider: "cloudflare",
+      provider: "cloudflare_api",
       outcome: "accepted",
     };
     mockQueryRaw.mockResolvedValue([
@@ -137,11 +134,11 @@ describe("email operations", () => {
 
   it("records fallback separately and distinguishes SMTP rejection from connection failure", async () => {
     Object.assign(config, {
-      email_provider: "cloudflare",
-      cloudflare_worker_email_url: "https://mailer.example.com",
+      email_provider: "cloudflare_api",
+      cloudflare_account_id: "0123456789abcdef0123456789abcdef",
       smtp_host: "smtp.example.com",
     });
-    vi.stubEnv("CLOUDFLARE_WORKER_API_SECRET", "worker-fixture-secret");
+    vi.stubEnv("CLOUDFLARE_API_TOKEN", "cf-api-fixture-secret");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 400 })));
     const transport = nodemailer.createTransport({ jsonTransport: true });
     vi.spyOn(transport, "sendMail").mockRejectedValue(
@@ -169,18 +166,21 @@ describe("email operations", () => {
     ).rejects.toMatchObject({ outcome: { status: "failed", reason: "rejected" } });
     await vi.waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
     expect(stored()).toMatchObject([
-      { category: "host_test", provider: "cloudflare", outcome: "failed", reason: "rejected" },
+      { category: "host_test", provider: "cloudflare_api", outcome: "failed", reason: "rejected" },
       { category: "host_test", provider: "smtp", outcome: "failed", reason: "rejected" },
     ]);
   });
 
   it("does not count an unacknowledged Cloudflare test send as accepted", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ ok: false })));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ success: false })));
     const result = await testEmailConfig("admin@example.com", {
-      provider: "cloudflare",
+      provider: "cloudflare_api",
       from: "notify@example.com",
       smtp: { port: 587, secure: false },
-      cloudflare: { url: "https://mailer.example.com", secret: "fixture-secret" },
+      cloudflare: {
+        accountId: "0123456789abcdef0123456789abcdef",
+        apiToken: "cf-api-fixture-secret",
+      },
     });
     expect(result.success).toBe(false);
   });

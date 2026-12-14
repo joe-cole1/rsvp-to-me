@@ -4,12 +4,20 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { Client } = require("pg");
 const { z } = require("zod");
+
+const emailSchema = z.string().trim().email().max(100);
+const legacyPhoneRegex = /^\+?\d{7,15}$/;
+
 async function checkLoginIdentities(client) {
   const {
     rows: [schema],
   } = await client.query(
     `SELECT to_regclass('"User"') AS users,to_regclass('"SignInMethod"') AS methods,
-     to_regclass('"Passkey"') AS passkeys,to_regclass('"FederatedIdentity"') AS federated`
+     to_regclass('"Passkey"') AS passkeys,to_regclass('"FederatedIdentity"') AS federated,
+     EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = 'User' AND column_name = 'deletedAt'
+     ) AS has_deleted_at`
   );
   if (!schema.users) return [];
   if (!schema.methods) {
@@ -27,13 +35,12 @@ async function checkLoginIdentities(client) {
     ).rows;
     // Match the registration validator as well as the database guard. Some
     // older imported addresses satisfy the structural check but cannot sign in.
-    const email = z.string().trim().email().max(100);
     const rejected = new Set(issues.filter((i) => i.reason === "malformed_email").map((i) => i.id));
     const { rows } = await client.query(
       `SELECT id,email FROM "User" WHERE id<>'system' AND email IS NOT NULL`
     );
     for (const row of rows)
-      if (!rejected.has(row.id) && !email.safeParse(row.email).success)
+      if (!rejected.has(row.id) && !emailSchema.safeParse(row.email).success)
         issues.push({ id: row.id, reason: "malformed_email" });
     return issues;
   }
@@ -52,12 +59,16 @@ async function checkLoginIdentities(client) {
  OR (m.kind='delivery') IS DISTINCT FROM (d.id IS NOT NULL)
  OR (p.id IS NOT NULL AND (m.service<>'passkey' OR p."credentialId"='' OR p."rpId"='' OR length(p."publicKey")=0))
  OR (f.id IS NOT NULL AND (m.service<>'oidc:' || f.provider OR f.issuer='' OR f.subject=''))`
-    : "";
-  return (
+    : `
+ OR m.kind <> 'delivery' OR d.id IS NULL`;
+  const activeFilter = schema.has_deleted_at
+    ? `u.id<>'system' AND u."deletedAt" IS NULL`
+    : `u.id<>'system'`;
+  const issues = (
     await client.query(`SELECT DISTINCT u.id,'conflicting_identity' reason FROM "User" u
  LEFT JOIN "SignInMethod" m ON m."userId"=u.id AND m."revokedAt" IS NULL
  LEFT JOIN "AccountLoginIdentity" d ON d.id=m.id${extensions}
- WHERE u.id<>'system' AND u."deletedAt" IS NULL AND
+ WHERE ${activeFilter} AND
  (m.id IS NULL ${invalid} OR (m.kind='delivery' AND (m.service IS DISTINCT FROM d.channel OR d."revokedAt" IS NOT NULL
  OR (d.channel='signal' AND d.destination !~ '^[+][1-9][0-9]{6,14}$')
  OR (d.channel='telegram' AND (d."botId" IS NULL OR d.destination !~ '^[1-9][0-9]{4,19}$'))
@@ -66,6 +77,32 @@ async function checkLoginIdentities(client) {
  OR EXISTS (SELECT 1 FROM (VALUES ('email',u.email),('sms',u.phone)) c(service,dest) WHERE c.dest IS NOT NULL AND NOT EXISTS
  (SELECT 1 FROM "SignInMethod" x WHERE x."userId"=u.id AND x.service=c.service AND x."revokedAt" IS NULL)))`)
   ).rows;
+
+  const flagged = new Set(issues.map((i) => i.id));
+  const { rows: deliveryRows } = await client.query(
+    `SELECT u.id, d.channel, d.destination
+     FROM "User" u
+     JOIN "SignInMethod" m ON m."userId"=u.id AND m."revokedAt" IS NULL AND m.kind='delivery'
+     JOIN "AccountLoginIdentity" d ON d.id=m.id AND d."revokedAt" IS NULL
+     WHERE ${activeFilter} AND d.channel IN ('email', 'sms')`
+  );
+  for (const row of deliveryRows) {
+    if (flagged.has(row.id)) continue;
+    if (
+      row.channel === "email" &&
+      (!row.destination || !emailSchema.safeParse(row.destination).success)
+    ) {
+      issues.push({ id: row.id, reason: "conflicting_identity" });
+      flagged.add(row.id);
+    } else if (
+      row.channel === "sms" &&
+      (!row.destination || !legacyPhoneRegex.test(row.destination))
+    ) {
+      issues.push({ id: row.id, reason: "conflicting_identity" });
+      flagged.add(row.id);
+    }
+  }
+  return issues;
 }
 module.exports = { checkLoginIdentities };
 if (require.main === module) {

@@ -15,4 +15,3 @@ test-results/
 npm-debug.log*
 .DS_Store
 app/generated/
-worker/

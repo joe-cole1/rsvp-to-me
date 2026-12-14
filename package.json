@@ -9,11 +9,12 @@
   },
   "scripts": {
     "db:check-login-identities": "node scripts/check-login-identities.cjs",
+    "db:check-v3-readiness": "node scripts/check-v3-readiness.cjs",
     "dev": "next dev",
     "dev:sync": "bash scripts/dev-sync.sh",
     "dev:reset": "bash scripts/dev-reset.sh",
     "build": "next build",
-    "start": "prisma migrate deploy && npm run db:secrets && next start",
+    "start": "node scripts/check-v3-readiness.cjs && prisma migrate deploy && npm run db:secrets && next start",
     "lint": "eslint --max-warnings=0",
     "prepare": "husky",
     "db:migrate": "prisma migrate dev",

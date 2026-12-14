@@ -151,12 +151,17 @@ export function GatewaySettings({
           <Select
             theme={theme}
             disabled={pending}
-            value={config.sms_provider || "twilio"}
-            onChange={(e) =>
-              run({ type: "sms", value: e.target.value }, { sms_provider: e.target.value })
-            }
+            value={config.sms_provider === "apprise" ? "apprise" : ""}
+            onChange={(e) => {
+              if (!e.target.value) return;
+              run({ type: "sms", value: e.target.value }, { sms_provider: e.target.value });
+            }}
           >
-            <option value="twilio">Twilio</option>
+            {config.sms_provider !== "apprise" && (
+              <option value="" disabled>
+                {t("selectSmsProvider")}
+              </option>
+            )}
             <option value="apprise">Apprise</option>
           </Select>
         </Field>

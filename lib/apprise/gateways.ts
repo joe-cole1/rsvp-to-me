@@ -1,5 +1,9 @@
 import "server-only";
 import { getRequestTranslator } from "@/i18n/server";
+import {
+  resolveEffectiveEmailProvider,
+  resolveEffectiveSmsProvider,
+} from "@/lib/delivery-policy.cjs";
 import { z } from "zod";
 import { decryptConfigStrict, encryptConfig } from "@/lib/crypto";
 import { getFreshSystemConfigMap } from "@/lib/config";
@@ -31,9 +35,7 @@ function mailbox(raw: string) {
   return encodeURIComponent(value);
 }
 export function smsProvider(map: MapConfig) {
-  return (
-    map.sms_provider || (map.apprise_sms_url || process.env.APPRISE_SMS_URL ? "apprise" : "twilio")
-  );
+  return resolveEffectiveSmsProvider(map, process.env).provider;
 }
 export function validateGateway(channel: Gateway, raw: string) {
   if (!raw || raw.length > 2048 || /[\s,;#\x00-\x1f\\]/.test(raw)) return false;
@@ -158,8 +160,10 @@ export async function sendGateway(input: {
     if (
       category !== "admin_test" &&
       ((input.requireEnabled && map[channel + "_enabled"] === "false") ||
-        (channel === "sms" && smsProvider(map) !== "apprise") ||
-        (channel === "email" && (map.email_provider || process.env.EMAIL_PROVIDER) !== "apprise"))
+        (channel === "sms" &&
+          resolveEffectiveSmsProvider(map, process.env).provider !== "apprise") ||
+        (channel === "email" &&
+          resolveEffectiveEmailProvider(map, process.env).provider !== "apprise"))
     )
       return skip;
     const cfg = await gatewayConfig(channel, map);

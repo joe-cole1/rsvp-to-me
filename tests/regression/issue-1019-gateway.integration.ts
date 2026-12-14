@@ -40,17 +40,18 @@ beforeEach(async () => {
     "APPRISE_EMAIL_URL",
     "SMTP_USER",
     "SMTP_PASS",
+    "TWILIO_ACCOUNT_SID",
+    "TWILIO_AUTH_TOKEN",
+    "TWILIO_PHONE_NUMBER",
+    "CLOUDFLARE_WORKER_EMAIL_URL",
+    "CLOUDFLARE_WORKER_API_SECRET",
   ])
     vi.stubEnv(key, "");
-  vi.stubEnv("TWILIO_ACCOUNT_SID", "fixture");
-  vi.stubEnv("TWILIO_AUTH_TOKEN", "fixture");
-  vi.stubEnv("TWILIO_PHONE_NUMBER", phone);
+  vi.stubEnv("SMS_PROVIDER", "apprise");
   vi.stubEnv("EMAIL_PROVIDER", "apprise");
   vi.stubEnv("EMAIL_FROM", "ci@example.com");
   vi.stubEnv("SMTP_HOST", "smtp.example.test");
   vi.stubEnv("SMTP_PORT", "587");
-  vi.stubEnv("CLOUDFLARE_WORKER_EMAIL_URL", "https://worker.example.test");
-  vi.stubEnv("CLOUDFLARE_WORKER_API_SECRET", "fixture");
   vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "a".repeat(32));
   vi.stubEnv("CLOUDFLARE_API_TOKEN", "fixture");
   await db.user.create({ data: { id: "admin", role: "ADMIN", activatedAt: new Date() } });
@@ -123,7 +124,18 @@ it("rejects a stale inherited server and invalid Apprise input before any write"
 });
 
 async function fixture(channel: Primary, provider: string | null, backup = false) {
-  if (backup) await db.systemConfig.create({ data: { key: "email_provider", value: "smtp" } });
+  if (backup) {
+    if (channel === "sms") {
+      await db.systemConfig.create({ data: { key: "email_provider", value: "smtp" } });
+    } else {
+      await db.systemConfig.create({
+        data: {
+          key: "apprise_signal_url",
+          value: sealGateway("signal", "signals://signal.example.test/" + phone, server),
+        },
+      });
+    }
+  }
   const url =
     channel === "email"
       ? "mailtos://smtp.example.test:587?mode=starttls"
@@ -137,8 +149,8 @@ async function fixture(channel: Primary, provider: string | null, backup = false
     data: {
       id: "owner",
       activatedAt: new Date(),
-      email: channel === "email" || backup ? email : null,
-      phone: channel === "sms" ? phone : null,
+      email: channel === "email" || (backup && channel === "sms") ? email : null,
+      phone: channel === "sms" || (backup && channel === "email") ? phone : null,
     },
   });
   await db.signInMethod.updateMany({
@@ -152,9 +164,7 @@ async function fixture(channel: Primary, provider: string | null, backup = false
 
 it.each([
   ["email", "smtp"],
-  ["email", "cloudflare"],
   ["email", "cloudflare_api"],
-  ["sms", "twilio"],
 ] as const)(
   "keeps %s proofs and allows removal when %s handles delivery",
   async (channel, provider) => {
@@ -169,7 +179,7 @@ it.each([
 it.each(["email", "sms"] as const)(
   "protects the last %s route selected by default",
   async (channel) => {
-    if (channel === "sms") vi.stubEnv("TWILIO_ACCOUNT_SID", "");
+    if (channel === "sms") vi.stubEnv("SMS_PROVIDER", "");
     const id = await fixture(channel, null);
     expect((await previewDelivery(removal(channel)))?.blocked).toBe(1);
     expect(await remove(channel)).toBe(false);
@@ -211,9 +221,6 @@ it("binds the entire SMTP form to the preview and rolls back blocked changes", a
     smtp_secure: "false",
     smtp_user: "fixture",
     smtp_pass: "fixture",
-    cloudflare_worker_email_url: "",
-    cloudflare_worker_api_secret: "",
-    cloudflare_inbound_forward_to: "",
     cloudflare_account_id: "",
     cloudflare_api_token: "",
   };
@@ -239,17 +246,16 @@ it("binds the entire SMTP form to the preview and rolls back blocked changes", a
     values.smtp_host
   );
 });
-it("preserves Apprise proofs on inactive Twilio updates and rejects an expired administrator", async () => {
+it("preserves SMS proofs on inactive Signal updates and rejects an expired administrator", async () => {
   const id = await fixture("sms", "apprise");
   const op = {
-    type: "twilio",
-    values: { twilio_account_sid: "new", twilio_phone_number: phone, twilio_auth_token: "new" },
+    type: "save",
+    channel: "signal",
+    url: "signals://signal.example.test/" + phone,
   };
   expect(await save(op)).toBe(true);
   expect(await pending(id)).toBe(1);
-  const token = await db.systemConfig.findUniqueOrThrow({ where: { key: "twilio_auth_token" } });
-  expect(decryptConfigStrict(token.value)).toBe("new");
-  const change = { type: "sms", value: "twilio" };
+  const change = { type: "sms", value: "apprise" };
   const preview = await previewDelivery(change);
   expect(preview?.blocked).toBe(0);
   await db.session.delete({ where: { id: "admin-session" } });
@@ -257,30 +263,44 @@ it("preserves Apprise proofs on inactive Twilio updates and rejects an expired a
   expect(await pending(id)).toBe(1);
 });
 it("rechecks the provider after preview and invalidates only affected proofs", async () => {
-  const smsId = await fixture("sms", "twilio", true);
-  const emailProof = await requestLogin(email);
-  const preview = await previewDelivery(removal("sms"));
+  const emailId = await fixture("email", "smtp", true);
+  const smsProof = await requestLogin(phone);
+  expect(
+    await save({ type: "save", channel: "sms", url: "msgbird://" + "a".repeat(25) + "/" + phone })
+  ).toBe(true);
+  const preview = await previewDelivery(removal("email"));
   expect(preview?.blocked).toBe(0);
-  expect(await save({ type: "sms", value: "apprise" })).toBe(true);
-  const current = await requestLogin(phone);
-  expect(await configureGateway(removal("sms"), preview!.revision)).toBe(false);
+  await db.systemConfig.upsert({
+    where: { key: "email_provider" },
+    create: { key: "email_provider", value: "apprise" },
+    update: { value: "apprise" },
+  });
+  const current = await requestLogin(email);
+  expect(await configureGateway(removal("email"), preview!.revision)).toBe(false);
   expect(await pending(current.challenge!.record.id)).toBe(1);
-  expect(await remove("sms")).toBe(true);
-  expect(await getSaved("sms")).toBeNull();
-  expect(await pending(current.challenge!.record.id)).toBe(0);
-  expect(await pending(smsId)).toBe(0);
-  expect(await pending(emailProof.challenge!.record.id)).toBe(1);
+  expect(
+    await db.systemConfig.update({ where: { key: "email_provider" }, data: { value: "smtp" } })
+  ).toBeTruthy();
+  expect(await remove("email")).toBe(true);
+  expect(await getSaved("email")).toBeNull();
+  expect(await pending(current.challenge!.record.id)).toBe(1);
+  expect(await pending(emailId)).toBe(0);
+  expect(await pending(smsProof.challenge?.record.id ?? "missing")).toBe(0);
 });
-it("rejects an outdated zero-impact preview if Apprise is selected before removal", async () => {
-  const id = await fixture("sms", "twilio");
-  const preview = await previewDelivery(removal("sms"));
+it("rejects an outdated zero-impact preview if Apprise email is selected before removal", async () => {
+  const id = await fixture("email", "smtp");
+  const preview = await previewDelivery(removal("email"));
   expect(preview?.blocked).toBe(0);
-  expect(await save({ type: "sms", value: "apprise" })).toBe(true);
-  const current = await requestLogin(phone);
-  expect(await configureGateway(removal("sms"), preview!.revision)).toBe(false);
+  await db.systemConfig.upsert({
+    where: { key: "email_provider" },
+    create: { key: "email_provider", value: "apprise" },
+    update: { value: "apprise" },
+  });
+  const current = await requestLogin(email);
+  expect(await configureGateway(removal("email"), preview!.revision)).toBe(false);
   expect(await pending(current.challenge!.record.id)).toBe(1);
-  expect(await remove("sms")).toBe(false);
-  expect(await getSaved("sms")).toBeTruthy();
+  expect(await remove("email")).toBe(false);
+  expect(await getSaved("email")).toBeTruthy();
   expect(await pending(id)).toBe(0);
   expect(await pending(current.challenge!.record.id)).toBe(1);
 });

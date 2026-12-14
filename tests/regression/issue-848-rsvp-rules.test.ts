@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { AddRsvpSchema, UpdateRsvpSchema } from "@/lib/schemas";
 import { createGuestRsvp, updateGuestRsvp } from "@/lib/rsvp-service";
 import { notifyRsvp, notifyHostAlert } from "@/lib/notifications/service";
-import { matchesSmsPhone, normalizePhone, smsPhoneVariants } from "@/lib/phone";
+import { normalizePhone } from "@/lib/phone";
 import { withEventCapacityLock } from "@/lib/capacityLock";
 
 vi.mock("@/lib/db", () => ({
@@ -177,17 +177,9 @@ describe("#848: server RSVP rules", () => {
   });
 });
 
-describe("#848: shared phone matching", () => {
+describe("#848: shared phone normalization", () => {
   it.each([
     [" (555) 123-4567 ", "5551234567"],
     ["+44 (7911) 123-456", "+447911123456"],
   ])("normalizes %s", (value, expected) => expect(normalizePhone(value)).toBe(expected));
-  it("matches bounded legacy US forms without guessing other countries or merging accounts", () => {
-    expect(matchesSmsPhone("(555) 123-4567", "+15551234567")).toBe(true);
-    expect(matchesSmsPhone("15551234567", "+15551234567")).toBe(true);
-    expect(matchesSmsPhone("+44 7911 123456", "+447911123456")).toBe(true);
-    expect(matchesSmsPhone("07911123456", "+447911123456")).toBe(false);
-    expect(smsPhoneVariants("invalid")).toEqual([]);
-    expect(matchesSmsPhone(null, "+15551234567")).toBe(false);
-  });
 });

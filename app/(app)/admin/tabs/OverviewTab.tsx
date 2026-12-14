@@ -3,13 +3,61 @@ import { useTranslations } from "next-intl";
 
 import { APP_SHELL } from "@/lib/theme";
 import { appCardStyle } from "@/components/ui/AppPrimitives";
+import { Button } from "@/components/ui/Button";
+import { InlineAlert } from "@/components/ui/Feedback";
+import { APP_SHELL_THEME as T } from "@/lib/theme";
+import type { SafeLegacyNotificationStatus } from "@/lib/legacy-notification-config";
 import type { AdminStats } from "./types";
 
-export function OverviewTab({ initialStats }: { initialStats: AdminStats }) {
+export function OverviewTab({
+  initialStats,
+  legacyStatus,
+  onOpenNotifications,
+}: {
+  initialStats: AdminStats;
+  legacyStatus?: SafeLegacyNotificationStatus;
+  onOpenNotifications?: () => void;
+}) {
   const tr = useTranslations("Ui.Admin");
+  const hasRetiredSelected =
+    legacyStatus?.email.state === "retired_selected" ||
+    legacyStatus?.sms.state === "retired_selected" ||
+    legacyStatus?.email.state === "replacement_missing" ||
+    legacyStatus?.sms.state === "replacement_missing";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "32px" }}>
+      {legacyStatus?.hasAnyNotice && (
+        <InlineAlert
+          theme={T}
+          tone={hasRetiredSelected ? "warning" : "info"}
+          style={{ marginBottom: 0 }}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "12px",
+            }}
+          >
+            <div>
+              <strong>{tr("LegacyCleanup.overviewTitle")}</strong>
+              <div>
+                {hasRetiredSelected
+                  ? tr("LegacyCleanup.overviewRetiredSelected")
+                  : tr("LegacyCleanup.overviewPendingCleanup")}
+              </div>
+            </div>
+            {onOpenNotifications && (
+              <Button theme={T} variant="secondary" type="button" onClick={onOpenNotifications}>
+                {tr("LegacyCleanup.overviewButton")}
+              </Button>
+            )}
+          </div>
+        </InlineAlert>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
         {[
           {

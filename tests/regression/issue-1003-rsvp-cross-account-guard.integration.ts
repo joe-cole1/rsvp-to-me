@@ -87,9 +87,9 @@ async function seedEvent(hostId: string, overrides: Record<string, unknown> = {}
 afterEach(() => vi.unstubAllEnvs());
 
 beforeEach(async () => {
-  vi.stubEnv("TWILIO_ACCOUNT_SID", "fixture");
-  vi.stubEnv("TWILIO_AUTH_TOKEN", "fixture");
-  vi.stubEnv("TWILIO_PHONE_NUMBER", "+15550001000");
+  vi.stubEnv("SMS_PROVIDER", "apprise");
+  vi.stubEnv("APPRISE_API_URL", "http://apprise:8000");
+  vi.stubEnv("APPRISE_SMS_URL", "msgbird://" + "a".repeat(25) + "/+15550001000");
   await truncateAll();
   vi.clearAllMocks();
   m.session = null;

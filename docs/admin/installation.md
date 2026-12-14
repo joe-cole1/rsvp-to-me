@@ -256,7 +256,7 @@ docker compose -f docker-compose.dev.yml up --build -d
 
 ## Step 5 — First Login and Admin Setup
 
-1. Configure SMTP or the optional email worker using the [Email Setup Guide](email.md), and set `INITIAL_ADMIN_EMAIL` to your email address before starting the app. Production images never print login links or codes in logs.
+1. Configure SMTP, Cloudflare Email REST API, or Apprise using the [Email Setup Guide](email.md), and set `INITIAL_ADMIN_EMAIL` to your email address before starting the app. Production images never print login links or codes in logs.
 2. Open the configured site URL. With no real administrator, it opens `/setup`.
 3. Enter your name and the configured email address, choose the **Site language** for people who have not picked one (it starts at the page's language), then select **Send setup link and code**. No invite code, open registration, or sample data is required. The site language is saved only after verification; change it later in **Admin Panel → Defaults**.
 4. Open the emailed link or enter the paired 6-digit code. Both expire after 15 minutes and using one invalidates both. Your role becomes ADMIN only after verification, and the Admin Panel opens.
@@ -433,7 +433,7 @@ Run `docker compose -f docker-compose.release.yml logs app` to inspect the logs.
 
 ### I didn't receive a magic link email
 
-1. Configure SMTP or the optional email worker using the [Email Setup Guide](./email.md). Production images do not print sign-in links or codes in logs; check provider credentials and delivery logs if a sign-in email is missing.
+1. Configure SMTP, Cloudflare Email REST API, or Apprise using the [Email Setup Guide](./email.md). Production images do not print sign-in links or codes in logs; check provider credentials and delivery logs if a sign-in email is missing.
 2. Check your spam folder.
 3. If configured, go to `/admin` > **System Configuration** > **Send Test Email** to check for configuration errors.
 

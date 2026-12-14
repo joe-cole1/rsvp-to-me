@@ -58,7 +58,7 @@ function ineligibleReason({ repository, expectedHead, pr, commits, files, depend
   }
   const directory = dependencies[0]?.directory;
   if (
-    !["/", "/worker"].includes(directory) ||
+    directory !== "/" ||
     !dependencies.every(
       (dependency) =>
         dependency &&
@@ -70,10 +70,9 @@ function ineligibleReason({ repository, expectedHead, pr, commits, files, depend
         UPDATE_TYPES.has(dependency.updateType)
     )
   ) {
-    return "Every update must be an npm patch/minor in the application or worker.";
+    return "Every update must be an npm patch/minor in the application.";
   }
-  const prefix = directory === "/" ? "" : "worker/";
-  const allowedFiles = new Set([`${prefix}package.json`, `${prefix}package-lock.json`]);
+  const allowedFiles = new Set(["package.json", "package-lock.json"]);
   if (
     !Array.isArray(files) ||
     files.length === 0 ||

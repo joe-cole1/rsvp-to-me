@@ -6,7 +6,6 @@ import { getTranslator } from "@/i18n/server";
 import { createElement } from "react";
 import nodemailer, { type SMTPTransportOptions } from "nodemailer";
 import { createConnection } from "node:net";
-import { isSafeWorkerUrl, requestWorkerEmail, type WorkerEmailResponse } from "./worker-email";
 import {
   startEmailDiagnostic,
   type EmailDiagnostic,
@@ -70,7 +69,6 @@ async function templateCopy(
 }
 
 export { cloudflareApiSendUrl } from "./delivery-config";
-export { isSafeWorkerUrl } from "./worker-email";
 
 function requestCloudflareApiEmail(
   accountId: string | undefined,
@@ -98,7 +96,7 @@ type MailOpts = {
   replyTo?: string;
 };
 
-type WorkerMailOpts = {
+type OutboundMailPayload = {
   from: string;
   to: string | string[];
   bcc?: string | string[];
@@ -113,10 +111,10 @@ async function resolveEmailConfig() {
 }
 
 type SmtpConfig = Awaited<ReturnType<typeof resolveEmailConfig>>["smtp"];
-type CloudflareRequest = (signal: AbortSignal) => Promise<WorkerEmailResponse | Response | null>;
+type CloudflareRequest = (signal: AbortSignal) => Promise<Response | null>;
 type CloudflareSender = {
-  provider: "cloudflare" | "cloudflare_api";
-  send: (mail: WorkerMailOpts, signal: AbortSignal) => ReturnType<CloudflareRequest>;
+  provider: "cloudflare_api";
+  send: (mail: OutboundMailPayload, signal: AbortSignal) => ReturnType<CloudflareRequest>;
 };
 
 function configuredCloudflareSender(
@@ -127,9 +125,7 @@ function configuredCloudflareSender(
   return {
     provider: selected.provider,
     send: (mail, signal) =>
-      selected.provider === "cloudflare"
-        ? requestWorkerEmail(selected.url, selected.secret, mail, signal)
-        : requestCloudflareApiEmail(selected.accountId, selected.apiToken, mail, signal),
+      requestCloudflareApiEmail(selected.accountId, selected.apiToken, mail, signal),
   };
 }
 
@@ -139,11 +135,9 @@ function httpDiagnosticReason(status: number): EmailDiagnosticReason | undefined
 }
 
 /** Whether a Cloudflare response body confirms the provider accepted the message. */
-function cloudflareAccepted(provider: CloudflareSender["provider"], ack: unknown): boolean {
+function cloudflareAccepted(ack: unknown): boolean {
   if (!ack || typeof ack !== "object") return false;
-  return provider === "cloudflare"
-    ? "ok" in ack && ack.ok === true
-    : "success" in ack && ack.success === true;
+  return "success" in ack && ack.success === true;
 }
 
 /** What a provider attempt tells its email diagnostic row. */
@@ -274,9 +268,37 @@ export { EmailDeliveryError } from "./delivery-error";
 async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<AttemptOutcome> {
   const config = await resolveEmailConfig();
   const resolvedTo = opts.to === "FROM" ? config.from : opts.to;
-  const mail: WorkerMailOpts = { from: config.from, ...opts, to: resolvedTo };
+  const mail: OutboundMailPayload = { from: config.from, ...opts, to: resolvedTo };
   const context = createTransportContext();
   let outcome: AttemptOutcome = { status: "failed", reason: "unavailable" };
+
+  const throwUnavailable = () => {
+    if (
+      (category === "admin_test" || category === "host_test") &&
+      outcome.reason === "unavailable"
+    ) {
+      logger.warn("email.test_unavailable");
+    }
+    throw new EmailDeliveryError(outcome);
+  };
+
+  if (
+    config.provider === "retired" ||
+    config.provider === "invalid" ||
+    config.provider === "none"
+  ) {
+    if (config.provider === "retired") {
+      logger.warn("email.retired_transport_blocked");
+    }
+    throwUnavailable();
+  }
+  if (config.provider === "console") {
+    if (process.env.NODE_ENV !== "production") {
+      console.log("[email:dev]", { to: resolvedTo, subject: opts.subject, html: opts.html });
+      return { status: "skipped", reason: "unavailable" };
+    }
+    throwUnavailable();
+  }
 
   if (config.provider === "apprise") {
     const recipients = opts.bcc ?? resolvedTo;
@@ -303,6 +325,9 @@ async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<
     outcome = { status: "failed", reason: "rejected" };
   }
   const cloudflare = configuredCloudflareSender(config);
+  if (config.provider === "cloudflare_api" && !cloudflare) {
+    throw new EmailDeliveryError(outcome);
+  }
   if (cloudflare) {
     ({ outcome } = await runDiagnosed(
       context,
@@ -316,9 +341,7 @@ async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<
           attempt.fail(httpDiagnosticReason(response.status));
           return httpFailure(response.status);
         }
-        return cloudflareAccepted(cloudflare.provider, await response.json())
-          ? { status: "accepted" }
-          : unconfirmed();
+        return cloudflareAccepted(await response.json()) ? { status: "accepted" } : unconfirmed();
       },
       unconfirmed
     ));
@@ -628,14 +651,23 @@ export async function createEmailNotificationAdapter(
   const config = await resolveEmailConfig();
   const cloudflare = configuredCloudflareSender(config);
   const smtpReady = !!config.smtp.host;
+  const appriseReady =
+    config.provider === "apprise" && !!(await gatewayConfig("email", await getSystemConfigMap()));
+  const canAttemptProvider =
+    config.provider === "apprise"
+      ? appriseReady
+      : config.provider === "cloudflare_api"
+        ? cloudflare !== null
+        : config.provider === "smtp"
+          ? smtpReady
+          : false;
+  if (config.provider === "retired") {
+    logger.warn("email.retired_transport_blocked");
+  }
   const adapter: NotificationAdapter = {
     channel: "email",
     kinds: getChannelDescriptor("email").adapterKinds,
-    available:
-      (options.hostAlerts || (await isChannelEnabled("email"))) &&
-      (config.provider === "apprise"
-        ? !!(await gatewayConfig("email", await getSystemConfigMap()))
-        : cloudflare !== null || smtpReady),
+    available: (options.hostAlerts || (await isChannelEnabled("email"))) && canAttemptProvider,
     async deliver(message, targets, context) {
       if (message.kind !== "event_update" && targets.length > 1) {
         return Promise.all(
@@ -653,6 +685,12 @@ export async function createEmailNotificationAdapter(
           : [];
       });
       if (!valid.length) return outcomes;
+      if (!canAttemptProvider) {
+        for (const target of valid) {
+          outcomes[target.index] = { status: "failed", reason: "unavailable" };
+        }
+        return outcomes;
+      }
       const category = message.kind === "connection_verification" ? "verification" : "event";
       const mail = await renderNotificationMail(message, valid[0]);
       let pending = valid;
@@ -710,7 +748,7 @@ export async function createEmailNotificationAdapter(
                   : { status: "skipped", reason: "unavailable" }
               );
             }
-            const confirmed = cloudflareAccepted(cloudflare.provider, await response.json());
+            const confirmed = cloudflareAccepted(await response.json());
             return valid.map((_, index) =>
               !authorized[index]
                 ? { status: "skipped", reason: "unavailable" }
@@ -926,8 +964,6 @@ export async function testEmailConfig(
       pass?: string;
     };
     cloudflare: {
-      url?: string;
-      secret?: string;
       accountId?: string;
       apiToken?: string;
     };
@@ -935,8 +971,8 @@ export async function testEmailConfig(
   locale: Locale = DEFAULT_LOCALE
 ): Promise<{ success: boolean; error?: string }> {
   if (
-    process.env.NODE_ENV === "production" &&
-    !["smtp", "cloudflare", "cloudflare_api", "apprise"].includes(config.provider)
+    !["smtp", "cloudflare_api", "apprise"].includes(config.provider) &&
+    (process.env.NODE_ENV === "production" || config.provider !== "console")
   ) {
     logger.warn("email.test_unavailable");
     return {
@@ -989,9 +1025,7 @@ export async function testEmailConfig(
           attempt.fail(httpDiagnosticReason(response.status));
           return httpFailure(response.status);
         }
-        return cloudflareAccepted(provider, await response.json())
-          ? { status: "accepted" }
-          : unconfirmed();
+        return cloudflareAccepted(await response.json()) ? { status: "accepted" } : unconfirmed();
       },
       unconfirmed
     );
@@ -1026,27 +1060,6 @@ export async function testEmailConfig(
           "Cloudflare REST API request failed. Verify your Account ID, API Token, and sender configuration.",
         connection:
           "Failed to connect to Cloudflare REST API. Check your network connection and API endpoint.",
-      }
-    );
-  }
-
-  if (config.provider === "cloudflare") {
-    const { url, secret } = config.cloudflare;
-    if (!url || !isSafeWorkerUrl(url)) {
-      return {
-        success: false,
-        error: "Invalid or unsafe Cloudflare Worker URL. Only public HTTPS URLs are allowed.",
-      };
-    }
-    return testHttp(
-      "cloudflare",
-      (signal) => requestWorkerEmail(url, secret ?? "", payload, signal),
-      {
-        rejected: "Cloudflare Worker request failed. Verify your Worker URL and Secret.",
-        connection:
-          "Failed to connect to Cloudflare Worker. Check your network connection and Worker URL.",
-        // The hostname is resolved when the request is made.
-        unavailable: "The Cloudflare Worker hostname must resolve only to public addresses.",
       }
     );
   }
@@ -1094,6 +1107,34 @@ export async function testEmailConfig(
     console.log("[email:dev-test]", { to: testTo, subject });
   }
   return { success: true };
+}
+
+/**
+ * Verify delivery using the saved effective surviving email provider only, with
+ * SMTP fallback disabled so ambiguous or failed replacements cannot qualify.
+ */
+export async function sendSavedEffectiveEmailTestNoFallback(
+  testTo: string,
+  map: Record<string, string>,
+  locale: Locale = DEFAULT_LOCALE
+): Promise<{ success: boolean; error?: string }> {
+  const cfg = emailConfig(map);
+  if (cfg.provider !== "smtp" && cfg.provider !== "cloudflare_api" && cfg.provider !== "apprise") {
+    return {
+      success: false,
+      error: (await getTranslator(locale))("Ui.Admin.emailProviderRequired"),
+    };
+  }
+  return testEmailConfig(
+    testTo,
+    {
+      provider: cfg.provider,
+      from: cfg.from,
+      smtp: cfg.smtp,
+      cloudflare: cfg.cloudflare,
+    },
+    locale
+  );
 }
 
 async function renderNotificationMail(message: NotificationMessage, target: DeliveryTarget) {

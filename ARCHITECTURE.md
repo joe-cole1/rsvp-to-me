@@ -21,10 +21,6 @@ Browser
            -> Email/SMS adapters (`lib/email.ts`, `lib/sms.ts`)
            -> Optional Apprise sidecar (`lib/apprise/`) on isolated `notify` network
         -> Local uploads/backups (`data/` at runtime)
-
-Optional Cloudflare Email Worker (`worker/`)
-  <- outbound email requests from the app
-  -> Cloudflare Email Routing / inbound forwarding
 ```
 
 The development topology is different from the default deployment topology:
@@ -46,9 +42,8 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 | `emails/`         | React Email components, templates, registry, rendering, and template types.                                                          |
 | `prisma/`         | PostgreSQL schema, migrations, and idempotent development/test seed data.                                                            |
 | `tests/`          | Unit, API, action, component, integration, E2E, helper, and regression coverage.                                                     |
-| `docs/admin/`     | Installation, configuration, operations, email/SMS, upgrading, and local-development documentation.                                  |
+| `docs/admin/`     | Installation, configuration, operations, email/notifications, upgrading, and local-development documentation.                        |
 | `docs/host/`      | Host-facing and guest-experience help content rendered by the application.                                                           |
-| `worker/`         | Optional independently deployed Cloudflare Email Worker.                                                                             |
 | `public/`         | Static icons, event effects (incl. the pinned `effects/library/` icon art), preview artifacts, and web-manifest assets.              |
 | `scripts/`        | Development sync/reset, preflight, shipping, migration, and E2E utilities.                                                           |
 | `.github/`        | Community issue/PR templates, CI, releases, and dependency automation.                                                               |
@@ -346,7 +341,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   contacts under the shared invitation locks; account ids and historical delivery
   addresses never authorize an invitation. Existing invitation contacts are preserved.
 - `lib/rsvp-service.ts` owns guest RSVP rules and transactional saves for public
-  creation, private-token edits, and signed Twilio replies. `lib/capacityLock.ts`
+  creation and private-token edits. `lib/capacityLock.ts`
   holds a PostgreSQL transaction advisory lock per event; rule/state reads,
   capacity checks, answers and companion writes use its transaction client.
   Lock contention or transaction abort cannot bypass this boundary. The same lock
@@ -358,9 +353,6 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   activity and notifications start after commit. Organizer overrides stay in the
   authenticated actions.
 - `lib/phone.ts` owns phone punctuation normalization without country inference.
-  The signed Twilio webhook accepts bounded legacy North American forms, checks
-  current same-event RSVP contacts, deduplicates resend history, and passes
-  invitation/contact proof to the service for revalidation under the lock.
 - `lib/invitation-draft.ts` owns the strict invitation syntax, contact
   normalization, and name validation shared by clients and server actions.
   The host composer works on editable rows: `lib/invitation-draft-rows.ts` owns
@@ -481,11 +473,17 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   The admin Notifications tab reads only typed diagnostic metadata through
   admin actions. A separate admin action checks saved SMTP settings over TLS without
   sending a message.
-- `lib/worker-email.ts` is the network boundary for configured Worker email
-  sends and admin test sends. It uses a checked public DNS address for HTTPS
-  while verifying TLS against the configured hostname. Neither the Worker
-  transport nor the separate fixed-origin Cloudflare REST transport follows
-  redirects.
+- `lib/delivery-policy.cjs` (with `lib/delivery-policy.d.cts`) is the shared
+  side-effect-free CJS boundary governing effective email/SMS provider selection,
+  explicit replacement precedence, retired transport blocking, secret validation,
+  and admin continuity rules across both Next.js runtime code and standalone CLI
+  scripts (`scripts/check-v3-readiness.cjs`).
+- `lib/public-address.ts` enforces public unicast IP checks for outbound HTTPS
+  endpoints (`lib/oidc-network.ts`). Neither Cloudflare Email REST API sends nor
+  OIDC fetches follow redirects to private addresses.
+- `lib/legacy-notification-config.ts` and `app/actions/legacy-cleanup.ts` manage
+  status inspection, non-fallback test-to-unlock verification, and lock-guarded
+  cleanup of retired Cloudflare Email Worker and direct Twilio database keys.
 - `lib/apprise/` owns transport to the optional, digest-pinned Apprise API v2.2.0
   sidecar (`profiles: ["apprise"]`, isolated on the `notify` Docker network with
   no path to PostgreSQL and SSRF-hardening env defaults including pinned
@@ -505,11 +503,13 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   enrollment/binding revocation, `getChat` (`chat.type === "private"`) enforcement,
   and admin test delivery (surfaced in `app/(app)/admin/tabs/NotificationsTab.tsx`).
 - `lib/apprise/gateways.ts` validates server-bound Signal, SMS, WhatsApp, and email gateway configuration and builds single-recipient requests. `lib/apprise/whatsapp.ts` and `lib/apprise/builders.ts` construct validated single-recipient Meta utility-template URLs (`whatsapp://{template}:{token}@{from_phone_id}/{to}?lang=...&:1=...`) with recipient-locale/fallback language resolution and sanitized parameters. `app/actions/gateways.ts` and `GatewaySettings.tsx` expose admin-only configuration, WhatsApp template settings, and tests on the unified Notifications tab. `lib/notifications/push.ts` owns all-role reviewed personal provider enrollment (keeping `barks`/`ntfys` admin-only), verification, Profile/RSVP/organizer selection, revocation, post-queue authorization, tier payload projection, and fail-closed `assertSharedPayloadSafe()` enforcement across notification categories. `PersonalPush.tsx` receives only display metadata, tier classification, and opaque IDs. `scripts/check-migration-parity.sh` verifies the migration chain against Prisma in preflight and CI.
-- `lib/sms.ts` owns direct Twilio and Apprise SMS delivery. The webhook boundary is
-  `app/api/webhooks/twilio/route.ts`.
-- `worker/worker.ts` is a separately deployed optional Cloudflare worker; keep
-  its documented admin template/call sites synchronized when its contract
-  changes.
+- `lib/sms.ts` owns Apprise SMS delivery (`SMS_PROVIDER=apprise`); direct Twilio
+  REST delivery and inbound SMS reply webhooks are retired.
+- `scripts/check-v3-readiness.cjs` runs before `migrate-db.js` / `prisma migrate deploy`
+  in a read-only PostgreSQL transaction to verify migration floor boundaries,
+  Phase 5 identity integrity, encrypted secret readability, and surviving
+  administrator sign-in continuity (`RSVP_V3_ACCEPT_NO_ADMIN_ROUTE=1` overrides
+  only the missing-admin-route gate).
 
 ### Files and background work
 
@@ -579,7 +579,6 @@ the full preflight.
 | `docker-compose.override.yml`  | WSL development override: disables the app service, binds service ports to loopback, and uses disposable named volumes.                                                                              |
 | `docker-compose.release.yml`   | Self-hosting from the published GHCR image.                                                                                                                                                          |
 | `docker-compose.dev.yml`       | Build the current `main` branch directly from GitHub.                                                                                                                                                |
-| `worker/wrangler.toml`         | Cloudflare Worker deployment configuration.                                                                                                                                                          |
 
 `.github/workflows/release.yml` publishes GHCR images for owner-published
 releases. It first requires the reusable CI and native AMD64/ARM64 container-QC
@@ -663,7 +662,7 @@ requests are stubbed in the browser; server-side Siteverify is never invoked.
 | Change                   | Start here                                 | Usually also inspect                                                     |
 | ------------------------ | ------------------------------------------ | ------------------------------------------------------------------------ |
 | Public event rendering   | `app/e/[slug]/page.tsx`                    | `components/event/`, `lib/eventAccess.ts`, theme helpers                 |
-| RSVP behavior            | `lib/rsvp-service.ts`                      | RSVP actions, Twilio webhook, `components/rsvp/`, schemas/access         |
+| RSVP behavior            | `lib/rsvp-service.ts`                      | RSVP actions, `components/rsvp/`, schemas/access                         |
 | Guest check-in           | `app/actions/event/checkins.ts`            | guest-list route/component, `CheckIn`, activity/privacy helpers          |
 | Host event settings      | `app/actions/event/settings.ts`            | `components/event/settings-page/`, `prisma/schema.prisma`                |
 | Background effects       | `lib/effects.ts`, `lib/effect-catalog.ts`  | `ParticleLayer`, `EffectsPanel`, effect search route, design docs        |
@@ -672,7 +671,7 @@ requests are stubbed in the browser; server-side Siteverify is never invoked.
 | Authorization            | `lib/auth-guards.ts`, `lib/eventAccess.ts` | relevant action/route and regression tests                               |
 | Bot protection           | `lib/captcha.ts`, `lib/captcha-types.ts`   | `components/ui/CaptchaProvider.tsx`, protected action/route calls        |
 | Email templates/delivery | `emails/`, `lib/email.ts`                  | `lib/email-theme.ts`, `lib/email-settings.ts`, admin/host docs           |
-| SMS/Twilio               | `lib/sms.ts`                               | Twilio webhook, admin actions, SMS docs                                  |
+| SMS / notifications      | `lib/sms.ts`, `lib/apprise/`               | `lib/delivery-policy.cjs`, admin actions, `docs/admin/notifications.md`  |
 | Admin panel              | `app/(app)/admin/`                         | `app/actions/admin.ts`, config/backup/email services                     |
 | Data model               | `prisma/schema.prisma`                     | migrations, seed, generated imports, full preflight                      |
 | Uploads/backups          | upload/backup route handlers               | `lib/backup.ts`, path-validation tests, operations docs                  |

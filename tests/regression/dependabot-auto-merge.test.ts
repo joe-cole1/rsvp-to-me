@@ -116,8 +116,8 @@ function harness(data = fixture(), metadata = JSON.stringify(data.dependencies))
 }
 
 describe("Dependabot auto-merge eligibility", () => {
-  it.each(["/", "/worker"])("accepts a patch/minor batch in %s", async (directory) => {
-    const data = fixture(directory);
+  it("accepts a patch/minor batch in /", async () => {
+    const data = fixture("/");
     data.dependencies.push({
       ...data.dependencies[0],
       dependencyName: "another-package",
@@ -255,9 +255,11 @@ describe("Dependabot auto-merge eligibility", () => {
       },
     ],
     [
-      "mixed npm projects",
+      "retired /worker npm project",
       (data) => {
-        data.dependencies.push({ ...data.dependencies[0], directory: "/worker" });
+        data.dependencies[0].directory = "/worker";
+        data.files[0].filename = "worker/package.json";
+        data.files[1].filename = "worker/package-lock.json";
       },
     ],
     [

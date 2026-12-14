@@ -152,10 +152,10 @@ async function waitForMessage(kind, predicate, { since = 0, timeoutMs = 30000 } 
     const found = all[kind].filter((message) => message.id > since).find(predicate);
     if (found) return found;
     if (Date.now() > deadline) {
-      const transport = kind === "sms" ? "twilio" : "smtp";
+      const transport = kind === "sms" ? "twilio" : kind === "appriseSms" ? "apprise" : "smtp";
       const rejected = all.rejected.filter((entry) => entry.transport === transport);
       throw new Error(
-        `No ${kind === "sms" ? "SMS" : "email"} reached the capture within ${timeoutMs} ms` +
+        `No ${kind === "emails" ? "email" : "SMS"} reached the capture within ${timeoutMs} ms` +
           (rejected.length
             ? ` (${rejected.length} rejected ${transport} logins)`
             : " (nothing was sent)")

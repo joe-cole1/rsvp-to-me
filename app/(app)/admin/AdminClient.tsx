@@ -27,7 +27,6 @@ import {
   getAdminUsers,
   getAdminEvents,
   testEmailConfigAction,
-  testSmsConfigAction,
   createBackupAction,
   listBackupsAction,
   deleteBackupAction,
@@ -37,6 +36,9 @@ import {
   deleteThemePreset,
   saveThemePresetDefault,
 } from "@/app/actions/admin";
+import { getLegacyNotificationStatusAction } from "@/app/actions/legacy-cleanup";
+import type { SafeLegacyNotificationStatus } from "@/lib/legacy-notification-config";
+import { LegacyTransportMigration } from "./tabs/LegacyTransportMigration";
 import { AdminMobileDrawer } from "./tabs/AdminMobileDrawer";
 import { AdminSidebar } from "./tabs/AdminSidebar";
 import { BackupsTab } from "./tabs/BackupsTab";
@@ -77,6 +79,7 @@ interface AdminClientProps {
   initialBackupConfig: BackupConfig;
   initialBackups: BackupFile[];
   initialThemePresets: AdminThemePreset[];
+  initialLegacyStatus?: SafeLegacyNotificationStatus;
   initialDocs: PanelDoc[];
   sessionUser: {
     id: string;
@@ -96,6 +99,45 @@ export default function AdminClient({
   initialBackupConfig,
   initialBackups,
   initialThemePresets,
+  initialLegacyStatus = {
+    email: {
+      channel: "email",
+      hasLegacyDb: false,
+      legacyDbKeys: [],
+      hasLegacyEnv: false,
+      legacyEnvVars: [],
+      retiredSelectorActive: false,
+      legacyImplicit: false,
+      effectiveProvider: "console",
+      providerSource: "default",
+      replacementReady: false,
+      state: "clean",
+      uiState: "clean",
+      keysToRemove: [],
+      survivingSummary: [],
+      unlock: null,
+    },
+    sms: {
+      channel: "sms",
+      hasLegacyDb: false,
+      legacyDbKeys: [],
+      hasLegacyEnv: false,
+      legacyEnvVars: [],
+      retiredSelectorActive: false,
+      legacyImplicit: false,
+      effectiveProvider: "none",
+      providerSource: "none",
+      replacementReady: false,
+      state: "clean",
+      uiState: "clean",
+      keysToRemove: [],
+      survivingSummary: [],
+      unlock: null,
+    },
+    hasAnyLegacyDb: false,
+    hasAnyLegacyEnv: false,
+    hasAnyNotice: false,
+  },
   initialDocs,
   sessionUser,
 }: AdminClientProps) {
@@ -109,12 +151,20 @@ export default function AdminClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<TabId>("overview");
-  const [copied, setCopied] = useState(false);
 
   const [users, setUsers] = useState(initialUsers.items);
   const [events, setEvents] = useState(initialEvents.items);
   const [inviteCodes, setInviteCodes] = useState(initialInviteCodes);
   const [config, setConfig] = useState(initialConfig);
+  const [legacyStatus, setLegacyStatus] = useState(initialLegacyStatus);
+
+  const refreshLegacyStatus = async () => {
+    try {
+      setLegacyStatus(await getLegacyNotificationStatusAction());
+    } catch {
+      // Preserve last known status if background refresh fails.
+    }
+  };
 
   // Backup state
   const [backups, setBackups] = useState<BackupFile[]>(initialBackups);
@@ -242,52 +292,18 @@ export default function AdminClient({
     router.replace(`/admin?tab=${id}`, { scroll: false });
   }
 
-  const [emailProvider, setEmailProvider] = useState(config.email_provider || "console");
+  const [emailProvider, setEmailProvider] = useState(config.email_provider || "");
   const [emailFrom, setEmailFrom] = useState(config.email_from || "");
   const [smtpHost, setSmtpHost] = useState(config.smtp_host || "");
   const [smtpPort, setSmtpPort] = useState(config.smtp_port || "587");
   const [smtpSecure, setSmtpSecure] = useState(config.smtp_secure === "true");
   const [smtpUser, setSmtpUser] = useState(config.smtp_user || "");
   const [smtpPass, setSmtpPass] = useState(config.smtp_pass || "");
-  const [cfWorkerUrl, setCfWorkerUrl] = useState(config.cloudflare_worker_email_url || "");
-  const [cfWorkerSecret, setCfWorkerSecret] = useState(config.cloudflare_worker_api_secret || "");
-  const [cfInboundForwardTo, setCfInboundForwardTo] = useState(
-    config.cloudflare_inbound_forward_to || sessionUser?.email || ""
-  );
   const [cfAccountId, setCfAccountId] = useState(config.cloudflare_account_id || "");
   const [cfApiToken, setCfApiToken] = useState(config.cloudflare_api_token || "");
-  const [secretCopied, setSecretCopied] = useState(false);
-  const [suggestedSubdomain, setSuggestedSubdomain] = useState("your-subdomain");
 
-  const [showCode, setShowCode] = useState(false);
   const [isTestingEmail, setIsTestingEmail] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-
-  // Twilio SMS config state
-  const [twilioAccountSid, setTwilioAccountSid] = useState(config.twilio_account_sid || "");
-  const [twilioAuthToken, setTwilioAuthToken] = useState(config.twilio_auth_token || "");
-  const [twilioPhoneNumber, setTwilioPhoneNumber] = useState(config.twilio_phone_number || "");
-  const [isTestingSms, setIsTestingSms] = useState(false);
-  const [smsTestTo, setSmsTestTo] = useState("");
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const hostname = window.location.hostname;
-      if (hostname && hostname !== "localhost" && hostname !== "127.0.0.1") {
-        const parts = hostname.split(".");
-        if (parts.length >= 2) {
-          // e.g. rsvp.mybrand.com -> mybrand; mybrand.com -> mybrand
-          const sub = parts[parts.length - 2];
-          setTimeout(() => {
-            setSuggestedSubdomain(sub);
-            if (!config.cloudflare_worker_email_url) {
-              setCfWorkerUrl(`https://rsvp-email-worker.${sub}.workers.dev`);
-            }
-          }, 0);
-        }
-      }
-    }
-  }, [config.cloudflare_worker_email_url]);
 
   const handleCreateBackup = async () => {
     setIsBackupRunning(true);
@@ -351,20 +367,10 @@ export default function AdminClient({
     }
   };
 
-  const getFormattedWorkerUrl = (url: string) => {
-    const trimmed = url.trim();
-    if (!trimmed) return "";
-    if (/^https?:\/\//i.test(trimmed)) {
-      return trimmed;
-    }
-    return `https://${trimmed}`;
-  };
-
   const handleTestEmailConfig = async () => {
     setFeedback(null);
     setIsTestingEmail(true);
     try {
-      const formattedUrl = getFormattedWorkerUrl(cfWorkerUrl);
       const res = await testEmailConfigAction({
         provider: emailProvider,
         from: emailFrom,
@@ -373,8 +379,6 @@ export default function AdminClient({
         smtpSecure,
         smtpUser,
         smtpPass,
-        cfWorkerUrl: formattedUrl,
-        cfWorkerSecret,
         cfAccountId,
         cfApiToken,
       });
@@ -407,7 +411,10 @@ export default function AdminClient({
     setFeedback(null);
     startTransition(async () => {
       try {
-        const formattedUrl = getFormattedWorkerUrl(cfWorkerUrl);
+        if (!emailProvider) {
+          setFeedback({ type: "error", message: tr("emailProviderRequired") });
+          return;
+        }
         const values = {
           email_provider: emailProvider,
           email_from: emailFrom.trim(),
@@ -416,9 +423,6 @@ export default function AdminClient({
           smtp_secure: smtpSecure ? "true" : "false",
           smtp_user: smtpUser.trim(),
           smtp_pass: smtpPass.trim(),
-          cloudflare_worker_email_url: formattedUrl,
-          cloudflare_worker_api_secret: cfWorkerSecret.trim(),
-          cloudflare_inbound_forward_to: cfInboundForwardTo.trim(),
           cloudflare_account_id: cfAccountId.trim(),
           cloudflare_api_token: cfApiToken.trim(),
         };
@@ -430,78 +434,16 @@ export default function AdminClient({
           return;
         if (values.smtp_pass) values.smtp_pass = "••••••••";
         setSmtpPass(values.smtp_pass);
-        if (values.cloudflare_worker_api_secret) values.cloudflare_worker_api_secret = "••••••••";
-        setCfWorkerSecret(values.cloudflare_worker_api_secret);
         if (values.cloudflare_api_token) values.cloudflare_api_token = "••••••••";
         setCfApiToken(values.cloudflare_api_token);
         setConfig((prev) => ({ ...prev, ...values }));
+        await refreshLegacyStatus();
         setFeedback({
           type: "success",
           message: tr("emailDeliveryConfigurationSavedSuccessfully"),
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : tr("failedToSaveConfiguration");
-        setFeedback({ type: "error", message });
-      }
-    });
-  };
-
-  const handleTestSmsConfig = async () => {
-    if (!smsTestTo.trim()) {
-      setFeedback({ type: "error", message: tr("pleaseEnterATestPhoneNumber") });
-      return;
-    }
-    setFeedback(null);
-    setIsTestingSms(true);
-    try {
-      const res = await testSmsConfigAction({
-        sid: twilioAccountSid,
-        token: twilioAuthToken,
-        phone: twilioPhoneNumber,
-        testTo: smsTestTo,
-      });
-
-      if (res.success) {
-        setFeedback({
-          type: "success",
-          message: tr("testSmsSentSuccessfullyCheckTheDestinationDeviceOr"),
-        });
-      } else {
-        setFeedback({
-          type: "error",
-          message: tr("testSmsFailedValue0Message", { value0: res.error || tr("unknownError") }),
-        });
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : tr("failedToTestTwilioConnection");
-      setFeedback({ type: "error", message });
-    } finally {
-      setIsTestingSms(false);
-    }
-  };
-
-  const handleSaveSmsConfig = (e: React.FormEvent) => {
-    e.preventDefault();
-    setFeedback(null);
-    startTransition(async () => {
-      try {
-        const values = {
-          twilio_account_sid: twilioAccountSid.trim(),
-          twilio_auth_token: twilioAuthToken.trim(),
-          twilio_phone_number: twilioPhoneNumber.trim(),
-        };
-        if (
-          !(await saveDelivery({ type: "twilio", values }, (message) =>
-            setFeedback({ type: "error", message })
-          ))
-        )
-          return;
-        if (values.twilio_auth_token) values.twilio_auth_token = "••••••••";
-        setTwilioAuthToken(values.twilio_auth_token);
-        setConfig((prev) => ({ ...prev, ...values }));
-        setFeedback({ type: "success", message: tr("smsConfigurationSavedSuccessfully") });
-      } catch (err) {
-        const message = err instanceof Error ? err.message : tr("failedToSaveSmsConfiguration");
         setFeedback({ type: "error", message });
       }
     });
@@ -1054,7 +996,13 @@ export default function AdminClient({
           {/* Tab Content Panels */}
           <div className="flex-1 min-w-0">
             {/* PANEL: OVERVIEW */}
-            {activeTab === "overview" && <OverviewTab initialStats={initialStats} />}
+            {activeTab === "overview" && (
+              <OverviewTab
+                initialStats={initialStats}
+                legacyStatus={legacyStatus}
+                onOpenNotifications={() => handleTabChange("notifications")}
+              />
+            )}
             {activeTab === "signin" && <SignInSettingsTab />}
 
             {/* PANEL: USERS */}
@@ -1140,80 +1088,60 @@ export default function AdminClient({
             )}
 
             {activeTab === "notifications" && (
-              <GatewaySettings
-                config={config}
-                changed={(patch) => setConfig((old) => ({ ...old, ...patch }))}
-              />
-            )}
-            {/* PANEL: EMAIL */}
-            {activeTab === "notifications" && (
-              <EmailTab
-                config={config}
-                handleToggleEmailEnabled={handleToggleEmailEnabled}
-                handleSaveEmailConfig={handleSaveEmailConfig}
-                emailProvider={emailProvider}
-                setEmailProvider={setEmailProvider}
-                emailFrom={emailFrom}
-                setEmailFrom={setEmailFrom}
-                smtpHost={smtpHost}
-                setSmtpHost={setSmtpHost}
-                smtpPort={smtpPort}
-                setSmtpPort={setSmtpPort}
-                smtpSecure={smtpSecure}
-                setSmtpSecure={setSmtpSecure}
-                smtpUser={smtpUser}
-                setSmtpUser={setSmtpUser}
-                smtpPass={smtpPass}
-                setSmtpPass={setSmtpPass}
-                cfAccountId={cfAccountId}
-                setCfAccountId={setCfAccountId}
-                cfApiToken={cfApiToken}
-                setCfApiToken={setCfApiToken}
-                cfWorkerUrl={cfWorkerUrl}
-                setCfWorkerUrl={setCfWorkerUrl}
-                suggestedSubdomain={suggestedSubdomain}
-                cfWorkerSecret={cfWorkerSecret}
-                setCfWorkerSecret={setCfWorkerSecret}
-                secretCopied={secretCopied}
-                setSecretCopied={setSecretCopied}
-                cfInboundForwardTo={cfInboundForwardTo}
-                setCfInboundForwardTo={setCfInboundForwardTo}
-                copied={copied}
-                setCopied={setCopied}
-                showCode={showCode}
-                setShowCode={setShowCode}
-                isPending={isPending}
-                isTestingEmail={isTestingEmail}
-                handleTestEmailConfig={handleTestEmailConfig}
-              />
-            )}
+              <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+                {legacyStatus.hasAnyNotice && (
+                  <LegacyTransportMigration
+                    legacyStatus={legacyStatus}
+                    onStatusChange={setLegacyStatus}
+                    defaultEmailRecipient={sessionUser?.email ?? ""}
+                  />
+                )}
 
-            {/* PANEL: SMS */}
-            {activeTab === "notifications" && (
-              <SmsTab
-                config={config}
-                handleToggleSmsEnabled={handleToggleSmsEnabled}
-                handleSaveSmsConfig={handleSaveSmsConfig}
-                twilioAccountSid={twilioAccountSid}
-                setTwilioAccountSid={setTwilioAccountSid}
-                twilioAuthToken={twilioAuthToken}
-                setTwilioAuthToken={setTwilioAuthToken}
-                twilioPhoneNumber={twilioPhoneNumber}
-                setTwilioPhoneNumber={setTwilioPhoneNumber}
-                smsTestTo={smsTestTo}
-                setSmsTestTo={setSmsTestTo}
-                isPending={isPending}
-                isTestingSms={isTestingSms}
-                handleTestSmsConfig={handleTestSmsConfig}
-              />
-            )}
+                <GatewaySettings
+                  config={config}
+                  changed={(patch) => {
+                    setConfig((old) => ({ ...old, ...patch }));
+                    void refreshLegacyStatus();
+                  }}
+                />
 
-            {/* PANEL: NOTIFICATIONS & APPRISE */}
-            {activeTab === "notifications" && (
-              <NotificationsTab
-                config={config}
-                onConfigChange={(patch) => setConfig((prev) => ({ ...prev, ...patch }))}
-              />
+                <EmailTab
+                  config={config}
+                  handleToggleEmailEnabled={handleToggleEmailEnabled}
+                  handleSaveEmailConfig={handleSaveEmailConfig}
+                  emailProvider={emailProvider}
+                  setEmailProvider={setEmailProvider}
+                  emailFrom={emailFrom}
+                  setEmailFrom={setEmailFrom}
+                  smtpHost={smtpHost}
+                  setSmtpHost={setSmtpHost}
+                  smtpPort={smtpPort}
+                  setSmtpPort={setSmtpPort}
+                  smtpSecure={smtpSecure}
+                  setSmtpSecure={setSmtpSecure}
+                  smtpUser={smtpUser}
+                  setSmtpUser={setSmtpUser}
+                  smtpPass={smtpPass}
+                  setSmtpPass={setSmtpPass}
+                  cfAccountId={cfAccountId}
+                  setCfAccountId={setCfAccountId}
+                  cfApiToken={cfApiToken}
+                  setCfApiToken={setCfApiToken}
+                  isPending={isPending}
+                  isTestingEmail={isTestingEmail}
+                  handleTestEmailConfig={handleTestEmailConfig}
+                />
+
+                <SmsTab config={config} handleToggleSmsEnabled={handleToggleSmsEnabled} />
+
+                <NotificationsTab
+                  config={config}
+                  onConfigChange={(patch) => {
+                    setConfig((prev) => ({ ...prev, ...patch }));
+                    void refreshLegacyStatus();
+                  }}
+                />
+              </div>
             )}
 
             {/* PANEL: BACKUPS */}

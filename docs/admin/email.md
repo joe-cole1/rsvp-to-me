@@ -23,8 +23,9 @@ RSVP to Me sends email notifications for passwordless logins (magic links), gues
    - [Fastmail Setup](#fastmail-setup)
    - [Mailgun Setup](#mailgun-setup)
    - [Amazon SES Setup](#amazon-ses-setup)
-5. [Option B: Cloudflare Workers (Full Setup)](#option-b-cloudflare-workers-full-setup)
-6. [Option C: Cloudflare REST API (Outbound Only)](#option-c-cloudflare-rest-api-outbound-only)
+   - [Cloudflare Email Sending (SMTP)](#cloudflare-email-sending-smtp)
+5. [Option B: Cloudflare REST API (Outbound Only)](#option-b-cloudflare-rest-api-outbound-only)
+6. [Option C: Apprise Email Gateway](#option-c-apprise-email-gateway)
 7. [Testing Your Email Configuration](#testing-your-email-configuration)
 8. [Themed Email Templates](#themed-email-templates)
 9. [Editing Template Copy & Content Blocks](#editing-template-copy--content-blocks)
@@ -51,30 +52,15 @@ Email dispatches are triggered by the following application events:
 
 ### Sign-in, invitation, and manual email delivery (#849)
 
-These email helpers require a positive provider acknowledgement. Cloudflare
-rejection, missing configuration, SMTP rejection, and uncertain submissions now
-reach the calling action's failure handling instead of appearing sent. Configured
-SMTP fallback is allowed after a definitive Cloudflare rejection, but never after
-a timeout, server error, network exception, or missing acknowledgement. Every
+These email helpers require a positive provider acknowledgement. Cloudflare REST API
+rejection, Apprise rejection, missing configuration, SMTP rejection, and uncertain
+submissions reach the calling action's failure handling instead of appearing sent.
+Configured SMTP fallback is allowed after a definitive primary rejection, but never
+after a timeout, server error, network exception, or missing acknowledgement. Every
 provider request has a thirty-second deadline. Partial SMTP acceptance is uncertain;
 retrying may duplicate accepted copies. No automatic retry is added.
 
-Console-only handling remains available for local development and tests. Production
-without a transport reports failure and never logs private message contents.
-Swallowed best-effort failures now emit warnings with context and error type,
-without raw error messages or provider payloads. Account-deletion jobs report counts and outcomes without identifying the account.
-
-The scheduler queries due schedules before loading event recipients. Its PostgreSQL
-`CronLock` leases use unique ownership tokens (`owner`) and ownership-checked release
-(`WHERE "jobName" = ... AND "owner" = ...`). Expired owners
-cannot release a replacement lock. On SIGTERM/SIGINT, instrumentation stops cron
-and lets Next.js drain in-flight requests and control process termination.
-
-The inbound Cloudflare Worker still forwards replies, but suppresses acknowledgements
-for automated/list/bulk mail and null/self senders. Its acknowledgements carry
-`Auto-Submitted: auto-replied` and `X-Auto-Response-Suppress: All`. Redeploy the
-worker (or replace the copied Admin → Email template) to enable these guards.
-This change does not deploy a live worker automatically.
+Guest replies follow standard email `Reply-To` headers directly to each event host's email address and your domain's normal mail routing rules. The legacy Cloudflare Email Worker and `INBOUND_FORWARD_TO` relay are retired in `v3.0.0`.
 
 ### Event-update delivery results (#335)
 
@@ -84,13 +70,24 @@ current Email, SMS, or Both preference. Both prefers email and falls back to
 eligible SMS; a phone-only RSVP can receive SMS using the default Both preference.
 The existing update audience and site-wide channel switches are unchanged.
 
+Console-only handling remains available for local development and tests. Production
+without a transport reports failure and never logs private message contents.
+Swallowed best-effort failures emit warnings with context and error type,
+without raw error messages or provider payloads. Account-deletion jobs report counts and outcomes without identifying the account.
+
+The scheduler queries due schedules before loading event recipients. Its PostgreSQL
+`CronLock` leases use unique ownership tokens (`owner`) and ownership-checked release
+(`WHERE "jobName" = ... AND "owner" = ...`). Expired owners
+cannot release a replacement lock. On SIGTERM/SIGINT, instrumentation stops cron
+and lets Next.js drain in-flight requests and control process termination.
+
 The host receives aggregate accepted/skipped/failed/uncertain counts. Acceptance
 is a provider acknowledgement, not a delivery receipt. Missing transport
 configuration and console-only development handling never count as accepted.
-SMTP acceptance/rejection is resolved per RSVP destination; Cloudflare and
-Twilio require a positive acknowledgement. Ambiguous responses, server errors,
+SMTP acceptance/rejection is resolved per RSVP destination; Cloudflare REST API and
+Apprise require a positive acknowledgement. Ambiguous responses, server errors,
 and timeouts remain uncertain and stop fallback. Explicit rejection permits a
-configured alternative. The dispatcher never surfaces raw provider responses or
+configured SMTP fallback. The dispatcher never surfaces raw provider responses or
 recipient contacts in host feedback.
 
 Provider requests are limited to ten concurrent requests per update dispatch
@@ -98,17 +95,15 @@ and a thirty-second deadline each. HTTP requests are aborted and timed-out SMTP
 transports are closed. Notification preparation or delivery failure does not
 undo the saved update. Results are not persisted and do not automatically retry.
 
-Recipient preferences add database migrations and profile/event settings, with no new dependencies, sender credentials, environment variables or Cloudflare Worker deployment. Current email templates, locale, themes, reply-to and BCC privacy remain in use. Automatic reminders, RSVP confirmations/decisions and organizer alerts also enforce recipient preferences. Initial invitations and authentication remain separate. See [Notification Preferences](../host/notification-preferences.md).
+Recipient preferences add database migrations and profile/event settings, with no new dependencies, sender credentials, or environment variables. Current email templates, locale, themes, `Reply-To`, and BCC privacy remain in use. Automatic reminders, RSVP confirmations/decisions and organizer alerts also enforce recipient preferences. Initial invitations and authentication remain separate. See [Notification Preferences](../host/notification-preferences.md).
 
 Manual host blasts also use the shared dispatcher. They apply the **Event updates**
 preference for the current RSVP contact, including event overrides and paused contacts,
 limited to the channel the host selected. They retain the existing audience filters,
 500-row pages, CAPTCHA and per-event/channel quotas. Email keeps locale grouping,
-theme, reply-to and BCC privacy. The host sees accepted/skipped/failed/uncertain counts;
+theme, `Reply-To`, and BCC privacy. The host sees accepted/skipped/failed/uncertain counts;
 disabled or unconfigured services and development console handling are skipped, never
-accepted. Completed processing counts survive a later preparation error. No new
-migration, dependency, credential, environment variable or worker deployment is needed
-for this adoption.
+accepted. Completed processing counts survive a later preparation error.
 
 _Note on Reminders:_ The scheduler consumes each logical occurrence before submission. It does not automatically retry partial or uncertain acceptance; a crash after claiming can lose the occurrence. This is not an exactly-once delivery guarantee.
 
@@ -167,7 +162,7 @@ Use the same Compose file selection as the running test stack, then look for `Ma
 
 If you use the optional [native WSL development workflow](local-development.md), the app runs outside Docker: read the terminal running `npm run dev` instead. PostgreSQL logs do not contain application sign-in links.
 
-**In production**, configure SMTP or a Cloudflare provider. A console-only
+**In production**, configure SMTP, Cloudflare Email REST API, or Apprise Email. A console-only
 admin test returns a configuration error and emits `email.test_unavailable`.
 For failed sign-in and welcome messages, check `auth.delivery_failed` and
 `admin.welcome_failed` alongside the admin delivery diagnostics. Check
@@ -181,11 +176,11 @@ The published image and the repository's Dockerfile both run in production mode.
 
 We support three email delivery channels. Select the option that best fits your hosting setup:
 
-| Provider                | Best for                                                                                        | Inbound replies       | Setup Complexity |
-| ----------------------- | ----------------------------------------------------------------------------------------------- | --------------------- | ---------------- |
-| **SMTP**                | Most users (uses existing personal or business email accounts).                                 | No                    | Low              |
-| **Cloudflare Workers**  | Custom domain owners using Cloudflare DNS who want guests to be able to reply to update emails. | Yes (Auto-forwarding) | Medium           |
-| **Cloudflare REST API** | Cloudflare DNS users who want a quick outbound setup without deploying serverless worker code.  | No                    | Low-Medium       |
+| Provider                | Best for                                                                          | Guest Replies   | Setup Complexity |
+| ----------------------- | --------------------------------------------------------------------------------- | --------------- | ---------------- |
+| **SMTP**                | Most users (Gmail, Outlook, SES, Cloudflare Email Sending SMTP, self-hosted MTA). | Direct Reply-To | Low              |
+| **Cloudflare REST API** | Cloudflare DNS users sending outbound messages via HTTPS API without SMTP.        | Direct Reply-To | Low–Medium       |
+| **Apprise Email**       | Teams already running the Apprise sidecar (`mailtos://`).                         | Direct Reply-To | Low–Medium       |
 
 ---
 
@@ -305,125 +300,47 @@ Gmail requires using an **App Password** instead of your main Google password.
 
 ---
 
-## Option B: Cloudflare Workers (Full Setup)
+### Cloudflare Email Sending (SMTP)
 
-This option deploys a small serverless script to your Cloudflare account. It handles outbound email delivery and forwards inbound guest replies back to your personal email address.
+If your domain uses Cloudflare DNS, you can send mail natively over SMTP without deploying or maintaining a Worker, following [Cloudflare's SMTP documentation](https://developers.cloudflare.com/email-service/api/send-emails/smtp/):
 
-### Prerequisites
+1. **Enroll your sending domain:** In the Cloudflare Dashboard, open your account or domain **Compute → Email Service → Email Sending** (or **Email Sending**), onboard your sending domain, and verify the SPF, DKIM, and bounce MX DNS records Cloudflare configures for your domain.
+2. **Create an API token:** Open [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens) and create an account or user token granting **Account → Email Sending → Edit** permission. Protect this token carefully — it authorizes sending from onboarded domains on the account.
+3. **Configure implicit TLS SMTP settings:** Cloudflare Email Sending requires implicit TLS (SMTPS) on port `465` (`STARTTLS` on `587` and plaintext `25` are not accepted):
 
-- A domain managed by Cloudflare DNS.
-- Cloudflare Email Routing enabled on that domain (navigate to **Email** > **Email Routing** > **Get Started** to insert the default MX records automatically).
-
----
-
-### 1. Configure SPF and DKIM
-
-To authorize Cloudflare to send emails on behalf of your domain:
-
-1. Under **Email Routing**, go to the **Email Sending** tab.
-2. Follow the setup wizard to add the required SPF (TXT), DKIM (TXT), and tracking (MX) records to your DNS list.
-3. Wait for the Domain Status to show as **Active** or **Verified**.
-
----
-
-### 2. Deploy the Worker
-
-We use Wrangler CLI to compile and push the worker:
-
-1. Install [Node.js](https://nodejs.org) (LTS version) on your machine.
-2. Open a terminal, navigate to the `worker/` directory inside the repository, and install wrangler:
-   ```bash
-   npm install -g wrangler
+   ```env
+   EMAIL_PROVIDER="smtp"
+   SMTP_HOST="smtp.mx.cloudflare.net"
+   SMTP_PORT="465"
+   SMTP_SECURE="true"
+   SMTP_USER="api_token"
+   SMTP_PASS="your-cloudflare-api-token"
+   EMAIL_FROM="RSVP to Me <rsvps@yourdomain.com>"
    ```
-3. Log in to your Cloudflare account:
-   ```bash
-   wrangler login
-   ```
-4. Deploy the worker script:
-   ```bash
-   wrangler deploy
-   ```
-5. Copy the deployed worker URL (e.g. `https://rsvp-email-worker.yourname.workers.dev`).
 
-You can also use a public HTTPS custom domain for the deployed Worker. Attach
-the hostname to that Worker in Cloudflare under **Settings → Domains & Routes**
-using **Custom Domain**. Use the base URL (for example,
-`https://mail-worker.example.com`) as the Worker URL in **Admin → Email** or
-`CLOUDFLARE_WORKER_EMAIL_URL`. RSVP to Me adds `/send` and uses the same Worker
-API secret. Run **Send test email** to check the configured endpoint.
-See [Cloudflare's Custom Domains guide](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
-
-Use standard HTTPS (port 443). The hostname must resolve only to public IP
-addresses, and its TLS certificate must cover the configured hostname. The app
-rejects URLs with embedded credentials, query strings, or fragments. It does
-not follow redirects, so use the Worker hostname that serves the endpoint
-directly.
+   Your `EMAIL_FROM` address must use your onboarded sending domain. Guest replies continue using each event's standard `Reply-To` header and any standard Cloudflare Email Routing rules you configure separately.
 
 ---
 
-### 3. Bind Secrets & Variables in Cloudflare
+## Option B: Cloudflare REST API (Outbound Only)
 
-1. Generate a strong API secret token:
-   ```bash
-   openssl rand -hex 32
-   ```
-2. Bind this secret key to your deployed Worker:
-   ```bash
-   wrangler secret put API_SECRET
-   # Paste your generated hex string when prompted
-   ```
-3. In the Cloudflare Dashboard:
-   - Navigate to **Workers & Pages** > click on your worker (`rsvp-email-worker`) > **Settings** > **Variables**.
-   - Under **Environment Variables**, click **Edit variables** and add `INBOUND_FORWARD_TO` (Text type) with your admin/fallback email address (e.g. `you@domain.com`) as the value. _Note: Guest replies go dynamically to each host's email by default using the Reply-To header; this address is only a fallback for direct replies._
-   - Scroll down to **Bindings** > click **Add binding** > select **Email Service** > set Variable Name to `EMAIL` (all uppercase) and save.
+If you prefer Cloudflare's HTTPS sending API over SMTP:
 
----
-
-### 4. Create the Inbound Email Route
-
-1. Go back to your domain's **Email Routing** > **Routes** tab.
-2. Under **Destination addresses**, make sure your forwarding email address is verified.
-3. Under **Routing Rules**, click **Add route**:
-   - _Custom Address:_ The email address you want to send invites from (e.g., `rsvps@yourdomain.com`).
-   - _Action:_ Select **Send to Worker**.
-   - _Destination Worker:_ Select your deployed worker (`rsvp-email-worker`).
-4. Click **Save**.
-
----
-
-### 5. Configure your `.env`
-
-Enable the Worker integration in your app:
-
-```env
-CLOUDFLARE_WORKER_EMAIL_URL="https://rsvp-email-worker.yourname.workers.dev"
-CLOUDFLARE_WORKER_API_SECRET="your-generated-hex-secret"
-EMAIL_FROM="RSVP to Me <rsvps@yourdomain.com>"
-INBOUND_FORWARD_TO="you@domain.com" # Admin fallback email address
-```
-
-Leave all `SMTP_*` fields blank.
-
----
-
-## Option C: Cloudflare REST API (Outbound Only)
-
-If you do not need inbound guest replies forwarded to you, you can call Cloudflare's Email Routing API directly without setting up Wrangler or deploying a Worker.
-
-1. **Enable Email Routing:** Ensure Email Routing is active on your domain in Cloudflare.
+1. **Onboard your sending domain:** Ensure Email Sending is enabled and verified for your domain in Cloudflare.
 2. **Find your Account ID:** Select your domain in the Cloudflare Dashboard and copy the **Account ID** from the right sidebar. It is 32 hexadecimal characters; the app rejects any other value.
 3. **Create an API Token:**
    - Go to [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens).
-   - Click **Create Token** > select the **Send Email** template (or create a custom token granting **Account** | **Email Sending** | **Edit**).
+   - Click **Create Token** > select **Send Email** (or create a custom token granting **Account → Email Sending → Edit**).
    - Scope it to your account and copy the generated token.
-4. **Provide your credentials.** Set both the Account ID and API token — either in the Admin Panel (**Admin → Email**) or in your `.env`:
-   ```env
-   CLOUDFLARE_ACCOUNT_ID="your-cloudflare-account-id"
-   CLOUDFLARE_API_TOKEN="your-api-token"
-   EMAIL_FROM="RSVP to Me <rsvps@yourdomain.com>"
-   ```
-   Leave all `SMTP_*` and `CLOUDFLARE_WORKER_*` fields blank.
-5. **Select the provider.** In **Admin → Email**, set the Email Provider to **Cloudflare REST API**. This is required — unlike SMTP and the Cloudflare Worker, the REST API provider is never auto-detected from environment variables alone, so without this selection the app falls back to console logging.
+4. **Configure credentials:** Set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `EMAIL_FROM` in **Admin → Notifications** or `.env`, and select **Cloudflare REST API** (`EMAIL_PROVIDER="cloudflare_api"` in headless setups).
+
+---
+
+## Option C: Apprise Email Gateway
+
+1. Run the [Apprise sidecar](notifications.md#apprise-sidecar) (`docker compose --profile apprise up -d`).
+2. Save your `apprise_email_url` (`mailtos://USER:PASSWORD@smtp.example.org:587?mode=starttls`) in **Admin → Notifications** (or `EMAIL_PROVIDER="apprise"` + `APPRISE_EMAIL_URL`).
+3. Leave **Email Provider** set to **Apprise** and run **Send test email**.
 
 ---
 
@@ -511,10 +428,6 @@ This indicates that the receiving mail server is rejecting your emails due to au
 
 - Ensure your `EMAIL_FROM` matches the domain you are authorized to send from.
 - Check that your DNS registrar contains active SPF, DKIM, and DMARC records (see below).
-
-### The Cloudflare Worker returns 401 Unauthorized
-
-The `CLOUDFLARE_WORKER_API_SECRET` defined in your `.env` file does not match the secret bound to your Cloudflare Worker. Run `wrangler secret put API_SECRET` again to overwrite it with the matching value.
 
 ---
 

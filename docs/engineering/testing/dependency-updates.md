@@ -10,9 +10,6 @@ reviewable, blocking failures.
 
 - `package.json` declares allowed dependencies and engine ranges; `npm ci`
   validates and installs the exact tree in `package-lock.json`.
-- `worker/package.json` and its lockfile describe an independent toolchain.
-  Security requirements apply there too, without requiring its native tools to
-  have the same versions as the application.
 - `.nvmrc` selects local and CI Node. Docker's base image retains an exact
   version and digest, checked against the supported runtime rather than a copy
   of the Node/Alpine patch in a test.
@@ -68,9 +65,8 @@ dependencies.
 | Email and media                     | `nodemailer`, `html-to-text`, `react-email`, `@react-email/ui`, `sharp`, `qrcode`                                                    | SMTP delivery, rendered HTML/plain text, token links, contrast, escaping, image transforms and QR exports. Independent Sharp resolutions must be safe. |
 | Test runners and browser simulation | `vitest`, `@vitest/coverage-v8`, `jsdom`, `@playwright/test`                                                                         | Complete suites, coverage and browser flows; installed Playwright selects its environment automatically and CSS ratio assertions tolerate rounding.    |
 | Test helpers and generated cases    | `@testing-library/jest-dom`, `@testing-library/react`, `@testing-library/user-event`, `fast-check`, `wait-on`                        | Accessible controls, event behavior, generated inputs and server readiness; test semantics remain stable across helper releases.                       |
-| Type declarations and compiler      | `typescript`, `@types/node`, `@types/react`, `@types/react-dom`, `@types/pg`, `@types/qrcode`, `@types/html-to-text`                 | Strict application/test/worker type checks. Node declaration major follows the supported runtime.                                                      |
+| Type declarations and compiler      | `typescript`, `@types/node`, `@types/react`, `@types/react-dom`, `@types/pg`, `@types/qrcode`, `@types/html-to-text`                 | Strict application/test type checks. Node declaration major follows the supported runtime.                                                             |
 | Development automation              | `eslint`, `eslint-config-next`, `prettier`, `husky`, `lint-staged`                                                                   | Lint, formatting and hooks. The brace-expansion check exercises behavior through either minimatch export shape.                                        |
-| Worker                              | `wrangler`, `@cloudflare/workers-types`                                                                                              | Independent clean install, security floors, dry-run bundle and standalone type check; Dependabot covers this manifest too.                             |
 
 Removed administrative blockers included the esbuild override's exact release,
 the repeated Node/Alpine image patch, identical manifest-range strings, required

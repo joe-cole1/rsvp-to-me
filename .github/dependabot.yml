@@ -60,24 +60,6 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
 
-  - package-ecosystem: "npm"
-    directory: "/worker"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "09:00"
-      timezone: "Asia/Seoul"
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 1
-    groups:
-      worker-routine:
-        patterns: ["*"]
-        update-types: ["minor", "patch"]
-      worker-security:
-        applies-to: security-updates
-        patterns: ["*"]
-
   - package-ecosystem: "docker-compose"
     directory: "/"
     schedule:

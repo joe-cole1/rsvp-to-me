@@ -8,7 +8,7 @@ order: 45
 
 # Notifications & Apprise Setup
 
-RSVP to Me supports optional Telegram, Signal, email, SMS and personal alerts delivered through a stateless, digest-pinned Apprise API v2.2.0 sidecar (`caronc/apprise:2.2.0`).
+RSVP to Me supports optional Telegram, Signal, email, SMS and personal alerts delivered through a stateless, digest-pinned Apprise API sidecar (`caronc/apprise:2.4.0`).
 
 ---
 
@@ -53,7 +53,7 @@ The **Telegram notifications** switch defaults to on. Recipients can use Telegra
 
 ## Gateways and personal push
 
-Open **Admin → Notifications**. Old email and SMS bookmarks open this page too. Configure the sidecar first. Pick a gateway, save its base URL and test with a destination you control. Use [the configuration reference](configuration.md#apprise-notification-sidecar) for email and SMS bootstrap. Only the direct Twilio route includes reply instructions. Signal requires a compatible Signal REST service and a registered sender. Use `signals://HOST/+SENDER` for HTTPS. Plain HTTP is limited to trusted internal origins.
+Open **Admin → Notifications**. Old email and SMS bookmarks open this page too. Configure the sidecar first. Pick a gateway, save its base URL and test with a destination you control. Use [the configuration reference](configuration.md#apprise-notification-sidecar) for email (`EMAIL_PROVIDER=apprise`, `APPRISE_EMAIL_URL`) and SMS (`SMS_PROVIDER=apprise`, `APPRISE_SMS_URL`) bootstrap. Direct Twilio integration and Cloudflare Email Worker are retired in `v3.0.0`; Apprise SMS supports Twilio (`twilio://`) and MessageBird (`msgbird://`) gateways for outbound alerts, magic links, and link-based invitations (direct guest SMS replies are retired). If retired Cloudflare Worker or direct Twilio settings remain after an upgrade, the overview alert links here where separate Email and SMS panels guide configuring a replacement, running a direct test send, and clearing obsolete database keys. Signal requires a compatible Signal REST service and a registered sender. Use `signals://HOST/+SENDER` for HTTPS. Plain HTTP is limited to trusted internal origins.
 
 ### WhatsApp utility templates
 
@@ -85,7 +85,7 @@ Signal and Telegram allow sign-in by default with a working, enabled gateway. Pr
 
 An administrator can also configure [Telegram sign-in through OpenID Connect](admin.md#sign-in-methods). Replacing or clearing the site bot removes identities linked to that bot. Signing in through Telegram does not enroll a user for notifications.
 
-The server checks the effective delivery route again when you save settings. Removing a saved gateway can restore an environment default. If the route stays the same, pending codes and links still work. For example, removing an unused Apprise SMS gateway while Twilio handles SMS preserves pending text codes. If you replace an active route, people with pending codes or links for that route need to request new ones. Test the replacement with an address or number you control.
+The server checks the effective delivery route again when you save settings. Removing a saved gateway can restore an environment default unless a retired transport is still active (retired settings never auto-promote dormant environment credentials). If the route stays the same, pending codes and links still work. If you replace an active route, people with pending codes or links for that route need to request new ones. Test the replacement with an address or number you control.
 
 WhatsApp sign-in is deferred. An approved Meta authentication template must name the language and expiry and supply the same code in the body and copy button. The pinned Apprise plugin lacks the required button support. Authentication pricing depends on destination and Meta's current rates. Do not substitute a utility template.
 

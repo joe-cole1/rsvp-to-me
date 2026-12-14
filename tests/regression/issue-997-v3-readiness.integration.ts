@@ -1,0 +1,410 @@
+// Root cause (#997): Phase 6 upgrades require a read-only PostgreSQL preflight guard
+// before running migrations so unsupported baselines (v1.5.0 / v2.0.0), failed/future
+// migrations, login-identity conflicts, corrupt secrets, and total admin lockouts
+// fail closed without modifying database state.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { Client } from "pg";
+import readiness from "@/scripts/check-v3-readiness.cjs";
+import policy from "@/lib/delivery-policy.cjs";
+
+const {
+  V2_FIRST_MIGRATION,
+  V3_REQUIRED_FLOOR_MIGRATION,
+  V3_MARKER_MIGRATION,
+  checkV3Readiness,
+  evaluateReadinessInTransaction,
+  listImageMigrations,
+} = readiness;
+const { encryptConfigValue } = policy;
+
+const baseUrl =
+  process.env.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:5432/rsvp_test";
+const testSecret = "v3-readiness-integration-secret-0123456789";
+
+function dbUrlWithSchema(schema: string): string {
+  const url = new URL(baseUrl);
+  url.searchParams.set("options", `-c search_path=${schema}`);
+  return url.toString();
+}
+
+const createdSchemas: string[] = [];
+let sharedSchema = "";
+let sharedDbUrl = "";
+
+async function resetTempSchema(client: Client) {
+  await client.query(`
+    DROP TABLE IF EXISTS "_prisma_migrations", "User", "SystemConfig", "NotificationConnection", "SignInMethod", "AccountLoginIdentity", "Passkey", "FederatedIdentity" CASCADE;
+  `);
+}
+
+async function ensureTempSchema(): Promise<string> {
+  if (sharedDbUrl) return sharedDbUrl;
+  const schemaName = `v3_readiness_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  createdSchemas.push(schemaName);
+  const admin = new Client({ connectionString: baseUrl });
+  await admin.connect();
+  try {
+    await admin.query(`CREATE SCHEMA IF NOT EXISTS "${schemaName}"`);
+  } finally {
+    await admin.end();
+  }
+  sharedSchema = schemaName;
+  sharedDbUrl = dbUrlWithSchema(schemaName);
+  return sharedDbUrl;
+}
+
+async function withTempDb(fn: (client: Client, dbUrl: string) => Promise<void>) {
+  const dbUrl = await ensureTempSchema();
+  const client = new Client({ connectionString: dbUrl });
+  await client.connect();
+  try {
+    await resetTempSchema(client);
+    await fn(client, dbUrl);
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+async function createMigrationsTable(client: Client) {
+  await client.query(`
+    CREATE TABLE "_prisma_migrations" (
+      id VARCHAR(36) PRIMARY KEY,
+      checksum VARCHAR(64) NOT NULL,
+      finished_at TIMESTAMPTZ,
+      migration_name VARCHAR(255) NOT NULL,
+      logs TEXT,
+      rolled_back_at TIMESTAMPTZ,
+      started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      applied_steps_count INTEGER NOT NULL DEFAULT 0
+    )
+  `);
+}
+
+async function seedMigration(
+  client: Client,
+  migrationName: string,
+  opts: { finished?: boolean; rolledBack?: boolean } = {}
+) {
+  const finished = opts.finished !== false;
+  const rolledBack = opts.rolledBack === true;
+  await client.query(
+    `INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, rolled_back_at, applied_steps_count)
+     VALUES ($1, '0', $2, $3, $4, $5)`,
+    [
+      randomUUID(),
+      finished ? new Date() : null,
+      migrationName,
+      rolledBack ? new Date() : null,
+      finished ? 1 : 0,
+    ]
+  );
+}
+
+async function createPhase5Schema(client: Client) {
+  await client.query(`
+    CREATE TABLE "User" (
+      id TEXT PRIMARY KEY,
+      email TEXT UNIQUE,
+      phone TEXT UNIQUE,
+      name TEXT,
+      role TEXT NOT NULL DEFAULT 'HOST',
+      "preferredLocale" TEXT,
+      "activatedAt" TIMESTAMPTZ,
+      "deletedAt" TIMESTAMPTZ,
+      "deletionScheduledAt" TIMESTAMPTZ
+    );
+    CREATE TABLE "SystemConfig" (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+    CREATE TABLE "NotificationConnection" (
+      id TEXT PRIMARY KEY,
+      "userId" TEXT NOT NULL,
+      channel TEXT NOT NULL,
+      "providerKey" TEXT NOT NULL,
+      "endpointKind" TEXT NOT NULL,
+      status TEXT NOT NULL,
+      "verifiedAt" TIMESTAMPTZ,
+      "revokedAt" TIMESTAMPTZ,
+      generation INTEGER NOT NULL DEFAULT 1,
+      destination TEXT NOT NULL,
+      "botId" TEXT
+    );
+    CREATE TABLE "SignInMethod" (
+      id TEXT PRIMARY KEY,
+      "userId" TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      service TEXT NOT NULL,
+      "verifiedAt" TIMESTAMPTZ,
+      "revokedAt" TIMESTAMPTZ
+    );
+    CREATE TABLE "AccountLoginIdentity" (
+      id TEXT PRIMARY KEY,
+      channel TEXT NOT NULL,
+      destination TEXT NOT NULL,
+      "botId" TEXT,
+      "revokedAt" TIMESTAMPTZ,
+      "connectionId" TEXT,
+      "connectionGeneration" INTEGER
+    );
+    CREATE TABLE "Passkey" (
+      id TEXT PRIMARY KEY,
+      "credentialId" TEXT NOT NULL,
+      "rpId" TEXT NOT NULL,
+      "publicKey" BYTEA NOT NULL
+    );
+    CREATE TABLE "FederatedIdentity" (
+      id TEXT PRIMARY KEY,
+      provider TEXT NOT NULL,
+      issuer TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      "botId" TEXT
+    );
+  `);
+}
+
+function makeLogger() {
+  const logs: string[] = [];
+  const warns: string[] = [];
+  const errors: string[] = [];
+  return {
+    logs,
+    warns,
+    errors,
+    logger: {
+      log: (m: string) => logs.push(m),
+      warn: (m: string) => warns.push(m),
+      error: (m: string) => errors.push(m),
+    },
+  };
+}
+
+describe("#997 v3 readiness guard PostgreSQL integration", () => {
+  beforeAll(async () => {
+    expect(
+      listImageMigrations(path.join(process.cwd(), "prisma", "postgres-migrations")).has(
+        V3_MARKER_MIGRATION
+      )
+    ).toBe(true);
+    await ensureTempSchema();
+  }, 60_000);
+
+  afterAll(async () => {
+    const admin = new Client({ connectionString: baseUrl });
+    await admin.connect().catch(() => null);
+    try {
+      for (const schemaName of createdSchemas) {
+        await admin.query(`DROP SCHEMA IF EXISTS "${schemaName}" CASCADE`).catch(() => {});
+      }
+      if (sharedSchema) sharedDbUrl = "";
+    } finally {
+      await admin.end().catch(() => {});
+    }
+  }, 60_000);
+
+  it("enforces read-only transactions and handles outcomes 1–5 + completed marker + later failure", async () => {
+    await withTempDb(async (client, dbUrl) => {
+      const cap1 = makeLogger();
+      // Outcome 1: no _prisma_migrations table -> fresh install passes
+      expect(await checkV3Readiness({ databaseUrl: dbUrl, logger: cap1.logger })).toMatchObject({
+        ok: true,
+        outcome: 1,
+      });
+
+      // Verify BEGIN TRANSACTION READ ONLY prevents writes inside the same client flow
+      await client.query("BEGIN TRANSACTION READ ONLY");
+      await expect(client.query(`CREATE TABLE should_fail (x INT)`)).rejects.toMatchObject({
+        code: "25006",
+      });
+      await client.query("ROLLBACK");
+
+      await createMigrationsTable(client);
+      // Empty _prisma_migrations -> Outcome 1
+      expect(
+        await checkV3Readiness({ databaseUrl: dbUrl, logger: makeLogger().logger })
+      ).toMatchObject({
+        ok: true,
+        outcome: 1,
+      });
+
+      // Outcome 4: pre-v2 migration only -> v1.5.0 -> v2.2.1 -> v3.0.0 rejection
+      await seedMigration(client, "20260623000000_init");
+      const cap4 = makeLogger();
+      expect(await checkV3Readiness({ databaseUrl: dbUrl, logger: cap4.logger })).toMatchObject({
+        ok: false,
+        outcome: 4,
+        reason: "unsupported_v1_floor",
+      });
+      expect(cap4.errors.join("\n")).toContain("v1.5.0 -> v2.2.1 -> v3.0.0");
+
+      // Outcome 5: v2 first migration completed without v2.2.1 floor -> rejected
+      await seedMigration(client, V2_FIRST_MIGRATION);
+      const cap5 = makeLogger();
+      expect(await checkV3Readiness({ databaseUrl: dbUrl, logger: cap5.logger })).toMatchObject({
+        ok: false,
+        outcome: 5,
+        reason: "unsupported_v2_floor",
+      });
+      expect(cap5.errors.join("\n")).toContain("v2.2.1");
+
+      // Failed migration blocks (Outcome 2), even if marker is present later
+      await seedMigration(client, V3_REQUIRED_FLOOR_MIGRATION);
+      await seedMigration(client, "20261210120000_broken_attempt", { finished: false });
+      expect(
+        await checkV3Readiness({
+          databaseUrl: dbUrl,
+          env: { RSVP_V3_ACCEPT_NO_ADMIN_ROUTE: "1", NODE_ENV: "production" },
+          logger: makeLogger().logger,
+        })
+      ).toMatchObject({ ok: false, outcome: 2, reason: "unresolved_migration" });
+
+      // Mark that failed attempt rolled back -> Outcome 2 clears; add marker -> Outcome 3 passes
+      await client.query(
+        `UPDATE "_prisma_migrations" SET rolled_back_at = now() WHERE migration_name = '20261210120000_broken_attempt'`
+      );
+      await seedMigration(client, V3_MARKER_MIGRATION);
+      expect(
+        await checkV3Readiness({ databaseUrl: dbUrl, logger: makeLogger().logger })
+      ).toMatchObject({ ok: true, outcome: 3 });
+
+      // Completed marker + unknown newer migration -> blocked as downgrade (Outcome 2)
+      await seedMigration(client, "20990101000000_future_release");
+      expect(
+        await checkV3Readiness({
+          databaseUrl: dbUrl,
+          env: { RSVP_V3_ACCEPT_NO_ADMIN_ROUTE: "1", NODE_ENV: "production" },
+          logger: makeLogger().logger,
+        })
+      ).toMatchObject({ ok: false, outcome: 2, reason: "unknown_migration" });
+    });
+  }, 60_000);
+
+  it("validates Phase 5 identities, secret integrity, admin loss topologies, and narrow override scope", async () => {
+    await withTempDb(async (client, dbUrl) => {
+      await createMigrationsTable(client);
+      await seedMigration(client, V2_FIRST_MIGRATION);
+      await seedMigration(client, V3_REQUIRED_FLOOR_MIGRATION);
+      await createPhase5Schema(client);
+
+      const baseEnv = {
+        NODE_ENV: "production",
+        ENCRYPTION_KEY: testSecret,
+        NEXT_PUBLIC_APP_URL: "https://rsvp.example.com",
+      };
+
+      // Zero real admins (SYSTEM + Deleted User + deletedAt + scheduled) -> passes cleanly
+      await client.query(`
+        INSERT INTO "User" (id, email, phone, name, role, "activatedAt", "deletedAt", "deletionScheduledAt") VALUES
+          ('system', NULL, NULL, 'System', 'ADMIN', now(), NULL, NULL),
+          ('legacy-del', NULL, NULL, 'Deleted User', 'ADMIN', now(), now(), NULL),
+          ('soft-del', 'd@example.com', NULL, 'Del', 'ADMIN', now(), now(), NULL),
+          ('sched-del', 's@example.com', NULL, 'Sched', 'ADMIN', now(), NULL, now() + interval '1 day');
+        INSERT INTO "SignInMethod" (id, "userId", kind, service, "verifiedAt") VALUES
+          ('m-sched', 'sched-del', 'delivery', 'email', now());
+        INSERT INTO "AccountLoginIdentity" (id, channel, destination) VALUES
+          ('m-sched', 'email', 's@example.com');
+      `);
+      expect(
+        await checkV3Readiness({ databaseUrl: dbUrl, env: baseEnv, logger: makeLogger().logger })
+      ).toMatchObject({ ok: true, outcome: 6, totalAdmins: 0, viableAdmins: 0 });
+
+      // Live admin reliant only on retired Twilio SMS -> blocked, override unlocks ONLY this check
+      await client.query(`
+        INSERT INTO "User" (id, email, phone, name, role, "activatedAt") VALUES
+          ('admin-sms', NULL, '+15551234567', 'Admin SMS', 'ADMIN', now());
+        INSERT INTO "SignInMethod" (id, "userId", kind, service, "verifiedAt") VALUES
+          ('m-sms', 'admin-sms', 'delivery', 'sms', now());
+        INSERT INTO "AccountLoginIdentity" (id, channel, destination) VALUES
+          ('m-sms', 'sms', '+15551234567');
+        INSERT INTO "SystemConfig" (key, value) VALUES
+          ('sms_provider', 'twilio'),
+          ('twilio_account_sid', 'AC123'),
+          ('twilio_auth_token', '${encryptConfigValue("twilio-secret", testSecret)}');
+      `);
+
+      const blockedSms = makeLogger();
+      expect(
+        await checkV3Readiness({ databaseUrl: dbUrl, env: baseEnv, logger: blockedSms.logger })
+      ).toMatchObject({ ok: false, outcome: 6, reason: "no_viable_admin_route", totalAdmins: 1 });
+      expect(blockedSms.errors.join("\n")).not.toContain("twilio-secret");
+
+      const overrideCap = makeLogger();
+      expect(
+        await checkV3Readiness({
+          databaseUrl: dbUrl,
+          env: { ...baseEnv, RSVP_V3_ACCEPT_NO_ADMIN_ROUTE: "1" },
+          logger: overrideCap.logger,
+        })
+      ).toMatchObject({ ok: true, outcome: 6, override: true, totalAdmins: 1, viableAdmins: 0 });
+      expect(overrideCap.warns.join("\n")).toContain("RSVP_V3_ACCEPT_NO_ADMIN_ROUTE=1");
+
+      // Missing/wrong ENCRYPTION_KEY cannot be bypassed even with override
+      expect(
+        await checkV3Readiness({
+          databaseUrl: dbUrl,
+          env: { NODE_ENV: "production", RSVP_V3_ACCEPT_NO_ADMIN_ROUTE: "1" },
+          logger: makeLogger().logger,
+        })
+      ).toMatchObject({ ok: false, outcome: 6, reason: "missing_encryption_key" });
+
+      expect(
+        await checkV3Readiness({
+          databaseUrl: dbUrl,
+          env: {
+            NODE_ENV: "production",
+            ENCRYPTION_KEY: "wrong-key",
+            RSVP_V3_ACCEPT_NO_ADMIN_ROUTE: "1",
+          },
+          logger: makeLogger().logger,
+        })
+      ).toMatchObject({
+        ok: false,
+        outcome: 6,
+        reason: "corrupt_secret",
+        key: "twilio_auth_token",
+      });
+
+      // Add a contactless Passkey admin -> passes with partial loss warning (1/2)
+      await client.query(`
+        INSERT INTO "User" (id, email, phone, name, role, "activatedAt") VALUES
+          ('admin-pk', NULL, NULL, 'Admin Passkey', 'ADMIN', now());
+        INSERT INTO "SignInMethod" (id, "userId", kind, service, "verifiedAt") VALUES
+          ('m-pk', 'admin-pk', 'passkey', 'passkey', now());
+        INSERT INTO "Passkey" (id, "credentialId", "rpId", "publicKey") VALUES
+          ('m-pk', 'cred-1', 'rsvp.example.com', '\\x010203');
+      `);
+      const partial = makeLogger();
+      expect(
+        await checkV3Readiness({ databaseUrl: dbUrl, env: baseEnv, logger: partial.logger })
+      ).toMatchObject({ ok: true, outcome: 6, totalAdmins: 2, viableAdmins: 1, losingAdmins: 1 });
+      expect(partial.warns.join("\n")).toContain("1 of 2");
+
+      // Inject Phase 5 login identity corruption -> fails closed even with viable admin + override
+      await client.query(`
+        INSERT INTO "SignInMethod" (id, "userId", kind, service, "verifiedAt") VALUES
+          ('m-corrupt', 'admin-sms', 'delivery', 'email', now());
+        INSERT INTO "AccountLoginIdentity" (id, channel, destination) VALUES
+          ('m-corrupt', 'email', 'NotNormalized@Example.COM ');
+      `);
+      expect(
+        await checkV3Readiness({
+          databaseUrl: dbUrl,
+          env: { ...baseEnv, RSVP_V3_ACCEPT_NO_ADMIN_ROUTE: "1" },
+          logger: makeLogger().logger,
+        })
+      ).toMatchObject({ ok: false, outcome: 6, reason: "identity_check_failed" });
+
+      // Direct evaluateReadinessInTransaction works cleanly under READ ONLY
+      await client.query("BEGIN TRANSACTION READ ONLY");
+      const direct = await evaluateReadinessInTransaction(client, {
+        env: baseEnv,
+        migrationsDir: path.join(process.cwd(), "prisma", "postgres-migrations"),
+        log: makeLogger().logger,
+      });
+      await client.query("ROLLBACK");
+      expect(direct.ok).toBe(false);
+    });
+  }, 60_000);
+});

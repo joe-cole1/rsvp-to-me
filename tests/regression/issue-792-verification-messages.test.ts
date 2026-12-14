@@ -6,19 +6,29 @@ const m = vi.hoisted(() => ({ sendMail: vi.fn(), fetch: vi.fn() }));
 vi.mock("nodemailer", () => ({
   default: { createTransport: () => ({ sendMail: m.sendMail, close: vi.fn() }) },
 }));
+const smsGatewayPayload = JSON.stringify({
+  server: "http://apprise:8000",
+  channel: "sms",
+  raw: "msgbird://" + "a".repeat(25) + "/+15559999999",
+});
+const configFixture = {
+  email_provider: "smtp",
+  smtp_host: "smtp.example.com",
+  email_from: "site@example.com",
+  sms_provider: "apprise",
+  apprise_api_url: "http://apprise:8000",
+  apprise_sms_url: smsGatewayPayload,
+};
 vi.mock("@/lib/config", () => ({
-  getSystemConfigMap: async () => ({
-    email_provider: "smtp",
-    smtp_host: "smtp.example.com",
-    email_from: "site@example.com",
-    twilio_account_sid: "ACfixture",
-    twilio_auth_token: "fixture-token",
-    twilio_phone_number: "+15559999999",
-  }),
+  getSystemConfigMap: async () => configFixture,
+  getFreshSystemConfigMap: async () => configFixture,
   isChannelEnabled: async () => true,
 }));
 vi.mock("@/lib/db", () => ({ db: { systemConfig: { findUnique: async () => null } } }));
-vi.mock("@/lib/crypto", () => ({ decryptConfig: (value: string | undefined) => value ?? "" }));
+vi.mock("@/lib/crypto", () => ({
+  decryptConfig: (value: string | undefined) => value ?? "",
+  decryptConfigStrict: (value: string | undefined) => value ?? "",
+}));
 import { createEmailNotificationAdapter } from "@/lib/email";
 import { createSmsNotificationAdapter } from "@/lib/sms";
 const message = {
@@ -30,7 +40,7 @@ const message = {
 beforeEach(() => {
   vi.clearAllMocks();
   m.sendMail.mockResolvedValue({ accepted: ["alice@example.com"], rejected: [] });
-  m.fetch.mockResolvedValue(new Response(JSON.stringify({ sid: "SMfixture" }), { status: 201 }));
+  m.fetch.mockResolvedValue(Response.json({ error: null, details: [] }, { status: 200 }));
   vi.stubGlobal("fetch", m.fetch);
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -64,7 +74,7 @@ describe("#792 proof delivery copy", () => {
         )
       )[0].status
     ).toBe("accepted");
-    const body = new URLSearchParams(m.fetch.mock.calls[0][1].body).get("Body");
+    const body = JSON.parse(String(m.fetch.mock.calls[0][1].body)).body as string;
     expect(body).toContain(message.code);
     expect(body).toContain("does not save an RSVP or sign you in");
     expect(body).not.toContain("?token=");

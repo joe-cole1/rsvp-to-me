@@ -26,7 +26,6 @@ const {
   mockGetSession,
   mockTestEmailConfig,
   mockSendWelcomeEmail,
-  mockTestSmsConfig,
   mockRunBackup,
   mockListBackups,
   mockDeleteBackup,
@@ -68,7 +67,6 @@ const {
   mockGetSession: vi.fn(),
   mockTestEmailConfig: vi.fn(),
   mockSendWelcomeEmail: vi.fn(),
-  mockTestSmsConfig: vi.fn(),
   mockRunBackup: vi.fn(),
   mockListBackups: vi.fn(),
   mockDeleteBackup: vi.fn(),
@@ -210,9 +208,6 @@ vi.mock("@/lib/email", () => ({
   testEmailConfig: mockTestEmailConfig,
   sendWelcomeEmail: mockSendWelcomeEmail,
 }));
-vi.mock("@/lib/sms", () => ({
-  testSmsConfig: mockTestSmsConfig,
-}));
 vi.mock("@/lib/backup", () => ({
   runBackup: mockRunBackup,
   listBackups: mockListBackups,
@@ -236,7 +231,6 @@ import {
   testEmailConfigAction,
   revokeInviteCode,
   getInviteCodes,
-  testSmsConfigAction,
   createBackupAction,
   listBackupsAction,
   deleteBackupAction,
@@ -413,7 +407,7 @@ describe("app/actions/admin.ts", () => {
       expect(res.code).toEqual(mockCode);
     });
 
-    it("fetches system config and masks sensitive values", async () => {
+    it("fetches system config, masks sensitive values, and strips legacy secrets", async () => {
       mockSystemConfigFindMany.mockResolvedValue([
         { key: "open_registration", value: "true" },
         { key: "smtp_pass", value: "super-secret-password" },
@@ -427,25 +421,28 @@ describe("app/actions/admin.ts", () => {
       const config = await getSystemConfig();
       expect(config.open_registration).toBe("true");
       expect(config.smtp_pass).toBe("••••••••");
-      expect(config.cloudflare_worker_api_secret).toBe("••••••••");
+      expect(config).not.toHaveProperty("cloudflare_worker_api_secret");
       expect(config.cloudflare_api_token).toBe("••••••••");
-      // L-5: the Twilio auth token must never reach the admin client — neither
-      // decrypted nor as raw ciphertext.
-      expect(config.twilio_auth_token).toBe("••••••••");
+      // L-5: legacy Twilio auth token must never reach the admin client at all.
+      expect(config).not.toHaveProperty("twilio_auth_token");
       expect(config.apprise_api_auth).toBe("••••••••");
       expect(config.telegram_bot_token).toBe("••••••••");
       expect(config).not.toHaveProperty("oidc_example_secret");
     });
 
-    it("masks the Twilio auth token even when it comes from the env fallback (L-5)", async () => {
+    it("masks surviving env secrets and omits legacy env secrets from admin config (L-5)", async () => {
       mockSystemConfigFindMany.mockResolvedValue([]);
       process.env.TWILIO_AUTH_TOKEN = "env-twilio-secret";
+      process.env.CLOUDFLARE_API_TOKEN = "env-cf-api-secret";
       try {
         const config = await getSystemConfig();
-        expect(config.twilio_auth_token).toBe("••••••••");
+        expect(config.cloudflare_api_token).toBe("••••••••");
+        expect(config).not.toHaveProperty("twilio_auth_token");
         expect(JSON.stringify(config)).not.toContain("env-twilio-secret");
+        expect(JSON.stringify(config)).not.toContain("env-cf-api-secret");
       } finally {
         delete process.env.TWILIO_AUTH_TOKEN;
+        delete process.env.CLOUDFLARE_API_TOKEN;
       }
     });
 
@@ -705,26 +702,22 @@ describe("app/actions/admin.ts", () => {
       expect(html.toLowerCase()).toContain(resolveEmailTheme().heroFallback.toLowerCase());
     });
 
-    it("keeps twilio_auth_token write-only: echoing the mask back is a no-op (L-5)", async () => {
+    it("keeps cloudflare_api_token write-only: echoing the mask back is a no-op (L-5)", async () => {
       mockSystemConfigUpsert.mockClear();
-      const res = await updateSystemConfig("twilio_auth_token", "••••••••");
+      const res = await updateSystemConfig("cloudflare_api_token", "••••••••");
       expect(res.success).toBe(true);
       expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
     });
 
     it("runs testEmailConfigAction successfully, resolving masked passwords from database", async () => {
       mockTestEmailConfig.mockResolvedValue({ success: true });
-      // Stub db.systemConfig.findUnique for SMTP password, Cloudflare secret, and Cloudflare API token
       const mockFindUnique = vi.fn().mockImplementation(({ where }) => {
         if (where.key === "smtp_pass")
           return Promise.resolve({ value: encryptConfig("actual-smtp-password") });
-        if (where.key === "cloudflare_worker_api_secret")
-          return Promise.resolve({ value: encryptConfig("actual-worker-secret") });
         if (where.key === "cloudflare_api_token")
           return Promise.resolve({ value: encryptConfig("actual-cf-api-token") });
         return Promise.resolve(null);
       });
-      // Add mock to db
       const { db } = await import("@/lib/db");
       db.systemConfig.findUnique = mockFindUnique;
 
@@ -736,8 +729,6 @@ describe("app/actions/admin.ts", () => {
         smtpSecure: false,
         smtpUser: "user",
         smtpPass: "••••••••",
-        cfWorkerUrl: "https://worker.example.com",
-        cfWorkerSecret: "••••••••",
         cfAccountId: "cf-account-id",
         cfApiToken: "••••••••",
       });
@@ -752,7 +743,6 @@ describe("app/actions/admin.ts", () => {
             pass: "actual-smtp-password",
           }),
           cloudflare: expect.objectContaining({
-            secret: "actual-worker-secret",
             accountId: "cf-account-id",
             apiToken: "actual-cf-api-token",
           }),
@@ -764,24 +754,25 @@ describe("app/actions/admin.ts", () => {
     it("runs testEmailConfigAction and respects non-masked secrets", async () => {
       mockTestEmailConfig.mockResolvedValue({ success: true });
       const res = await testEmailConfigAction({
-        provider: "cloudflare",
+        provider: "cloudflare_api",
         from: "noreply@example.com",
         smtpHost: "",
         smtpPort: "587",
         smtpSecure: false,
         smtpUser: "",
         smtpPass: "",
-        cfWorkerUrl: "https://worker.example.com",
-        cfWorkerSecret: "newly-generated-secret",
+        cfAccountId: "cf-account-id",
+        cfApiToken: "newly-generated-token",
       });
 
       expect(res.success).toBe(true);
       expect(mockTestEmailConfig).toHaveBeenCalledWith(
         "admin@example.com",
         expect.objectContaining({
-          provider: "cloudflare",
+          provider: "cloudflare_api",
           cloudflare: expect.objectContaining({
-            secret: "newly-generated-secret",
+            accountId: "cf-account-id",
+            apiToken: "newly-generated-token",
           }),
         }),
         "en-US"
@@ -800,17 +791,6 @@ describe("app/actions/admin.ts", () => {
       const res = await getInviteCodes();
       expect(res).toEqual([]);
       expect(mockHostInviteCodeFindMany).toHaveBeenCalled();
-    });
-
-    it("tests SMS configuration", async () => {
-      mockTestSmsConfig.mockResolvedValue({ success: true });
-      const res = await testSmsConfigAction({
-        sid: "sid",
-        token: "token",
-        phone: "phone",
-        testTo: "to",
-      });
-      expect(res).toEqual({ success: true });
     });
 
     it("runs backup action", async () => {

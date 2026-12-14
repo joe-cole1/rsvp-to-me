@@ -1,9 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("@/lib/worker-email", async () =>
-  (await import("@/tests/helpers/worker-email-fixture")).mockWorkerEmailTransport()
-);
-
 const mockSendMail = vi.fn().mockImplementation(async (mail) => ({
   messageId: "test-id",
   accepted: mail.bcc ?? [mail.to],
@@ -56,8 +52,13 @@ describe("lib/email.ts", () => {
     delete process.env.SMTP_USER;
     delete process.env.SMTP_PASS;
     delete process.env.EMAIL_FROM;
+    delete process.env.EMAIL_PROVIDER;
     delete process.env.CLOUDFLARE_WORKER_EMAIL_URL;
     delete process.env.CLOUDFLARE_WORKER_API_SECRET;
+    delete process.env.CLOUDFLARE_ACCOUNT_ID;
+    delete process.env.CLOUDFLARE_API_TOKEN;
+    delete process.env.APPRISE_API_URL;
+    delete process.env.APPRISE_EMAIL_URL;
   });
 
   describe("console fallback (no config)", () => {
@@ -158,10 +159,32 @@ describe("lib/email.ts", () => {
     });
   });
 
-  describe("Cloudflare Worker transport (CLOUDFLARE_WORKER_EMAIL_URL set)", () => {
+  describe("Retired Cloudflare Worker transport (CLOUDFLARE_WORKER_EMAIL_URL set)", () => {
     beforeEach(() => {
       process.env.CLOUDFLARE_WORKER_EMAIL_URL = "https://email-worker.example.com";
       process.env.CLOUDFLARE_WORKER_API_SECRET = "worker-secret";
+    });
+
+    it("blocks delivery without calling the retired worker or falling back to SMTP", async () => {
+      process.env.SMTP_HOST = "smtp.example.com";
+      const { sendMagicLinkEmail } = await loadModule();
+      await expect(
+        sendMagicLinkEmail(
+          "user@example.com",
+          "http://localhost:3000/auth/verify?token=abc",
+          "en-US"
+        )
+      ).rejects.toThrow("Email could not be sent");
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockSendMail).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Cloudflare Email REST API transport (EMAIL_PROVIDER=cloudflare_api)", () => {
+    beforeEach(() => {
+      process.env.EMAIL_PROVIDER = "cloudflare_api";
+      process.env.CLOUDFLARE_ACCOUNT_ID = "0123456789abcdef0123456789abcdef";
+      process.env.CLOUDFLARE_API_TOKEN = "cf-api-token";
       mockFetch.mockResolvedValue({
         ok: true,
         json: async () => ({ ok: true, success: true }),
@@ -169,7 +192,7 @@ describe("lib/email.ts", () => {
       });
     });
 
-    it("uses Cloudflare Worker when URL is set", async () => {
+    it("uses Cloudflare Email REST API when Account ID and API token are set", async () => {
       const { sendMagicLinkEmail } = await loadModule();
       await sendMagicLinkEmail(
         "user@example.com",
@@ -177,11 +200,11 @@ describe("lib/email.ts", () => {
         "en-US"
       );
       expect(mockFetch).toHaveBeenCalledWith(
-        "https://email-worker.example.com/send",
+        "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/email/sending/send",
         expect.objectContaining({
           method: "POST",
           headers: expect.objectContaining({
-            Authorization: "Bearer worker-secret",
+            Authorization: "Bearer cf-api-token",
           }),
           body: expect.stringContaining("user@example.com"),
         })
@@ -189,13 +212,13 @@ describe("lib/email.ts", () => {
       expect(mockSendMail).not.toHaveBeenCalled();
     });
 
-    it("falls back to SMTP when worker returns non-ok", async () => {
+    it("falls back to SMTP when Cloudflare Email REST API returns 401", async () => {
       process.env.SMTP_HOST = "smtp.example.com";
       mockFetch.mockResolvedValue({
         ok: false,
-        status: 400,
-        json: async () => ({ ok: false }),
-        text: async () => "Bad Request",
+        status: 401,
+        json: async () => ({ success: false }),
+        text: async () => "Unauthorized",
       });
 
       const { sendMagicLinkEmail } = await loadModule();
@@ -222,7 +245,7 @@ describe("lib/email.ts", () => {
       });
     });
 
-    it("prioritizes database email_provider: 'cloudflare' over environment variables", async () => {
+    it("blocks when database still selects retired email_provider: 'cloudflare'", async () => {
       mockSystemConfigFindMany.mockResolvedValue([
         { key: "email_provider", value: "cloudflare" },
         { key: "cloudflare_worker_email_url", value: "https://db-worker.example.com" },
@@ -233,20 +256,15 @@ describe("lib/email.ts", () => {
       ]);
 
       const { sendMagicLinkEmail } = await loadModule();
-      await sendMagicLinkEmail(
-        "user@example.com",
-        "http://localhost:3000/auth/verify?token=abc",
-        "en-US"
-      );
+      await expect(
+        sendMagicLinkEmail(
+          "user@example.com",
+          "http://localhost:3000/auth/verify?token=abc",
+          "en-US"
+        )
+      ).rejects.toThrow("Email could not be sent");
 
-      expect(mockFetch).toHaveBeenCalledWith(
-        "https://db-worker.example.com/send",
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            Authorization: "Bearer db-secret",
-          }),
-        })
-      );
+      expect(mockFetch).not.toHaveBeenCalled();
       expect(mockSendMail).not.toHaveBeenCalled();
     });
 
@@ -371,87 +389,6 @@ describe("lib/email.ts", () => {
       expect(mockSendMail).toHaveBeenCalled();
     });
 
-    it("handles Cloudflare Worker send success", async () => {
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: async () => ({ ok: true, success: true }),
-        text: async () => "OK",
-      });
-      const { testEmailConfig } = await loadModule();
-      const res = await testEmailConfig("admin@example.com", {
-        provider: "cloudflare",
-        from: "noreply@example.com",
-        smtp: { port: 587, secure: false },
-        cloudflare: { url: "https://worker.example.com", secret: "secret" },
-      });
-      expect(res.success).toBe(true);
-      expect(mockFetch).toHaveBeenCalledWith(
-        "https://worker.example.com/send",
-        expect.objectContaining({
-          method: "POST",
-          headers: expect.objectContaining({
-            Authorization: "Bearer secret",
-          }),
-          body: expect.stringContaining("admin@example.com"),
-        })
-      );
-    });
-
-    it("handles Cloudflare Worker status failure (e.g. 401)", async () => {
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 401,
-        text: async () => "Unauthorized",
-      });
-      const { testEmailConfig } = await loadModule();
-      const res = await testEmailConfig("admin@example.com", {
-        provider: "cloudflare",
-        from: "noreply@example.com",
-        smtp: { port: 587, secure: false },
-        cloudflare: { url: "https://worker.example.com", secret: "secret" },
-      });
-      expect(res.success).toBe(false);
-      expect(res.error).toBe(
-        "Cloudflare Worker request failed. Verify your Worker URL and Secret."
-      );
-    });
-
-    it("handles Cloudflare Worker connection/fetch error", async () => {
-      mockFetch.mockRejectedValue(new Error("Network Error"));
-      const { testEmailConfig } = await loadModule();
-      const res = await testEmailConfig("admin@example.com", {
-        provider: "cloudflare",
-        from: "noreply@example.com",
-        smtp: { port: 587, secure: false },
-        cloudflare: { url: "https://worker.example.com", secret: "secret" },
-      });
-      expect(res.success).toBe(false);
-      expect(res.error).toBe(
-        "Failed to connect to Cloudflare Worker. Check your network connection and Worker URL."
-      );
-    });
-
-    it("rejects invalid or unsafe Cloudflare Worker URLs (SSRF mitigation)", async () => {
-      const { testEmailConfig } = await loadModule();
-      for (const unsafeUrl of [
-        "http://worker.example.com",
-        "https://localhost/send",
-        "https://127.0.0.1/send",
-        "https://192.168.1.1/send",
-        "https://169.254.169.254/send",
-        "https://myhost.local/send",
-      ]) {
-        const res = await testEmailConfig("admin@example.com", {
-          provider: "cloudflare",
-          from: "noreply@example.com",
-          smtp: { port: 587, secure: false },
-          cloudflare: { url: unsafeUrl, secret: "secret" },
-        });
-        expect(res.success).toBe(false);
-        expect(res.error).toContain("Invalid or unsafe Cloudflare Worker URL");
-      }
-    });
-
     it("handles Cloudflare Email REST API send success", async () => {
       mockFetch.mockResolvedValue({
         ok: true,
@@ -478,23 +415,34 @@ describe("lib/email.ts", () => {
       );
     });
 
-    it("handles Cloudflare Email REST API send failure (e.g. 400)", async () => {
+    it("handles Cloudflare Email REST API failure (e.g. 400) without falling back to SMTP", async () => {
       mockFetch.mockResolvedValue({
         ok: false,
         status: 400,
         text: async () => "Bad Request details",
       });
-      const { testEmailConfig } = await loadModule();
+      const { testEmailConfig, sendSavedEffectiveEmailTestNoFallback } = await loadModule();
       const res = await testEmailConfig("admin@example.com", {
         provider: "cloudflare_api",
         from: "noreply@example.com",
-        smtp: { port: 587, secure: false },
+        smtp: { host: "smtp.example.com", port: 587, secure: false },
         cloudflare: { accountId: "0123456789abcdef0123456789abcdef", apiToken: "db-api-token" },
       });
       expect(res.success).toBe(false);
       expect(res.error).toBe(
         "Cloudflare REST API request failed. Verify your Account ID, API Token, and sender configuration."
       );
+      expect(mockSendMail).not.toHaveBeenCalled();
+
+      const cleanupTest = await sendSavedEffectiveEmailTestNoFallback("admin@example.com", {
+        email_provider: "cloudflare_api",
+        email_from: "noreply@example.com",
+        cloudflare_account_id: "0123456789abcdef0123456789abcdef",
+        cloudflare_api_token: (await import("@/lib/crypto")).encryptConfig("db-api-token"),
+        smtp_host: "smtp.example.com",
+      });
+      expect(cleanupTest.success).toBe(false);
+      expect(mockSendMail).not.toHaveBeenCalled();
     });
   });
 });

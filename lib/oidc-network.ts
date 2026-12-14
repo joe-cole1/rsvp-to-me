@@ -4,7 +4,7 @@ import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { checkServerIdentity } from "node:tls";
 import type { CustomFetch } from "openid-client";
-import { isPublicAddress } from "./worker-email";
+import { isPublicAddress } from "./public-address";
 
 const privateRanges = new BlockList();
 privateRanges.addSubnet("10.0.0.0", 8);

@@ -25,9 +25,13 @@ vi.mock("nodemailer", () => ({
 }));
 vi.mock("@/lib/config", () => ({
   getSystemConfigMap: async () => m.config,
+  getFreshSystemConfigMap: async () => m.config,
   isChannelEnabled: async (channel: "email" | "sms") => m.enabled[channel],
 }));
-vi.mock("@/lib/crypto", () => ({ decryptConfig: (value: string | undefined) => value ?? "" }));
+vi.mock("@/lib/crypto", () => ({
+  decryptConfig: (value: string | undefined) => value ?? "",
+  decryptConfigStrict: (value: string | undefined) => value ?? "",
+}));
 vi.mock("@/lib/db", () => ({
   db: {
     systemConfig: { findUnique: async () => null },
@@ -76,9 +80,13 @@ beforeEach(() => {
     email_provider: "smtp",
     smtp_host: "smtp.example.test",
     email_from: "Site <site@example.test>",
-    twilio_account_sid: "ACfixture",
-    twilio_auth_token: "fixture-token",
-    twilio_phone_number: "+15559999999",
+    sms_provider: "apprise",
+    apprise_api_url: "http://apprise:8000",
+    apprise_sms_url: JSON.stringify({
+      server: "http://apprise:8000",
+      channel: "sms",
+      raw: "msgbird://" + "a".repeat(25) + "/+15559999999",
+    }),
   };
   m.enabled = { email: true, sms: true };
   m.settings.mockResolvedValue([]);
@@ -101,7 +109,7 @@ beforeEach(() => {
   m.captcha.mockResolvedValue(undefined);
   m.limit.mockResolvedValue({ success: true });
   m.mail.mockImplementation(async ({ bcc }: { bcc: string[] }) => ({ accepted: bcc }));
-  m.fetch.mockImplementation(async () => Response.json({ sid: "SMfixture", status: "queued" }));
+  m.fetch.mockImplementation(async () => Response.json({ error: null, details: [] }));
   vi.stubGlobal("fetch", m.fetch);
   for (const key of [
     "SMTP_HOST",
@@ -154,9 +162,9 @@ for (const [channel, send] of [
       expect(provider).toHaveBeenCalledTimes(1);
       if (channel === "email") expect(m.mail.mock.calls[0][0].bcc).toEqual([rows[0].guestEmail]);
       else {
-        const submitted = new URLSearchParams(m.fetch.mock.calls[0][1].body);
-        expect(submitted.get("To")).toBe(rows[0].guestPhone);
-        expect(submitted.get("To")).not.toBe(optedOut.guestPhone);
+        const submitted = JSON.parse(String(m.fetch.mock.calls[0][1].body)) as { urls: string };
+        expect(submitted.urls).toContain(rows[0].guestPhone);
+        expect(submitted.urls).not.toContain(optedOut.guestPhone);
       }
       expect(JSON.stringify(result)).not.toContain("example.test");
       expect(m.guests).toHaveBeenCalledWith(
@@ -262,7 +270,7 @@ for (const [channel, send] of [
     it("counts explicit rejection and uncertain acceptance independently", async () => {
       if (channel === "email")
         m.mail.mockResolvedValue({ accepted: [], rejected: [rows[0].guestEmail] });
-      else m.fetch.mockImplementation(async () => Response.json({}, { status: 400 }));
+      else m.fetch.mockImplementation(async () => Response.json({}, { status: 401 }));
       expect((await send("event", "Hello", ["ALL"])).summary.failed).toBe(1);
       if (channel === "email") m.mail.mockResolvedValue({ accepted: [], rejected: [] });
       else m.fetch.mockImplementation(async () => Response.json({}));

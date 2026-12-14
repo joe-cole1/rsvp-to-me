@@ -41,7 +41,7 @@ const mask = "••••••••";
 const operation = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("save"), channel: z.enum(gateways), url: field }),
   z.strictObject({ type: z.literal("allow"), provider: z.enum(providers), enabled: z.boolean() }),
-  z.strictObject({ type: z.literal("sms"), value: z.enum(["twilio", "apprise"]) }),
+  z.strictObject({ type: z.literal("sms"), value: z.literal("apprise") }),
   z.strictObject({
     type: z.literal("enabled"),
     service: z.enum(["sms", "signal", "telegram", "whatsapp"]),
@@ -68,26 +68,15 @@ const operation = z.discriminatedUnion("type", [
   }),
   z.strictObject({ type: z.literal("apprise"), url: field, auth: z.string().max(2048) }),
   z.strictObject({
-    type: z.literal("twilio"),
-    values: z.strictObject({
-      twilio_account_sid: field,
-      twilio_auth_token: field,
-      twilio_phone_number: field,
-    }),
-  }),
-  z.strictObject({
     type: z.literal("email"),
     values: z.strictObject({
-      email_provider: z.enum(["console", "smtp", "cloudflare", "cloudflare_api", "apprise"]),
+      email_provider: z.enum(["console", "smtp", "cloudflare_api", "apprise"]),
       email_from: field,
       smtp_host: field,
       smtp_port: field,
       smtp_secure: z.enum(["true", "false"]),
       smtp_user: field,
       smtp_pass: field,
-      cloudflare_worker_email_url: field,
-      cloudflare_worker_api_secret: field,
-      cloudflare_inbound_forward_to: field,
       cloudflare_account_id: field,
       cloudflare_api_token: field,
     }),
@@ -101,7 +90,6 @@ async function proposed(before: Settings, op: Change) {
   const after = { ...before };
   switch (op.type) {
     case "email":
-    case "twilio":
       for (const [key, value] of Object.entries(op.values)) {
         if ((CONFIG_SECRET_KEYS as readonly string[]).includes(key)) {
           if (value !== mask) after[key] = encryptConfig(value);

@@ -13,30 +13,29 @@ vi.mock("@/lib/db", () => ({
 
 const loadModule = () => import("@/lib/sms");
 
-function successfulTwilioResponse() {
-  return new Response(JSON.stringify({ sid: "SM123" }), {
-    status: 201,
+function successfulAppriseResponse() {
+  return new Response(JSON.stringify({ error: null, details: [] }), {
+    status: 200,
     headers: { "Content-Type": "application/json" },
   });
 }
 
-function getTwilioRequest(index = 0) {
+function getAppriseRequest(index = 0) {
   const [url, init] = mockFetch.mock.calls[index] as [string, RequestInit];
-  return {
-    url,
-    init,
-    form: init.body as URLSearchParams,
-  };
+  const json = JSON.parse(String(init.body)) as { urls: string; body: string; format: string };
+  return { url, init, json };
 }
 
 describe("lib/sms.ts", () => {
   beforeEach(() => {
     vi.resetModules();
     mockFetch.mockReset();
-    mockFetch.mockImplementation(() => Promise.resolve(successfulTwilioResponse()));
+    mockFetch.mockImplementation(() => Promise.resolve(successfulAppriseResponse()));
     vi.stubGlobal("fetch", mockFetch);
-    // Default: SMS channel enabled so tests exercise SMS logic, not the gate
     mockFindMany.mockResolvedValue([{ key: "sms_enabled", value: "true" }]);
+    delete process.env.SMS_PROVIDER;
+    delete process.env.APPRISE_API_URL;
+    delete process.env.APPRISE_SMS_URL;
     delete process.env.TWILIO_ACCOUNT_SID;
     delete process.env.TWILIO_AUTH_TOKEN;
     delete process.env.TWILIO_PHONE_NUMBER;
@@ -46,8 +45,8 @@ describe("lib/sms.ts", () => {
     vi.unstubAllGlobals();
   });
 
-  describe("console fallback (no Twilio credentials)", () => {
-    it("logs to console when Twilio env vars are unset", async () => {
+  describe("console fallback (no SMS gateway configured)", () => {
+    it("logs to console when SMS gateway env vars are unset", async () => {
       const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
       const { sendRsvpConfirmationSms } = await loadModule();
       await sendRsvpConfirmationSms("+15550001111", {
@@ -65,22 +64,33 @@ describe("lib/sms.ts", () => {
       expect(mockFetch).not.toHaveBeenCalled();
       consoleSpy.mockRestore();
     });
-  });
 
-  describe("Twilio REST API (credentials set)", () => {
-    beforeEach(() => {
+    it("blocks delivery when only retired Twilio credentials are configured", async () => {
       process.env.TWILIO_ACCOUNT_SID = "ACtest";
       process.env.TWILIO_AUTH_TOKEN = "authtest";
       process.env.TWILIO_PHONE_NUMBER = "+15559999999";
+      const { sendMagicLinkSms } = await loadModule();
+      await expect(sendMagicLinkSms("+15550001111", "http://magic-link", "en-US")).rejects.toThrow(
+        "SMS transport retired"
+      );
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Apprise SMS gateway (credentials set)", () => {
+    beforeEach(() => {
+      process.env.SMS_PROVIDER = "apprise";
+      process.env.APPRISE_API_URL = "http://apprise:8000";
+      process.env.APPRISE_SMS_URL = "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15559999999";
     });
 
     afterEach(() => {
-      delete process.env.TWILIO_ACCOUNT_SID;
-      delete process.env.TWILIO_AUTH_TOKEN;
-      delete process.env.TWILIO_PHONE_NUMBER;
+      delete process.env.SMS_PROVIDER;
+      delete process.env.APPRISE_API_URL;
+      delete process.env.APPRISE_SMS_URL;
     });
 
-    it("posts the expected authenticated form to the Twilio Messages API", async () => {
+    it("posts the expected JSON payload to the Apprise notify endpoint", async () => {
       const { sendRsvpConfirmationSms } = await loadModule();
       await sendRsvpConfirmationSms("+15550001111", {
         locale: "en-US",
@@ -91,20 +101,15 @@ describe("lib/sms.ts", () => {
         editToken: "tok123",
       });
 
-      const { url, init, form } = getTwilioRequest();
-      expect(url).toBe("https://api.twilio.com/2010-04-01/Accounts/ACtest/Messages.json");
+      const { url, init, json } = getAppriseRequest();
+      expect(url).toBe("http://apprise:8000/notify");
       expect(init.method).toBe("POST");
-      expect(init.headers).toEqual({
-        Authorization: `Basic ${Buffer.from("ACtest:authtest").toString("base64")}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-      });
-      expect(form).toBeInstanceOf(URLSearchParams);
-      expect(form.get("To")).toBe("+15550001111");
-      expect(form.get("From")).toBe("+15559999999");
-      expect(form.get("Body")).toContain("Wine Night");
+      expect(json.urls).toContain("+15550001111");
+      expect(json.body).toContain("Wine Night");
+      expect(json.format).toBe("text");
     });
 
-    it("renders Dutch invitation instructions with stable reply tokens and preserves authored messages", async () => {
+    it("renders Dutch link-based invitation without inbound YES/NO/MAYBE reply prompts", async () => {
       const { sendEventInviteSms, sendApprovalSms } = await loadModule();
       await sendEventInviteSms("+15550001111", {
         locale: "nl-NL",
@@ -113,18 +118,20 @@ describe("lib/sms.ts", () => {
         rsvpBaseUrl: "https://example.com/rsvp?token=one",
         maybeEnabled: true,
       });
-      const body = getTwilioRequest().form.get("Body");
+      const body = getAppriseRequest().json.body;
       expect(body).toContain("O'Brien nodigt je uit");
       expect(body).toContain("Own title {name}");
-      for (const token of ["YES", "NO", "MAYBE", "status=GOING"]) expect(body).toContain(token);
+      expect(body).toContain("https://example.com/rsvp?token=one");
+      for (const replyKeyword of ["YES", "NO", "MAYBE"]) expect(body).not.toContain(replyKeyword);
+
       await sendApprovalSms("+15550001111", {
         locale: "nl-NL",
         eventTitle: "Own title",
         approved: false,
         message: "Host's {custom} text",
       });
-      expect(getTwilioRequest(1).form.get("Body")).toContain("is afgewezen");
-      expect(getTwilioRequest(1).form.get("Body")).toContain("Host's {custom} text");
+      expect(getAppriseRequest(1).json.body).toContain("is afgewezen");
+      expect(getAppriseRequest(1).json.body).toContain("Host's {custom} text");
     });
 
     it("sendSmsBlast sends to all numbers and returns count", async () => {
@@ -140,11 +147,11 @@ describe("lib/sms.ts", () => {
       expect(count).toBe(2);
     });
 
-    it("sendSmsBlast still returns count even if some messages fail", async () => {
+    it("sendSmsBlast continues when a recipient fails", async () => {
       const { sendSmsBlast } = await loadModule();
       mockFetch
         .mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }))
-        .mockResolvedValueOnce(successfulTwilioResponse());
+        .mockResolvedValueOnce(successfulAppriseResponse());
       const count = await sendSmsBlast(["+15550001111", "+15550002222"], {
         locale: "en-US",
         eventTitle: "Wine Night",
@@ -155,53 +162,41 @@ describe("lib/sms.ts", () => {
       expect(count).toBe(2);
     });
 
-    it("testSmsConfig sends message successfully", async () => {
-      const { testSmsConfig } = await loadModule();
-      const res = await testSmsConfig("+15551112222", {
-        sid: "ACtest",
-        token: "authtest",
-        phone: "+15559999999",
+    it("sendSavedEffectiveSmsTestNoFallback succeeds only on accepted Apprise response", async () => {
+      const { sendSavedEffectiveSmsTestNoFallback } = await loadModule();
+      const okRes = await sendSavedEffectiveSmsTestNoFallback("+15551112222", {
+        sms_provider: "apprise",
+        apprise_api_url: "http://apprise:8000",
+        apprise_sms_url: "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15559999999",
       });
-      expect(res.success).toBe(true);
-      const { form } = getTwilioRequest();
-      expect(form.get("From")).toBe("+15559999999");
-      expect(form.get("To")).toBe("+15551112222");
-      expect(form.get("Body")).toContain("RSVP to Me");
-    });
+      expect(okRes).toEqual({ success: true });
+      const { json } = getAppriseRequest();
+      expect(json.urls).toContain("+15551112222");
+      expect(json.body).toContain("RSVP to Me");
 
-    it("testSmsConfig returns error if missing config fields", async () => {
-      const { testSmsConfig } = await loadModule();
-      const res = await testSmsConfig("+15551112222", {
-        sid: "",
-        token: "authtest",
-        phone: "",
-      });
-      expect(res.success).toBe(false);
-      expect(res.error).toContain("required");
-    });
-
-    it("testSmsConfig returns error if Twilio rejects the request", async () => {
       mockFetch.mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }));
-      const { testSmsConfig } = await loadModule();
-      const res = await testSmsConfig("+15551112222", {
-        sid: "ACtest",
-        token: "authtest",
-        phone: "+15559999999",
+      const failRes = await sendSavedEffectiveSmsTestNoFallback("+15551112222", {
+        sms_provider: "apprise",
+        apprise_api_url: "http://apprise:8000",
+        apprise_sms_url: "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15559999999",
       });
-      expect(res.success).toBe(false);
-      expect(res.error).toBe(
-        "Twilio request failed. Verify your Account SID, Auth Token, and Phone number."
-      );
+      expect(failRes).toEqual({ success: false });
+
+      delete process.env.SMS_PROVIDER;
+      delete process.env.APPRISE_API_URL;
+      delete process.env.APPRISE_SMS_URL;
+      const unconfigured = await sendSavedEffectiveSmsTestNoFallback("+15551112222", {});
+      expect(unconfigured).toEqual({ success: false });
     });
 
     it("sendMagicLinkSms sends correct body", async () => {
       const { sendMagicLinkSms } = await loadModule();
       await sendMagicLinkSms("+15551112222", "http://magic-link", "en-US", "012345");
-      const { form } = getTwilioRequest();
-      expect(form.get("To")).toBe("+15551112222");
-      expect(form.get("Body")).toContain("http://magic-link");
-      expect(form.get("Body")).toContain("012345");
-      expect(form.get("Body")).toContain("15 minutes");
+      const { json } = getAppriseRequest();
+      expect(json.urls).toContain("+15551112222");
+      expect(json.body).toContain("http://magic-link");
+      expect(json.body).toContain("012345");
+      expect(json.body).toContain("15 minutes");
     });
 
     it("sendApprovalSms sends approved or declined message", async () => {
@@ -212,16 +207,16 @@ describe("lib/sms.ts", () => {
         approved: true,
         message: "Welcome!",
       });
-      expect(getTwilioRequest().form.get("To")).toBe("+15551112222");
-      expect(getTwilioRequest().form.get("Body")).toContain("approved");
+      expect(getAppriseRequest().json.urls).toContain("+15551112222");
+      expect(getAppriseRequest().json.body).toContain("approved");
 
       await sendApprovalSms("+15551112222", {
         locale: "en-US",
         eventTitle: "Wine Night",
         approved: false,
       });
-      expect(getTwilioRequest(1).form.get("To")).toBe("+15551112222");
-      expect(getTwilioRequest(1).form.get("Body")).toContain("declined");
+      expect(getAppriseRequest(1).json.urls).toContain("+15551112222");
+      expect(getAppriseRequest(1).json.body).toContain("declined");
     });
   });
 });

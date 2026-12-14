@@ -41,22 +41,22 @@ Explore [guest management](docs/host/guest-list.md#guest-management-preview) and
 
 - **Simple RSVPs:** Going, Maybe, or No responses, plus-ones, approval rules, capacity limits, and custom questionnaires.
 - **Shared planning:** Threaded comments, interactive polls, and potluck claims.
-- **Invitations and updates:** Email invitations, automatic reminders, host messages, and optional Twilio SMS.
+- **Invitations and updates:** Email invitations, automatic reminders, host messages, and optional SMS via Apprise.
 
 ### Give hosts the tools they need
 
-- **Passwordless access:** Email or optional SMS magic links, plus co-host support.
+- **Passwordless access:** Email or optional SMS/Signal/Telegram magic links, passkeys, OIDC, and co-host support.
 - **Guest management:** Search and filter responses, check in parties, add walk-ins, and export the guest list and questionnaire answers to CSV.
 - **Administration:** Manage users, events, host invite codes, and system configuration from the Admin Control Panel.
 
 ## Before You Install
 
-| Requirement               | What to expect                                                                                                                   |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Docker and Docker Compose | The release Compose file runs the app with PostgreSQL; you do not need to install Node.js on the host.                           |
-| A reachable app URL       | Use localhost for a local trial, or a stable URL reachable by your guests for a shared deployment.                               |
-| Email delivery            | Configure SMTP or a supported Cloudflare provider before production sign-in. Production images do not print magic links in logs. |
-| SMS (optional)            | Connect Twilio if you want text-message sign-in, invitations, or updates.                                                        |
+| Requirement               | What to expect                                                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Docker and Docker Compose | The release Compose file runs the app with PostgreSQL; you do not need to install Node.js on the host.                               |
+| A reachable app URL       | Use localhost for a local trial, or a stable URL reachable by your guests for a shared deployment.                                   |
+| Email delivery            | Configure SMTP, Cloudflare Email REST API, or Apprise before production sign-in. Production images do not print magic links in logs. |
+| SMS (optional)            | Connect an Apprise sidecar SMS gateway (`twilio://` or `msgbird://`) for text-message sign-in, invitations, or updates.              |
 
 For a populated local test instance, see [Sample Data and Screenshots](docs/admin/sample-data.md). It explains the seeded accounts and development sign-in workflow.
 
@@ -103,7 +103,7 @@ This section gets your **RSVP to Me** installation up and running in a few steps
    - `SESSION_SECRET`: A secure, random string (at least 32 characters) used to encrypt cookies. You can generate one with the command `openssl rand -base64 32` or via [generate-secret.vercel.app/32](https://generate-secret.vercel.app/32).
    - `NEXT_PUBLIC_APP_URL`: The URL where guests will visit your app (e.g. `http://localhost:3000` or `https://rsvp.yourdomain.com`). No trailing slash.
    - `INITIAL_ADMIN_EMAIL`: Your email address. When you log in with this email, your account is promoted to Administrator.
-   - Configure SMTP or the optional email worker using the [Email Setup Guide](docs/admin/email.md) before your first sign-in. Production images do not print magic links in logs.
+   - Configure SMTP, Cloudflare Email REST API, or Apprise using the [Email Setup Guide](docs/admin/email.md) before your first sign-in. Production images do not print magic links in logs.
    - Host invite codes are created in the Admin Panel after setup; no environment invite code is needed.
 
 4. **Start the application**
@@ -141,17 +141,17 @@ for development setup, validation, and contribution licensing, or use the
 
 For in-depth explanations of specific features, configurations, and operations, refer to the guides below:
 
-| Guide                                                    | Description                                                                                 |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [Installation Guide](docs/admin/installation.md)         | Full setup walkthrough, Docker setup, data backups, and HTTPS reverse proxies.              |
-| [Configuration Reference](docs/admin/configuration.md)   | Comprehensive list and explanation of every environment variable.                           |
-| [Email Setup Guide](docs/admin/email.md)                 | Setting up SMTP (Gmail, Outlook, SES, etc.) or Cloudflare Email Routing.                    |
-| [SMS Setup Guide](docs/admin/sms.md)                     | Connecting Twilio to enable text message logins, invitations, and blasts.                   |
-| [Admin Panel Guide](docs/admin/admin.md)                 | Managing user accounts, event moderation, custom invite codes, and system configurations.   |
-| [Host Guides](docs/host/)                                | Step-by-step guides for event hosts: creating events, RSVPs, invitations, and more.         |
-| [Safe Upgrading Guide](docs/admin/upgrading.md)          | Instructions on updating to new versions safely without losing any database data.           |
-| [Sample Data and Screenshots](docs/admin/sample-data.md) | Seeded test accounts, local sign-in, and the desktop screenshot checklist.                  |
-| [Architecture Map](ARCHITECTURE.md)                      | Developer map of runtime boundaries, subsystems, entry points, and common change locations. |
+| Guide                                                    | Description                                                                                    |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [Installation Guide](docs/admin/installation.md)         | Full setup walkthrough, Docker setup, data backups, and HTTPS reverse proxies.                 |
+| [Configuration Reference](docs/admin/configuration.md)   | Comprehensive list and explanation of every environment variable.                              |
+| [Email Setup Guide](docs/admin/email.md)                 | Setting up SMTP (Gmail, Outlook, Cloudflare SMTP, SES, etc.), Cloudflare REST API, or Apprise. |
+| [Notifications & Sidecar](docs/admin/notifications.md)   | Configuring the optional Apprise sidecar for SMS, email, Telegram, Signal, WhatsApp, and push. |
+| [Admin Panel Guide](docs/admin/admin.md)                 | Managing user accounts, event moderation, custom invite codes, and system configurations.      |
+| [Host Guides](docs/host/)                                | Step-by-step guides for event hosts: creating events, RSVPs, invitations, and more.            |
+| [Safe Upgrading Guide](docs/admin/upgrading.md)          | Instructions on updating to new versions safely without losing any database data.              |
+| [Sample Data and Screenshots](docs/admin/sample-data.md) | Seeded test accounts, local sign-in, and the desktop screenshot checklist.                     |
+| [Architecture Map](ARCHITECTURE.md)                      | Developer map of runtime boundaries, subsystems, entry points, and common change locations.    |
 
 ## License
 

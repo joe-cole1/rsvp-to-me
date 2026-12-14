@@ -14,13 +14,14 @@ vi.mock("nodemailer", () => ({
 }));
 vi.mock("@/lib/config", () => ({
   getSystemConfigMap: async () => mocks.config,
+  getFreshSystemConfigMap: async () => mocks.config,
   isChannelEnabled: async (channel: "email" | "sms") => mocks.enabled[channel],
 }));
 vi.mock("@/lib/db", () => ({ db: { systemConfig: { findUnique: async () => null } } }));
-vi.mock("@/lib/crypto", () => ({ decryptConfig: (value: string | undefined) => value ?? "" }));
-vi.mock("@/lib/worker-email", async () =>
-  (await import("@/tests/helpers/worker-email-fixture")).mockWorkerEmailTransport()
-);
+vi.mock("@/lib/crypto", () => ({
+  decryptConfig: (value: string | undefined) => value ?? "",
+  decryptConfigStrict: (value: string | undefined) => value ?? "",
+}));
 
 import { getChannelDescriptor } from "@/lib/notifications/channels";
 import { createEmailNotificationAdapter } from "@/lib/email";
@@ -56,16 +57,22 @@ beforeEach(() => {
     email_provider: "smtp",
     smtp_host: "smtp.example.com",
     email_from: "Site <site@example.com>",
-    twilio_account_sid: "ACfixture",
-    twilio_auth_token: "fixture-token",
-    twilio_phone_number: "+15559999999",
+    sms_provider: "apprise",
+    apprise_api_url: "http://apprise:8000",
+    apprise_sms_url: JSON.stringify({
+      server: "http://apprise:8000",
+      channel: "sms",
+      raw: "msgbird://" + "a".repeat(25) + "/+15559999999",
+    }),
   };
   mocks.enabled = { email: true, sms: true };
   mocks.sendMail.mockResolvedValue({
     accepted: ["site@example.com", "a@example.com", "b@example.com"],
     rejected: [],
   });
-  mocks.fetch.mockResolvedValue(ack({ ok: true }));
+  mocks.fetch.mockResolvedValue(
+    ack({ ok: true, success: true, result: {}, error: null, details: [] })
+  );
   vi.stubGlobal("fetch", mocks.fetch);
   for (const key of [
     "SMTP_HOST",
@@ -74,6 +81,11 @@ beforeEach(() => {
     "SMTP_USER",
     "SMTP_PASS",
     "EMAIL_FROM",
+    "EMAIL_PROVIDER",
+    "SMS_PROVIDER",
+    "APPRISE_API_URL",
+    "APPRISE_EMAIL_URL",
+    "APPRISE_SMS_URL",
     "CLOUDFLARE_WORKER_EMAIL_URL",
     "CLOUDFLARE_WORKER_API_SECRET",
     "CLOUDFLARE_ACCOUNT_ID",
@@ -188,10 +200,10 @@ describe("result-bearing email delivery", () => {
     expect((await createEmailNotificationAdapter()).available).toBe(false);
   });
 
-  it("rejects unsafe worker URLs and invalid recipient destinations", async () => {
+  it("rejects retired worker config and invalid recipient destinations", async () => {
     mocks.config = {
       email_provider: "cloudflare",
-      cloudflare_worker_email_url: "http://127.0.0.1",
+      cloudflare_worker_email_url: "https://worker.example.com",
       cloudflare_worker_api_secret: "fixture",
     };
     expect((await createEmailNotificationAdapter()).available).toBe(false);
@@ -210,21 +222,21 @@ describe("result-bearing email delivery", () => {
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
-  function worker() {
-    mocks.config.email_provider = "cloudflare";
-    mocks.config.cloudflare_worker_email_url = "https://worker.example.com";
-    mocks.config.cloudflare_worker_api_secret = "fixture-worker-secret";
+  function cloudflareRest() {
+    mocks.config.email_provider = "cloudflare_api";
+    mocks.config.cloudflare_account_id = "fedcba9876543210fedcba9876543210";
+    mocks.config.cloudflare_api_token = "fixture-api-token";
   }
 
-  it("requires the worker's acknowledgement and carries a cancellation signal", async () => {
-    worker();
+  it("requires Cloudflare REST acknowledgement and carries a cancellation signal", async () => {
+    cloudflareRest();
     const adapter = await createEmailNotificationAdapter();
     expect((await adapter.deliver(message, emailTargets, createTransportContext()))[0].status).toBe(
       "accepted"
     );
     expect(mocks.sendMail).not.toHaveBeenCalled();
     expect(mocks.fetch).toHaveBeenCalledWith(
-      "https://worker.example.com/send",
+      "https://api.cloudflare.com/client/v4/accounts/fedcba9876543210fedcba9876543210/email/sending/send",
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     );
     mocks.fetch.mockResolvedValue(ack({ unexpected: true }));
@@ -234,8 +246,8 @@ describe("result-bearing email delivery", () => {
     expect(mocks.sendMail).not.toHaveBeenCalled();
   });
 
-  it("uses configured SMTP fallback only after definite worker rejection", async () => {
-    worker();
+  it("uses configured SMTP fallback only after definite Cloudflare REST rejection", async () => {
+    cloudflareRest();
     mocks.fetch.mockResolvedValue(ack({ error: "rejected" }, 401));
     const adapter = await createEmailNotificationAdapter();
     expect((await adapter.deliver(message, emailTargets, createTransportContext()))[0].status).toBe(
@@ -245,7 +257,7 @@ describe("result-bearing email delivery", () => {
   });
 
   it.each([408, 500, 502])("does not repeat HTTP %s through SMTP", async (status) => {
-    worker();
+    cloudflareRest();
     mocks.fetch.mockResolvedValue(ack({ error: "private provider data" }, status));
     const outcomes = await (
       await createEmailNotificationAdapter()
@@ -256,7 +268,7 @@ describe("result-bearing email delivery", () => {
   });
 
   it("does not repeat a lost HTTP response through SMTP", async () => {
-    worker();
+    cloudflareRest();
     mocks.fetch.mockRejectedValue(new Error("private provider payload"));
     expect(
       (
@@ -267,45 +279,27 @@ describe("result-bearing email delivery", () => {
     ).toBe("uncertain");
     expect(mocks.sendMail).not.toHaveBeenCalled();
   });
-
-  it("handles Cloudflare REST acknowledgements without altering the Worker protocol", async () => {
-    mocks.config.email_provider = "cloudflare_api";
-    mocks.config.cloudflare_account_id = "fedcba9876543210fedcba9876543210";
-    mocks.config.cloudflare_api_token = "fixture-api-token";
-    mocks.fetch.mockResolvedValue(ack({ success: true, result: {} }));
-    expect(
-      (
-        await (
-          await createEmailNotificationAdapter()
-        ).deliver(message, emailTargets, createTransportContext())
-      )[0].status
-    ).toBe("accepted");
-    expect(mocks.fetch.mock.calls[0][0]).toContain(
-      "/accounts/fedcba9876543210fedcba9876543210/email/sending/send"
-    );
-    expect(mocks.sendMail).not.toHaveBeenCalled();
-  });
 });
 
 describe("result-bearing SMS delivery", () => {
   it("submits normalized event contacts with localized copy and literal authored text", async () => {
-    mocks.fetch.mockResolvedValue(ack({ sid: "SMfixture", status: "queued" }, 201));
+    mocks.fetch.mockResolvedValue(ack({ error: null, details: [] }, 200));
     const adapter = await createSmsNotificationAdapter();
     expect(adapter.available).toBe(true);
     expect((await adapter.deliver(message, phoneTargets, createTransportContext()))[0].status).toBe(
       "accepted"
     );
-    const form = mocks.fetch.mock.calls[0][1].body as URLSearchParams;
-    expect(form.get("To")).toBe("+15550001111");
-    expect(form.get("Body")).toContain("Host's {custom} text");
-    expect(form.get("Body")).toContain("Party {title}");
-    expect(form.get("Body")).toContain("Host");
+    const payload = JSON.parse(String(mocks.fetch.mock.calls[0][1].body));
+    expect(payload.urls).toContain("+15550001111");
+    expect(payload.body).toContain("Host's {custom} text");
+    expect(payload.body).toContain("Party {title}");
+    expect(payload.body).toContain("Host");
   });
 
   it("reports individual failures rather than the requested-recipient count", async () => {
     mocks.fetch
-      .mockResolvedValueOnce(ack({ sid: "SMfixture", status: "queued" }, 201))
-      .mockResolvedValueOnce(ack({ error: "rejected" }, 400));
+      .mockResolvedValueOnce(ack({ error: null, details: [] }, 200))
+      .mockResolvedValueOnce(ack({ error: "rejected" }, 401));
     const outcomes = await (
       await createSmsNotificationAdapter()
     ).deliver(
@@ -320,10 +314,10 @@ describe("result-bearing SMS delivery", () => {
   });
 
   it.each([
-    [ack({ error: "rejected" }, 429), "failed"],
+    [ack({ error: "rejected" }, 401), "failed"],
     [ack({ error: "unknown" }, 503), "uncertain"],
     [ack({}), "uncertain"],
-    [ack({ sid: "SMfixture", status: "failed" }), "failed"],
+    [new Response("unconfirmed", { status: 424 }), "uncertain"],
   ])("classifies SMS provider responses truthfully", async (response, status) => {
     mocks.fetch.mockResolvedValue(response);
     expect(
@@ -336,9 +330,13 @@ describe("result-bearing SMS delivery", () => {
   });
 
   it("checks readiness and rejects invalid destinations", async () => {
-    mocks.config.twilio_phone_number = "";
+    mocks.config.apprise_sms_url = "";
     expect((await createSmsNotificationAdapter()).available).toBe(false);
-    mocks.config.twilio_phone_number = "+15559999999";
+    mocks.config.apprise_sms_url = JSON.stringify({
+      server: "http://apprise:8000",
+      channel: "sms",
+      raw: "msgbird://" + "a".repeat(25) + "/+15559999999",
+    });
     mocks.enabled.sms = false;
     expect((await createSmsNotificationAdapter()).available).toBe(false);
     mocks.enabled.sms = true;

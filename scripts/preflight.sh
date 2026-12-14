@@ -125,29 +125,10 @@ scripts/check-playwright-docker.sh
 step "Audit production dependencies"
 net_retry npm audit --omit=dev --audit-level=high
 
-step "Install email worker dependencies"
-net_retry npm ci --prefix worker
-
-step "Audit shipped worker dependencies"
-net_retry npm audit --prefix worker --omit=dev --audit-level=high
-
-step "Dry-run email worker bundle"
-(
-  cd worker
-  npx wrangler deploy --dry-run --outdir /tmp/rsvp-worker-dist
-)
-
-# The root tsconfig excludes worker/, and the bundle dry run does not type-check,
-# so run CI's standalone worker check here too (same command as ci.yml).
-step "Type-check email worker"
-npx tsc --ignoreConfig --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution bundler --lib ES2022,DOM worker/worker.ts
-
 step "Report build-tool dependency advisories (non-blocking)"
 root_audit_status=0
-worker_audit_status=0
 net_retry npm audit --audit-level=high || root_audit_status=$?
-net_retry npm audit --prefix worker --audit-level=high || worker_audit_status=$?
-if [ "$root_audit_status" -ne 0 ] || [ "$worker_audit_status" -ne 0 ]; then
+if [ "$root_audit_status" -ne 0 ]; then
   echo "⚠ Build-tool dependency advisories remain. Runtime dependency audits passed." >&2
 fi
 

@@ -30,11 +30,11 @@ Ask for subagents or parallel agent work when you want to delegate a task.
 ## Dependency maintenance
 
 `.github/dependabot.yml` is the source of truth for dependency automation.
-Dependabot checks the application, optional email worker, GitHub Actions, and
+Dependabot checks the application, GitHub Actions, and
 the digest-pinned `caronc/apprise` sidecar image in Compose every Monday at
 09:00 Asia/Seoul. Each job batches available patch and minor
 updates into one routine PR, after a seven-day release cooldown. This targets
-four routine batches per week when updates are available, rather than a PR
+three routine batches per week when updates are available, rather than a PR
 for every package release. A release can wait until the next weekly check after
 its cooldown ends.
 
@@ -45,7 +45,7 @@ group explicitly allows only major updates, so its more-specific package
 patterns cannot take patch/minor updates out of the routine batch. Group order
 alone does not provide that separation. Keep the
 Node runtime and declaration major coordinated as described below. Version PR
-limits are two for the application and one each for the worker and Actions;
+limits are two for the application and one each for Actions and Compose;
 majors share those limits, so these are queue limits, not weekly quotas.
 
 Each job has a separate security-update group covering all its dependencies.
@@ -56,10 +56,10 @@ than waiting for the weekly maintenance session.
 
 ### Automatic merging
 
-Application and worker npm PRs are automatically enrolled for squash auto-merge
+Application npm PRs are automatically enrolled for squash auto-merge
 when every dependency update is patch or minor, including qualifying security
 fixes. GitHub merges them after the required merge checks pass. Major upgrades
-and GitHub Actions updates remain manual.
+and GitHub Actions / Compose updates remain manual.
 
 If checks are already green when enrollment runs, the workflow can perform the
 normal protected squash merge immediately. Both paths bind the request to the
@@ -246,9 +246,7 @@ ESLint 10 uses `minimatch` 11. Upstream `brace-expansion` now publishes patched
 
 ## Dependency updates
 
-Dependabot checks the application and independent `worker/` npm project daily,
-with up to 10 version-update PRs open per project. Additional updates can appear
-as earlier PRs close, so check the queue again after each batch. React Email's
+Dependabot checks the application daily for security advisories. React Email's
 CLI and UI packages share an update group.
 
 All dependency tests check application behavior, documented security minimums,
@@ -316,39 +314,22 @@ coverage provider also share an update group and must stay on matching versions.
 Grouping keeps related changes in one PR but does not replace compatibility
 review, especially for major upgrades.
 
-The Cloudflare worker toolchain uses stable minimum security floors rather than
-exact pins: Wrangler 4.171.0, Undici 7.29.1, and
-`@cloudflare/workers-types` 5.20261003.1 or later. The regression baseline
-rejects missing, malformed, and prerelease versions, while allowing later
-patched lockfile releases.
-
-The v2.2.1 tooling update (#983) clears the full, development-inclusive audits
-for the app and the Worker. Wrangler 4.171.0 is the first release whose bundled
-miniflare resolves `ws` 8.23.0 or later
-([GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)); it
-also adds `@cloudflare/workers-utils` and the `cloudflare` API client to the
-Worker's development tree. In the app, lockfile-only updates move `ws`, Engine.IO
+The v2.2.1 tooling update (#983) cleared development-inclusive audits in the app
+by moving `ws`, Engine.IO
 ([GHSA-v775-f652-7rv6](https://github.com/advisories/GHSA-v775-f652-7rv6),
 [GHSA-c8pq-854x-25q2](https://github.com/advisories/GHSA-c8pq-854x-25q2)),
 `socket.io-adapter` and `minimatch` 11
 ([GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w)) to
-patched releases. All of these are development tooling (React Email's preview
-server, ESLint and Wrangler); the production audits were already clean. The
-regression baseline checks every resolution against those advisories while
-allowing unaffected majors and upstream removal.
+patched releases. The legacy Cloudflare Email Worker (`worker/`) and its
+Wrangler toolchain were retired in Phase 6 (#997). All security baselines
+check every resolution against those advisories while allowing unaffected majors
+and upstream removal.
 
 Vitest and `@vitest/coverage-v8` must resolve to the same release at or above
 the documented security minimum. Component setup imports `@testing-library/jest-dom/vitest` so its
 runtime matchers and TypeScript declarations attach to Vitest. Keep hoisted
 mock calls at module scope and await asynchronous assertions; Vitest 5 enforces
 both and clears mock call history before each test by default.
-
-CI and both preflight modes also type-check the standalone email worker
-(`worker/worker.ts`) with the same `npx tsc --ignoreConfig …` command, because
-the root `tsconfig.json` excludes `worker/` and the `wrangler deploy --dry-run`
-bundle check does not type-check. Keep the command in `scripts/preflight.sh`
-identical to the **Type-check email worker** step in `.github/workflows/ci.yml`;
-a regression test compares them.
 
 CI and both preflight modes run `npm run test:coverage` for the unit suite,
 enforcing the existing thresholds in `vitest.config.ts`: 70% branches and 80%

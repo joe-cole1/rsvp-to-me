@@ -65,3 +65,7 @@ The credential downgrade (`db:secrets --rollback`) rewrites only the four saved 
 ## Phase 4 amendment (#995)
 
 The four `apprise_*_url` gateway secrets (email, SMS, Signal and WhatsApp) join the encrypted configuration registry. The API server address is public configuration. The authenticated ciphertext binds the secret to the normalized server and channel. Personal connection ciphertext includes the owner, provider and normalized server and lives only on the connection. A Telegram bot has a separate server association. Moving a secret to a new server requires explicit reconfiguration. Back up the encryption key separately from the database.
+
+## Phase 6 amendment (#997)
+
+Direct Cloudflare Email Worker (`cloudflare_worker_api_secret`) and direct Twilio (`twilio_auth_token`) transports are retired, while their keys remain in `CONFIG_SECRET_KEYS` under existing startup migration, backup, and integrity rules until an administrator runs explicit post-test cleanup (`clearLegacyNotificationConfigAction`). Legacy credentials that cannot be decrypted with `ENCRYPTION_KEY` / `SESSION_SECRET` still block startup recovery as before; ordinary saves never strip them implicitly.
