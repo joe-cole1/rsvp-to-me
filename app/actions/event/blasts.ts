@@ -76,7 +76,7 @@ export async function sendBlast(
       const rsvps = await db.rSVP.findMany({
         where: {
           eventId,
-          contacts: { some: {} },
+          OR: [{ contacts: { some: {} } }, { userId: { not: null } }],
           ...buildRsvpStatusFilter(filters),
         },
         select: recipientSelect,
@@ -90,6 +90,7 @@ export async function sendBlast(
         {
           kind: "event_update",
           id: crypto.randomUUID(),
+          eventId,
           eventSlug: event.slug,
           eventTitle: event.title,
           body: message,

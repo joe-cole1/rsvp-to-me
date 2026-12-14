@@ -11,6 +11,13 @@ import type { AttemptOutcome, TransportContext, DeliveryTarget } from "@/lib/not
 import { unconfirmed } from "@/lib/notifications/transport";
 import { sendAppriseNotificationWithSignal } from "./client";
 import { resolveAppriseConfig, validateAppriseApiUrl } from "./config";
+import {
+  buildWhatsAppTemplateUrl,
+  isValidWhatsAppTemplateName,
+  WHATSAPP_GATEWAY_PATTERN,
+  WHATSAPP_TEMPLATE_LANGUAGES,
+  type WhatsAppTemplateLanguage,
+} from "./builders";
 
 export const gateways = ["email", "sms", "signal", "whatsapp"] as const;
 export type Gateway = (typeof gateways)[number];
@@ -34,8 +41,7 @@ export function validateGateway(channel: Gateway, raw: string) {
     return /^(?:twilio:\/\/AC[0-9a-fA-F]{32}:[a-zA-Z0-9]{32}@|msgbird:\/\/[a-zA-Z0-9]{25}\/)[+][1-9]\d{6,14}$/.test(
       raw
     );
-  if (channel === "whatsapp")
-    return /^whatsapp:\/\/[a-zA-Z0-9_.-]{20,1024}@[1-9]\d{4,24}$/.test(raw);
+  if (channel === "whatsapp") return WHATSAPP_GATEWAY_PATTERN.test(raw);
   const match = raw.match(
     /^(mailtos|signals?):\/\/(?:((?:[\w.~-]|%[\da-fA-F]{2})+):((?:[\w.~-]|%[\da-fA-F]{2})+)@)?([a-zA-Z0-9.-]+(?::\d{1,5})?)(.*)$/
   );
@@ -118,6 +124,19 @@ export function gatewayRequest(
     return { urls, body: html, title: mail.subject, format: "html" as const };
   }
   if (!phone.test(to)) throw new Error("Invalid phone");
+  if (channel === "whatsapp") {
+    return {
+      urls: buildWhatsAppTemplateUrl({
+        gatewayRaw: raw,
+        to,
+        templateName: "hello_world",
+        language: "en_US",
+        params: [],
+      }),
+      body,
+      format: "text" as const,
+    };
+  }
   return { urls: raw + "/" + to + "?overflow=upstream", body, format: "text" as const };
 }
 export async function sendGateway(input: {
@@ -151,15 +170,31 @@ export async function sendGateway(input: {
       return { status: "skipped", reason: "invalid_destination" };
     let request;
     try {
-      request = gatewayRequest(
-        channel,
-        cfg.raw,
-        to,
-        channel === "whatsapp"
-          ? (await getRequestTranslator())("Ui.Notifications.testNotice")
-          : body,
-        input.mail
-      );
+      if (channel === "whatsapp") {
+        const testTemplate = map.whatsapp_template_test?.trim() || "hello_world";
+        if (!isValidWhatsAppTemplateName(testTemplate)) {
+          return { status: "failed", reason: "rejected" };
+        }
+        const configuredLang = map.whatsapp_template_lang?.trim();
+        const language: WhatsAppTemplateLanguage =
+          configuredLang &&
+          (WHATSAPP_TEMPLATE_LANGUAGES as readonly string[]).includes(configuredLang)
+            ? (configuredLang as WhatsAppTemplateLanguage)
+            : "en_US";
+        request = {
+          urls: buildWhatsAppTemplateUrl({
+            gatewayRaw: cfg.raw,
+            to,
+            templateName: testTemplate,
+            language,
+            params: [],
+          }),
+          body: (await getRequestTranslator())("Ui.Notifications.testNotice"),
+          format: "text" as const,
+        };
+      } else {
+        request = gatewayRequest(channel, cfg.raw, to, body, input.mail);
+      }
     } catch {
       return { status: "failed", reason: "rejected" };
     }

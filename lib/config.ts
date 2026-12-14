@@ -1,7 +1,12 @@
 import { cache } from "react";
 import { db } from "@/lib/db";
 
-export type ChannelConfig = { email: boolean; sms: boolean; signal?: boolean };
+export type ChannelConfig = {
+  email: boolean;
+  sms: boolean;
+  signal?: boolean;
+  whatsappInvite?: boolean;
+};
 
 export const getSystemConfigMap = cache(async (): Promise<Record<string, string>> => {
   const rows = await db.systemConfig.findMany();
@@ -24,11 +29,18 @@ export const getChannelConfig = cache(async (): Promise<ChannelConfig> => {
     map["sms_enabled"] !== undefined
       ? map["sms_enabled"] === "true"
       : twilioConfigured || !!(map.apprise_sms_url || process.env.APPRISE_SMS_URL);
+  const appriseConfigured = !!(map.apprise_api_url?.trim() || process.env.APPRISE_API_URL?.trim());
+  const whatsappInvite =
+    appriseConfigured &&
+    map.whatsapp_enabled !== "false" &&
+    !!map.apprise_whatsapp_url &&
+    /^[a-z0-9_]{1,512}$/.test(map.whatsapp_template_invitation?.trim() ?? "");
 
   return {
     email: emailEnabled,
     sms: smsEnabled,
     ...(map.apprise_signal_url && map.signal_enabled !== "false" ? { signal: true } : {}),
+    ...(whatsappInvite ? { whatsappInvite: true } : {}),
   };
 });
 

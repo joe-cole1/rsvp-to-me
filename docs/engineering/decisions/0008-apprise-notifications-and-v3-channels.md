@@ -155,3 +155,26 @@ The earlier matrix describes the release target. The following restrictions appl
 ## Phase 5 amendment
 
 [ADR 0009](0009-sign-in-methods.md) supersedes the original login assumptions in #996. Signal and private Telegram use six-digit codes only. Private Pushover, Pushbullet, personal Telegram and administrator Bark may deliver codes after identification. Shared webhooks, topics and arbitrary URLs cannot. Phase 5C (#1018) targets every notification category on reviewed providers with private content restricted by recipient tier. Existing guest routing and notification categories remain in force.
+
+## Phase 5C amendment (#1018)
+
+1. **Registry expansion (`lib/notifications/channels.ts`):**
+   - `CHANNELS` now registers `["email", "sms", "telegram", "signal", "whatsapp", "apprise"]`, while `VERIFIABLE_CHANNELS` remains `["email", "sms", "telegram", "signal"]` for independent 8-digit destination proof.
+   - `LOGIN_SERVICES` explicitly excludes `whatsapp` and generic `apprise`; private personal sign-in remains restricted to `pushover`, `pushbullet`, `personal_telegram`, and (admin-only) `barks`.
+2. **All-role personal providers and guest routing:**
+   - Reviewed fixed-origin providers (`discord`, `pushover`, `ntfy` over `ntfys://ntfy.sh`, `slack`, `pushbullet`, `telegram`) are available to all non-system account roles (`ADMIN`, `HOST`, `GUEST`). Self-hosted/custom-origin providers (`barks`, `ntfys`) remain strictly `ADMIN`-only.
+   - `GUEST` accounts inherit private-tier personal sign-in eligibility for enabled reviewed private providers (`pushover`, `pushbullet`, `personal_telegram`) through the Phase 5/5B registry and `AccountLoginIdentity` lifecycle.
+   - Personal Apprise (`apprise`) routes through the unified category table (`updates`, `reminders`, `confirmations`, `host_alerts`) for signed-in users on Profile, signed-in owners on linked guest RSVPs (`settingsId = "rsvp:" + rsvpId` for `INHERIT`/`CUSTOM` endpoint selection), and organizers. Unauthenticated edit-token viewers never see or modify account personal endpoints, and unanswered-invitation nudges remain restricted to invited contacts.
+   - Forward migration adds `User.whatsappNumber` and preserves `host_alerts` in `NotificationCategoryPreference` for existing Phase 4/5B organizers with selected or custom-bound personal Apprise endpoints.
+3. **Registry-driven recipient-tier payload privacy:**
+   - `APPRISE_TIER_PAYLOAD_FIELDS` defines per-operation allowlists for `private` (`pushover`, `pushbullet`, `telegram`, `barks`) vs. `shared` (`discord`, `slack`, `ntfy`, `ntfys`, `custom`) endpoints, defaulting unknown providers to `shared`.
+   - `private` endpoints receive the full payload authorized for that operation (including `private_rsvp_link`, `manage_notifications_link`, `update_body`, `guest_name`, `guest_note`, and `event_slug`).
+   - `shared` endpoints receive only strict minimal notices (`dashboard_link`, plus `event_title` and host-alert `rsvp_status_counts` solely when `isEventTitlePublic()` and `passwordHash === null`). Immediately prior to Apprise submission, `assertSharedPayloadSafe()` inspects the rendered text for any leaked token, edit/manage URL, `event_slug`, `guest_name`, `guest_note`, `update_body`, or non-public title/counts and fails closed (`skipped`) on violation.
+4. **WhatsApp utility-template delivery (`lib/apprise/whatsapp.ts`):**
+   - Business-initiated WhatsApp messages outside Meta's 24-hour customer-service window require approved Meta utility templates and incur per-template charges. `whatsapp` supports `invitation`, `confirmation`, `approval`, `updates`, `reminders`, and `host_alerts` via single-recipient `whatsapp://{template}:{token}@{from_phone_id}/{to}?lang={lang}&:1=...` URLs built in `lib/apprise/builders.ts`.
+   - Canonical positional template variables (`{{1}}`..`{{3}}`, sanitized for Meta whitespace/length rules, with zero URLs, slugs, tokens, or OTP codes):
+     - `invitation`, `confirmation`, `approval`: `{{1}}` `guest_name`, `{{2}}` `event_title`, `{{3}}` `next_step_hint`
+     - `updates`: `{{1}}` `event_title`, `{{2}}` `update_body`, `{{3}}` `next_step_hint`
+     - `reminders`: `{{1}}` `event_title`, `{{2}}` `next_step_hint`
+     - `host_alerts`: `{{1}}` `event_title`, `{{2}}` `rsvp_status_counts`, `{{3}}` `next_step_hint`
+   - `login`, `rsvp_proof`, and `connection_verification` remain unsupported on WhatsApp. Guests and organizers opt in explicitly on authenticated Profile (`User.whatsappNumber`) or authorized RSVP Notifications (`RsvpContact(channel = "whatsapp")`) without mirroring to `User.phone` or `RSVP.guestPhone` and without granting proof or sign-in authority. Host invitations support explicit `WHATSAPP` selection isolated from `User.phone`/`RSVP.guestPhone`.

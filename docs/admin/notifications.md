@@ -53,15 +53,35 @@ The **Telegram notifications** switch defaults to on. Recipients can use Telegra
 
 ## Gateways and personal push
 
-Open **Admin → Notifications**. Old email and SMS bookmarks open this page too. Configure the sidecar first. Pick a gateway, save its base URL and test with a destination you control. Use [the configuration reference](configuration.md#apprise-notification-sidecar) for email and SMS bootstrap. Only the direct Twilio route includes reply instructions. Signal requires a compatible Signal REST service and a registered sender. Use `signals://HOST/+SENDER` for HTTPS. Plain HTTP is limited to trusted internal origins. WhatsApp uses `whatsapp://TOKEN@NUMBER_ID` and sends a fixed administrator test notice only.
+Open **Admin → Notifications**. Old email and SMS bookmarks open this page too. Configure the sidecar first. Pick a gateway, save its base URL and test with a destination you control. Use [the configuration reference](configuration.md#apprise-notification-sidecar) for email and SMS bootstrap. Only the direct Twilio route includes reply instructions. Signal requires a compatible Signal REST service and a registered sender. Use `signals://HOST/+SENDER` for HTTPS. Plain HTTP is limited to trusted internal origins.
 
-Enable individual personal providers for organizer alerts. Hosts can use Discord Webhook, Pushover, ntfy.sh, Slack, Pushbullet and Telegram Bot. Only admins can use the self-hosted options `barks://HOST/DEVICE_KEY` and `ntfys://HOST/TOPIC`. Restrict sidecar network access to trusted services. Private destinations are reachable from the sidecar's own network. Use restricted topics and devices. Pushover may fan out to other account devices if a verified device is later removed.
+### WhatsApp utility templates
 
-Gateway and personal endpoint secrets use authenticated encryption. Changing the API server pauses old credentials. Re-enter the bot token and gateway secrets for the new server, and have organizers re-enroll personal endpoints. A pre-upgrade bot using an environment-only sidecar URL needs the same confirmation. Removing a database override can restore an environment default. Test each selected provider before relying on it. Save and protect the encryption key separately for restores.
+WhatsApp uses `whatsapp://TOKEN@PHONE_ID` with approved Meta Cloud API utility templates. Per [Meta's WhatsApp pricing and messaging policy](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing), free-form messages are restricted to an open 24-hour customer-service window; business-initiated notifications and invitations outside that window must use approved Meta utility templates and incur per-template charges.
+
+Configure **Enable WhatsApp notifications**, template language handling (**Match recipient locale** or a single fallback among `en_US`, `de_DE`, `es_ES`, `nl_NL`), and exact template names (`[a-z0-9_]{1,512}`; leave blank to disable that message type):
+
+| Operation      | Positional parameters (`{{1}}`..`{{3}}`)                                    |
+| -------------- | --------------------------------------------------------------------------- |
+| `invitation`   | `{{1}}` guest name, `{{2}}` event title, `{{3}}` next-step hint             |
+| `confirmation` | `{{1}}` guest name, `{{2}}` event title, `{{3}}` next-step hint             |
+| `approval`     | `{{1}}` guest name, `{{2}}` event title, `{{3}}` next-step hint             |
+| `updates`      | `{{1}}` event title, `{{2}}` update summary, `{{3}}` next-step hint         |
+| `reminders`    | `{{1}}` event title, `{{2}}` next-step hint                                 |
+| `host_alerts`  | `{{1}}` event title, `{{2}}` RSVP counts, `{{3}}` next-step hint            |
+| `test`         | 0-parameter admin test template (defaults to `hello_world` when left blank) |
+
+WhatsApp messages never include private RSVP links, edit tokens, magic links, or OTP verification codes, and never confer account or RSVP verification authority. Guests and organizers opt in explicitly on Profile or authorized RSVP Notifications.
+
+### Personal notification services
+
+Enable individual personal providers for account notifications across updates, reminders, confirmations, and organizer alerts. All accounts (guests, hosts, and administrators) can enroll reviewed fixed-origin providers: Discord Webhook, Pushover, ntfy.sh (`ntfys://ntfy.sh`), Slack, Pushbullet, and Telegram Bot. Only administrators can use self-hosted `barks://HOST/DEVICE_KEY` and `ntfys://HOST/TOPIC`. Private destinations (`pushover`, `pushbullet`, `telegram`, `barks`) receive the full authorized notification payload; shared targets (`discord`, `slack`, `ntfy`, `ntfys`) receive only minimal notices enforced immediately before submission (never private RSVP links, codes, guest names, update bodies, or private/password-protected event titles). Restrict sidecar network access to trusted services. Private destinations are reachable from the sidecar's own network. Use restricted topics and devices. Pushover may fan out to other account devices if a verified device is later removed.
+
+Gateway and personal endpoint secrets use authenticated encryption. Changing the API server pauses old credentials. Re-enter the bot token and gateway secrets for the new server, and have users re-enroll personal endpoints. A pre-upgrade bot using an environment-only sidecar URL needs the same confirmation. Removing a database override can restore an environment default. Test each selected provider before relying on it. Save and protect the encryption key separately for restores.
 
 ## Sign-in delivery
 
-Signal and Telegram allow sign-in by default with a working, enabled gateway. Personal notification apps default to allowed for approved private recipients when their provider is enabled. Each user must explicitly prove a method. Review the account impact before disabling delivery or changing the bot. If an account would lose its only route, have the owner enroll another first. Rotation on the same Telegram bot preserves methods. Replacement or clearing invalidates site-bot login methods, affected challenges and sessions.
+Signal and Telegram allow sign-in by default with a working, enabled gateway. Private personal notification apps (`pushover`, `pushbullet`, `personal_telegram`, and admin-only `barks`) default to allowed for all eligible users (including guests for reviewed providers) when enabled. Each user must explicitly prove a method. Review the account impact before disabling delivery or changing the bot. If an account would lose its only route, have the owner enroll another first. Rotation on the same Telegram bot preserves methods. Replacement or clearing invalidates site-bot login methods, affected challenges and sessions.
 
 An administrator can also configure [Telegram sign-in through OpenID Connect](admin.md#sign-in-methods). Replacing or clearing the site bot removes identities linked to that bot. Signing in through Telegram does not enroll a user for notifications.
 

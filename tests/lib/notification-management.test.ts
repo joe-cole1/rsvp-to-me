@@ -249,7 +249,7 @@ describe("atomic notification preference writes", () => {
     expect(m.notificationSettings.upsert).not.toHaveBeenCalled();
   });
   it("rejects malformed input, partial profiles and rows a scope doesn't control", async () => {
-    await expect(saveManagement(profile, input(["whatsapp"]))).rejects.toThrow();
+    await expect(saveManagement(profile, input(["web_push"]))).rejects.toThrow();
     await expect(saveManagement(profile, { revision: 0, categories: [] })).rejects.toThrow(
       "invalidPreferences"
     );

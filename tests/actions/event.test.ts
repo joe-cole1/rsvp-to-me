@@ -1277,7 +1277,7 @@ describe("addEventUpdate", () => {
       expect.objectContaining({
         where: expect.objectContaining({
           eventId: EVENT_ID,
-          contacts: { some: {} },
+          OR: [{ contacts: { some: {} } }, { userId: { not: null } }],
         }),
       })
     );

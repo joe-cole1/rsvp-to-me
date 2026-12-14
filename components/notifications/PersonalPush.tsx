@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import type { ManagementData, ManagementScope } from "@/lib/notifications/manage";
 import { providerFields, providerNames, type ProviderKey } from "@/lib/apprise/personal-providers";
+import { getRecipientTier } from "@/lib/notifications/channels";
 import { updatePush } from "@/app/actions/notifications";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { Button } from "@/components/ui/Button";
@@ -17,7 +18,11 @@ export function PersonalPush({
   theme,
   onSaved,
 }: {
-  data: NonNullable<ManagementData["push"]>;
+  data: Omit<NonNullable<ManagementData["push"]>, "endpoints"> & {
+    endpoints: (Omit<NonNullable<ManagementData["push"]>["endpoints"][number], "tier"> & {
+      tier?: NonNullable<ManagementData["push"]>["endpoints"][number]["tier"];
+    })[];
+  };
   scope: ManagementScope;
   theme: ResolvedTheme;
   onSaved: (next: ManagementData) => void;
@@ -96,7 +101,13 @@ export function PersonalPush({
                 }
               />
             )}{" "}
-            {e.label} · {providerNames[e.provider]} {e.paused && t("contactPaused")}
+            {e.label} · {providerNames[e.provider]} ·{" "}
+            {t(
+              (e.tier ?? getRecipientTier(e.provider)) === "private"
+                ? "pushTierPrivate"
+                : "pushTierShared"
+            )}{" "}
+            {e.paused && t("contactPaused")}
           </label>
           {e.pending && !e.paused && (
             <>
@@ -161,7 +172,15 @@ export function PersonalPush({
           </Button>
         ) : (
           <>
-            <Field theme={theme} label={t("pushService")}>
+            <Field
+              theme={theme}
+              label={t("pushService")}
+              hint={t(
+                getRecipientTier(provider) === "private"
+                  ? "pushTierPrivateHint"
+                  : "pushTierSharedHint"
+              )}
+            >
               <Select
                 theme={theme}
                 value={provider}

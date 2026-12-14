@@ -13,7 +13,7 @@ export async function notifyEventUpdate(
   const rows = await db.rSVP.findMany({
     where: {
       eventId,
-      contacts: { some: {} },
+      OR: [{ contacts: { some: {} } }, { userId: { not: null } }],
     },
     select: recipientSelect,
   });
@@ -33,6 +33,7 @@ export async function notifyEventUpdate(
     {
       kind: "event_update",
       id: updateId,
+      eventId,
       eventSlug,
       eventTitle: event.title,
       body,

@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { changeMethod, contactMethods } from "@/app/actions/login-methods";
 import type { LoginService } from "@/lib/notifications/channels";
 import { DestinationInput } from "./DestinationVerifier";
-import { isRegisteredChannel } from "@/lib/notifications/channels";
+import { isVerifiableChannel } from "@/lib/notifications/channels";
 import { Button } from "@/components/ui/Button";
 import { Check, Field, Input } from "@/components/ui/Field";
 import { APP_SHELL_THEME as T } from "@/lib/theme";
@@ -159,7 +159,7 @@ export function LoginControl({
       ) : (
         needsValue && (
           <>
-            {isRegisteredChannel(service) && (
+            {isVerifiableChannel(service) && (
               <DestinationInput
                 theme={T}
                 channel={service}

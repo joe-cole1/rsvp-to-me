@@ -693,7 +693,7 @@ Set `APPRISE_API_URL` and, when required, `APPRISE_API_AUTH` on the application.
 | `APPRISE_EMAIL_URL`  | `apprise_email_url` | Use `mailtos://USER:PASSWORD@smtp.example.org:587?mode=starttls` or port 465 with `mode=ssl`. Percent-encode credentials. Set the sender separately.   |
 | `APPRISE_SMS_URL`    | `apprise_sms_url`   | Use `twilio://SID:TOKEN@+15551234567` or `msgbird://KEY/+15551234567`. This selects Apprise unless the database has an explicit `sms_provider` choice. |
 
-Do not add recipients or custom query options. The app constructs one destination per request. Configure and test SMTP separately if you need fallback after a definitive Apprise rejection. A timeout or uncertain acknowledgement stops delivery to prevent duplicates. See [Notifications](notifications.md) for Signal, WhatsApp tests, Telegram, personal push permissions and moving a sidecar.
+Do not add recipients or custom query options. The app constructs one destination per request. Configure and test SMTP separately if you need fallback after a definitive Apprise rejection. A timeout or uncertain acknowledgement stops delivery to prevent duplicates. See [Notifications](notifications.md) for Signal, WhatsApp utility templates and pricing/24-hour window rules, Telegram, personal notification permissions and moving a sidecar.
 
 ### APPRISE_API_URL
 

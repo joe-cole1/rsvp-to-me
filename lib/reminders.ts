@@ -74,6 +74,8 @@ export async function processReminders(): Promise<void> {
                 .filter((row) => row.status === "INVITED" && !row.responded)
                 .map((row) => ({
                   ...row,
+                  // Unanswered-invitation nudges remain strictly scoped to the invited contact.
+                  userId: null,
                   contacts: row.contacts.filter((c) =>
                     event.invitations.some(
                       (invite) =>
@@ -117,8 +119,10 @@ export async function processReminders(): Promise<void> {
             {
               kind: "event_update",
               id: schedule.id,
+              eventId: event.id,
               eventTitle: event.title,
               eventSlug: event.slug,
+              expectedStartAt: event.startAt.getTime(),
               hostName: event.hostDisplayName ?? event.host.name,
               theme: event.theme,
               body: t(emailKey, values),

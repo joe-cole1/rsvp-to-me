@@ -1,11 +1,11 @@
 "use server";
 
-import { changePush, pushInput } from "@/lib/notifications/push";
+import { changePush, pushInput, type PushScope } from "@/lib/notifications/push";
 import { getRequestLocale } from "@/i18n/server";
 import { logger, safeErrorFields } from "@/lib/logger";
 import { getRequestTranslator } from "@/i18n/server";
 import { assertCaptcha } from "@/lib/captcha";
-import { CHANNELS, type Channel } from "@/lib/notifications/preferences";
+import { isVerifiableChannel, type Channel } from "@/lib/notifications/preferences";
 import { organizerEligibility } from "@/lib/notifications/service";
 import { eventContact, lockEventContacts, upsertRsvpContact } from "@/lib/rsvp-contacts";
 import { db } from "@/lib/db";
@@ -18,6 +18,8 @@ import {
   removeConnection,
   authorizeManagement,
   assertNotificationContactAvailable,
+  updateWhatsAppOptIn,
+  WhatsAppOptInInput,
 } from "@/lib/notifications/manage";
 
 async function result<T>(operation: () => Promise<T>) {
@@ -102,7 +104,7 @@ export async function bindNotificationConnection(scope: unknown, connectionId: s
         !initialConnection ||
         initialConnection.status !== "ACTIVE" ||
         !initialConnection.verifiedAt ||
-        !(CHANNELS as readonly string[]).includes(initialConnection.channel)
+        !isVerifiableChannel(initialConnection.channel)
       )
         throw new Error("proofRequired");
       let activeConnection = initialConnection;
@@ -201,10 +203,38 @@ export async function bindNotificationConnection(scope: unknown, connectionId: s
 export async function updatePush(scope: unknown, raw: unknown, captchaToken?: string | null) {
   return result(async () => {
     const ctx = await authorizeManagement(scope);
-    if (!ctx.user || ctx.rsvp || ctx.user.role === "GUEST") throw new Error("unauthorized");
     const input = pushInput.parse(raw);
+    let targetUserId = ctx.user?.id ?? null;
+    let pushScope: PushScope = { kind: "profile" };
+    if (ctx.scope.kind === "rsvp") {
+      const signedIn = await getSessionUser();
+      if (!signedIn || !ctx.rsvp?.userId || ctx.rsvp.userId !== signedIn.id) {
+        throw new Error("unauthorized");
+      }
+      targetUserId = signedIn.id;
+      pushScope = { kind: "rsvp", rsvpId: ctx.rsvp.id };
+    } else if (ctx.scope.kind === "organizer" && ctx.event) {
+      pushScope = { kind: "organizer", eventId: ctx.event.id };
+    }
+    if (!targetUserId) throw new Error("unauthorized");
     if (input.action === "begin") await assertCaptcha("profile_edit", captchaToken);
-    await changePush(ctx.user.id, input, await getRequestLocale(), ctx.event?.id);
+    await changePush(targetUserId, input, await getRequestLocale(), pushScope);
+    return readManagement(scope);
+  });
+}
+
+export async function updateWhatsAppContact(
+  scope: unknown,
+  raw: unknown,
+  captchaToken?: string | null
+) {
+  return result(async () => {
+    await authorizeManagement(scope);
+    const input = WhatsAppOptInInput.parse(raw);
+    if (input.action === "save" || input.action === "useProfile") {
+      await assertCaptcha("profile_edit", captchaToken);
+    }
+    await updateWhatsAppOptIn(scope, input);
     return readManagement(scope);
   });
 }

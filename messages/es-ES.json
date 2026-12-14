@@ -1243,7 +1243,8 @@
           "invalidName": "Usa un nombre de 1 a 100 caracteres sin saltos de línea.",
           "duplicate": "Mismo contacto que el destinatario {number}. Quita uno de los dos.",
           "emailDisabled": "Las invitaciones por correo están desactivadas en este sitio.",
-          "smsDisabled": "Las invitaciones por SMS están desactivadas en este sitio."
+          "smsDisabled": "Las invitaciones por SMS están desactivadas en este sitio.",
+          "whatsappDisabled": "Las invitaciones por WhatsApp no están configuradas en este sitio."
         },
         "pasteList": "Pegar una lista",
         "pasteListLabel": "Destinatarios, uno por línea",
@@ -1315,7 +1316,11 @@
         "resultSent": "{count, plural, one {Se envió # invitación.} other {Se enviaron # invitaciones.}}",
         "resultFailed": "{count, plural, one {# falló y sigue en tu lista.} other {# fallaron y siguen en tu lista.}}",
         "continue": "Volver a los destinatarios",
-        "unnamedGuest": "Invitado"
+        "unnamedGuest": "Invitado",
+        "channelWhatsapp": "WhatsApp",
+        "channelWhatsappHint": "WhatsApp (aviso con plantilla — sin enlace privado; aplican cargos por plantilla)",
+        "channelSelectLabel": "Método de envío para destinatario {number}",
+        "whatsappPreview": "Las invitaciones por WhatsApp envían una plantilla de utilidad aprobada por Meta con el nombre del invitado ({name}), título del evento y siguiente paso (sin enlace privado de RSVP)."
       },
       "EventUrlSettings": {
         "eventUrl": "URL del evento",
@@ -2346,10 +2351,10 @@
       "privateAlert": "Recibiste una nueva respuesta. Abre el panel.",
       "testNotice": "Aviso de prueba. Vuelve a Notificaciones para comprobar el envío.",
       "push": "Alertas push personales",
-      "pushHelp": "Elige dónde recibir tus alertas de anfitrión. Verifica hasta cinco destinos.",
+      "pushHelp": "Elige dónde recibir tus notificaciones. Verifica hasta cinco destinos personales.",
       "pushRemove": "¿Eliminar este destino?",
       "pushRemoveHint": "Ningún evento usará este destino.",
-      "pushProviders": "Permitir servicios push personales",
+      "pushProviders": "Permitir servicios de notificación personal",
       "pushAdmin": "Solo administradores",
       "pushLabel": "Etiqueta",
       "gateway": "Pasarela Apprise",
@@ -2383,7 +2388,46 @@
       "newTelegram": "ID de chat de Telegram",
       "telegramStartHint": "Primero abre el chat privado con el bot del sitio y pulsa Iniciar.",
       "telegramOpenBot": "Abrir @{username} en Telegram",
-      "telegramChatIdHint": "Introduce tu ID numérico positivo de Telegram. No se permiten IDs de grupos ni canales."
+      "telegramChatIdHint": "Introduce tu ID numérico positivo de Telegram. No se permiten IDs de grupos ni canales.",
+      "whatsapp": "WhatsApp",
+      "apprise": "Aplicaciones personales",
+      "contactOptedIn": "Suscrito",
+      "newWhatsapp": "Número de WhatsApp (con código de país)",
+      "whatsappOptInHint": "WhatsApp usa plantillas de utilidad aprobadas y nunca inicia sesión ni verifica tu teléfono.",
+      "whatsappSaved": "Número de WhatsApp guardado.",
+      "whatsappRemoved": "Número de WhatsApp eliminado.",
+      "pushTierPrivate": "Privado",
+      "pushTierShared": "Solo aviso breve",
+      "pushTierPrivateHint": "Destino privado: recibe los detalles completos y enlaces privados de RSVP autorizados.",
+      "pushTierSharedHint": "Canal o tema compartido: recibe solo avisos mínimos (sin enlaces privados, códigos, nombres de invitados ni títulos privados).",
+      "whatsappEnabledLabel": "Activar notificaciones por WhatsApp",
+      "whatsappEnabledHint": "Enviar notificaciones e invitaciones mediante plantillas de utilidad aprobadas por Meta.",
+      "whatsappPolicyNotice": "Meta restringe los mensajes libres a una ventana abierta de atención al cliente de 24 horas. Los mensajes iniciados fuera de esa ventana requieren plantillas de utilidad aprobadas por Meta y generan cargos por plantilla. El inicio de sesión por WhatsApp sigue aplazado.",
+      "whatsappTemplatesTitle": "Plantillas de utilidad de Meta",
+      "whatsappTemplatesHint": "Introduce los nombres exactos de las plantillas de utilidad aprobadas por Meta para cada tipo de mensaje (déjalo vacío para desactivarlo).",
+      "whatsappLangMode": "Modo de idioma de plantilla",
+      "whatsappLangModeRecipient": "Coincidir con el idioma del destinatario",
+      "whatsappLangModeFixed": "Idioma alternativo único",
+      "whatsappFixedLang": "Idioma aprobado de plantilla",
+      "whatsappSaveTemplates": "Guardar plantillas de WhatsApp",
+      "whatsappTemplateLabels": {
+        "invitation": "Plantilla de invitación",
+        "confirmation": "Plantilla de confirmación",
+        "approval": "Plantilla de aprobación",
+        "updates": "Plantilla de actualización del evento",
+        "reminders": "Plantilla de recordatorio",
+        "host_alerts": "Plantilla de alerta de anfitrión",
+        "test": "Plantilla de prueba de administración"
+      },
+      "whatsappTemplateSlots": {
+        "invitation": "Variables: '{{1}}' nombre del invitado, '{{2}}' título del evento, '{{3}}' siguiente paso",
+        "confirmation": "Variables: '{{1}}' nombre del invitado, '{{2}}' título del evento, '{{3}}' siguiente paso",
+        "approval": "Variables: '{{1}}' nombre del invitado, '{{2}}' título del evento, '{{3}}' siguiente paso",
+        "updates": "Variables: '{{1}}' título del evento, '{{2}}' resumen del aviso, '{{3}}' siguiente paso",
+        "reminders": "Variables: '{{1}}' título del evento, '{{2}}' siguiente paso",
+        "host_alerts": "Variables: '{{1}}' título del evento, '{{2}}' conteo de RSVP, '{{3}}' siguiente paso",
+        "test": "Plantilla de prueba sin parámetros (usa hello_world si está vacía)"
+      }
     }
   },
   "Email": {
@@ -2582,7 +2626,15 @@
     "verificationSubject": "Verifica tu destino de notificaciones",
     "verificationBody": "Tu código de verificación es {code}. Caduca en 15 minutos. No inicia sesión ni activa notificaciones.",
     "rsvpVerificationSubject": "Verifica tu contacto para responder",
-    "rsvpVerificationBody": "Tu código de verificación para responder es {code}. Caduca en 15 minutos. Esto no guarda ninguna respuesta ni inicia sesión. Si no lo has solicitado, ignora este mensaje."
+    "rsvpVerificationBody": "Tu código de verificación para responder es {code}. Caduca en 15 minutos. Esto no guarda ninguna respuesta ni inicia sesión. Si no lo has solicitado, ignora este mensaje.",
+    "sharedConfirmationTitle": "Tu respuesta para {eventTitle} está confirmada. Abre tu panel para verla o cambiarla.",
+    "sharedConfirmationPrivate": "Tu respuesta está confirmada. Abre tu panel para verla o cambiarla.",
+    "sharedApprovalTitle": "El estado de tu respuesta para {eventTitle} cambió. Abre tu panel para revisarlo.",
+    "sharedApprovalPrivate": "El estado de tu respuesta cambió. Abre tu panel para revisarlo.",
+    "sharedUpdateTitle": "{eventTitle} tiene una nueva actualización. Abre tu panel para leerla.",
+    "sharedUpdatePrivate": "Uno de tus eventos tiene una nueva actualización. Abre tu panel para leerla.",
+    "sharedReminderTitle": "Recordatorio de {eventTitle}. Abre tu panel para ver los detalles.",
+    "sharedReminderPrivate": "Tienes un recordatorio de un próximo evento. Abre tu panel para ver detalles."
   },
   "Telegram": {
     "test": "Mensaje de prueba de RSVP to Me. ¡Tu configuración de Apprise y Telegram funciona!",
@@ -2598,6 +2650,19 @@
       "GOING": "Asistiré",
       "MAYBE": "Tal vez",
       "NO": "No podré ir"
+    }
+  },
+  "WhatsApp": {
+    "fallbackGuest": "Invitado",
+    "fallbackEvent": "tu evento",
+    "fallbackUpdate": "Consulta tu panel para ver los detalles más recientes.",
+    "hints": {
+      "invitation": "Inicia sesión en el sitio del evento con tu cuenta para ver detalles y responder.",
+      "confirmation": "Visita el sitio del evento o revisa tu confirmación por correo o SMS para editar tu respuesta.",
+      "approval": "Inicia sesión en el sitio del evento para ver el estado de tu respuesta.",
+      "updates": "Inicia sesión en el sitio del evento para leer la actualización completa.",
+      "reminders": "Inicia sesión en el sitio del evento para revisar la hora y el lugar.",
+      "host_alerts": "Abre tu panel de anfitrión para ver los detalles del invitado."
     }
   }
 }

@@ -9,8 +9,16 @@ import { getTranslator } from "@/i18n/server";
 import { resolveLocale, type Locale } from "@/i18n/config";
 import { isEventTitlePublic } from "@/lib/event-social";
 import { startDeliveryDiagnostic } from "@/lib/delivery-diagnostics";
-import { recipientTiers } from "./channels";
-import { legacySettings } from "./preferences";
+import {
+  assertSharedPayloadSafe,
+  getChannelDescriptor,
+  getRecipientTier,
+  projectAppriseTierPayload,
+  type NotificationOperation,
+  type RecipientTier,
+} from "./channels";
+import { legacySettings, resolvePreference, type Category, type Settings } from "./preferences";
+import { logger } from "@/lib/logger";
 import { hashToken } from "@/lib/hash";
 import { buildReviewedProviderUrl, type ReviewedProviderInput } from "@/lib/apprise/builders";
 import {
@@ -24,11 +32,20 @@ import { verifyTelegramPrivateChatWithSignal } from "@/lib/apprise/telegram";
 import { resolveAppriseConfig } from "@/lib/apprise/config";
 import { sendAppriseNotificationWithSignal } from "@/lib/apprise/client";
 import { createTransportContext, unconfirmed } from "./transport";
-import type { AttemptOutcome, HostAlertMessage, TransportContext } from "./types";
+import type {
+  AttemptOutcome,
+  HostAlertMessage,
+  NotificationAdapter,
+  NotificationMessage,
+  TransportContext,
+} from "./types";
 import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 
 type Tx = Prisma.TransactionClient;
+export type PushScope =
+  { kind: "profile" } | { kind: "organizer"; eventId: string } | { kind: "rsvp"; rsvpId: string };
+
 const active = {
   channel: "apprise",
   status: "ACTIVE",
@@ -40,6 +57,24 @@ const invalid = () => new Error("invalidDestination");
 const reject = () => new Error("unauthorized");
 const profile = (id: string) => "profile:" + id;
 const organizer = (eventId: string, userId: string) => "organizer:" + eventId + ":" + userId;
+const rsvpScopeId = (rsvpId: string) => "rsvp:" + rsvpId;
+
+function resolveScope(scope?: string | PushScope): PushScope {
+  if (!scope) return { kind: "profile" };
+  if (typeof scope === "string") return { kind: "organizer", eventId: scope };
+  return scope;
+}
+
+function scopeSettingsId(scope: PushScope, userId: string): string {
+  switch (scope.kind) {
+    case "profile":
+      return profile(userId);
+    case "organizer":
+      return organizer(scope.eventId, userId);
+    case "rsvp":
+      return rsvpScopeId(scope.rsvpId);
+  }
+}
 export async function lockPush(tx: Tx, userId: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${profile(userId)},0))`;
 }
@@ -73,9 +108,14 @@ export function personalUrl(provider: ProviderKey, fields: Record<string, string
     throw invalid();
   }
 }
-async function account(tx: Tx, userId: string, eventId?: string) {
+async function account(tx: Tx, userId: string, scope: PushScope = { kind: "profile" }) {
   const user = await tx.user.findFirst({
-    where: { id: userId, deletionScheduledAt: null, role: { in: ["ADMIN", "HOST"] } },
+    where: {
+      id: userId,
+      deletedAt: null,
+      deletionScheduledAt: null,
+      role: { in: ["ADMIN", "HOST", "GUEST"] },
+    },
     select: {
       role: true,
       id: true,
@@ -86,10 +126,10 @@ async function account(tx: Tx, userId: string, eventId?: string) {
   });
   if (!user || userId === "system") throw reject();
   if (
-    eventId &&
+    scope.kind === "organizer" &&
     !(await tx.event.findFirst({
       where: {
-        id: eventId,
+        id: scope.eventId,
         status: { notIn: ["DELETED", "CANCELLED"] },
         OR: [{ hostId: userId }, { coHosts: { some: { userId } } }],
       },
@@ -97,19 +137,31 @@ async function account(tx: Tx, userId: string, eventId?: string) {
     }))
   )
     throw reject();
+  if (
+    scope.kind === "rsvp" &&
+    !(await tx.rSVP.findFirst({
+      where: {
+        id: scope.rsvpId,
+        userId,
+        event: { rsvpEnabled: true, status: { notIn: ["DELETED", "CANCELLED"] } },
+      },
+      select: { id: true },
+    }))
+  )
+    throw reject();
   return user;
 }
-export async function pushView(userId: string, eventId?: string) {
+export async function pushView(userId: string, targetScope?: string | PushScope) {
+  const scope = resolveScope(targetScope);
   const user = await db.user.findUnique({
     where: { id: userId },
-    select: { role: true, deletionScheduledAt: true },
+    select: { role: true, deletedAt: true, deletionScheduledAt: true },
   });
-  if (!user || user.role === "GUEST" || user.deletionScheduledAt || userId === "system")
-    return null;
+  if (!user || user.deletedAt || user.deletionScheduledAt || userId === "system") return null;
   const map = await getFreshSystemConfigMap();
   const allowed = allowedProviders(map, user.role);
   const api = await resolveAppriseConfig(map);
-  const settingsId = eventId ? organizer(eventId, userId) : profile(userId);
+  const settingsId = scopeSettingsId(scope, userId);
   const [rows, settings] = await Promise.all([
     db.notificationConnection.findMany({
       where: {
@@ -136,26 +188,29 @@ export async function pushView(userId: string, eventId?: string) {
     }),
   ]);
   if (!rows.length && (!allowed.length || api.status !== "configured")) return null;
+  const isEventScope = scope.kind !== "profile";
   return {
     allowed: api.status === "configured" ? allowed : [],
     revision: settings?.revision ?? 0,
     mode: settings?.appriseSelectionMode ?? "INHERIT",
     endpoints: rows
       .filter(
-        (row) => !eventId || (row.status === "ACTIVE" && allowed.some((p) => p === row.providerKey))
+        (row) =>
+          !isEventScope || (row.status === "ACTIVE" && allowed.some((p) => p === row.providerKey))
       )
       .map((row) => ({
         id: row.id,
         label: row.label,
         provider: row.providerKey as ProviderKey,
+        tier: getRecipientTier(row.providerKey),
         pending: row.status === "PENDING",
-        ...(!eventId && row.loginIdentities?.length ? { signIn: true } : {}),
+        ...(!isEventScope && row.loginIdentities?.length ? { signIn: true } : {}),
         paused:
           api.status !== "configured" ||
           !permits(map, user.role, row.providerKey, row.endpointKind) ||
           !decodeEndpoint(row, api.url),
         selected:
-          eventId && settings?.appriseSelectionMode === "CUSTOM"
+          isEventScope && settings?.appriseSelectionMode === "CUSTOM"
             ? row.bindings.length > 0
             : row.selected,
       })),
@@ -305,12 +360,18 @@ export async function removePush(tx: Tx, userId: string, id?: string) {
   });
   await tx.notificationConnection.deleteMany({ where });
 }
-export async function changePush(userId: string, input: Input, locale: Locale, eventId?: string) {
-  if (eventId && input.action !== "select") throw reject();
+export async function changePush(
+  userId: string,
+  input: Input,
+  locale: Locale,
+  targetScope?: string | PushScope
+) {
+  const scope = resolveScope(targetScope);
+  if (scope.kind !== "profile" && input.action !== "select") throw reject();
   if (input.action === "begin") return begin(userId, input, locale);
   const ok = await db.$transaction(async (tx) => {
     await lockPush(tx, userId);
-    const user = await account(tx, userId, eventId);
+    const user = await account(tx, userId, scope);
     if (input.action === "remove") {
       // Interactive removal must go through the session-bound identity check
       // first. The DB trigger still handles lifecycle and generation changes.
@@ -362,8 +423,8 @@ export async function changePush(userId: string, input: Input, locale: Locale, e
       });
       return true;
     }
-    const settingsId = eventId ? organizer(eventId, userId) : profile(userId);
-    if (eventId)
+    const settingsId = scopeSettingsId(scope, userId);
+    if (scope.kind !== "profile")
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${settingsId},0))`;
     const rows = await tx.notificationConnection.findMany({
       where: { userId, ...active, id: { in: input.ids } },
@@ -376,10 +437,13 @@ export async function changePush(userId: string, input: Input, locale: Locale, e
     const api = await resolveAppriseConfig(map);
     if (rows.some((r) => api.status !== "configured" || !decodeEndpoint(r, api.url)))
       throw reject();
-    const event = eventId ? await tx.event.findUniqueOrThrow({ where: { id: eventId } }) : null;
+    const event =
+      scope.kind === "organizer"
+        ? await tx.event.findUniqueOrThrow({ where: { id: scope.eventId } })
+        : null;
     const existing = await tx.notificationSettings.findUnique({ where: { id: settingsId } });
     if ((existing?.revision ?? 0) !== input.revision) throw new Error("settingsChanged");
-    const mode = eventId ? input.mode : "INHERIT";
+    const mode = scope.kind !== "profile" ? input.mode : "INHERIT";
     const legacyChannels = event
       ? [...(event.hostAlertEmail ? ["email"] : []), ...(event.hostAlertSms ? ["sms"] : [])]
       : [];
@@ -388,9 +452,10 @@ export async function changePush(userId: string, input: Input, locale: Locale, e
       where: { id: settingsId },
       create: {
         id: settingsId,
-        userId,
-        eventId,
-        ...(!event
+        userId: scope.kind === "rsvp" ? null : userId,
+        rsvpId: scope.kind === "rsvp" ? scope.rsvpId : null,
+        eventId: scope.kind === "organizer" ? scope.eventId : null,
+        ...(scope.kind === "profile"
           ? { channels: baseline.channels, blockedChannels: baseline.blockedChannels }
           : {}),
         legacyChannels,
@@ -399,7 +464,7 @@ export async function changePush(userId: string, input: Input, locale: Locale, e
       },
       update: { revision: { increment: 1 }, appriseSelectionMode: mode },
     });
-    if (!eventId) {
+    if (scope.kind === "profile") {
       await tx.notificationConnection.updateMany({
         where: { userId, ...active, providerKey: { in: allowedProviders(map, user.role) } },
         data: { selected: false },
@@ -561,8 +626,8 @@ async function submitPush(
         if (settings?.appriseSelectionMode === "CUSTOM" ? !row.bindings.length : !row.selected)
           return skipped;
         const info = message.options;
-        const title = event.passwordHash === null && isEventTitlePublic(event);
-        const counts = title
+        const isPublicTitle = event.passwordHash === null && isEventTitlePublic(event);
+        const counts = isPublicTitle
           ? t("Telegram.counts", {
               status: t(`Telegram.status.${info.status}`),
               plusStr: "",
@@ -572,10 +637,22 @@ async function submitPush(
             })
           : "";
         body =
-          (title ? event.title + "\n" + counts : t("Ui.Notifications.privateAlert")) +
+          (isPublicTitle ? event.title + "\n" + counts : t("Ui.Notifications.privateAlert")) +
           "\n" +
           (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000") +
           "/dashboard";
+        const safe = assertSharedPayloadSafe(body, {
+          isPublicTitle,
+          eventTitle: event.title,
+          eventSlug: info.eventSlug,
+          guestName: info.guestName,
+          guestNote: info.note,
+          rsvpStatusCounts: counts,
+        });
+        if (!safe.ok) {
+          logger.warn("notifications.shared_privacy_blocked", { violation: safe.violation });
+          return skipped;
+        }
       }
       if (!body || signal.aborted) return skipped;
       return sendAppriseNotificationWithSignal(api, { urls, body, format: "text" }, signal);
@@ -613,6 +690,448 @@ export async function deliverPush(
   );
 }
 
+type LiveEventPrivacy = {
+  id: string;
+  title: string;
+  slug: string;
+  visibility: "PUBLIC" | "UNLISTED" | "PRIVATE";
+  passwordHash: string | null;
+  status: "DRAFT" | "PUBLISHED" | "CANCELLED" | "DELETED";
+  rsvpEnabled: boolean;
+  startAt: Date;
+  hostAlertEmail: boolean;
+  hostAlertSms: boolean;
+};
+
+function messageCategory(message: NotificationMessage): Category | null {
+  switch (message.kind) {
+    case "host_alert":
+      return "host_alerts";
+    case "confirmation":
+    case "approval":
+      return "confirmations";
+    case "event_update":
+      return message.operation === "reminders" ? "reminders" : "updates";
+    case "connection_verification":
+      return null;
+  }
+}
+
+export async function renderPersonalAppriseBody(
+  message: NotificationMessage,
+  locale: Locale,
+  tier: RecipientTier,
+  liveEvent: LiveEventPrivacy
+): Promise<{ body: string } | null> {
+  const t = await getTranslator(locale);
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const dashboardUrl = `${appUrl}/dashboard`;
+  const isPublicTitle = liveEvent.passwordHash === null && isEventTitlePublic(liveEvent);
+
+  let body = "";
+  let guestName: string | null = null;
+  let guestNote: string | null = null;
+  let updateBody: string | null = null;
+  let rsvpStatusCounts: string | null = null;
+  let editToken: string | null = null;
+
+  if (message.kind === "host_alert") {
+    const info = message.options;
+    const statusLabel = t(`Telegram.status.${info.status}`);
+    const plusStr = info.plusOneCount > 0 ? ` +${info.plusOneCount}` : "";
+    const trimmedNote = info.note?.trim();
+    const rawNote = trimmedNote
+      ? ` "${trimmedNote.slice(0, 60)}${trimmedNote.length > 60 ? "…" : ""}"`
+      : "";
+    const rawCounts = t("Telegram.counts", {
+      status: statusLabel,
+      plusStr,
+      going: info.goingCount,
+      maybe: info.maybeCount,
+      no: info.noCount,
+    });
+    guestName = info.guestName;
+    guestNote = trimmedNote ?? null;
+    rsvpStatusCounts = rawCounts;
+
+    const projected = projectAppriseTierPayload(
+      tier,
+      "host_alerts",
+      {
+        event_title: liveEvent.title,
+        event_slug: liveEvent.slug,
+        guest_name: info.guestName,
+        guest_note: rawNote,
+        rsvp_status_counts: rawCounts,
+        dashboard_link: dashboardUrl,
+      },
+      isPublicTitle
+    );
+    if (tier === "shared") {
+      body =
+        (projected.event_title && projected.rsvp_status_counts
+          ? `${projected.event_title}\n${projected.rsvp_status_counts}`
+          : t("Ui.Notifications.privateAlert")) +
+        "\n" +
+        (projected.dashboard_link ?? dashboardUrl);
+    } else {
+      body =
+        t("Telegram.hostAlert", {
+          guestName: projected.guest_name ?? "",
+          eventTitle: projected.event_title ?? "",
+          note: projected.guest_note ?? "",
+          counts: projected.rsvp_status_counts ?? "",
+          guestListUrl: projected.event_slug ? `${appUrl}/e/${projected.event_slug}#guests` : "",
+        }) + (projected.dashboard_link ? `\n${projected.dashboard_link}` : "");
+    }
+  } else if (message.kind === "confirmation") {
+    const info = message.options;
+    guestName = info.guestName;
+    editToken = info.editToken;
+    const projected = projectAppriseTierPayload(
+      tier,
+      "confirmation",
+      {
+        event_title: liveEvent.title,
+        event_slug: liveEvent.slug,
+        guest_name: info.guestName,
+        private_rsvp_link: `${appUrl}/e/${liveEvent.slug}/rsvp?token=${info.editToken}`,
+        manage_notifications_link: `${appUrl}/e/${liveEvent.slug}/notifications?token=${info.editToken}`,
+        dashboard_link: dashboardUrl,
+      },
+      isPublicTitle
+    );
+    if (tier === "shared") {
+      body =
+        (projected.event_title
+          ? t("Notifications.sharedConfirmationTitle", { eventTitle: projected.event_title })
+          : t("Notifications.sharedConfirmationPrivate")) +
+        "\n" +
+        (projected.dashboard_link ?? dashboardUrl);
+    } else {
+      const base = t("Telegram.confirmation", {
+        guestName: projected.guest_name ?? "",
+        eventTitle: projected.event_title ?? "",
+        editUrl: projected.private_rsvp_link ?? "",
+      });
+      const manageLine = projected.manage_notifications_link
+        ? `\n${t("Ui.Notifications.manageEvent")}: ${projected.manage_notifications_link}`
+        : "";
+      body = `${base}${manageLine}`;
+    }
+  } else if (message.kind === "approval") {
+    const info = message.options;
+    guestName = info.guestName;
+    updateBody = info.message ?? null;
+    const projected = projectAppriseTierPayload(
+      tier,
+      "approval",
+      {
+        event_title: liveEvent.title,
+        event_slug: liveEvent.slug,
+        guest_name: info.guestName,
+        update_body: info.message ?? "",
+        dashboard_link: dashboardUrl,
+      },
+      isPublicTitle
+    );
+    if (tier === "shared") {
+      body =
+        (projected.event_title
+          ? t("Notifications.sharedApprovalTitle", { eventTitle: projected.event_title })
+          : t("Notifications.sharedApprovalPrivate")) +
+        "\n" +
+        (projected.dashboard_link ?? dashboardUrl);
+    } else {
+      const decision = t(info.approved ? "Telegram.approved" : "Telegram.declined");
+      const msgStr = projected.update_body
+        ? t("Telegram.hostMessage", { message: projected.update_body })
+        : "";
+      body = t("Telegram.approval", {
+        eventTitle: projected.event_title ?? "",
+        guestName: projected.guest_name ?? "",
+        decision,
+        message: msgStr,
+      });
+    }
+  } else if (message.kind === "event_update") {
+    const op: Extract<NotificationOperation, "updates" | "reminders"> =
+      message.operation === "reminders" ? "reminders" : "updates";
+    updateBody = message.smsBody ?? message.body;
+    const projected = projectAppriseTierPayload(
+      tier,
+      op,
+      {
+        event_title: liveEvent.title,
+        event_slug: liveEvent.slug,
+        update_body: updateBody,
+        dashboard_link: dashboardUrl,
+      },
+      isPublicTitle
+    );
+    if (tier === "shared") {
+      const key =
+        op === "reminders"
+          ? projected.event_title
+            ? "Notifications.sharedReminderTitle"
+            : "Notifications.sharedReminderPrivate"
+          : projected.event_title
+            ? "Notifications.sharedUpdateTitle"
+            : "Notifications.sharedUpdatePrivate";
+      body =
+        (projected.event_title ? t(key, { eventTitle: projected.event_title }) : t(key)) +
+        "\n" +
+        (projected.dashboard_link ?? dashboardUrl);
+    } else {
+      body = t("Telegram.blast", {
+        eventTitle: projected.event_title ?? "",
+        message: projected.update_body ?? "",
+        eventUrl: projected.event_slug ? `${appUrl}/e/${projected.event_slug}` : "",
+      });
+    }
+  } else {
+    return null;
+  }
+
+  if (tier === "shared") {
+    const safe = assertSharedPayloadSafe(body, {
+      isPublicTitle,
+      eventTitle: liveEvent.title,
+      eventSlug: liveEvent.slug,
+      guestName,
+      guestNote,
+      updateBody,
+      rsvpStatusCounts,
+      editToken,
+    });
+    if (!safe.ok) {
+      logger.warn("notifications.shared_privacy_blocked", { violation: safe.violation });
+      return null;
+    }
+  }
+
+  return { body };
+}
+
+function parsePersonalTargetDestination(
+  destination: string
+):
+  { kind: "rsvp"; rsvpId: string } | { kind: "organizer"; eventId: string; userId: string } | null {
+  if (destination.startsWith("rsvp:")) {
+    const rsvpId = destination.slice("rsvp:".length);
+    return rsvpId ? { kind: "rsvp", rsvpId } : null;
+  }
+  if (destination.startsWith("organizer:")) {
+    const rest = destination.slice("organizer:".length);
+    const sep = rest.indexOf(":");
+    if (sep <= 0) return null;
+    const eventId = rest.slice(0, sep);
+    const userId = rest.slice(sep + 1);
+    return eventId && userId ? { kind: "organizer", eventId, userId } : null;
+  }
+  return null;
+}
+
+function aggregateOutcomes(outcomes: AttemptOutcome[]): AttemptOutcome {
+  if (outcomes.some((o) => o.status === "accepted")) return { status: "accepted" };
+  if (outcomes.some((o) => o.status === "uncertain"))
+    return { status: "uncertain", reason: "unconfirmed" };
+  if (outcomes.some((o) => o.status === "failed")) return { status: "failed", reason: "rejected" };
+  return skipped;
+}
+
+async function deliverPersonalTarget(
+  message: NotificationMessage,
+  target: {
+    destination: string;
+    locale: Locale;
+    authorize?: () => Promise<boolean>;
+  },
+  context: TransportContext
+): Promise<AttemptOutcome> {
+  const category = messageCategory(message);
+  if (!category) return { status: "skipped", reason: "unsupported" };
+  const parsed = parsePersonalTargetDestination(target.destination);
+  if (!parsed) return { status: "skipped", reason: "invalid_destination" };
+  if (parsed.kind === "organizer" && category !== "host_alerts") {
+    return { status: "skipped", reason: "unsupported" };
+  }
+  if (parsed.kind === "rsvp" && category === "host_alerts") {
+    return { status: "skipped", reason: "unsupported" };
+  }
+
+  const settingsId = target.destination;
+  let userId: string | null = parsed.kind === "organizer" ? parsed.userId : null;
+  if (parsed.kind === "rsvp") {
+    const rsvp = await db.rSVP.findUnique({
+      where: { id: parsed.rsvpId },
+      select: { userId: true },
+    });
+    userId = rsvp?.userId ?? null;
+  }
+  if (!userId || userId === "system") return skipped;
+
+  const rows = await db.notificationConnection.findMany({
+    where: {
+      ...active,
+      userId,
+      OR: [{ selected: true }, { bindings: { some: { revokedAt: null, settingsId } } }],
+    },
+    select: { id: true, generation: true, userId: true },
+  });
+  if (!rows.length) return skipped;
+
+  const outcomes = await Promise.all(
+    rows.map(async (endpoint) => {
+      const finish = startDeliveryDiagnostic("apprise", "event", "apprise");
+      const outcome = await context.run<AttemptOutcome>(async (signal) => {
+        if (target.authorize && !(await target.authorize())) return skipped;
+        const eventSelect = {
+          id: true,
+          title: true,
+          slug: true,
+          visibility: true,
+          passwordHash: true,
+          status: true,
+          rsvpEnabled: true,
+          startAt: true,
+          hostAlertEmail: true,
+          hostAlertSms: true,
+        } as const;
+        const [map, row, profileRow, scopeRow, liveEvent, liveRsvp] = await Promise.all([
+          getFreshSystemConfigMap(),
+          db.notificationConnection.findFirst({
+            where: {
+              id: endpoint.id,
+              userId,
+              generation: endpoint.generation,
+              ...active,
+              user: { deletedAt: null, deletionScheduledAt: null },
+            },
+            include: {
+              user: {
+                select: {
+                  role: true,
+                  notificationChannel: true,
+                  emailNotifications: true,
+                  smsNotifications: true,
+                },
+              },
+              bindings: {
+                where: {
+                  settingsId,
+                  revokedAt: null,
+                  channel: "apprise",
+                  connectionGeneration: endpoint.generation,
+                },
+              },
+            },
+          }),
+          db.notificationSettings.findUnique({
+            where: { id: profile(userId) },
+            include: { categories: true },
+          }),
+          db.notificationSettings.findUnique({
+            where: { id: settingsId },
+            include: { categories: true },
+          }),
+          parsed.kind === "organizer"
+            ? db.event.findFirst({
+                where: {
+                  id: parsed.eventId,
+                  rsvpEnabled: true,
+                  status: { notIn: ["CANCELLED", "DELETED"] },
+                  OR: [{ hostId: userId }, { coHosts: { some: { userId } } }],
+                },
+                select: eventSelect,
+              })
+            : null,
+          parsed.kind === "rsvp"
+            ? db.rSVP.findFirst({
+                where: {
+                  id: parsed.rsvpId,
+                  userId,
+                  event: { rsvpEnabled: true, status: { notIn: ["CANCELLED", "DELETED"] } },
+                },
+                select: { id: true, event: { select: eventSelect } },
+              })
+            : null,
+        ]);
+
+        const resolvedEvent = parsed.kind === "organizer" ? liveEvent : (liveRsvp?.event ?? null);
+        if (!row || !resolvedEvent) return skipped;
+        if (
+          parsed.kind === "organizer" &&
+          !(resolvedEvent.hostAlertEmail || resolvedEvent.hostAlertSms)
+        ) {
+          return skipped;
+        }
+        if (!permits(map, row.user.role, row.providerKey, row.endpointKind)) return skipped;
+        const api = await resolveAppriseConfig(map);
+        if (api.status !== "configured") return skipped;
+        const urls = decodeEndpoint(row, api.url);
+        if (!urls) return skipped;
+
+        const profileSettings = (profileRow as Settings | null) ?? legacySettings(row.user);
+        const policy = resolvePreference(category, profileSettings, scopeRow as Settings | null);
+        if (!policy.channels.includes("apprise")) return skipped;
+
+        if (scopeRow?.appriseSelectionMode === "CUSTOM" ? !row.bindings.length : !row.selected) {
+          return skipped;
+        }
+        if (
+          message.kind === "event_update" &&
+          message.operation === "reminders" &&
+          message.expectedStartAt != null &&
+          (resolvedEvent.startAt.getTime() !== message.expectedStartAt ||
+            resolvedEvent.startAt.getTime() <= Date.now())
+        ) {
+          return skipped;
+        }
+
+        const tier = getRecipientTier(row.providerKey);
+        const rendered = await renderPersonalAppriseBody(
+          message,
+          target.locale,
+          tier,
+          resolvedEvent
+        );
+        if (!rendered || signal.aborted) return skipped;
+
+        return sendAppriseNotificationWithSignal(
+          api,
+          { urls, body: rendered.body, format: "text" },
+          signal
+        );
+      }, unconfirmed);
+      finish([outcome]);
+      return outcome;
+    })
+  );
+
+  return aggregateOutcomes(outcomes);
+}
+
+export async function createPersonalAppriseAdapter(): Promise<NotificationAdapter> {
+  const map = await getFreshSystemConfigMap();
+  const api = await resolveAppriseConfig(map);
+  const available = api.status === "configured" && allowedProviders(map, "ADMIN").length > 0;
+  return {
+    channel: "apprise",
+    available,
+    kinds: getChannelDescriptor("apprise").adapterKinds,
+    async deliver(message, targets, context) {
+      if (!available) {
+        return targets.map(() => skipped);
+      }
+      if (message.kind === "connection_verification") {
+        return targets.map(() => ({ status: "skipped" as const, reason: "unsupported" as const }));
+      }
+      return Promise.all(targets.map((t) => deliverPersonalTarget(message, t, context)));
+    },
+  };
+}
+
 export async function loginEndpoint(
   userId: string,
   id: string,
@@ -620,11 +1139,7 @@ export async function loginEndpoint(
   providerKey: string
 ) {
   const map = await getFreshSystemConfigMap();
-  if (
-    map.personal_login === "false" ||
-    recipientTiers[providerKey as keyof typeof recipientTiers] !== "private"
-  )
-    return null;
+  if (map.personal_login === "false" || getRecipientTier(providerKey) !== "private") return null;
   const row = await db.notificationConnection.findFirst({
     where: { ...active, userId, id, generation, providerKey, user: { deletedAt: null } },
     include: { user: { select: { role: true } } },

@@ -133,7 +133,7 @@ describe("organizer alert eligibility", () => {
     );
     expect(m.connections).toHaveBeenCalledWith({
       where: {
-        channel: { in: ["email", "sms", "telegram", "signal"] },
+        channel: { in: ["email", "sms", "telegram", "signal", "apprise"] },
         status: "ACTIVE",
         userId: { in: ["host"] },
         revokedAt: null,

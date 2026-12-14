@@ -40,8 +40,8 @@ for (const [locale, messages] of [
     fireEvent.change(password, { target: { value: "temporary" } });
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "whatsapp" } });
     expect((container.querySelector("input[type=password]") as HTMLInputElement).value).toBe("");
-    expect(screen.getByText(/WhatsApp/).textContent).toContain(messages.Ui.Notifications.testOnly);
-    expect(screen.getAllByRole("switch")).toHaveLength(9);
+    expect(screen.getByText(messages.Ui.Notifications.whatsappPolicyNotice)).toBeTruthy();
+    expect(screen.getAllByRole("switch")).toHaveLength(10);
   });
 }
 it("submits the reviewed gateway then tests the saved channel without sending the URL again", async () => {

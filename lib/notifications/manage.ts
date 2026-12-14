@@ -14,7 +14,7 @@ import { resolveLocale } from "@/i18n/config";
 import { getInstallationLocale } from "@/i18n/installation";
 import { getEventFallbackLocale } from "@/i18n/event-locale";
 import { getBrowserLocale } from "@/i18n/server";
-import { TELEGRAM_PRIVATE_CHAT_ID_PATTERN } from "@/lib/apprise/builders";
+import { TELEGRAM_PRIVATE_CHAT_ID_PATTERN, WHATSAPP_PHONE_PATTERN } from "@/lib/apprise/builders";
 import {
   getActiveTelegramBotId,
   resolveFreshTelegramBotConfig,
@@ -27,14 +27,17 @@ import { describeRsvpRoutes, type RouteStates } from "./resolve";
 import {
   CATEGORIES,
   CHANNELS,
+  VERIFIABLE_CHANNELS,
   PreferenceInput,
   applyTableRow,
+  isVerifiableChannel,
   legacySettings,
   maskDestination,
   normalizeDestination,
   resolvePreference,
   type Category,
   type Channel,
+  type VerifiableChannel,
   type Settings,
 } from "./preferences";
 
@@ -103,7 +106,7 @@ export async function authorizeManagement(raw: unknown) {
         userId: user!.id,
         status: "ACTIVE",
         revokedAt: null,
-        channel: { in: [...CHANNELS] },
+        channel: { in: [...VERIFIABLE_CHANNELS] },
       },
     });
     const activeTelegramBotId = connections.some((c) => c.channel === "telegram")
@@ -156,6 +159,10 @@ export async function readManagement(raw: unknown) {
   const context = await authorizeManagement(raw);
   const signedIn = await getSessionUser();
   const kind = context.scope.kind;
+  const isLinkedOwner =
+    kind === "rsvp"
+      ? Boolean(signedIn && context.rsvp?.userId && context.rsvp.userId === signedIn.id)
+      : true;
   const [stored, profile, connections, offered] = await Promise.all([
     db.notificationSettings.findUnique({ where: { id: context.id }, include }),
     context.user
@@ -167,12 +174,16 @@ export async function readManagement(raw: unknown) {
             userId: signedIn.id,
             revokedAt: null,
             status: "ACTIVE",
-            channel: { in: [...CHANNELS] },
+            channel: { in: [...VERIFIABLE_CHANNELS] },
           },
           include: { bindings: true },
         })
       : [],
-    offeredChannels({ hostAlerts: kind === "organizer" }),
+    offeredChannels({
+      hostAlerts: kind === "organizer",
+      role: context.user?.role,
+      linked: isLinkedOwner,
+    }),
   ]);
   const telegramConfig = offered.includes("telegram") ? await resolveTelegramBotConfig() : null;
   const activeTelegramBotId = telegramConfig?.status === "configured" ? telegramConfig.botId : null;
@@ -189,9 +200,13 @@ export async function readManagement(raw: unknown) {
     ),
   }));
 
-  let contacts: { channel: Channel; destination: string | null; state: ContactState }[] = [];
+  const verifiableOffered = offered.filter((channel): channel is VerifiableChannel =>
+    isVerifiableChannel(channel)
+  );
+  let contacts: { channel: VerifiableChannel; destination: string | null; state: ContactState }[] =
+    [];
   const offeredStates = (states: RouteStates) =>
-    offered.map((channel) => ({
+    verifiableOffered.map((channel) => ({
       channel,
       destination: states[channel].destination
         ? maskDestination(channel, states[channel].destination!)
@@ -213,10 +228,37 @@ export async function readManagement(raw: unknown) {
         !binding.revokedAt &&
         (kind === "rsvp" ? binding.rsvpId === context.rsvp!.id : binding.settingsId === context.id)
     );
+
+  const rawWhatsapp =
+    kind === "rsvp"
+      ? eventContact(context.rsvp!, "whatsapp")
+      : (context.user?.whatsappNumber ?? null);
+  const profileWhatsapp =
+    kind === "rsvp" && isLinkedOwner ? (context.user?.whatsappNumber ?? null) : null;
+  const whatsapp = offered.includes("whatsapp")
+    ? {
+        optedIn: Boolean(rawWhatsapp),
+        number: rawWhatsapp ? maskDestination("whatsapp", rawWhatsapp) : null,
+        profileNumber:
+          profileWhatsapp && profileWhatsapp !== rawWhatsapp
+            ? maskDestination("whatsapp", profileWhatsapp)
+            : null,
+        canEdit: kind !== "organizer",
+      }
+    : null;
+
+  const push =
+    kind === "rsvp"
+      ? isLinkedOwner && signedIn
+        ? await pushView(signedIn.id, { kind: "rsvp", rsvpId: context.rsvp!.id })
+        : null
+      : context.user
+        ? await pushView(context.user.id, context.event?.id)
+        : null;
+
   return {
-    ...(kind !== "rsvp" && context.user && ["ADMIN", "HOST"].includes(context.user.role)
-      ? { push: await pushView(context.user.id, context.event?.id) }
-      : {}),
+    ...(push ? { push } : {}),
+    ...(whatsapp ? { whatsapp } : {}),
     kind,
     title: context.title,
     revision: stored?.revision ?? 0,
@@ -236,13 +278,13 @@ export async function readManagement(raw: unknown) {
     connections: connections
       .filter(
         (row) =>
-          offered.includes(row.channel as Channel) &&
+          verifiableOffered.includes(row.channel as VerifiableChannel) &&
           (row.channel !== "telegram" ||
             (!!activeTelegramBotId && row.botId === activeTelegramBotId))
       )
       .map((row) => ({
         id: row.id,
-        channel: row.channel as Channel,
+        channel: row.channel as VerifiableChannel,
         destination: maskDestination(row.channel, row.destination),
         bound: kind !== "profile" && binds(row.bindings),
       })),
@@ -259,6 +301,7 @@ export type ManagementData = Awaited<ReturnType<typeof readManagement>>;
  */
 export async function saveManagement(rawScope: unknown, rawData: unknown) {
   const context = await authorizeManagement(rawScope);
+  const signedIn = await getSessionUser();
   const input = PreferenceInput.parse(rawData);
   const kind = context.scope.kind;
   const allowed = scopeCategories(kind);
@@ -267,7 +310,15 @@ export async function saveManagement(rawScope: unknown, rawData: unknown) {
     (input.categories.length !== allowed.length && (kind === "profile" || input.categories.length))
   )
     throw new Error("invalidPreferences");
-  const offered = await offeredChannels({ hostAlerts: kind === "organizer" });
+  const isLinkedOwner =
+    kind === "rsvp"
+      ? Boolean(signedIn && context.rsvp?.userId && context.rsvp.userId === signedIn.id)
+      : true;
+  const offered = await offeredChannels({
+    hostAlerts: kind === "organizer",
+    role: context.user?.role,
+    linked: isLinkedOwner,
+  });
   await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
     const previous = (await tx.notificationSettings.findUnique({
@@ -343,7 +394,7 @@ export async function saveManagement(rawScope: unknown, rawData: unknown) {
 }
 
 const challengeInput = z
-  .object({ channel: z.enum(CHANNELS), destination: z.string().min(1).max(320) })
+  .object({ channel: z.enum(VERIFIABLE_CHANNELS), destination: z.string().min(1).max(320) })
   .strict();
 export async function requestDestinationProof(rawScope: unknown, rawInput: unknown) {
   const context = await authorizeManagement(rawScope);
@@ -515,7 +566,7 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
     if (
       !row ||
       !row.destination ||
-      !CHANNELS.some((c) => c === row.channel) ||
+      !isVerifiableChannel(row.channel) ||
       row.usedAt ||
       row.expiresAt < new Date() ||
       row.attempts >= 5 ||
@@ -649,7 +700,7 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
 export async function removeConnection(rawScope: unknown, rawChannel: unknown) {
   const context = await authorizeManagement(rawScope);
   if (context.scope.kind !== "profile") throw new Error("unauthorized");
-  const channel = z.enum(CHANNELS).parse(rawChannel);
+  const channel = z.enum(VERIFIABLE_CHANNELS).parse(rawChannel);
   await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
     const connection = await tx.notificationConnection.findFirst({
@@ -693,4 +744,101 @@ export async function assertNotificationContactAvailable(
     select: { id: true },
   });
   if (conflict) throw new Error("contactConflict");
+}
+
+export const WhatsAppOptInInput = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("save"), phone: z.string().min(1).max(32) }),
+  z.strictObject({ action: z.literal("useProfile") }),
+  z.strictObject({ action: z.literal("remove") }),
+]);
+
+/**
+ * Explicit WhatsApp opt-in for Profile or authorized RSVP Notifications.
+ * Never grants account/sign-in proof and never mirrors to RSVP.guestPhone or User.phone.
+ */
+export async function updateWhatsAppOptIn(rawScope: unknown, rawInput: unknown) {
+  const context = await authorizeManagement(rawScope);
+  if (context.scope.kind === "organizer") throw new Error("useProfileConnections");
+  const input = WhatsAppOptInInput.parse(rawInput);
+
+  let destination: string | null = null;
+  if (input.action === "save") {
+    const parsed = AddRsvpSchema.shape.guestPhone.safeParse(input.phone);
+    if (!parsed.success || !parsed.data) throw new Error("invalidDestination");
+    const normalized = normalizeDestination("whatsapp", parsed.data);
+    if (!WHATSAPP_PHONE_PATTERN.test(normalized)) throw new Error("invalidDestination");
+    destination = normalized;
+  } else if (input.action === "useProfile") {
+    const signedIn = await getSessionUser();
+    if (
+      context.scope.kind !== "rsvp" ||
+      !signedIn ||
+      context.rsvp?.userId !== signedIn.id ||
+      !context.user?.whatsappNumber
+    ) {
+      throw new Error("unauthorized");
+    }
+    destination = context.user.whatsappNumber;
+  }
+
+  if (destination !== null) {
+    const offered = await offeredChannels({ hostAlerts: false, role: context.user?.role });
+    if (!offered.includes("whatsapp")) throw new Error("verificationUnavailable");
+    const keys = [`owner:${context.id}`, `destination:${hashToken(destination)}`];
+    if (isTrustedIpConfigured()) keys.push(`ip:${await getClientIp()}`);
+    for (const key of keys) {
+      if (!(await rateLimit(`whatsapp-optin:${key}`, 5, 3600)).success) {
+        throw new Error("rateLimited");
+      }
+    }
+  }
+
+  await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
+    if (context.scope.kind === "profile") {
+      await tx.user.update({
+        where: { id: context.user!.id },
+        data: { whatsappNumber: destination },
+      });
+      return;
+    }
+
+    const current = await tx.rSVP.findUniqueOrThrow({
+      where: { id: context.rsvp!.id },
+      include: { contacts: true },
+    });
+    const old = eventContact(current, "whatsapp");
+    if (destination === null) {
+      await lockEventContacts(
+        tx,
+        current.eventId,
+        old ? [{ channel: "whatsapp", destination: old }] : []
+      );
+      await tx.rsvpContact.deleteMany({
+        where: { rsvpId: current.id, channel: "whatsapp" },
+      });
+      return;
+    }
+    await lockEventContacts(
+      tx,
+      current.eventId,
+      [...(old ? [old] : []), destination].map((dest) => ({
+        channel: "whatsapp",
+        destination: dest,
+      }))
+    );
+    await assertNotificationContactAvailable(
+      tx,
+      current.eventId,
+      current.id,
+      "whatsapp",
+      destination
+    );
+    await upsertRsvpContact(tx, {
+      rsvpId: current.id,
+      eventId: current.eventId,
+      channel: "whatsapp",
+      destination,
+    });
+  });
 }

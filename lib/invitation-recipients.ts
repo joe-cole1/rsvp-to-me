@@ -17,6 +17,13 @@ export class InvitationStateError extends Error {
   }
 }
 
+export function invitationRecipientChannel(
+  recipient: Pick<InvitationRecipient, "contact" | "channel">
+): "email" | "sms" | "whatsapp" {
+  if (recipient.contact.includes("@")) return "email";
+  return recipient.channel === "WHATSAPP" ? "whatsapp" : "sms";
+}
+
 /** Runtime validation is deliberately strict: preview metadata never becomes write authority. */
 export function validateInvitationRecipients(raw: unknown): InvitationRecipient[];
 export function validateInvitationRecipients(
@@ -36,8 +43,8 @@ export function validateInvitationRecipients(
       throw new Error("Invalid invitation recipient");
     const item = value as Record<string, unknown>;
     const allowed = reviewed
-      ? ["contact", "name", "expectedDisposition", "expectedGuestName"]
-      : ["contact", "name"];
+      ? ["contact", "name", "channel", "expectedDisposition", "expectedGuestName"]
+      : ["contact", "name", "channel"];
     if (
       Object.keys(item).some((key) => !allowed.includes(key)) ||
       typeof item.contact !== "string"
@@ -53,9 +60,24 @@ export function validateInvitationRecipients(
     ) {
       throw new Error("Invalid invitation name");
     }
+    if (item.channel !== undefined) {
+      if (item.channel !== "EMAIL" && item.channel !== "SMS" && item.channel !== "WHATSAPP") {
+        throw new Error("Invalid invitation channel");
+      }
+      if (item.channel === "EMAIL" && !contact.includes("@")) {
+        throw new Error("Invalid invitation channel");
+      }
+      if (item.channel !== "EMAIL" && contact.includes("@")) {
+        throw new Error("Invalid invitation channel");
+      }
+      if (item.channel === "WHATSAPP" && !/^\+[1-9]\d{6,14}$/.test(contact)) {
+        throw new Error("Invalid invitation contact");
+      }
+    }
     const recipient: InvitationRecipient = {
       contact,
       ...(typeof item.name === "string" ? { name: item.name.trim() } : {}),
+      ...(item.channel === "WHATSAPP" ? { channel: "WHATSAPP" } : {}),
     };
     if (!reviewed) return recipient;
     if (
@@ -100,7 +122,7 @@ export async function resolveInvitationRecipients(
   ]);
   const byId = new Map(rsvps.map((rsvp) => [rsvp.id, rsvp]));
   return recipients.map((recipient) => {
-    const channel = recipient.contact.includes("@") ? "email" : "sms";
+    const channel = invitationRecipientChannel(recipient);
     const contactMatches = (rsvp: (typeof rsvps)[number]) => {
       return rsvp.contacts.some(
         (c) => c.channel === channel && c.destination === recipient.contact
@@ -134,7 +156,7 @@ export async function resolveInvitationRecipients(
       contact: recipient.contact,
       guestName: rsvp?.guestName ?? recipient.name ?? unnamedGuest,
       disposition,
-      channel: recipient.contact.includes("@") ? "EMAIL" : "SMS",
+      channel: channel.toUpperCase() as "EMAIL" | "SMS" | "WHATSAPP",
     };
     return { preview, rsvp, invitationIds: matchingInvitations.map((invite) => invite.id) };
   });

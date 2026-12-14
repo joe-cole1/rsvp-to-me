@@ -17,13 +17,21 @@ import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 import { assertHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
-import { getChannelConfig } from "@/lib/config";
+import { getChannelConfig, getFreshSystemConfigMap } from "@/lib/config";
+import { gatewayConfig } from "@/lib/apprise/gateways";
+import {
+  getWhatsAppTemplateName,
+  renderWhatsAppTemplateParams,
+  sendWhatsAppTemplate,
+} from "@/lib/apprise/whatsapp";
+import { createTransportContext } from "@/lib/notifications/transport";
 import {
   parseInvitationDraft,
   isValidInvitationName,
   type InvitationRecipient,
 } from "@/lib/invitation-draft";
 import {
+  invitationRecipientChannel,
   validateInvitationRecipients,
   resolveInvitationRecipients,
   type ResolvedInvitationRecipient,
@@ -31,7 +39,12 @@ import {
 import type { InvitationSendResult, ReviewedInvitationRecipient } from "@/lib/invitation-types";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { InvitationStateError } from "@/lib/invitation-recipients";
-import { eventContact, lockEventContacts, syncRsvpLegacyContacts } from "@/lib/rsvp-contacts";
+import {
+  eventContact,
+  lockEventContacts,
+  syncRsvpLegacyContacts,
+  upsertRsvpContact,
+} from "@/lib/rsvp-contacts";
 
 async function unnamedGuestLabel() {
   return (await getRequestTranslator())("Ui.Event.InvitationComposer.unnamedGuest");
@@ -70,7 +83,7 @@ async function prepareInvitationRsvpInTransaction(
   if (resolved.preview.disposition === "conflict") {
     throw new InvitationStateError("invitationConflict");
   }
-  const isEmail = recipient.contact.includes("@");
+  const channel = invitationRecipientChannel(recipient);
   let locale: Locale;
   let rsvp;
   if (resolved.rsvp) {
@@ -84,12 +97,34 @@ async function prepareInvitationRsvpInTransaction(
       rsvp.guestName !== resolved.rsvp.guestName ||
       rsvp.status !== resolved.rsvp.status ||
       rsvp.responded !== resolved.rsvp.responded ||
-      eventContact(rsvp, isEmail ? "email" : "sms") !== recipient.contact
+      eventContact(rsvp, channel) !== recipient.contact
     ) {
       throw new InvitationStateError("invitationReviewChanged");
     }
     locale = resolveLocale(rsvp.user?.preferredLocale, fallbackLocale);
+  } else if (channel === "whatsapp") {
+    // WhatsApp invitations stay isolated from User.phone and RSVP.guestPhone.
+    locale = fallbackLocale;
+    rsvp = await client.rSVP.create({
+      data: {
+        eventId,
+        guestName: resolved.preview.guestName,
+        guestEmail: null,
+        guestPhone: null,
+        status: "INVITED",
+        responded: false,
+        approved,
+        userId: null,
+      },
+    });
+    await upsertRsvpContact(client, {
+      rsvpId: rsvp.id,
+      eventId,
+      channel: "whatsapp",
+      destination: recipient.contact,
+    });
   } else {
+    const isEmail = channel === "email";
     let user = await client.user.findFirst({
       where: isEmail
         ? { email: { equals: recipient.contact, mode: "insensitive" } }
@@ -128,7 +163,7 @@ async function prepareInvitationRsvpInTransaction(
       data: {
         eventId,
         sentTo: recipient.contact,
-        channel: isEmail ? "EMAIL" : "SMS",
+        channel: channel.toUpperCase() as "EMAIL" | "SMS" | "WHATSAPP",
         rsvpId: rsvp.id,
       },
     });
@@ -156,7 +191,7 @@ async function prepareLockedInvitation(
     // Parameterized values cannot become SQL, and distinct contacts can proceed independently.
     await lockEventContacts(client, eventId, [
       {
-        channel: recipient.contact.includes("@") ? "email" : "sms",
+        channel: invitationRecipientChannel(recipient),
         destination: recipient.contact,
       },
     ]);
@@ -205,7 +240,8 @@ async function deliverHostInvitation(
     event.host?.name ??
     event.host?.email?.split("@")[0] ??
     t("Email.yourHostCapital");
-  if (recipient.contact.includes("@")) {
+  const channel = invitationRecipientChannel(recipient);
+  if (channel === "email") {
     await sendEventInviteEmail(recipient.contact, {
       locale,
       guestName: rsvp.guestName,
@@ -225,6 +261,23 @@ async function deliverHostInvitation(
       theme: event.theme,
       replyTo: event.host?.email || undefined,
     });
+  } else if (channel === "whatsapp") {
+    const rendered = await renderWhatsAppTemplateParams("invitation", locale, {
+      guestName: rsvp.guestName,
+      eventTitle: event.title ?? t("Email.eventFallback"),
+    });
+    const outcome = await sendWhatsAppTemplate({
+      operation: "invitation",
+      to: recipient.contact,
+      locale,
+      params: rendered.params,
+      summaryBody: rendered.summaryBody,
+      category: "event",
+      context: createTransportContext(),
+    });
+    if (outcome.status === "failed" || outcome.status === "skipped") {
+      throw new Error("WhatsApp invitation delivery failed");
+    }
   } else {
     await sendEventInviteSms(recipient.contact, {
       locale,
@@ -276,8 +329,23 @@ export async function sendGuestInvitations(
   for (const recipient of validated) {
     try {
       const channels = await getChannelConfig();
-      if (!(recipient.contact.includes("@") ? channels.email : channels.sms)) {
+      const channel = invitationRecipientChannel(recipient);
+      if (channel === "email" && !channels.email) {
         throw new InvitationStateError("invitationChannelDisabled");
+      }
+      if (channel === "sms" && !channels.sms) {
+        throw new InvitationStateError("invitationChannelDisabled");
+      }
+      if (channel === "whatsapp") {
+        const freshMap = await getFreshSystemConfigMap();
+        if (
+          !channels.whatsappInvite ||
+          freshMap.whatsapp_enabled === "false" ||
+          !(await gatewayConfig("whatsapp", freshMap)) ||
+          !getWhatsAppTemplateName(freshMap, "invitation")
+        ) {
+          throw new InvitationStateError("invitationChannelDisabled");
+        }
       }
       const prepared = await prepareLockedInvitation(eventId, recipient, true, recipient);
       const guestName = await deliverHostInvitation(eventId, recipient, prepared);

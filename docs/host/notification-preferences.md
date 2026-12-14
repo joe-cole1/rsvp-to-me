@@ -23,7 +23,7 @@ opened it.
 The **Notifications** card is a table. Each row is a kind of message: **Event
 updates**, **Reminders and nudges**, **RSVP confirmations and decisions** and
 **Host alerts**. Each column is a channel the site offers, such as **Email**,
-**Text**, **Telegram** and **Signal**.
+**Text**, **Telegram**, **Signal**, **WhatsApp** and **Personal apps**.
 
 Check a box to get that message on that channel. Each message goes to every channel
 you check. Uncheck every box in a row to stop that message.
@@ -80,7 +80,7 @@ unchecks anything in the table. Replacing or removing a sign-in email or text nu
 
 Choose **Use for sign-in** to enroll separately. Within 15 minutes of sign-in, enter just the code sent to the new address. After that, confirm your identity first. Choose **Also send notifications here** to verify a new contact for notifications too. Your notification preferences still decide which messages you get. Changes keep this browser signed in, end other sessions and send a generic security notice to verified methods, including the former address. Security notices ignore notification preferences.
 
-Eligible hosts and administrators can use private personal apps for code delivery. A Pushover device removed later may cause Pushover to deliver to all your devices. Removing or replacing an app connection revokes its sign-in permission.
+Eligible guests, hosts and administrators can use private personal apps for code delivery. A Pushover device removed later may cause Pushover to deliver to all your devices. Removing or replacing an app connection revokes its sign-in permission. WhatsApp uses approved utility templates when you opt in and never verifies identity or enables sign-in.
 
 ## Settings for one event
 
@@ -147,8 +147,8 @@ messaging fails.
 
 Guests open **Manage notifications** from their own RSVP or private confirmation. Verify a destination for the event or explicitly link a verified profile connection. Select the message types you want there. Adding a profile connection alone does not redirect an existing RSVP. SMS and Signal require separate codes, even on the same phone. A Signal code on the public form verifies the response only. Save the private edit link and use the notification settings to enable ongoing Signal delivery.
 
-## Personal push for organizers
+## Personal apps for guests and organizers
 
-Hosts and admins can add a personal endpoint if the administrator enables the service. Choose a service, use a label that contains no secret, send the verification code and enter it within 15 minutes. You can have three pending requests and five active endpoints. Select each verified endpoint you want to use. Event alerts follow your profile unless you turn off inheritance and make an event selection. Leave that selection empty for no personal push on that event.
+All signed-in accounts (guests, hosts and administrators) can add reviewed personal endpoints in Profile if the administrator enables the service. Choose a service, use a label that contains no secret, send the eight-digit verification code and enter it within 15 minutes. You can have three pending requests and five active endpoints. Select each verified endpoint you want to use, and check **Personal apps** in the message table for any category you want to receive there (**Event updates**, **Reminders and nudges**, **RSVP confirmations and decisions**, or **Host alerts**). Linked guest RSVPs and event alerts follow your profile unless you turn off inheritance and make a per-event selection. Unauthenticated RSVP links never expose your account's personal endpoints, and unanswered-invitation nudges only go to invited contacts.
 
-A private or password-protected event sends a generic notice and a dashboard link. Published public and unlisted events without a password may include the event title, response status and counts. Personal push never includes guest details or the event URL. Anyone able to read a shared topic or workspace may see those alerts. Choose a private destination. If the administrator moves the service, remove the paused endpoint and verify it again.
+Private personal destinations (Pushover, Pushbullet, personal Telegram, and admin-only Bark) receive the full authorized notification details, including private RSVP links where eligible. Shared destinations (Discord, Slack, ntfy) receive only minimal notices: a private or password-protected event sends a generic notice and a dashboard link, and published public or unlisted events without a password include only the event title (plus response counts for host alerts) and a dashboard link—never guest details, update text, or private links. Anyone able to read a shared topic or workspace may see those notices. Choose a private destination for full details. If the administrator moves the service, remove the paused endpoint and verify it again.

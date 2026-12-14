@@ -38,7 +38,7 @@ export function InvitationComposer({
   dispatch,
 }: {
   eventId: string;
-  channelConfig: { email: boolean; sms: boolean };
+  channelConfig: { email: boolean; sms: boolean; whatsappInvite?: boolean };
   theme?: ResolvedTheme;
   draft: InvitationDraftState;
   dispatch: Dispatch<InvitationDraftAction>;
@@ -64,7 +64,7 @@ function InvitationFlow({
   dispatch,
 }: {
   eventId: string;
-  channelConfig: { email: boolean; sms: boolean };
+  channelConfig: { email: boolean; sms: boolean; whatsappInvite?: boolean };
   theme?: ResolvedTheme;
   draft: InvitationDraftState;
   dispatch: Dispatch<InvitationDraftAction>;
@@ -180,7 +180,11 @@ function InvitationFlow({
             .filter(
               (row) =>
                 row.disposition === "new" &&
-                (row.channel === "EMAIL" ? channelConfig.email : channelConfig.sms)
+                (row.channel === "EMAIL"
+                  ? channelConfig.email
+                  : row.channel === "WHATSAPP"
+                    ? Boolean(channelConfig.whatsappInvite)
+                    : channelConfig.sms)
             )
             .map((row) => row.contact)
         )
@@ -204,6 +208,7 @@ function InvitationFlow({
         return {
           contact: row.contact,
           ...(name ? { name } : {}),
+          ...(row.channel === "WHATSAPP" ? { channel: "WHATSAPP" as const } : {}),
           expectedDisposition:
             row.disposition as ReviewedInvitationRecipient["expectedDisposition"],
           expectedGuestName: row.guestName,
@@ -298,6 +303,7 @@ function InvitationFlow({
             statuses={statuses}
             revealAll={revealAll}
             focusRequest={focusRequest}
+            whatsappInvite={Boolean(channelConfig.whatsappInvite)}
             dispatch={dispatch}
             onSpreadsheetPaste={(text) => setPanel({ kind: "spreadsheet", text })}
             onPasteTooLong={() => setNotice({ text: t("tooLong"), at: draft.lastAdd })}

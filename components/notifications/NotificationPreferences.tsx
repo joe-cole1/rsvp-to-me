@@ -13,14 +13,22 @@ import { Check } from "@/components/ui/Field";
 import { InlineAlert, StatusChip } from "@/components/ui/Feedback";
 import { Toggle } from "@/components/ui/Toggle";
 import { APP_SHELL_THEME as APP_THEME, type ResolvedTheme } from "@/lib/theme";
-import type { Category, Channel } from "@/lib/notifications/preferences";
+import {
+  isVerifiableChannel,
+  type Category,
+  type Channel,
+  type VerifiableChannel,
+} from "@/lib/notifications/preferences";
 import type { ManagementData, ManagementScope } from "@/lib/notifications/manage";
 import {
   bindNotificationConnection,
   getNotificationManagement,
   removeNotificationConnection,
   saveNotificationPreferences,
+  updateWhatsAppContact,
 } from "@/app/actions/notifications";
+import { useCaptcha } from "@/components/ui/CaptchaProvider";
+import { Field, Input } from "@/components/ui/Field";
 import { actionFailure } from "./action-error";
 import { DestinationVerifier } from "./DestinationVerifier";
 
@@ -377,16 +385,161 @@ function Address({ theme, children }: { theme: ResolvedTheme; children: React.Re
   );
 }
 
+function WhatsAppContactControl({
+  whatsapp,
+  theme,
+  scope,
+  m,
+  showHint = true,
+}: {
+  whatsapp: NonNullable<ManagementData["whatsapp"]>;
+  theme: ResolvedTheme;
+  scope: ManagementScope;
+  m: Management;
+  showHint?: boolean;
+}) {
+  const t = useTranslations("Ui.Notifications");
+  const common = useTranslations("Ui.Common");
+  const { runWithCaptcha } = useCaptcha();
+  const [editing, setEditing] = useState(false);
+  const [phone, setPhone] = useState("");
+  return (
+    <ContactGroup theme={theme} label={t("whatsapp")}>
+      <ContactItem
+        theme={theme}
+        below={
+          whatsapp.canEdit && editing ? (
+            <div style={{ display: "grid", gap: "12px" }}>
+              <Field theme={theme} label={t("newWhatsapp")} hint={t("whatsappOptInHint")}>
+                <Input
+                  theme={theme}
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="+15551234567"
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                />
+              </Field>
+              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                <Button
+                  theme={theme}
+                  variant="primary"
+                  type="button"
+                  disabled={!phone.trim()}
+                  onClick={() =>
+                    m.run(
+                      "contacts",
+                      () =>
+                        runWithCaptcha("profile_edit", (token) =>
+                          updateWhatsAppContact(scope, { action: "save", phone }, token)
+                        ).then((res) => {
+                          if (res.success) {
+                            setEditing(false);
+                            setPhone("");
+                          }
+                          return res;
+                        }),
+                      null,
+                      t("whatsappSaved")
+                    )
+                  }
+                >
+                  {common("save")}
+                </Button>
+                <Button
+                  theme={theme}
+                  variant="secondary"
+                  type="button"
+                  onClick={() => {
+                    setEditing(false);
+                    setPhone("");
+                  }}
+                >
+                  {t("cancel")}
+                </Button>
+              </div>
+            </div>
+          ) : undefined
+        }
+      >
+        <Address theme={theme}>
+          {whatsapp.number ?? (
+            <span style={{ fontSize: "13px", color: theme.textSecondary }}>{t("noneYet")}</span>
+          )}
+        </Address>
+        {whatsapp.optedIn && (
+          <StatusChip theme={theme} tone="neutral">
+            {t("contactOptedIn")}
+          </StatusChip>
+        )}
+        {whatsapp.canEdit && !editing && (
+          <Button theme={theme} variant="link" type="button" onClick={() => setEditing(true)}>
+            {t(whatsapp.optedIn ? "changeContact" : "addContact")}
+          </Button>
+        )}
+        {whatsapp.canEdit && whatsapp.optedIn && (
+          <Button
+            theme={theme}
+            variant="icon"
+            type="button"
+            aria-label={t("removeAddress", { destination: whatsapp.number ?? t("whatsapp") })}
+            onClick={() =>
+              m.run(
+                "contacts",
+                () => updateWhatsAppContact(scope, { action: "remove" }),
+                null,
+                t("whatsappRemoved")
+              )
+            }
+          >
+            <Minus size={16} aria-hidden />
+          </Button>
+        )}
+      </ContactItem>
+      {whatsapp.canEdit && whatsapp.profileNumber && !editing && (
+        <li style={{ padding: "8px 0" }}>
+          <Button
+            theme={theme}
+            variant="secondary"
+            type="button"
+            onClick={() =>
+              m.run(
+                "contacts",
+                () =>
+                  runWithCaptcha("profile_edit", (token) =>
+                    updateWhatsAppContact(scope, { action: "useProfile" }, token)
+                  ),
+                null,
+                t("whatsappSaved")
+              )
+            }
+          >
+            {t("useForEvent", { destination: whatsapp.profileNumber })}
+          </Button>
+        </li>
+      )}
+      {showHint && (
+        <li style={{ paddingTop: "6px" }}>
+          <span style={{ fontSize: "13px", color: theme.textSecondary }}>
+            {t("whatsappOptInHint")}
+          </span>
+        </li>
+      )}
+    </ContactGroup>
+  );
+}
+
 /** Reusable verified addresses: plus at the top, minus on each address. */
 function ProfileContacts({ data, theme, scope, m }: EditorProps) {
   const t = useTranslations("Ui.Notifications");
   const view = useMethods(data.connections);
   const login = useTranslations("Ui.Login");
   const free = data.offered.filter(
-    (channel) => !data.connections.some((row) => row.channel === channel)
+    (channel): channel is VerifiableChannel =>
+      isVerifiableChannel(channel) && !data.connections.some((row) => row.channel === channel)
   );
   const [adding, setAdding] = useState(false);
-  const [picked, setPicked] = useState<Channel | null>(null);
+  const [picked, setPicked] = useState<VerifiableChannel | null>(null);
   const channel = picked && free.includes(picked) ? picked : free[0];
   const formStyle: CSSProperties = {
     display: "grid",
@@ -463,9 +616,10 @@ function ProfileContacts({ data, theme, scope, m }: EditorProps) {
       )}
       {Array.from(
         new Set([
-          ...data.offered,
+          ...data.offered.filter(isVerifiableChannel),
           ...(view?.enabled.filter(
-            (k): k is Channel => k === "sms" || k === "email" || k === "telegram" || k === "signal"
+            (k): k is VerifiableChannel =>
+              k === "sms" || k === "email" || k === "telegram" || k === "signal"
           ) ?? []),
         ])
       ).map((group) => {
@@ -513,6 +667,9 @@ function ProfileContacts({ data, theme, scope, m }: EditorProps) {
           </ContactGroup>
         );
       })}
+      {data.whatsapp && (
+        <WhatsAppContactControl whatsapp={data.whatsapp} theme={theme} scope={scope} m={m} />
+      )}
       {view?.personal.map((p) => (
         <ContactGroup theme={theme} key={p.id} label={login(p.service)}>
           <ContactItem theme={theme}>
@@ -530,7 +687,7 @@ function ProfileContacts({ data, theme, scope, m }: EditorProps) {
 function EventContacts({ data, theme, scope, m, embedded }: EditorProps & { embedded: boolean }) {
   const t = useTranslations("Ui.Notifications");
   const organizer = data.kind === "organizer";
-  const [editing, setEditing] = useState<Channel | null>(null);
+  const [editing, setEditing] = useState<VerifiableChannel | null>(null);
   const chipText = (state: ManagementData["contacts"][number]["state"]) => {
     switch (state) {
       case "verified":
@@ -606,6 +763,15 @@ function EventContacts({ data, theme, scope, m, embedded }: EditorProps & { embe
           </ContactItem>
         </ContactGroup>
       ))}
+      {data.whatsapp && (
+        <WhatsAppContactControl
+          whatsapp={data.whatsapp}
+          theme={theme}
+          scope={scope}
+          m={m}
+          showHint={data.whatsapp.canEdit}
+        />
+      )}
       {unbound.length > 0 && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "12px" }}>
           {unbound.map((row) => (
@@ -704,12 +870,26 @@ function EventEditor(props: EditorProps & { embedded: boolean }) {
   // Without an account there is no profile to follow: the table is the only control.
   const following = data.linked && !data.own;
   // Never claim a route that would not send: a checked channel without a usable contact says so.
-  const blocked = data.contacts.filter(
-    (row) =>
-      row.state !== "verified" &&
-      row.state !== "on_file" &&
-      data.rows.some((item) => item.channels.includes(row.channel))
-  );
+  const blockedChannels: Channel[] = [
+    ...data.contacts
+      .filter(
+        (row) =>
+          row.state !== "verified" &&
+          row.state !== "on_file" &&
+          data.rows.some((item) => item.channels.includes(row.channel))
+      )
+      .map((row) => row.channel),
+    ...(data.offered.includes("whatsapp") &&
+    !data.whatsapp?.optedIn &&
+    data.rows.some((item) => item.channels.includes("whatsapp"))
+      ? (["whatsapp"] as const)
+      : []),
+    ...(data.offered.includes("apprise") &&
+    !data.push?.endpoints.some((e) => !e.pending && !e.paused && e.selected) &&
+    data.rows.some((item) => item.channels.includes("apprise"))
+      ? (["apprise"] as const)
+      : []),
+  ];
   const table =
     data.kind === "organizer" && data.hostAlertsEnabled === false ? (
       <Hint theme={theme}>{t("organizerOff")}</Hint>
@@ -726,9 +906,9 @@ function EventEditor(props: EditorProps & { embedded: boolean }) {
           />
         )}
         <PreferenceTable data={data} theme={theme} disabled={following} onToggle={toggle} />
-        {blocked.map((row) => (
-          <Hint key={row.channel} theme={theme}>
-            {t("channelUnavailable", { channel: t(row.channel) })}
+        {blockedChannels.map((channel) => (
+          <Hint key={channel} theme={theme}>
+            {t("channelUnavailable", { channel: t(channel) })}
           </Hint>
         ))}
         <StatusLine status={m.status} section="table" theme={theme} />

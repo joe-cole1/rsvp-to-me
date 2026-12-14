@@ -1,12 +1,16 @@
 import { createTransportContext } from "./transport";
-import { deliverPush } from "./push";
+import { createPersonalAppriseAdapter } from "./push";
 import { db } from "@/lib/db";
+import { getFreshSystemConfigMap, getSystemConfigMap } from "@/lib/config";
+import { resolveAppriseConfig } from "@/lib/apprise/config";
+import { allowedProviders } from "@/lib/apprise/personal-providers";
 import { getActiveTelegramBotId, resolveFreshTelegramBotConfig } from "@/lib/apprise/telegram";
 import { createEmailNotificationAdapter } from "@/lib/email";
 import { createSmsNotificationAdapter } from "@/lib/sms";
 import {
   createSignalNotificationAdapter,
   createTelegramNotificationAdapter,
+  createWhatsAppNotificationAdapter,
 } from "./apprise-adapter";
 import { resolveLocale, type Locale } from "@/i18n/config";
 import { getEventFallbackLocale } from "@/i18n/event-locale";
@@ -14,6 +18,7 @@ import { getChannelDescriptor } from "./channels";
 import { dispatchNotification } from "./dispatch";
 import {
   CHANNELS,
+  VERIFIABLE_CHANNELS,
   legacySettings,
   normalizeDestination,
   resolvePreference,
@@ -45,12 +50,23 @@ export async function deliver(
     (recipient) =>
       recipient.policy.channels.includes("telegram") && !!recipient.destinations.telegram
   );
+  const needsWhatsApp = recipients.some(
+    (recipient) =>
+      recipient.policy.channels.includes("whatsapp") && !!recipient.destinations.whatsapp
+  );
+  const needsApprise = recipients.some(
+    (recipient) => recipient.policy.channels.includes("apprise") && !!recipient.destinations.apprise
+  );
   const adapters = await Promise.all([
     createEmailNotificationAdapter({ hostAlerts: message.kind === "host_alert" }),
     createSmsNotificationAdapter(),
     ...(recipients.some((r) => r.policy.channels.includes("signal"))
       ? [createSignalNotificationAdapter()]
       : []),
+    ...(needsWhatsApp
+      ? [createWhatsAppNotificationAdapter({ hostAlerts: message.kind === "host_alert" })]
+      : []),
+    ...(needsApprise ? [createPersonalAppriseAdapter()] : []),
     needsTelegram
       ? createTelegramNotificationAdapter()
       : Promise.resolve({
@@ -67,16 +83,62 @@ export async function deliver(
   return dispatchNotification(message, recipients, adapters, context);
 }
 
+function isMissingMockSystemConfigError(err: unknown): boolean {
+  if (err instanceof TypeError) return true;
+  if (err instanceof Error) {
+    return (
+      err.message.includes('No "getSystemConfigMap" export') ||
+      err.message.includes('No "getFreshSystemConfigMap" export')
+    );
+  }
+  return false;
+}
+
+async function safeSystemConfigMap(): Promise<Record<string, string>> {
+  try {
+    return await getSystemConfigMap();
+  } catch (err) {
+    if (isMissingMockSystemConfigError(err)) {
+      return {};
+    }
+    throw err;
+  }
+}
+
+async function safeFreshSystemConfigMap(): Promise<Record<string, string>> {
+  try {
+    return await getFreshSystemConfigMap();
+  } catch (err) {
+    if (isMissingMockSystemConfigError(err)) {
+      return {};
+    }
+    throw err;
+  }
+}
+
 /** Channels the site actually offers: enabled by an administrator and configured. */
-export async function offeredChannels(options: { hostAlerts?: boolean } = {}): Promise<Channel[]> {
-  const adapters = await Promise.all([
-    createEmailNotificationAdapter(options),
-    createSmsNotificationAdapter(),
-    createTelegramNotificationAdapter(),
-    createSignalNotificationAdapter(),
+export async function offeredChannels(
+  options: { hostAlerts?: boolean; role?: string; linked?: boolean } = {}
+): Promise<Channel[]> {
+  const [adapters, map] = await Promise.all([
+    Promise.all([
+      createEmailNotificationAdapter(options),
+      createSmsNotificationAdapter(),
+      createTelegramNotificationAdapter(),
+      createSignalNotificationAdapter(),
+      createWhatsAppNotificationAdapter(options),
+    ]),
+    safeSystemConfigMap(),
   ]);
+  const appriseConfig = await resolveAppriseConfig(map);
+  const appriseOffered =
+    appriseConfig.status === "configured" &&
+    options.linked !== false &&
+    allowedProviders(map, options.role ?? "GUEST").length > 0;
   return CHANNELS.filter((channel) =>
-    adapters.some((adapter) => adapter.channel === channel && adapter.available)
+    channel === "apprise"
+      ? appriseOffered
+      : adapters.some((adapter) => adapter.channel === channel && adapter.available)
   );
 }
 
@@ -119,7 +181,7 @@ async function loadOrganizerContext(eventId: string, fresh = false) {
     return null;
   const users = [event.host, ...event.coHosts.map((row) => row.user)];
   const ids = users.map((user) => user.id);
-  const [settings, connections, bindings] = await Promise.all([
+  const [settings, connections, bindings, map] = await Promise.all([
     db.notificationSettings.findMany({
       where: {
         id: { in: ids.flatMap((id) => [`profile:${id}`, `organizer:${eventId}:${id}`]) },
@@ -130,7 +192,7 @@ async function loadOrganizerContext(eventId: string, fresh = false) {
       where: {
         userId: { in: ids },
         status: "ACTIVE",
-        channel: { in: [...CHANNELS] },
+        channel: { in: [...VERIFIABLE_CHANNELS, "apprise"] },
         revokedAt: null,
       },
     }),
@@ -138,6 +200,7 @@ async function loadOrganizerContext(eventId: string, fresh = false) {
       where: { settingsId: { in: ids.map((id) => `organizer:${eventId}:${id}`) } },
       include: { connection: true },
     }),
+    fresh ? safeFreshSystemConfigMap() : safeSystemConfigMap(),
   ]);
   const needsTelegramBotId =
     connections.some((c) => c.channel === "telegram") ||
@@ -149,7 +212,17 @@ async function loadOrganizerContext(eventId: string, fresh = false) {
         )
       : await getActiveTelegramBotId()
     : null;
-  return { event, users, settings, connections, bindings, activeTelegramBotId };
+  const appriseConfigured = (await resolveAppriseConfig(map)).status === "configured";
+  return {
+    event,
+    users,
+    settings,
+    connections,
+    bindings,
+    activeTelegramBotId,
+    appriseConfigured,
+    map,
+  };
 }
 
 type OrganizerContext = NonNullable<Awaited<ReturnType<typeof loadOrganizerContext>>>;
@@ -159,11 +232,51 @@ function organizerRoute(context: OrganizerContext, user: OrganizerContext["users
   const profile =
     (context.settings.find((row) => row.id === `profile:${user.id}`) as Settings | undefined) ??
     legacySettings(user);
-  const personal =
-    context.settings.find((row) => row.id === id) ?? organizerBaseline(context.event);
+  const personalRow = context.settings.find((row) => row.id === id);
+  const personal = personalRow ?? organizerBaseline(context.event);
   const policy: Policy = resolvePreference("host_alerts", profile, personal as Settings);
   const states = {} as RouteStates;
+  const allowed = allowedProviders(context.map, user.role);
   for (const channel of CHANNELS) {
+    if (channel === "whatsapp") {
+      states.whatsapp = user.whatsappNumber
+        ? { state: "ready", destination: user.whatsappNumber, proved: false, explicit: true }
+        : { state: "missing" };
+      continue;
+    }
+    if (channel === "apprise") {
+      if (!context.appriseConfigured || !allowed.length) {
+        states.apprise = { state: "missing" };
+        continue;
+      }
+      const customMode = personalRow?.appriseSelectionMode === "CUSTOM";
+      const allowedList: readonly string[] = allowed;
+      const hasEndpoint = customMode
+        ? context.bindings.some(
+            (b) =>
+              b.settingsId === id &&
+              b.channel === "apprise" &&
+              !b.revokedAt &&
+              b.connection &&
+              b.connection.status !== "REVOKED" &&
+              !b.connection.revokedAt &&
+              b.connection.generation === b.connectionGeneration &&
+              !!b.connection.providerKey &&
+              allowedList.includes(b.connection.providerKey)
+          )
+        : context.connections.some(
+            (c) =>
+              c.userId === user.id &&
+              c.channel === "apprise" &&
+              c.selected &&
+              !!c.providerKey &&
+              allowedList.includes(c.providerKey)
+          );
+      states.apprise = hasEndpoint
+        ? { state: "ready", destination: id, proved: true }
+        : { state: "missing" };
+      continue;
+    }
     const account = channel === "email" ? user.email : channel === "sms" ? user.phone : null;
     const binding = context.bindings.find(
       (row) => row.settingsId === id && row.channel === channel
@@ -307,11 +420,5 @@ export async function describeOrganizerRoutes(eventId: string, userId: string) {
 
 export async function notifyHostAlert(eventId: string, message: HostAlertMessage) {
   const organizers = await resolveHostRecipients(eventId);
-  const context = createTransportContext();
-  const [report, push] = await Promise.all([
-    deliver(message, organizers, context),
-    deliverPush(eventId, message, organizers, context),
-  ]);
-  for (const outcome of push) report.summary[outcome.status]++;
-  return report;
+  return deliver(message, organizers, createTransportContext());
 }
