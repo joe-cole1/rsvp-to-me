@@ -183,7 +183,7 @@ export async function updateRSVP(
   if (!parsed.success)
     return { success: false as const, error: await rsvpValidationError(parsed.error.issues) };
   await assertCaptcha("rsvp_edit", captchaToken);
-  const result = await updateGuestRsvp(editToken, parsed.data, undefined, {
+  const result = await updateGuestRsvp(editToken, parsed.data, {
     browserLocale: await getBrowserLocale(),
   });
   if (!result.success)

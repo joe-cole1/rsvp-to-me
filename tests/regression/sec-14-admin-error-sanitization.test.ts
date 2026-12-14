@@ -45,9 +45,9 @@ vi.mock("@/lib/config", () => ({
 }));
 
 import { testEmailConfig } from "@/lib/email";
-import { testSmsConfig } from "@/lib/sms";
+import { sendSavedEffectiveSmsTestNoFallback } from "@/lib/sms";
 
-describe("SEC-14: Verbose error sanitization in admin test config actions", () => {
+describe("SEC-14: Verbose error sanitization in admin config test actions", () => {
   beforeEach(() => {
     mockVerify.mockReset();
     mockSendMail.mockReset();
@@ -80,23 +80,23 @@ describe("SEC-14: Verbose error sanitization in admin test config actions", () =
     );
   });
 
-  it("sanitizes raw Twilio API error messages", async () => {
-    // The REST transport throws a verbose provider/network exception.
+  it("sanitizes raw SMS gateway API error messages", async () => {
     mockFetch.mockRejectedValue(
       new Error(
         "Unable to create record: Authenticity check failed for SID AC12345. Stack trace: TW9981"
       )
     );
 
-    const result = await testSmsConfig("1234567890", {
-      sid: "AC12345",
-      token: "secret",
-      phone: "1987654321",
+    const result = await sendSavedEffectiveSmsTestNoFallback("+1234567890", {
+      sms_provider: "apprise",
+      apprise_api_url: "http://apprise:8000",
+      apprise_sms_url: JSON.stringify({
+        server: "http://apprise:8000",
+        channel: "sms",
+        raw: "msgbird://" + "a".repeat(25) + "/+1987654321",
+      }),
     });
 
-    expect(result.success).toBe(false);
-    expect(result.error).toBe(
-      "Twilio request failed. Verify your Account SID, Auth Token, and Phone number."
-    );
+    expect(result).toEqual({ success: false });
   });
 });

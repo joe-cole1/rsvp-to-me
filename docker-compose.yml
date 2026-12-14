@@ -11,8 +11,6 @@ services:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required - set a strong value in .env}@postgres:5432/rsvp_db
       OPEN_REGISTRATION: "false"
       DISABLE_HSTS: "true"
-      CLOUDFLARE_WORKER_EMAIL_URL: ""
-      CLOUDFLARE_WORKER_API_SECRET: ""
     volumes:
       - ./data/uploads:/app/data/uploads
       - ./data/backups:/app/data/backups

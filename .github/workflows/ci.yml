@@ -82,25 +82,10 @@ jobs:
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 
-      - name: Install email worker dependencies
-        run: npm ci --prefix worker
-
-      - name: Audit shipped worker dependencies
-        run: npm audit --prefix worker --omit=dev --audit-level=high
-
-      - name: Dry-run email worker bundle
-        run: |
-          cd worker
-          npx wrangler deploy --dry-run --outdir /tmp/rsvp-worker-dist
-
       - name: Report build-tool dependency advisories
         continue-on-error: true
         run: |
-          root_status=0
-          worker_status=0
-          npm audit --audit-level=high || root_status=$?
-          npm audit --prefix worker --audit-level=high || worker_status=$?
-          if [ "$root_status" -ne 0 ] || [ "$worker_status" -ne 0 ]; then
+          if ! npm audit --audit-level=high; then
             echo "::warning::Build-tool dependency advisories remain. Runtime dependency audits passed."
             exit 1
           fi
@@ -152,9 +137,6 @@ jobs:
       # ---- E2E -----------------------------------------------------------------
       - name: Type-check application and tests
         run: npx tsc --noEmit
-
-      - name: Type-check email worker
-        run: npx tsc --ignoreConfig --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution bundler --lib ES2022,DOM worker/worker.ts
 
       - name: Install Playwright Chromium (if not cached)
         if: steps.playwright-cache.outputs.cache-hit != 'true'

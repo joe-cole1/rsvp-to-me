@@ -236,7 +236,7 @@ describe("RSVP questionnaire typed fields & goingOnly enforcement (#786)", () =>
     );
   });
 
-  it("exempts signed SMS invitation replies from questionnaire required checks and preserves existing answers", async () => {
+  it("enforces questionnaire required checks on web updates for previously SMS-invited guests (#997)", async () => {
     vi.mocked(db.rSVP.findUnique).mockResolvedValue({
       id: "rsvp-1",
       editToken: "tok-1",
@@ -254,20 +254,12 @@ describe("RSVP questionnaire typed fields & goingOnly enforcement (#786)", () =>
       user: null,
       event: makeEvent(),
     } as never);
-    vi.mocked(db.invitation.findUnique).mockResolvedValue({
-      id: "inv-1",
-      eventId: "evt-1",
-      rsvpId: "rsvp-1",
-      channel: "SMS",
-      sentTo: "+15551234567",
-    } as never);
 
     const res = await updateGuestRsvp(
       "tok-1",
-      UpdateRsvpSchema.parse({ status: "GOING", plusOneCount: 0 }),
-      { phone: "+15551234567", invitationId: "inv-1" }
+      UpdateRsvpSchema.parse({ status: "GOING", plusOneCount: 0 })
     );
-    expect(res).toMatchObject({ success: true });
-    expect(db.rSVPAnswer.deleteMany).not.toHaveBeenCalled();
+    expect(res).toEqual({ success: false, reason: "questionnaireFieldRequired" });
+    expect(db.rSVP.update).not.toHaveBeenCalled();
   });
 });

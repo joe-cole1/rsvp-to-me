@@ -41,18 +41,11 @@ import {
 const ROOT = join(__dirname, "..", "..");
 type Lock = { packages: Record<string, { version?: string; dev?: boolean }> };
 const lock = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")) as Lock;
-const workerLock = JSON.parse(
-  readFileSync(join(ROOT, "worker", "package-lock.json"), "utf8")
-) as Lock;
 const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as {
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
   overrides?: Record<string, unknown>;
 };
-
-const workerManifest = JSON.parse(
-  readFileSync(join(ROOT, "worker/package.json"), "utf8")
-) as typeof manifest;
 
 function assertSynchronizedGroup(
   names: readonly string[],
@@ -123,39 +116,6 @@ function assertSafeBraceExpansion(packages: LockedPackages): void {
   }
 }
 
-const workerDependencyFloors = [
-  // 4.171.0 is the first wrangler whose miniflare resolves patched ws (#983).
-  { name: "wrangler", minimum: "4.171.0", upgraded: "4.180.0", below: "4.170.0" },
-  { name: "undici", minimum: "7.29.1", upgraded: "7.30.1", below: "7.29.0" },
-  {
-    name: "@cloudflare/workers-types",
-    minimum: "5.20261003.1",
-    upgraded: "5.20261028.1",
-    below: "5.20261003.0",
-  },
-] as const;
-
-type WorkerDependency = (typeof workerDependencyFloors)[number]["name"];
-
-function assertWorkerDependencyFloor(
-  dependency: WorkerDependency,
-  actual: string | undefined
-): void {
-  const requirement = workerDependencyFloors.find(({ name }) => name === dependency);
-  if (!requirement) throw new Error(`Unknown worker dependency: ${dependency}`);
-
-  expect(
-    atLeast(actual ?? "", requirement.minimum),
-    `${dependency}: expected stable version at least ${requirement.minimum}; received ${actual ?? "<missing>"}`
-  ).toBe(true);
-}
-
-const invalidWorkerVersions = workerDependencyFloors.flatMap(({ name, minimum }) => [
-  { name, label: "missing", actual: undefined },
-  { name, label: "malformed", actual: "not-a-version" },
-  { name, label: "prerelease", actual: `${minimum}-rc.1` },
-]);
-
 describe("Dependency security baseline", () => {
   it.each([
     ["next", "16.4.1"],
@@ -177,49 +137,6 @@ describe("Dependency security baseline", () => {
   ])("keeps every %s resolution at or above %s", (name, minimum) => {
     const required = !!(manifest.dependencies?.[name] || manifest.devDependencies?.[name]);
     assertResolvedFloor(lock.packages, name, minimum, required);
-  });
-
-  it("keeps the Cloudflare worker toolchain at the remediated dependency floor", () => {
-    for (const { name, minimum } of workerDependencyFloors) {
-      const required = !!(
-        workerManifest.dependencies?.[name] || workerManifest.devDependencies?.[name]
-      );
-      assertResolvedFloor(workerLock.packages, name, minimum, required);
-    }
-  });
-
-  it.each(workerDependencyFloors)(
-    "accepts the original $name worker dependency baseline",
-    ({ name, minimum }) => {
-      expect(() => assertWorkerDependencyFloor(name, minimum)).not.toThrow();
-    }
-  );
-
-  it.each(workerDependencyFloors)(
-    "accepts a newer compatible $name worker dependency",
-    ({ name, upgraded }) => {
-      expect(() => assertWorkerDependencyFloor(name, upgraded)).not.toThrow();
-    }
-  );
-
-  it.each(workerDependencyFloors)(
-    "rejects the $name worker dependency below its security floor",
-    ({ name, below }) => {
-      expect(() => assertWorkerDependencyFloor(name, below)).toThrow();
-    }
-  );
-
-  it.each(invalidWorkerVersions)(
-    "rejects $label $name worker dependency versions",
-    ({ name, actual }) => {
-      expect(() => assertWorkerDependencyFloor(name, actual)).toThrow();
-    }
-  );
-
-  it("reports the worker dependency and actual version when a floor fails", () => {
-    expect(() => assertWorkerDependencyFloor("wrangler", "4.170.0")).toThrow(
-      "wrangler: expected stable version at least 4.171.0; received 4.170.0"
-    );
   });
 
   it("keeps Next.js and eslint-config-next on the same exact patch", () => {
@@ -408,7 +325,6 @@ describe("Dependency security baseline", () => {
     "keeps every $name resolution outside its advisory band",
     ({ name, introduced, fixed }) => {
       assertResolvedOutsideRange(lock.packages, name, introduced, fixed);
-      assertResolvedOutsideRange(workerLock.packages, name, introduced, fixed);
     }
   );
 

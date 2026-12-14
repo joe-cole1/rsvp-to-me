@@ -28,16 +28,16 @@ Set deployment variables in the `.env` file alongside `docker-compose.yml`. Conf
    - [SEED_TEST_DATA](#seed_test_data)
    - [LOG_LEVEL](#log_level)
 3. [Email Configuration](#email-configuration)
+   - [EMAIL_PROVIDER](#email_provider)
    - [EMAIL_FROM](#email_from)
    - [SMTP Settings](#smtp-settings)
-   - [Cloudflare Worker Email](#cloudflare-worker-email)
    - [Cloudflare REST API Email](#cloudflare-rest-api-email)
-   - [INBOUND_FORWARD_TO](#inbound_forward_to)
-4. [SMS Configuration (Twilio)](#sms-configuration-twilio)
+4. [SMS Configuration (Apprise)](#sms-configuration-apprise)
 5. [Apprise Notification Sidecar](#apprise-notification-sidecar)
-6. [PostgreSQL Configuration](#postgresql-configuration)
-7. [Database Backup Configuration](#database-backup-configuration)
-8. [Quick Reference Table](#quick-reference-table)
+6. [Upgrade Readiness Override](#rsvp_v3_accept_no_admin_route)
+7. [PostgreSQL Configuration](#postgresql-configuration)
+8. [Database Backup Configuration](#database-backup-configuration)
+9. [Quick Reference Table](#quick-reference-table)
 
 ---
 
@@ -569,7 +569,13 @@ Example of a failed request
 
 RSVP to Me uses email for magic link logins, notifications, and guest invites. In non-production local development, sign-in links and codes are printed with `[auth:magic-link-fallback]`. Production requires working email delivery and never logs these credentials.
 
-You configure your email provider either in the **Admin Panel** (recommended) or with environment variables. If the Admin Panel has an email provider set, that choice always wins. Otherwise the app auto-detects a provider from your environment variables in this order: **Cloudflare Worker** (when `CLOUDFLARE_WORKER_EMAIL_URL` is set) → **SMTP** (when `SMTP_HOST` is set) → **console logging**. The **Cloudflare REST API** provider is available only by selecting it in the Admin Panel (it is not auto-detected from environment variables).
+You configure your email provider either in the **Admin → Notifications** panel (recommended) or with environment variables. Database settings take precedence over environment defaults. When no database provider is set, explicit `EMAIL_PROVIDER` selects the transport (`smtp`, `cloudflare_api`, `apprise`, or `console`); if `EMAIL_PROVIDER` is unset, `SMTP_HOST` selects SMTP and otherwise non-production falls back to console logging. Legacy `CLOUDFLARE_WORKER_*`, `INBOUND_FORWARD_TO`, `TWILIO_*`, `email_provider="cloudflare"`, and `sms_provider="twilio"` configurations are retired and disabled in `v3.0.0` until an explicit surviving replacement is selected—never promoting dormant fallback credentials silently.
+
+### EMAIL_PROVIDER
+
+- **Required**: No (explicit headless selector)
+- **Values**: `smtp` | `cloudflare_api` | `apprise` | `console`
+- **What it does:** Explicitly selects the surviving email transport when migrating or running without database overrides (or overrides a retired database `email_provider="cloudflare"` value during headless migration).
 
 ### EMAIL_FROM
 
@@ -617,23 +623,6 @@ _Format:_ `"Display Name <email@domain.com>"` (e.g. `"Sarah's Birthday <rsvp@sar
 
 ---
 
-### Cloudflare Worker Email
-
-#### CLOUDFLARE_WORKER_EMAIL_URL
-
-- **Required**: Yes (if using Cloudflare Workers)
-- **Type**: HTTPS URL string (e.g. `https://rsvp-worker.yourdomain.workers.dev`)
-
-**What it does:** The endpoint of your deployed Cloudflare Worker relay. Must use `https://`.
-
-#### CLOUDFLARE_WORKER_API_SECRET
-
-- **Required**: Yes (if using Cloudflare Workers)
-- **Type**: String (shared API secret)
-- **How to generate:** Run `openssl rand -hex 32` and configure the exact same string in your Worker's dashboard.
-
----
-
 ### Cloudflare REST API Email
 
 #### CLOUDFLARE_ACCOUNT_ID
@@ -645,37 +634,25 @@ _Format:_ `"Display Name <email@domain.com>"` (e.g. `"Sarah's Birthday <rsvp@sar
 #### CLOUDFLARE_API_TOKEN
 
 - **Required**: Yes (if using Cloudflare REST API)
-- **Type**: String (API token generated at [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens))
+- **Type**: String (API token generated at [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens) with **Account → Email Sending → Edit** permission)
 
 ---
 
-### INBOUND_FORWARD_TO
+## SMS Configuration (Apprise)
 
-- **Required**: No (Cloudflare Worker only)
-- **Type**: Email address string
+Direct Twilio REST credentials (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`) and the inbound SMS webhook (`/api/webhooks/twilio`) are retired in `v3.0.0`. Outbound SMS, sign-in codes, and link-based invitations now run through the Apprise sidecar (`SMS_PROVIDER=apprise`, `APPRISE_API_URL`, and `APPRISE_SMS_URL`, which supports `twilio://` and `msgbird://` gateways).
 
-**What it does:** When using the Cloudflare Worker, this is a fallback catch-all email address. By default, guest replies go dynamically to the event host's email (using the Reply-To header). This address is only used if a guest manually types or replies directly to the system From address. Because Cloudflare restricts email forwarding to verified destinations, this fallback address must be verified in your Cloudflare dashboard.
+### SMS_PROVIDER
 
----
+- **Required**: No (explicit headless selector; required when migrating from retired direct Twilio env/database config without using the UI)
+- **Values**: `apprise`
+- **What it does:** Explicitly enables Apprise SMS (`APPRISE_SMS_URL` or database `apprise_sms_url`), overriding a retired database `sms_provider="twilio"` selector until cleanup.
 
-## SMS Configuration (Twilio)
+### RSVP_V3_ACCEPT_NO_ADMIN_ROUTE
 
-SMS is optional. When enabled, it allows sign-in links and 6-digit codes via SMS, text invitations, confirmation texts, and host blasts.
-
-### TWILIO_ACCOUNT_SID
-
-- **Required**: Yes (if using SMS)
-- **Type**: String (starts with `AC`)
-
-#### TWILIO_AUTH_TOKEN
-
-- **Required**: Yes (if using SMS)
-- **Type**: String (Twilio authentication key)
-
-#### TWILIO_PHONE_NUMBER
-
-- **Required**: Yes (if using SMS)
-- **Type**: E.164 formatted phone number (e.g. `+15558675309`, `+447911123456`)
+- **Required**: No (emergency DR/staging override only)
+- **Values**: `"1"`
+- **What it does:** Allows `scripts/check-v3-readiness.cjs` (and production container startup before `v3.0.0` migration) to bypass **only** the missing-surviving-administrator-route failure during an offline restore or staging migration when delivery environment variables have been stripped. It never bypasses failed migrations, downgrades, unsupported version floors, corrupt secrets, or Phase 5 identity conflicts. **Remove this variable immediately after restoring administrator delivery and sign-in.**
 
 ---
 
@@ -687,11 +664,12 @@ An optional, digest-pinned `caronc/apprise` API sidecar can be enabled with Dock
 
 Set `APPRISE_API_URL` and, when required, `APPRISE_API_AUTH` on the application. Database settings take precedence. Environment secrets apply only to the matching normalized environment server address.
 
-| Application variable | Database key        | Purpose                                                                                                                                                |
-| -------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `EMAIL_PROVIDER`     | `email_provider`    | Set to `apprise` to route email through the sidecar. Leave empty to preserve legacy provider detection.                                                |
-| `APPRISE_EMAIL_URL`  | `apprise_email_url` | Use `mailtos://USER:PASSWORD@smtp.example.org:587?mode=starttls` or port 465 with `mode=ssl`. Percent-encode credentials. Set the sender separately.   |
-| `APPRISE_SMS_URL`    | `apprise_sms_url`   | Use `twilio://SID:TOKEN@+15551234567` or `msgbird://KEY/+15551234567`. This selects Apprise unless the database has an explicit `sms_provider` choice. |
+| Application variable | Database key        | Purpose                                                                                                                                              |
+| -------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EMAIL_PROVIDER`     | `email_provider`    | Explicit email transport (`smtp`, `cloudflare_api`, or `apprise`).                                                                                   |
+| `SMS_PROVIDER`       | `sms_provider`      | Explicit SMS transport (`apprise`). Required to activate Apprise SMS on installations with legacy Twilio settings.                                   |
+| `APPRISE_EMAIL_URL`  | `apprise_email_url` | Use `mailtos://USER:PASSWORD@smtp.example.org:587?mode=starttls` or port 465 with `mode=ssl`. Percent-encode credentials. Set the sender separately. |
+| `APPRISE_SMS_URL`    | `apprise_sms_url`   | Use `twilio://SID:TOKEN@+15551234567` or `msgbird://KEY/+15551234567`. Requires `SMS_PROVIDER=apprise` if legacy Twilio configuration still remains. |
 
 Do not add recipients or custom query options. The app constructs one destination per request. Configure and test SMTP separately if you need fallback after a definitive Apprise rejection. A timeout or uncertain acknowledgement stops delivery to prevent duplicates. See [Notifications](notifications.md) for Signal, WhatsApp utility templates and pricing/24-hour window rules, Telegram, personal notification permissions and moving a sidecar.
 
@@ -814,20 +792,18 @@ a backup tool you already run. See
 | `HOST_INVITE_CODE`                | Retired         | Ignored             | Manage database invite codes through the Admin Panel.                                                           |
 | `SEED_TEST_DATA`                  | No              | `"false"`           | If `"true"`, seeds mock test events on first run.                                                               |
 | `LOG_LEVEL`                       | No              | `"info"`            | Logging verbosity (`debug`, `info`, `warn`, `error`).                                                           |
+| `EMAIL_PROVIDER`                  | No              | _(auto)_            | Explicit surviving email provider selector (`smtp`, `cloudflare_api`, `apprise`, `console`).                    |
 | `EMAIL_FROM`                      | No              | _(noreply address)_ | From header display name and email address.                                                                     |
 | `SMTP_HOST`                       | Yes (if SMTP)   | _(none)_            | Outgoing SMTP mail server hostname.                                                                             |
-| `SMTP_PORT`                       | No              | `"587"`             | Outgoing SMTP mail server port.                                                                                 |
-| `SMTP_SECURE`                     | No              | `"false"`           | Set `"true"` for port 465, `"false"` for port 587.                                                              |
-| `SMTP_USER`                       | Yes (if SMTP)   | _(none)_            | Outgoing SMTP username.                                                                                         |
-| `SMTP_PASS`                       | Yes (if SMTP)   | _(none)_            | Outgoing SMTP password or App Password.                                                                         |
-| `CLOUDFLARE_WORKER_EMAIL_URL`     | Yes (if Worker) | _(none)_            | HTTPS URL of your deployed Cloudflare Worker.                                                                   |
-| `CLOUDFLARE_WORKER_API_SECRET`    | Yes (if Worker) | _(none)_            | Shared secret token to authorize Worker requests.                                                               |
-| `CLOUDFLARE_ACCOUNT_ID`           | Yes (if CF API) | _(none)_            | Cloudflare Account ID.                                                                                          |
-| `CLOUDFLARE_API_TOKEN`            | Yes (if CF API) | _(none)_            | Cloudflare API Token with Email Sending permissions.                                                            |
-| `INBOUND_FORWARD_TO`              | No              | _(none)_            | Fallback catch-all email address for direct replies.                                                            |
-| `TWILIO_ACCOUNT_SID`              | Yes (if SMS)    | _(none)_            | Twilio Account identifier.                                                                                      |
-| `TWILIO_AUTH_TOKEN`               | Yes (if SMS)    | _(none)_            | Twilio API authentication token.                                                                                |
-| `TWILIO_PHONE_NUMBER`             | Yes (if SMS)    | _(none)_            | Twilio phone number in E.164 format.                                                                            |
+| `SMTP_PORT`                       | No              | `"587"`             | Outgoing SMTP mail server port (`465` for implicit TLS / Cloudflare Email Sending SMTP).                        |
+| `SMTP_SECURE`                     | No              | `"false"`           | Set `"true"` for port 465 implicit TLS, `"false"` for port 587 STARTTLS.                                        |
+| `SMTP_USER`                       | Yes (if SMTP)   | _(none)_            | Outgoing SMTP username (e.g. `"api_token"` for Cloudflare Email Sending SMTP).                                  |
+| `SMTP_PASS`                       | Yes (if SMTP)   | _(none)_            | Outgoing SMTP password, App Password, or Cloudflare API Token.                                                  |
+| `CLOUDFLARE_ACCOUNT_ID`           | Yes (if CF API) | _(none)_            | Cloudflare Account ID (32-character hexadecimal).                                                               |
+| `CLOUDFLARE_API_TOKEN`            | Yes (if CF API) | _(none)_            | Cloudflare API Token with Email Sending: Edit permission.                                                       |
+| `SMS_PROVIDER`                    | No              | _(none)_            | Explicit SMS transport selector (`apprise`).                                                                    |
+| `APPRISE_SMS_URL`                 | No              | _(none)_            | Single-recipient Apprise SMS gateway (`twilio://...` or `msgbird://...`).                                       |
+| `RSVP_V3_ACCEPT_NO_ADMIN_ROUTE`   | No              | _(unset)_           | Temporary upgrade readiness override (`"1"`) only for offline DR/staging restores with zero admin routes.       |
 | `APPRISE_API_URL`                 | No              | _(none)_            | Apprise sidecar base URL (e.g. `http://apprise:8000`; external hosts require `https://`).                       |
 | `APPRISE_TRUSTED_PLAINTEXT_HOSTS` | No              | _(none)_            | Comma-separated single-label Compose hostnames permitted to use plaintext `http://`.                            |
 | `APPRISE_API_AUTH`                | No              | _(none)_            | Optional `"username:password"` Basic Auth credential for the Apprise sidecar (paired to env URL).               |

@@ -88,7 +88,7 @@ If you already have one active Admin account, you can promote other users:
 
 Every button, field, switch and message in the Admin Panel uses the same shared controls as the rest of the site, so a primary action, a secondary action and a delete look the same on every tab. Deletes and revokes are shown in the error color, and in-row actions (**Restore**, **Delete now**, **Download**, **Revoke**) are the compact size. On phones, the menu button at the top opens the section list.
 
-Anything that deletes or overwrites (deleting a user, event, backup or theme preset, resetting all email templates, replacing the worker API secret) opens a confirmation dialog first. It names the action and says what will happen; **Cancel** or Escape leaves everything unchanged.
+Anything that deletes or overwrites (deleting a user, event, backup or theme preset, resetting all email templates, clearing legacy transport settings) opens a confirmation dialog first. It names the action and says what will happen; **Cancel** or Escape leaves everything unchanged.
 
 The **Overview** tab shows a snapshot of your installation:
 
@@ -274,23 +274,20 @@ Changing the custom issuer leaves the previous connections on file. They cannot 
 Go to `/admin` > **Notifications** to configure outbound email. Settings saved here are stored in the database and override the matching `.env` values immediately, without a container restart.
 
 - **Guest Email Notifications toggle:** when off, no emails are sent to guests (RSVP confirmations, blast updates, reminders, invites). Host sign-in links and admin emails are always sent regardless of this setting.
-- **Email Provider:** choose **SMTP**, **Cloudflare Worker**, or **Cloudflare REST API**.
-- **Provider fields:** enter the credentials for the selected provider (SMTP host/port/secure/username/password, or the relevant Cloudflare fields) plus the **From Address**. Token and secret fields are hidden as you type; the eye button inside the field shows or hides the value, and it starts hidden each time the page loads.
+- **Email Provider:** choose **SMTP**, **Cloudflare REST API**, **Apprise**, or (in development) **Console**.
+- **Provider fields:** enter the credentials for the selected provider (SMTP host/port/secure/username/password, or the relevant Cloudflare REST API fields) plus the **From Address**. Token and secret fields are hidden as you type; the eye button inside the field shows or hides the value, and it starts hidden each time the page loads.
 - **Send Test Email:** enter an address and send a test to verify your settings.
 
-See the [Email Setup Guide](email.md) for provider-by-provider walkthroughs.
+See the [Email Setup Guide](email.md) and [Notifications & Apprise](notifications.md) for provider-by-provider walkthroughs.
 
 ---
 
 ## SMS Settings
 
-Go to `/admin` > **Notifications** to configure direct Twilio or [Apprise SMS](notifications.md).
+Go to `/admin` > **Notifications** to configure [Apprise SMS](notifications.md). Direct Twilio REST credentials are retired in `v3.0.0` (configure `twilio://` or `msgbird://` gateways via Apprise instead).
 
-- **SMS Notifications toggle:** when on, guests receive SMS confirmations, blast updates, reminders, and invites. It defaults to on automatically when Twilio credentials are present, and requires those credentials to work.
-- Enter your Twilio **Account SID**, **Auth Token** (hidden by default; use the eye button to show it), and **phone number**.
-- **Send Test SMS:** send a test message to a phone number to verify your settings.
-
-See the [SMS Setup Guide](sms.md) for the full Twilio walkthrough.
+- **SMS Notifications toggle:** when on, guests receive SMS confirmations, blast updates, reminders, and link-based invites once an active Apprise SMS gateway is configured.
+- **Test gateway:** send a test SMS through your configured Apprise SMS gateway to verify delivery.
 
 ---
 
@@ -396,7 +393,7 @@ These presets populate the theme picker that hosts see when customizing an event
 
 ## Admin Security Notes
 
-- Stored credentials (OpenID Connect client secrets, SMTP password, Twilio Auth Token, Cloudflare API token/secret) are AES-256-GCM encrypted in the database using the `ENCRYPTION_KEY` (falling back to `SESSION_SECRET` if it is not set), to limit exposure if the database is ever leaked.
+- Stored credentials (OpenID Connect client secrets, SMTP password, Cloudflare API token, Apprise auth/gateways) are AES-256-GCM encrypted in the database using the `ENCRYPTION_KEY` (falling back to `SESSION_SECRET` if it is not set), to limit exposure if the database is ever leaked.
 - Sensitive values are masked (as `••••••••`) before being sent to the browser.
 - Admins can use their enrolled sign-in methods after setup. There is no separate administrator password.
 - Actions taken within the Admin Panel are not currently recorded in the public activity feed.

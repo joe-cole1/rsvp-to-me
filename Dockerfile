@@ -87,4 +87,4 @@ ENTRYPOINT ["/app/scripts/docker-entrypoint.sh"]
 
 # The startup shell exits after the migration/seed steps and exec replaces it
 # with Next.js, leaving the application process to receive signals directly.
-CMD ["sh", "-c", "node scripts/migrate-db.js && ./node_modules/.bin/tsx scripts/migrate-config-secrets.ts && ./node_modules/.bin/tsx prisma/seed.ts && exec node server.js"]
+CMD ["sh", "-c", "node scripts/check-v3-readiness.cjs && node scripts/migrate-db.js && ./node_modules/.bin/tsx scripts/migrate-config-secrets.ts && ./node_modules/.bin/tsx prisma/seed.ts && exec node server.js"]

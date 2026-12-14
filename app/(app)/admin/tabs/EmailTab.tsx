@@ -2,13 +2,12 @@
 import { useTranslations } from "next-intl";
 
 import { useState } from "react";
-import { Check, ChevronDown, Copy } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { APP_SHELL, APP_SHELL_THEME as T } from "@/lib/theme";
 import { appCardStyle } from "@/components/ui/AppPrimitives";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, SecretInput, Select } from "@/components/ui/Field";
 import { InlineAlert } from "@/components/ui/Feedback";
-import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Toggle } from "@/components/ui/Toggle";
 import { EmailTemplatesSection } from "./EmailTemplatesSection";
 import { EmailDiagnostics, SmtpHandshake } from "./EmailDiagnostics";
@@ -92,19 +91,6 @@ export function EmailTab({
   setCfAccountId,
   cfApiToken,
   setCfApiToken,
-  cfWorkerUrl,
-  setCfWorkerUrl,
-  suggestedSubdomain,
-  cfWorkerSecret,
-  setCfWorkerSecret,
-  secretCopied,
-  setSecretCopied,
-  cfInboundForwardTo,
-  setCfInboundForwardTo,
-  copied,
-  setCopied,
-  showCode,
-  setShowCode,
   isPending,
   isTestingEmail,
   handleTestEmailConfig,
@@ -130,107 +116,14 @@ export function EmailTab({
   setCfAccountId: React.Dispatch<React.SetStateAction<string>>;
   cfApiToken: string;
   setCfApiToken: React.Dispatch<React.SetStateAction<string>>;
-  cfWorkerUrl: string;
-  setCfWorkerUrl: React.Dispatch<React.SetStateAction<string>>;
-  suggestedSubdomain: string;
-  cfWorkerSecret: string;
-  setCfWorkerSecret: React.Dispatch<React.SetStateAction<string>>;
-  secretCopied: boolean;
-  setSecretCopied: React.Dispatch<React.SetStateAction<boolean>>;
-  cfInboundForwardTo: string;
-  setCfInboundForwardTo: React.Dispatch<React.SetStateAction<string>>;
-  copied: boolean;
-  setCopied: React.Dispatch<React.SetStateAction<boolean>>;
-  showCode: boolean;
-  setShowCode: React.Dispatch<React.SetStateAction<boolean>>;
   isPending: boolean;
   isTestingEmail: boolean;
   handleTestEmailConfig: () => Promise<void>;
 }) {
   const tr = useTranslations("Ui.Admin");
-  const { confirm, dialog: confirmDialog } = useConfirm(T);
-
-  const generateWorkerCode = () => {
-    return `// WARNING: If you modify this template, make sure to also update the file
-// worker/worker.ts to keep them in sync.
-
-export default {
-  async email(message, env) {
-    if (!env.INBOUND_FORWARD_TO) {
-      throw new Error("INBOUND_FORWARD_TO environment variable is not set.");
-    }
-    await message.forward(env.INBOUND_FORWARD_TO);
-    const sender = extractRawEmail(message.from).toLowerCase();
-    const autoSubmitted = message.headers.get("auto-submitted")?.trim().toLowerCase();
-    const precedence = message.headers.get("precedence")?.trim().toLowerCase();
-    // Forward replies, but never acknowledge automated, list, bulk, or self mail.
-    if (!sender || sender === "<>" || sender === extractRawEmail(message.to).toLowerCase()
-      || sender === extractRawEmail(env.INBOUND_FORWARD_TO).toLowerCase()
-      || (autoSubmitted && autoSubmitted !== "no")
-      || message.headers.has("list-id") || message.headers.has("list-unsubscribe")
-      || message.headers.has("x-auto-response-suppress")
-      || ["bulk", "list", "junk"].includes(precedence ?? "")) return;
-    await env.EMAIL.send({
-      from: extractRawEmail(message.to),
-      to: message.from,
-      subject: \`Re: \${message.headers.get("subject") ?? "Your RSVP"}\`,
-      text: "Thanks for your reply. The event host has been notified.",
-      headers: { "Auto-Submitted": "auto-replied", "X-Auto-Response-Suppress": "All" },
-    });
-  },
-
-  async fetch(request, env) {
-    if (!env.WORKER_API_SECRET) {
-      return new Response("Unauthorized: WORKER_API_SECRET environment variable is not set.", { status: 401 });
-    }
-    if (request.headers.get("Authorization") !== \`Bearer \${env.WORKER_API_SECRET}\`) {
-      return new Response("Unauthorized", { status: 401 });
-    }
-    if (request.method !== "POST" || new URL(request.url).pathname !== "/send") {
-      return new Response("Not found", { status: 404 });
-    }
-
-    try {
-      const body = await request.json();
-      if (!body.from || !body.to || !body.subject || (!body.html && !body.text)) {
-        return new Response("Missing required fields", { status: 422 });
-      }
-
-      const rawFrom = extractRawEmail(body.from);
-      const rawReplyTo = body.replyTo ? extractRawEmail(body.replyTo) : undefined;
-
-      const recipients = Array.isArray(body.to) ? body.to : [body.to];
-      const bcc = body.bcc ? (Array.isArray(body.bcc) ? body.bcc : [body.bcc]) : [];
-      const allRecipients = [...recipients, ...bcc];
-
-      await env.EMAIL.send({
-        from: rawFrom,
-        to: recipients,
-        bcc: bcc.length > 0 ? bcc : undefined,
-        subject: body.subject,
-        html: body.html || undefined,
-        text: body.text || undefined,
-        replyTo: rawReplyTo,
-      });
-
-      return Response.json({ ok: true });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Internal Server Error";
-      return new Response(message, { status: 500 });
-    }
-  },
-};
-
-function extractRawEmail(fromStr) {
-  const match = fromStr.match(/<([^>]+)>/);
-  return match ? match[1].trim() : fromStr.trim();
-}
-`;
-  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-      {confirmDialog}
       <CollapsibleSection title={tr("emailSetup")} subtitle={tr("EmailTab.setupSubtitle")}>
         {/* Guest Email Channel Toggle */}
         <div
@@ -287,10 +180,14 @@ function extractRawEmail(fromStr) {
                 value={emailProvider}
                 onChange={(e) => setEmailProvider(e.target.value)}
               >
+                {!emailProvider && (
+                  <option value="" disabled>
+                    {tr("selectEmailProvider")}
+                  </option>
+                )}
                 <option value="console">{tr("consoleFallbackLocalDevLogging")}</option>
                 <option value="apprise">Apprise</option>
                 <option value="smtp">{tr("smtpServer")}</option>
-                <option value="cloudflare">{tr("cloudflareWorkers")}</option>
                 <option value="cloudflare_api">{tr("cloudflareEmailRestApi")}</option>
               </Select>
             </Field>
@@ -504,369 +401,6 @@ function extractRawEmail(fromStr) {
                         part0: (chunks) => <strong>{chunks}</strong>,
                         part1: (chunks) => <strong>{chunks}</strong>,
                       })}
-                    </li>
-                  </ol>
-                </div>
-              </div>
-            )}
-
-            {emailProvider === "cloudflare" && (
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <Field
-                  theme={T}
-                  label={tr("cloudflareWorkerUrl")}
-                  hint={tr.rich("thePublicHttpEndpointOfYourWorkerUsuallyMessage", {
-                    part0: (chunks) => <code>{chunks}</code>,
-                    part1: (chunks) => <strong>{chunks}</strong>,
-                    part2: (chunks) => <strong>{chunks}</strong>,
-                    value0: suggestedSubdomain,
-                  })}
-                >
-                  <Input
-                    theme={T}
-                    type="url"
-                    required
-                    placeholder={`https://rsvp-email-worker.${suggestedSubdomain}.workers.dev`}
-                    value={cfWorkerUrl}
-                    onChange={(e) => setCfWorkerUrl(e.target.value)}
-                    onBlur={(e) => {
-                      const val = e.target.value.trim();
-                      if (val && !/^https?:\/\//i.test(val)) {
-                        setCfWorkerUrl(`https://${val}`);
-                      }
-                    }}
-                  />
-                </Field>
-
-                <Field
-                  theme={T}
-                  label={tr("workerApiSecretWorkerApiSecret")}
-                  hint={tr.rich("aSecureTokenUsedToAuthenticateNextJsMessage", {
-                    part0: (chunks) => <strong>{chunks}</strong>,
-                  })}
-                >
-                  <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <SecretInput
-                        theme={T}
-                        showLabel={tr("showSecret")}
-                        hideLabel={tr("hideSecret")}
-                        required
-                        placeholder={tr("apiSecretToken")}
-                        value={cfWorkerSecret}
-                        onChange={(e) => setCfWorkerSecret(e.target.value)}
-                      />
-                    </div>
-
-                    <Button
-                      theme={T}
-                      variant="icon"
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(cfWorkerSecret);
-                        setSecretCopied(true);
-                        setTimeout(() => setSecretCopied(false), 2000);
-                      }}
-                      disabled={!cfWorkerSecret}
-                      aria-label={tr("copySecretToClipboard")}
-                      title={tr("copySecretToClipboard")}
-                    >
-                      {secretCopied ? (
-                        <Check size={16} aria-hidden="true" />
-                      ) : (
-                        <Copy size={16} aria-hidden="true" />
-                      )}
-                    </Button>
-
-                    <Button
-                      theme={T}
-                      variant="secondary"
-                      type="button"
-                      onClick={async () => {
-                        const hasSavedSecret = !!config.cloudflare_worker_api_secret;
-                        if (hasSavedSecret) {
-                          const confirmOverwrite = await confirm({
-                            title: tr("replaceWorkerSecretTitle"),
-                            message: tr("replaceWorkerSecretMessage"),
-                            confirmLabel: tr("replaceWorkerSecretAction"),
-                            tone: "primary",
-                          });
-                          if (!confirmOverwrite) return;
-                        }
-                        const chars =
-                          "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-                        const array = new Uint8Array(32);
-                        window.crypto.getRandomValues(array);
-                        let secret = "";
-                        for (let i = 0; i < array.length; i++) {
-                          secret += chars[array[i] % chars.length];
-                        }
-                        setCfWorkerSecret(secret);
-                      }}
-                    >
-                      {tr("generate")}
-                    </Button>
-                  </div>
-                </Field>
-
-                <Field
-                  theme={T}
-                  label={tr("adminFallbackEmailInboundForwardTo")}
-                  hint={tr("byDefaultGuestRepliesGoDynamicallyToEachEvent")}
-                >
-                  <Input
-                    theme={T}
-                    type="email"
-                    required
-                    placeholder={tr("eGAdminDomainCom")}
-                    value={cfInboundForwardTo}
-                    onChange={(e) => setCfInboundForwardTo(e.target.value)}
-                  />
-                </Field>
-
-                <div
-                  style={{
-                    marginTop: "12px",
-                    padding: "16px",
-                    backgroundColor: "rgba(255,255,255,0.03)",
-                    borderRadius: "8px",
-                    border: "1px solid rgba(255,255,255,0.1)",
-                  }}
-                >
-                  <h4
-                    style={{
-                      fontSize: "14px",
-                      fontWeight: 700,
-                      color: APP_SHELL.textPrimary,
-                      margin: "0 0 10px 0",
-                    }}
-                  >
-                    {tr("quickBrowserSetupNoCliRequired")}
-                  </h4>
-                  <ol
-                    style={{
-                      fontSize: "12px",
-                      color: APP_SHELL.textSecondary,
-                      paddingLeft: "16px",
-                      margin: "0 0 16px 0",
-                      lineHeight: "1.6",
-                    }}
-                  >
-                    <li style={{ marginBottom: "6px" }}>
-                      {tr.rich("logInToDashCloudflareComSignUpMessage", {
-                        part0: (chunks) => (
-                          <a
-                            href="https://dash.cloudflare.com"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={{ color: T.accentText, textDecoration: "underline" }}
-                          >
-                            {chunks}
-                          </a>
-                        ),
-                      })}
-                    </li>
-                    <li style={{ marginBottom: "6px" }}>
-                      {tr.rich("goToWebsitesGtYourDomainGtEmailMessage", {
-                        part0: (chunks) => <strong>{chunks}</strong>,
-                      })}
-                    </li>
-                    <li style={{ marginBottom: "6px" }}>
-                      {tr.rich("clickCreateEmailWorkerNameItRsvpEmailMessage", {
-                        part0: (chunks) => <strong>{chunks}</strong>,
-                        part1: (chunks) => <code>{chunks}</code>,
-                        part2: (chunks) => <strong>{chunks}</strong>,
-                      })}
-                    </li>
-                    <li style={{ marginBottom: "8px" }}>
-                      {tr("clickTheButtonBelowToCopyOrViewThe")}
-                    </li>
-                  </ol>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      gap: "8px",
-                      flexWrap: "wrap",
-                      marginBottom: "12px",
-                    }}
-                  >
-                    <Button
-                      theme={T}
-                      variant="secondary"
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(generateWorkerCode());
-                        setCopied(true);
-                        setTimeout(() => setCopied(false), 2000);
-                      }}
-                    >
-                      {copied ? (
-                        <Check size={16} aria-hidden="true" />
-                      ) : (
-                        <Copy size={16} aria-hidden="true" />
-                      )}
-                      {copied ? tr("copied") : tr("copyWorkerCode")}
-                    </Button>
-
-                    <Button
-                      theme={T}
-                      variant="secondary"
-                      type="button"
-                      aria-expanded={showCode}
-                      onClick={() => setShowCode(!showCode)}
-                    >
-                      <span aria-hidden="true">{tr("ltGt")}</span>
-                      {showCode ? tr("hideWorkerCode") : tr("viewWorkerCode")}
-                    </Button>
-                  </div>
-
-                  {showCode && (
-                    <div style={{ marginBottom: "12px" }}>
-                      <pre
-                        style={{
-                          margin: 0,
-                          padding: "12px",
-                          backgroundColor: "rgba(0,0,0,0.3)",
-                          border: "1px solid rgba(255,255,255,0.1)",
-                          borderRadius: "6px",
-                          fontSize: "11px",
-                          color: "#e2e8f0",
-                          overflowX: "auto",
-                          whiteSpace: "pre-wrap",
-                          wordBreak: "break-all",
-                          fontFamily: "monospace",
-                          maxHeight: "250px",
-                          overflowY: "auto",
-                        }}
-                      >
-                        {generateWorkerCode()}
-                      </pre>
-                    </div>
-                  )}
-
-                  <ol
-                    start={4}
-                    style={{
-                      fontSize: "12px",
-                      color: APP_SHELL.textSecondary,
-                      paddingLeft: "16px",
-                      margin: "0",
-                      lineHeight: "1.6",
-                    }}
-                  >
-                    <li style={{ marginBottom: "6px" }}>
-                      {tr.rich("deleteEverythingInTheCloudflareEditorPasteTheMessage", {
-                        part0: (chunks) => <strong>{chunks}</strong>,
-                      })}
-                    </li>
-                    <li style={{ marginBottom: "6px" }}>
-                      {tr.rich("copyYourWorkerSPublicUrlFoundUnderMessage", {
-                        part0: (chunks) => <strong>{chunks}</strong>,
-                        part1: (chunks) => <strong>{chunks}</strong>,
-                        part2: (chunks) => <code>{chunks}</code>,
-                        part3: (chunks) => <strong>{chunks}</strong>,
-                        value0: suggestedSubdomain,
-                      })}
-                    </li>
-                    <li style={{ marginBottom: "6px" }}>
-                      {tr.rich("goToTheCloudflareMainDashboardAndClickMessage", {
-                        part0: (chunks) => <strong>{chunks}</strong>,
-                        part1: (chunks) => <code>{chunks}</code>,
-                        part2: (chunks) => <strong>{chunks}</strong>,
-                        part3: (chunks) => <strong>{chunks}</strong>,
-                      })}
-                    </li>
-                    <li style={{ marginBottom: "6px" }}>
-                      {tr("underThe")} <strong>{tr("environmentVariables")}</strong> {tr("table")}
-                      <ul style={{ paddingLeft: "16px", marginTop: "4px" }}>
-                        <li style={{ marginBottom: "4px" }}>
-                          {tr.rich("clickTheEditVariablesButtonFirstRequiredBeforeMessage", {
-                            part0: (chunks) => <strong>{chunks}</strong>,
-                          })}
-                        </li>
-                        <li style={{ marginBottom: "4px" }}>
-                          {tr.rich("clickAddVariableSetNameToWorkerApiMessage", {
-                            part0: (chunks) => <strong>{chunks}</strong>,
-                            part1: (chunks) => <code>{chunks}</code>,
-                            part2: (chunks) => <strong>{chunks}</strong>,
-                            part3: (chunks) => <strong>{chunks}</strong>,
-                          })}
-                        </li>
-                        <li style={{ marginBottom: "4px" }}>
-                          {tr("click")} <strong>{tr("addVariable")}</strong> {tr("againSetNameTo")}{" "}
-                          <code>{tr("inboundForwardTo")}</code>
-                          {tr("leaveTypeAs")} <strong>{tr("text")}</strong>
-                          {tr("andPasteYour")} <strong>{tr("adminFallbackEmail")}</strong>{" "}
-                          {tr("eG")} <code>{cfInboundForwardTo || "your-email@domain.com"}</code>).
-                        </li>
-                      </ul>
-                    </li>
-                    <li style={{ marginBottom: "6px" }}>
-                      {tr("scrollDownToThe")} <strong>{tr("bindings")}</strong>{" "}
-                      {tr("sectionOnTheSamePage")}
-                      <ul style={{ paddingLeft: "16px", marginTop: "4px" }}>
-                        <li style={{ marginBottom: "4px" }}>
-                          {tr.rich("clickAddBindingMessage", {
-                            part0: (chunks) => <strong>{chunks}</strong>,
-                          })}
-                        </li>
-                        <li style={{ marginBottom: "4px" }}>
-                          {tr.rich("selectEmailServiceFromTheTypeDropdownMessage", {
-                            part0: (chunks) => <strong>{chunks}</strong>,
-                          })}
-                        </li>
-                        <li style={{ marginBottom: "4px" }}>
-                          {tr.rich("setTheNameToEmailMustBeAllMessage", {
-                            part0: (chunks) => <code>{chunks}</code>,
-                          })}
-                        </li>
-                        <li style={{ marginBottom: "4px" }}>
-                          {tr.rich("noteDoNotEnterAnythingForValueOnceMessage", {
-                            part0: (chunks) => <em>{chunks}</em>,
-                            part1: (chunks) => <code>{chunks}</code>,
-                          })}
-                        </li>
-                      </ul>
-                    </li>
-                    <li style={{ marginBottom: "6px" }}>
-                      {tr.rich("clickTheSaveAndDeployButtonAtTheMessage", {
-                        part0: (chunks) => <strong>{chunks}</strong>,
-                      })}
-                    </li>
-                    <li style={{ marginBottom: "6px" }}>
-                      {tr("goToYourDomainDashboardUnder")}{" "}
-                      <strong>{tr("websitesGtYourDomainGtEmailGtEmailRouting2")}</strong>
-                      {tr("andClick")} <strong>{tr("addRoute")}</strong>:
-                      <ul style={{ paddingLeft: "16px", marginTop: "4px" }}>
-                        <li style={{ marginBottom: "4px" }}>
-                          <strong>{tr("customAddress")}</strong>
-                          {tr("enterYourPreferredCustomSenderAddressEG")}{" "}
-                          <code>
-                            {emailFrom.match(/<([^>]+)>/)?.[1] ||
-                              emailFrom ||
-                              "rsvps@yourdomain.com"}
-                          </code>
-                          ).
-                        </li>
-                        <li style={{ marginBottom: "4px" }}>
-                          {tr.rich("actionSelectSendToWorkerMessage", {
-                            part0: (chunks) => <strong>{chunks}</strong>,
-                            part1: (chunks) => <strong>{chunks}</strong>,
-                          })}
-                        </li>
-                        <li style={{ marginBottom: "4px" }}>
-                          {tr.rich("destinationWorkerSelectRsvpEmailWorkerMessage", {
-                            part0: (chunks) => <strong>{chunks}</strong>,
-                            part1: (chunks) => <code>{chunks}</code>,
-                          })}
-                        </li>
-                        <li style={{ marginBottom: "4px" }}>
-                          {tr.rich("clickSaveMessage", {
-                            part0: (chunks) => <strong>{chunks}</strong>,
-                          })}
-                        </li>
-                      </ul>
                     </li>
                   </ol>
                 </div>

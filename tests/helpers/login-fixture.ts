@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { encryptConfig } from "@/lib/crypto";
 import { digest } from "@/lib/login-methods";
 import { hashToken } from "@/lib/hash";
 const fixture = vi.hoisted(() => {
@@ -65,8 +66,18 @@ const fixture = vi.hoisted(() => {
       findMany: vi.fn(async () => [
         { key: "smtp_host", value: "127.0.0.1" },
         { key: "email_provider", value: "smtp" },
-        { key: "twilio_account_sid", value: "test" },
-        { key: "twilio_phone_number", value: "+15550001000" },
+        { key: "sms_provider", value: "apprise" },
+        { key: "apprise_api_url", value: "http://apprise:8000" },
+        {
+          key: "apprise_sms_url",
+          value: encryptConfig(
+            JSON.stringify({
+              server: "http://apprise:8000",
+              channel: "sms",
+              raw: "msgbird://" + "a".repeat(25) + "/+15550001000",
+            })
+          ),
+        },
       ]),
     },
     hostInviteCode: { findFirst: vi.fn() },
@@ -100,7 +111,6 @@ vi.mock("next/headers", () => ({
 }));
 export const token = "f".repeat(64);
 export function resetProof(channel: "sms" | "email" = "email") {
-  vi.stubEnv("TWILIO_AUTH_TOKEN", "fixture");
   vi.clearAllMocks();
   const { stored, user, store } = fixture;
   const destination = channel === "sms" ? user.phone : user.email;

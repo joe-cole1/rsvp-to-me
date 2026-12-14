@@ -38,10 +38,9 @@ Task: `01a1df16`.
 Tests that reproduce specific bugs found in production or staging. Each file corresponds to a specific bug fix.
 
 Issue #848 adds `issue-848-rsvp-rules.test.ts` (server settings, deadlines, companion
-clearing, shared phone matching and lock failure), `issue-848-sms-rules.test.ts`
-(signed routing and current-contact authority), and
-`issue-848-rsvp-concurrency.integration.ts` (real PostgreSQL contention, web/SMS
-competition and exactly-once first-response dispatch). The integration regression
+clearing, phone normalization and lock failure) and
+`issue-848-rsvp-concurrency.integration.ts` (real PostgreSQL contention and
+exactly-once first-response dispatch). The integration regression
 runs through `tests/integration/actions/rsvp-concurrency.test.ts` in full preflight.
 
 ## Convention
@@ -244,9 +243,7 @@ also excludes generated fixture tests.
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, PostgreSQL failure, required TLS without SMTP submission, and
   delivery through a custom Worker domain.
-- [#349 Worker destination validation](issue-349-worker-destination.test.ts) —
-  checks the resolved address at the outbound request, rejects non-public
-  answers and redirects, and preserves public custom domains.
+- Retired Worker destination validation removed in `#997` (replaced by `issue-997-transport-retirement.test.ts` and Cloudflare REST / Apprise tests).
 - [#960 review fixes](issue-960-request-id-and-rsvp-export.test.ts) (`58198a6b`) —
   a throwing API handler now answers with a 500 that keeps the request ID logged
   for it, and the account export includes notification choices owned through
@@ -456,7 +453,7 @@ Task `01a197b1` (PR #777 report) adds `download-cache-policy.test.ts` for exact 
 | `ship-pr-title-subject.test.ts`                                        | `scripts/ship.sh` used the whole commit message, including its body and Co-Authored-By trailer, as the PR title                                                                                                                                     | abad2cf6                       |
 | `issue-712-invite-details-token.test.ts`                               | Invitation details links dropped recipient RSVP tokens in rendered HTML and plain text                                                                                                                                                              | #712                           |
 | `issue-606-docs-images.test.tsx`                                       | Repository-relative screenshot URLs did not resolve to local assets in the in-app guides                                                                                                                                                            | #606                           |
-| `sec-11-twilio-xml-injection.test.ts`                                  | XML injection via unescaped event title/guest name in Twilio TwiML response                                                                                                                                                                         | SEC-11                         |
+| [removed in #997]                                                      | Direct Twilio TwiML regression retired with Twilio REST/webhook removal                                                                                                                                                                             | SEC-11                         |
 | `sec-16-csv-formula-injection.test.ts`                                 | CSV formula injection via attacker-controlled guest name/email in export                                                                                                                                                                            | SEC-16                         |
 | `sec-19-event-password-rate-limit.test.ts`                             | Unbounded brute-force of password-gated events (no attempt cap)                                                                                                                                                                                     | SEC-19                         |
 | `sec-20-save-event-settings-mass-assignment.test.ts`                   | Mass assignment of arbitrary Event columns via `saveEventSettings`                                                                                                                                                                                  | SEC-20                         |
@@ -469,8 +466,7 @@ Task `01a197b1` (PR #777 report) adds `download-cache-policy.test.ts` for exact 
 | `sec-23-addrsvp-rate-limit.test.ts`                                    | Unauthenticated `addRSVP` fan-out to arbitrary email/SMS with no rate limit                                                                                                                                                                         | SEC-23                         |
 | `sec-24-guest-identity-token.test.ts`                                  | Guest comment/vote/potluck identity spoofable via public `rsvpId` + name                                                                                                                                                                            | SEC-24                         |
 | `sec-29-invite-guest-rate-limit.test.ts`                               | Host `inviteGuest` fan-out had no batch cap or rate limit                                                                                                                                                                                           | SEC-29                         |
-| `sec-26-sms-token-decrypt.test.ts`                                     | DB-configured Twilio auth token never decrypted (broken `enc:` check)                                                                                                                                                                               | SEC-26                         |
-| `sec-27-twilio-webhook-db-token.test.ts`                               | Twilio inbound webhook validated only against the env token, not DB config                                                                                                                                                                          | SEC-27                         |
+| [removed in #997]                                                      | Direct Twilio DB-token and webhook regressions retired with Twilio REST/webhook removal                                                                                                                                                             | SEC-26/27                      |
 | `sec-25-docker-default-creds.test.ts`                                  | Compose files shipped weak default DB/Redis passwords + host-exposed 5432, and must keep Postgres secrets fail-fast with Redis removed                                                                                                              | SEC-25                         |
 | `sec-31-health-info-leak.test.ts`                                      | `/api/health` leaked migration/DB state + timestamp to anonymous callers                                                                                                                                                                            | SEC-31                         |
 | `sec-30-cohost-authz.test.ts`                                          | Inconsistent host/co-host authz: co-hosts blocked from documented actions                                                                                                                                                                           | SEC-30                         |
@@ -716,6 +712,12 @@ conditional recovery guidance, transient retries, and database URL privacy.
 - `issue-995-gateways.test.ts` covers route injection, server binding, environment precedence, real React mail rendering, rejection-only fallback, WhatsApp content, masking, proof isolation and private per-recipient limits across credential rotation.
 - `issue-995-push.integration.ts` runs through `tests/integration/lib/phase-four.test.ts` against PostgreSQL. It exercises the SQL-only constraints, concurrent limits, revocation order, encrypted storage, export, mixed outcomes, event privacy and queued authorization changes.
 - `issue-792-invitation-proof.integration.ts` separates SMS and Signal receipts. `rsvp-contact-migration.test.ts` checks drift refusal. `apprise-sidecar.test.ts` captures final request and MIME envelopes inside the pinned image. The #789, #849 and SEC-34 regressions cover audience-only sending, quota and guest capability isolation.
+
+## #997 Phase 6 — Upgrade readiness and legacy transport retirement
+
+- `issue-997-v3-readiness.integration.ts` (loaded by `tests/integration/lib/v3-readiness.test.ts`) exercises `scripts/check-v3-readiness.cjs` inside real PostgreSQL `READ ONLY` transactions against disposable databases: all six migration-history outcomes (`v1.5.0 → v2.2.1 → v3.0.0`, v2 floor, failed/rolled-back/unknown-future migrations, completed Phase 6 marker), Phase 5 identity precheck failures, encryption-key/corrupt-secret blocking, administrator continuity across zero/partial/total loss and contactless passkey accounts, and the narrow `RSVP_V3_ACCEPT_NO_ADMIN_ROUTE=1` scope.
+- `issue-997-transport-retirement.test.ts` verifies complete deletion of `worker/`, `lib/worker-email.ts`, and `app/api/webhooks/twilio/`, zero remaining `api.twilio.com` references in application code/messages, and fail-closed blocking of retired Worker/direct-Twilio configurations without SMTP fallback or dormant credential promotion.
+- Companion suites in `tests/lib/delivery-policy.test.ts`, `tests/actions/legacy-cleanup.test.ts`, and `tests/components/LegacyTransportMigration.test.tsx` cover shared provider selection/admin eligibility policy, single-use session-bound cleanup confirmations, and the Admin Notifications remediation UI.
 
 ## #1018 Phase 5C — Any Apprise channel & WhatsApp utility templates
 

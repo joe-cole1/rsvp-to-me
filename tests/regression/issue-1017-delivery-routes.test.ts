@@ -52,18 +52,16 @@ it("preserves local console sign-in only outside production and keeps guest emai
   );
 });
 
-it("uses the selected Cloudflare provider and its actual SMTP fallback", async () => {
+it("uses the selected Cloudflare provider, blocks retired Worker fallback, and rejects damaged credentials", async () => {
   const worker = {
     email_provider: "cloudflare",
     cloudflare_worker_email_url: "https://mail.example.test",
   };
   expect((await deliveryRoutes(worker)).email).toBeUndefined();
+  expect((await deliveryRoutes({ ...smtp, ...worker })).email).toBeUndefined();
+  vi.stubEnv("EMAIL_PROVIDER", "smtp");
   expect(await deliveryRoutes({ ...smtp, ...worker })).toEqual(await deliveryRoutes(smtp));
-  vi.stubEnv("CLOUDFLARE_WORKER_API_SECRET", "fixture");
-  expect((await deliveryRoutes(worker)).email).toBeTruthy();
-  expect(
-    (await deliveryRoutes({ ...worker, cloudflare_worker_email_url: "https://localhost" })).email
-  ).toBeUndefined();
+  vi.stubEnv("EMAIL_PROVIDER", "");
   vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "a".repeat(32));
   vi.stubEnv("CLOUDFLARE_API_TOKEN", "fixture");
   const api = { email_provider: "cloudflare_api" };
@@ -74,26 +72,24 @@ it("uses the selected Cloudflare provider and its actual SMTP fallback", async (
   expect((await deliveryRoutes({ ...smtp, email_provider: "apprise" })).email).toBeUndefined();
 });
 
-it("requires an actual Twilio sender and fails closed for damaged stored credentials", async () => {
+it("requires a configured Apprise SMS gateway and fails closed for retired or damaged credentials", async () => {
   vi.stubEnv("TWILIO_ACCOUNT_SID", "fixture");
+  vi.stubEnv("TWILIO_AUTH_TOKEN", "fixture");
   vi.stubEnv("TWILIO_PHONE_NUMBER", "+15550001001");
   expect((await deliveryRoutes({})).sms).toBeUndefined();
-  vi.stubEnv("TWILIO_AUTH_TOKEN", "fixture");
-  const active = await deliveryRoutes({});
-  expect(active.sms).toBeTruthy();
-  expect((await deliveryRoutes({ twilio_auth_token: "damaged" })).sms).toBeUndefined();
-  expect((await deliveryRoutes({ sms_enabled: "false" })).sms).toBeUndefined();
+  expect((await deliveryRoutes({ sms_provider: "twilio" })).sms).toBeUndefined();
   expect((await deliveryRoutes({ sms_provider: "apprise" })).sms).toBeUndefined();
   const gateway = {
     apprise_api_url: server,
     apprise_sms_url: sealGateway("sms", smsGateway, server),
   };
-  expect((await deliveryRoutes(gateway)).sms).not.toBe(active.sms);
-  expect(await deliveryRoutes({ ...gateway, sms_provider: "twilio" })).toEqual(active);
+  const active = await deliveryRoutes(gateway);
+  expect(active.sms).toBeTruthy();
+  expect((await deliveryRoutes({ ...gateway, apprise_sms_url: "damaged" })).sms).toBeUndefined();
+  expect((await deliveryRoutes({ ...gateway, sms_enabled: "false" })).sms).toBeUndefined();
+  expect((await deliveryRoutes({ ...gateway, sms_provider: "twilio" })).sms).toBeUndefined();
+  expect(supportsDestination(gateway, "sms", "+15550001001")).toBe(true);
   expect(supportsDestination(gateway, "sms", "15550001001")).toBe(false);
-  expect(supportsDestination({ ...gateway, sms_provider: "twilio" }, "sms", "15550001001")).toBe(
-    true
-  );
   expect(supportsDestination(gateway, "signal", "15550001001")).toBe(false);
 });
 

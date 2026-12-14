@@ -7,15 +7,14 @@ import { describe, expect, it } from "vitest";
 import { assertResolvedFloor, type LockedPackages } from "@/tests/helpers/dependency-versions";
 
 describe("GHSA-g7r4-m6w7-qqqr: patched esbuild dependency", () => {
-  it.each(["package-lock.json", "worker/package-lock.json"])(
-    "rejects vulnerable esbuild resolutions in %s",
-    (filename) => {
-      const lock = JSON.parse(readFileSync(join(__dirname, "../..", filename), "utf8")) as {
-        packages: LockedPackages;
-      };
-      assertResolvedFloor(lock.packages, "esbuild", "0.28.1");
-    }
-  );
+  it("rejects vulnerable esbuild resolutions in package-lock.json", () => {
+    const lock = JSON.parse(
+      readFileSync(join(__dirname, "../..", "package-lock.json"), "utf8")
+    ) as {
+      packages: LockedPackages;
+    };
+    assertResolvedFloor(lock.packages, "esbuild", "0.28.1");
+  });
 
   it.each(["0.28.1", "0.28.2", "0.29.0", "1.0.0"])("accepts patched esbuild %s", (version) => {
     expect(() =>

@@ -287,7 +287,7 @@ if [ -n "$redis_image" ]; then
   containers+=("$redis")
 fi
 capture=$(docker run -d --name "$prefix-capture" --network "$network" --no-healthcheck \
-  --network-alias capture --network-alias smtp-capture --network-alias api.twilio.com \
+  --network-alias capture --network-alias smtp-capture --network-alias api.twilio.com --network-alias apprise \
   -e CAPTURE_BOOTSTRAP_SMTP_USER="$bootstrap_user" -e CAPTURE_BOOTSTRAP_SMTP_PASS="$bootstrap_pass" \
   -v "$tls:/capture-tls:ro" -v "$harness:/rehearsal:ro" \
   --entrypoint node "$to_image" /rehearsal/capture.cjs)
@@ -331,19 +331,24 @@ print_report() {
   return "$status"
 }
 
+apprise_sms_url=$(node -e 'console.log(require(process.argv[1]).appriseSms.gatewayUrl)' "$harness/accounts.cjs")
+
 app=""
 start_app() { # label image database uploads-volume backups-volume seed
   [ -z "$app" ] || docker rm -fv "$app" >/dev/null
   local redis_env=()
+  local extra_env=()
   if [ "$1" = candidate ]; then
     # Candidate must ignore stale pre-v3.0.0 Redis configuration without attempting a connection.
     redis_env=(-e "REDIS_URL=redis://:stale-rehearsal-password@removed-redis:6379" -e "REDIS_PASSWORD=stale-rehearsal-password")
+    extra_env=(-e "SMS_PROVIDER=apprise" -e "APPRISE_API_URL=http://apprise:8000" -e "APPRISE_SMS_URL=$apprise_sms_url")
   elif [ -n "$redis" ]; then
     redis_env=(-e "REDIS_URL=redis://redis:6379")
   fi
   app=$(docker run -d --name "$prefix-$1" --network "$network" --network-alias app \
     -e DATABASE_URL="postgresql://postgres:$pg_password@postgres:5432/$3" \
     "${redis_env[@]}" \
+    "${extra_env[@]}" \
     -e SESSION_SECRET="$session_secret" -e HEALTH_CHECK_TOKEN="$health_token" \
     -e HOST_INVITE_CODE="$invite_code" -e OPEN_REGISTRATION=false \
     -e EMAIL_FROM=rehearsal@example.invalid -e NEXT_PUBLIC_APP_URL=http://app:3000 \
@@ -406,9 +411,68 @@ mounts=()
 sidecar "$to_image" "$database" snapshot before.json >/dev/null
 record seed ok blocking "Operator backup taken" "pg_dump and uploads copy"
 
-# ---- Upgrade ------------------------------------------------------------------
-echo "== Upgrade to $to_label"
+# ---- Upgrade or unsupported-floor refusal -------------------------------------
 baseline_backups=$(docker exec "$postgres" sh -c 'ls -1 /app-backups/pre-migration/ 2>/dev/null || true' | sort)
+if [ "$(node_cli supported "$from_version")" != "true" ]; then
+  echo "== Refusal probe ($from_label -> $to_label)"
+  refusal_app=$(docker run -d --name "$prefix-candidate-refusal" --network "$network" \
+    -e DATABASE_URL="postgresql://postgres:$pg_password@postgres:5432/$database" \
+    -e SESSION_SECRET="$session_secret" -e HEALTH_CHECK_TOKEN="$health_token" \
+    -e EMAIL_FROM=rehearsal@example.invalid -e NEXT_PUBLIC_APP_URL=http://app:3000 \
+    -e SMTP_HOST=smtp-capture -e SMTP_PORT=2525 \
+    -e SMTP_USER="$bootstrap_user" -e SMTP_PASS="$bootstrap_pass" \
+    -e NODE_EXTRA_CA_CERTS=/capture-tls/ca.crt -e SEED_TEST_DATA=false \
+    -v "$uploads:/app/data/uploads" -v "$backups:/app/data/backups" -v "$tls:/capture-tls:ro" \
+    "$to_image")
+  containers+=("$refusal_app")
+  refusal_exit=$(timeout 60 docker wait "$refusal_app" || echo 124)
+  refusal_logs=$(docker logs "$refusal_app" 2>&1 || true)
+  printf '%s\n' "$refusal_logs"
+  if [ "$refusal_exit" -ne 0 ] && [ "$refusal_exit" -ne 124 ]; then
+    record refusal ok blocking "Candidate refuses $from_version upgrade before mutation" "exit $refusal_exit"
+  else
+    record refusal fail blocking "Candidate refuses $from_version upgrade before mutation" "exit $refusal_exit"
+  fi
+  if [ "$from_version" = "v1.5.0" ]; then
+    expected_guidance='v1\.5\.0 -> v2\.2\.1 -> v3\.0\.0'
+  else
+    expected_guidance='Upgrade to v2\.2\.1 first'
+  fi
+  if printf '%s\n' "$refusal_logs" | grep -qE "$expected_guidance"; then
+    record refusal ok blocking "Readiness refusal emits expected upgrade guidance" "$from_version"
+  else
+    record refusal fail blocking "Readiness refusal emits expected upgrade guidance" "missing $expected_guidance"
+  fi
+  if printf '%s\n' "$refusal_logs" | grep -qE '\[migrate-db\]|\[config-secrets\]|Ready in '; then
+    record refusal fail blocking "No migration, secret conversion, or app startup ran" "unexpected later startup log"
+  else
+    record refusal ok blocking "No migration, secret conversion, or app startup ran" "halted at readiness check"
+  fi
+  after_refusal_backups=$(docker exec "$postgres" sh -c 'ls -1 /app-backups/pre-migration/ 2>/dev/null || true' | sort)
+  if [ "$baseline_backups" = "$after_refusal_backups" ]; then
+    record refusal ok blocking "No pre-migration backup files created on readiness refusal"
+  else
+    record refusal fail blocking "No pre-migration backup files created on readiness refusal" "backup directory changed"
+  fi
+  docker exec "$postgres" pg_dump -U postgres -f /operator/post-refusal.sql "$database"
+  dump_diff_dir=$(mktemp -d "${TMPDIR:-/tmp}/rsvp-rehearsal-diff.XXXXXX")
+  temp_dirs+=("$dump_diff_dir")
+  docker exec "$postgres" cat /operator/pre-upgrade.sql | node_cli normalize-dump > "$dump_diff_dir/before.sql"
+  docker exec "$postgres" cat /operator/post-refusal.sql | node_cli normalize-dump > "$dump_diff_dir/after.sql"
+  if diff -u "$dump_diff_dir/before.sql" "$dump_diff_dir/after.sql" >"$dump_diff_dir/diff.txt" 2>&1; then
+    record refusal ok blocking "Full pg_dump schema, data, and _prisma_migrations unchanged"
+  else
+    head -n 30 "$dump_diff_dir/diff.txt" >&2
+    record refusal fail blocking "Full pg_dump schema, data, and _prisma_migrations unchanged" "dump mismatch"
+  fi
+  mounts=()
+  sidecar "$to_image" "$database" compare-exact refusal "Snapshot exact match after readiness refusal" || true
+  print_report
+  exit $?
+fi
+
+echo "== Upgrade to $to_label"
+docker run --rm --network "$network" --entrypoint node "$to_image" -e 'fetch("http://capture:8025/messages").then(r=>r.json()).then(d=>console.log(d.sms.length))' | put_work_file twilio-before-candidate.txt
 printf '%s\n' "$baseline_backups" | put_work_file baseline-pre-migration.txt
 if ! start_app candidate "$to_image" "$database" "$uploads" "$backups" false; then
   docker logs "$app" | tail -n 80

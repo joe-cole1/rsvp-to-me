@@ -136,6 +136,13 @@ The direct `v3.0.0` upgrade floor is **`v2.2.1`** (`v1.5.0 → v2.2.1 → v3.0.0
 
 - **Escape hatch (`RSVP_V3_ACCEPT_NO_ADMIN_ROUTE=1`):** Logs a prominent `WARN` banner and passes **Outcome 6's admin-route check only** (for offline DR/staging restores with delivery env vars stripped). It **never** bypasses Outcomes 2, 4, or 5.
 
+### 9. Phase 6 transport retirement, cleanup, and Phase 7 rehearsal handoff (`#997`, `#998`)
+
+- **Retired transports removed:** Cloudflare Email Worker (`worker/`, `lib/worker-email.ts`, inbound Worker forwarding) and direct Twilio REST/webhook (`app/api/webhooks/twilio`, `api.twilio.com` runtime sends, inbound SMS `YES`/`NO`/`MAYBE` replies) are removed. Shared effective provider selection and admin eligibility live in pure side-effect-free `lib/delivery-policy.cjs`, imported by both Next.js runtime services (`lib/delivery-config.ts`, `lib/delivery-routes.ts`, `lib/email.ts`, `lib/sms.ts`, `lib/apprise/gateways.ts`, `lib/config.ts`, `lib/login-controls.ts`) and standalone `scripts/check-v3-readiness.cjs`.
+- **No silent promotion / no console auth fallback:** Retired selections never fall through to dormant `SMTP_HOST`, dormant `APPRISE_SMS_URL`, or development console logging. Headless replacements require explicit `EMAIL_PROVIDER=smtp|cloudflare_api|apprise` or `SMS_PROVIDER=apprise`.
+- **Two-step admin cleanup:** Administrators clear remaining retired DB keys only after passing a direct, non-fallback test send on the surviving channel provider (`testLegacyReplacementAction` -> 15-minute session/revision/key-state-bound `AuthTransaction` -> `clearLegacyNotificationConfigAction` under `lockLoginConfig` + `applyAuthChange`). Environment variables are reported read-only and removed by the operator.
+- **Phase 7 (`#998`) rehearsal handoff:** Phase 6 advanced and completed the unsupported-baseline fail-closed `upgrade-rehearsal.sh` scenarios (`v1.5.0` -> two-step refusal with unchanged `pg_dump`; `v2.0.0` -> `v2.2.1` refusal with unchanged `pg_dump`) alongside the supported `v2.2.1` rehearsal scenario (with isolated Apprise capture verifying SMS proofs and link-based invitations plus zero candidate direct Twilio traffic). Phase 7 (`#998`) inherits those baseline gates and remains scoped to dropping legacy schema/columns (`EventReminderSettings`, `SentReminder`, `hostAlertEmail`/`Sms`, legacy contact columns), migrating `hostAlertsEnabled`, destructive-migration rollback probes, backup `0600` tightening, and expanded route-equivalence tests.
+
 ## Consequences
 
 - Channel capability, message-kind, payload-field, normalization, and masking rules live in one audited registry (`lib/notifications/channels.ts`) rather than drifting across adapters, UI forms, and docs.

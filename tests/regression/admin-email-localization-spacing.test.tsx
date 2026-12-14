@@ -35,19 +35,6 @@ function props(emailProvider: string): ComponentProps<typeof EmailTab> {
     setCfAccountId: setter,
     cfApiToken: "",
     setCfApiToken: setter,
-    cfWorkerUrl: "",
-    setCfWorkerUrl: setter,
-    suggestedSubdomain: "example",
-    cfWorkerSecret: "",
-    setCfWorkerSecret: setter,
-    secretCopied: false,
-    setSecretCopied: setter,
-    cfInboundForwardTo: "admin@example.com",
-    setCfInboundForwardTo: setter,
-    copied: false,
-    setCopied: setter,
-    showCode: false,
-    setShowCode: setter,
     isPending: false,
     isTestingEmail: false,
     handleTestEmailConfig: vi.fn(async () => {}),
@@ -60,22 +47,12 @@ const cases = [
     messages: undefined,
     setup: "Email Setup",
     permission: "Under Permissions, select:",
-    variables: "Under the Environment Variables table:",
-    bindings: "Scroll down to the Bindings section on the same page:",
-    route: ", and click Add Route:",
-    fallback:
-      "Click Add variable again: set Name to INBOUND_FORWARD_TO, leave Type as Text, and paste your Admin Fallback Email (e.g. admin@example.com).",
   },
   {
     locale: "nl-NL" as const,
     messages: dutch,
     setup: "E-mailinstellingen",
     permission: "Onder Permissions, kies:",
-    variables: "Onder de Environment Variables tabel:",
-    bindings: "Scrol naar de Bindings sectie op dezelfde pagina:",
-    route: ", en klik op Add Route:",
-    fallback:
-      "Klik op Add variable opnieuw: stel Name in op INBOUND_FORWARD_TO, laat Type staan op Text, en plak je terugvaladres voor beheerder (bijvoorbeeld admin@example.com).",
   },
 ];
 function readable(element: Element): string {
@@ -105,19 +82,6 @@ describe("localized admin email guide spacing", () => {
         readable(item).startsWith(permission)
       );
       expect(instruction).toBeDefined();
-    }
-  );
-
-  it.each(cases)(
-    "separates worker guide labels in $locale",
-    ({ locale, messages, setup, variables, bindings, route, fallback }) => {
-      const { container } = render(<EmailTab {...props("cloudflare")} />, { locale, messages });
-      fireEvent.click(screen.getByRole("button", { name: new RegExp(setup) }));
-      const instructions = [...container.querySelectorAll("li")].map(readable);
-      expect(instructions.some((text) => text.startsWith(variables))).toBe(true);
-      expect(instructions.some((text) => text.startsWith(bindings))).toBe(true);
-      expect(instructions.some((text) => text.includes(route))).toBe(true);
-      expect(instructions).toContain(fallback);
     }
   );
 });

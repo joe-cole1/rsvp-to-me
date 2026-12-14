@@ -68,11 +68,6 @@ next-env.d.ts
 /redis_data/
 /pg_data/
 
-# Cloudflare Worker files
-/worker/node_modules/
-/worker/.wrangler/
-/worker/dist/
-
 # Local agent workspace files
 /.agents/
 /walkthrough.md

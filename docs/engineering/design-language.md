@@ -318,6 +318,8 @@ retries. Typed values (names, capacity, deadline) save when the field is left or
 never on each keystroke.
 
 **Sign-in challenge.** Sign-in and registration keep the confirmation and code entry in the
+
+**Legacy transport cleanup** (#997). Admin → Overview shows one pointed alert linking to Admin → Notifications when retired email (Cloudflare Worker) or direct Twilio SMS settings remain in the database or environment. Inside Notifications, `LegacyTransportMigration` renders separate Email and SMS panels showing the live state (`retired_selected`, `replacement_missing`, `replacement_ready`, `tested_ready`, `env_only`). Removing legacy database keys requires configuring a surviving replacement, passing a non-fallback test to a validated address or E.164 number (`+`), and confirming via `useConfirm` dialog naming the exact database keys to delete and the surviving settings kept; legacy keys stay untouched during ordinary saves until cleanup completes, and remaining environment variables are surfaced as read-only operator guidance.
 same `AppCard`. `app/auth/SignInCodeForm.tsx` owns one labeled 6-digit `Input` (numeric
 keyboard, one-time-code autofill), an explicit primary **Sign in** button, `InlineAlert`
 feedback and a secondary **Resend** action. Typing six digits enables the button; it does

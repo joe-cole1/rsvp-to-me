@@ -13,9 +13,6 @@ vi.mock("@/lib/config", () => ({
 vi.mock("nodemailer", () => ({
   default: { createTransport: () => ({ sendMail: m.send, close: vi.fn() }) },
 }));
-vi.mock("@/lib/worker-email", async () =>
-  (await import("@/tests/helpers/worker-email-fixture")).mockWorkerEmailTransport()
-);
 import { sendRenderedEmail } from "@/lib/email";
 import { encryptConfig } from "@/lib/crypto";
 const mail = { to: "guest@example.test", subject: "Private", html: "private-token" };
@@ -34,9 +31,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", m.fetch);
   vi.spyOn(console, "warn").mockImplementation(() => {});
   m.config = {
-    email_provider: "cloudflare",
-    cloudflare_worker_email_url: "https://worker.example.test",
-    cloudflare_worker_api_secret: encryptConfig("fixture-secret"),
+    email_provider: "cloudflare_api",
+    cloudflare_account_id: "00000000000000000000000000000abc",
+    cloudflare_api_token: encryptConfig("fixture-secret"),
   };
   m.send.mockResolvedValue({ accepted: [mail.to], rejected: [] });
 });
@@ -46,8 +43,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("#849 email acknowledgement", () => {
-  it("returns acceptance only after the worker acknowledges it", async () => {
-    m.fetch.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+  it("returns acceptance only after Cloudflare REST acknowledges it", async () => {
+    m.fetch.mockResolvedValue({ ok: true, json: async () => ({ success: true }) });
     await expect(sendRenderedEmail(mail)).resolves.toEqual({ status: "accepted" });
   });
   it.each([400, 401, 422])(
@@ -70,7 +67,7 @@ describe("#849 email acknowledgement", () => {
     await expect(sendRenderedEmail(mail)).resolves.toEqual({ status: "accepted" });
     expect(m.send).toHaveBeenCalledTimes(1);
   });
-  it("permits SMTP fallback when the Worker destination is blocked before submission", async () => {
+  it("permits SMTP fallback when Cloudflare REST returns null response", async () => {
     m.config.smtp_host = "smtp.example.test";
     m.fetch.mockResolvedValue(null);
     await expect(sendRenderedEmail(mail)).resolves.toEqual({ status: "accepted" });
@@ -84,7 +81,7 @@ describe("#849 email acknowledgement", () => {
     });
     expect(m.send).not.toHaveBeenCalled();
   });
-  it.each([{}, { ok: false }, null])(
+  it.each([{}, { success: false }, null])(
     "rejects missing or negative acknowledgements: %j",
     async (ack) => {
       m.fetch.mockResolvedValue({ ok: true, json: async () => ack });

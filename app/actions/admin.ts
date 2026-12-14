@@ -40,6 +40,11 @@ import {
 import { assertAdmin } from "@/lib/auth-guards";
 import { isValidFontId } from "@/lib/fonts";
 import { getSystemConfigMap } from "@/lib/config";
+import {
+  LEGACY_EMAIL_DB_KEYS,
+  LEGACY_SMS_DB_KEYS,
+  resolveEffectiveDeliveryDetails,
+} from "@/lib/delivery-policy.cjs";
 import { CONFIG_SECRET_KEYS } from "@/lib/config-secret-migration";
 import type { DeliveryDiagnosticChannel } from "@/lib/delivery-diagnostics";
 
@@ -273,6 +278,14 @@ export async function getSystemConfig() {
   // Only the dedicated identity settings projection may expose provider data.
   for (const key of Object.keys(configMap)) if (key.startsWith("oidc_")) delete configMap[key];
 
+  // Never leak retired transport credentials or secrets to client payloads.
+  const delivery = resolveEffectiveDeliveryDetails(configMap, process.env, {
+    allowConsole: process.env.NODE_ENV !== "production",
+  });
+  for (const key of [...LEGACY_EMAIL_DB_KEYS, ...LEGACY_SMS_DB_KEYS]) {
+    delete configMap[key];
+  }
+
   // The effective installation language: a missing or unsupported value reads as English.
   configMap[INSTALLATION_LOCALE_KEY] = await getInstallationLocale();
 
@@ -286,22 +299,22 @@ export async function getSystemConfig() {
     configMap["email_enabled"] = "true";
   }
   if (!configMap.hasOwnProperty("sms_enabled")) {
-    const hasTwilio = !!(configMap["twilio_account_sid"] || process.env.TWILIO_ACCOUNT_SID);
     configMap["sms_enabled"] =
-      hasTwilio || configMap.apprise_sms_url || process.env.APPRISE_SMS_URL ? "true" : "false";
+      delivery.smsSelection.provider === "apprise" &&
+      !!(configMap.apprise_sms_url || process.env.APPRISE_SMS_URL)
+        ? "true"
+        : "false";
   }
 
-  // Ensure defaults for email server configuration
-  if (!configMap.hasOwnProperty("email_provider")) {
-    let defaultProvider = "console";
-    if (process.env.EMAIL_PROVIDER === "apprise") defaultProvider = "apprise";
-    else if (process.env.CLOUDFLARE_WORKER_EMAIL_URL) {
-      defaultProvider = "cloudflare";
-    } else if (process.env.SMTP_HOST) {
-      defaultProvider = "smtp";
-    }
-    configMap["email_provider"] = defaultProvider;
-  }
+  // Expose effective surviving email provider only (retired/invalid map to "").
+  const emailProvider = delivery.emailSelection.provider;
+  configMap["email_provider"] =
+    emailProvider === "smtp" ||
+    emailProvider === "cloudflare_api" ||
+    emailProvider === "apprise" ||
+    emailProvider === "console"
+      ? emailProvider
+      : "";
 
   if (!configMap.hasOwnProperty("email_from")) {
     configMap["email_from"] = process.env.EMAIL_FROM ?? "RSVP to Me <noreply@example.com>";
@@ -327,37 +340,12 @@ export async function getSystemConfig() {
     configMap["smtp_pass"] = process.env.SMTP_PASS ?? "";
   }
 
-  if (!configMap.hasOwnProperty("cloudflare_worker_email_url")) {
-    configMap["cloudflare_worker_email_url"] = process.env.CLOUDFLARE_WORKER_EMAIL_URL ?? "";
-  }
-
-  if (!configMap.hasOwnProperty("cloudflare_worker_api_secret")) {
-    configMap["cloudflare_worker_api_secret"] = process.env.CLOUDFLARE_WORKER_API_SECRET ?? "";
-  }
-
-  if (!configMap.hasOwnProperty("cloudflare_inbound_forward_to")) {
-    configMap["cloudflare_inbound_forward_to"] = process.env.INBOUND_FORWARD_TO ?? "";
-  }
-
   if (!configMap.hasOwnProperty("cloudflare_account_id")) {
     configMap["cloudflare_account_id"] = process.env.CLOUDFLARE_ACCOUNT_ID ?? "";
   }
 
   if (!configMap.hasOwnProperty("cloudflare_api_token")) {
     configMap["cloudflare_api_token"] = process.env.CLOUDFLARE_API_TOKEN ?? "";
-  }
-
-  // Twilio SMS Config
-  if (!configMap.hasOwnProperty("twilio_account_sid")) {
-    configMap["twilio_account_sid"] = process.env.TWILIO_ACCOUNT_SID ?? "";
-  }
-
-  if (!configMap.hasOwnProperty("twilio_auth_token")) {
-    configMap["twilio_auth_token"] = process.env.TWILIO_AUTH_TOKEN ?? "";
-  }
-
-  if (!configMap.hasOwnProperty("twilio_phone_number")) {
-    configMap["twilio_phone_number"] = process.env.TWILIO_PHONE_NUMBER ?? "";
   }
 
   // Apprise Sidecar & Telegram Bot Config
@@ -380,8 +368,7 @@ export async function getSystemConfig() {
     configMap["telegram_enabled"] = "true";
   }
 
-  configMap.sms_provider ||=
-    configMap.apprise_sms_url || process.env.APPRISE_SMS_URL ? "apprise" : "twilio";
+  configMap.sms_provider = delivery.smsSelection.provider === "apprise" ? "apprise" : "";
   // Mask sensitive values before returning to client/UI
   for (const secretKey of CONFIG_SECRET_KEYS) {
     if (configMap[secretKey]) {
@@ -395,9 +382,17 @@ export async function getSystemConfig() {
 export async function updateSystemConfig(key: string, value: string) {
   await assertAdmin();
 
-  // Delivery and sign-in settings require their dedicated, previewed operations.
-  if (key.startsWith("oidc_") || key === "passkeys_enabled")
+  // Delivery, retired, and sign-in settings cannot be written through generic config updates.
+  if (
+    key.startsWith("oidc_") ||
+    key === "passkeys_enabled" ||
+    key === "email_provider" ||
+    key === "sms_provider" ||
+    (LEGACY_EMAIL_DB_KEYS as readonly string[]).includes(key) ||
+    (LEGACY_SMS_DB_KEYS as readonly string[]).includes(key)
+  ) {
     throw new Error("Invalid configuration key");
+  }
   if ((CONFIG_SECRET_KEYS as readonly string[]).includes(key) && value === "••••••••")
     return { success: true };
   if (key === "telegram_bot_token") throw new Error("Use the Telegram gateway settings.");
@@ -432,8 +427,6 @@ export async function testEmailConfigAction(data: {
   smtpSecure?: boolean;
   smtpUser?: string;
   smtpPass?: string;
-  cfWorkerUrl?: string;
-  cfWorkerSecret?: string;
   cfAccountId?: string;
   cfApiToken?: string;
 }) {
@@ -448,14 +441,6 @@ export async function testEmailConfigAction(data: {
   if (finalSmtpPass === "••••••••") {
     const existing = await db.systemConfig.findUnique({ where: { key: "smtp_pass" } });
     finalSmtpPass = existing ? decryptConfig(existing.value) : "";
-  }
-
-  let finalCfWorkerSecret = data.cfWorkerSecret || "";
-  if (finalCfWorkerSecret === "••••••••") {
-    const existing = await db.systemConfig.findUnique({
-      where: { key: "cloudflare_worker_api_secret" },
-    });
-    finalCfWorkerSecret = existing ? decryptConfig(existing.value) : "";
   }
 
   let finalCfApiToken = data.cfApiToken || "";
@@ -473,14 +458,12 @@ export async function testEmailConfigAction(data: {
       from: (data.from || "").trim(),
       smtp: {
         host: (data.smtpHost || "").trim(),
-        port: parseInt((data.smtpPort || "").trim() || "587"),
+        port: parseInt((data.smtpPort || "").trim() || "587", 10),
         secure: !!data.smtpSecure,
         user: (data.smtpUser || "").trim(),
         pass: finalSmtpPass,
       },
       cloudflare: {
-        url: (data.cfWorkerUrl || "").trim(),
-        secret: finalCfWorkerSecret,
         accountId: (data.cfAccountId || "").trim(),
         apiToken: finalCfApiToken,
       },
@@ -767,33 +750,6 @@ export async function sendEmailTemplateTestAction(id: string, sampleTheme?: stri
   // recipient would receive; it goes only to the admin's own inbox.
   await sendRenderedEmail({ to: session.email, subject, html, text }, "admin_test");
   return { success: true as const, sentTo: session.email };
-}
-
-export async function testSmsConfigAction(data: {
-  sid: string;
-  token: string;
-  phone: string;
-  testTo: string;
-}) {
-  await assertAdmin();
-
-  let finalToken = data.token || "";
-  if (finalToken === "••••••••") {
-    const existing = await db.systemConfig.findUnique({ where: { key: "twilio_auth_token" } });
-    finalToken = existing ? decryptConfig(existing.value) : "";
-  }
-
-  const { testSmsConfig } = await import("@/lib/sms");
-
-  return testSmsConfig(
-    data.testTo.trim(),
-    {
-      sid: (data.sid || "").trim(),
-      token: finalToken,
-      phone: (data.phone || "").trim(),
-    },
-    await getRequestLocale()
-  );
 }
 
 /**

@@ -123,11 +123,43 @@ guide](https://docs.github.com/en/actions/how-tos/administer/control-workflow-ex
 
 ---
 
-## v3.0.0 sign-in cutover
+## v3.0.0 sign-in cutover and readiness guard
+
+**Direct upgrades to `v3.0.0` require a `v2.2.1` database** (`v1.5.0 → v2.2.1 → v3.0.0` two-step). Both the Docker startup command (`node scripts/check-v3-readiness.cjs`) and `npm start` run the read-only pre-migration guard automatically before `migrate-db.js` / `prisma migrate deploy` and before creating pre-migration backups or converting secrets. Operators running `prisma migrate deploy` manually outside container startup must run `npm run db:check-v3-readiness` first.
+
+The guard uses a read-only PostgreSQL transaction with bounded transient connection retries (3 attempts, 2s/5s backoff), inspects `_prisma_migrations` history rather than `config_encryption_version`, and makes zero provider requests or database writes:
+
+| Outcome | Database state                                                                                                      | Result                                                                                                                                           |
+| ------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1       | `_prisma_migrations` absent or empty                                                                                | Pass as fresh installation                                                                                                                       |
+| 2       | Unresolved failed migration (`finished_at IS NULL AND rolled_back_at IS NULL`) or unknown finished migration        | Fail closed (exit 1) with recovery/restore instructions                                                                                          |
+| 3       | Phase 6 readiness marker (`20261214180000_v3_upgrade_readiness_marker`) finished                                    | Pass immediately as an ordinary v3 restart                                                                                                       |
+| 4       | Neither `20261103120000_notification_preferences` nor `20261206120000_rsvp_linked_vote_claim_foreign_keys` finished | Reject with two-step `v1.5.0 → v2.2.1 → v3.0.0` instructions                                                                                     |
+| 5       | `20261103120000_notification_preferences` finished, `20261206120000_rsvp_linked_vote_claim_foreign_keys` missing    | Reject with `v2.2.1` upgrade instructions                                                                                                        |
+| 6       | Required floor finished and Phase 6 marker absent                                                                   | Run Phase 5 identity precheck, verify `ENCRYPTION_KEY`/`SESSION_SECRET` against encrypted secrets, and verify surviving administrator continuity |
+
+**Administrator continuity and retired transports (`#997`).** Cloudflare Email Worker and direct Twilio integration are retired in `v3.0.0` and never satisfy administrator sign-in readiness or promote dormant fallback credentials automatically. Before upgrading to `v3.0.0`:
+
+- **Keep your existing encryption key:** Keep the same `ENCRYPTION_KEY` (or `SESSION_SECRET` fallback) so existing secrets remain readable until cleanup.
+- **Ensure at least one active administrator retains a surviving route:** Either keep a verified email/contactless method on a surviving provider (`EMAIL_PROVIDER=smtp|cloudflare_api|apprise` or `SMS_PROVIDER=apprise` + Apprise gateway/passkey/OIDC/Signal/Telegram), or verify an administrator email on `v2.2.1` first. Zero real administrators continues to allow `/setup`.
+- **Headless provider replacement:** Set `EMAIL_PROVIDER=smtp|cloudflare_api|apprise` and/or `SMS_PROVIDER=apprise` alongside the existing provider credentials/gateway variables. Database overrides keep precedence unless overridden or cleaned up.
+- **Narrow recovery override (`RSVP_V3_ACCEPT_NO_ADMIN_ROUTE=1`):** Accepted **only** for Outcome 6 when all administrators lack a surviving route (for offline DR/staging restores); it never bypasses failed migrations, downgrades, unsupported floors, corrupt secrets, or Phase 5 identity conflicts. Remove it immediately after restoring access.
+
+### Post-upgrade cleanup and external decommission
+
+After `v3.0.0` starts, **Admin → Overview** displays a retirement notice linking to **Admin → Notifications** while retired Cloudflare Worker or direct Twilio settings remain in the database or environment:
+
+1. Configure and save a surviving replacement provider in **Admin → Notifications** (for example SMTP / [Cloudflare Email Sending SMTP](email.md#cloudflare-email-sending-smtp), Cloudflare Email REST API, or Apprise).
+2. Enter an email address or E.164 phone number you control and send a replacement test message. Only positive acceptance from that exact provider (no fallback) unlocks cleanup for that channel.
+3. Review the list of database keys to delete and surviving settings kept, then confirm **Clear legacy settings**. Ordinary configuration saves never delete legacy secrets implicitly, and any remaining `.env` variables are listed for manual removal.
+4. Decommission external infrastructure:
+   - Delete or disable any external Twilio webhook URL pointing at `/api/webhooks/twilio` (now returns `404`), and rotate/revoke unused direct Twilio tokens if not reused via Apprise `twilio://`.
+   - Decommission the deployed Cloudflare Email Worker and remove `CLOUDFLARE_WORKER_*` / `INBOUND_FORWARD_TO` / `WORKER_API_SECRET` secrets.
+   - Notify hosts and guests that **Reply YES/NO/MAYBE** SMS shortcuts are retired; SMS invitations now direct guests to their RSVP web links, and email replies continue using standard `Reply-To` headers.
 
 **Everyone upgrading from v2.2.1 signs in again once**, including administrators. Existing sessions and outstanding links and codes expire when the delivery identities are created. Verified notification and RSVP preferences remain separate. Confirm an administrator can receive a fresh email or text before starting.
 
-1. Back up the database and uploads. Pause writes and run `npm run db:check-login-identities` from the candidate against the legacy database before migration. It reads only and prints user IDs and reason codes.
+1. Back up the database and uploads. Pause writes and run `npm run db:check-login-identities` (or `npm run db:check-v3-readiness`) from the candidate against the legacy database before migration. Both read only without mutating data.
 2. Investigate malformed email or SMS values, duplicate normalized addresses and unexpected contactless accounts privately. Email comparison ignores case and surrounding spaces. Phone comparison removes formatting and preserves country codes. Confirm ownership independently, correct only the relevant legacy record with a supported maintenance procedure, and rerun the check. Never merge accounts by a shared address or mark live users deleted to bypass the check.
 3. Proceed only after a clean result. The migration marks known Deleted User records, creates unverified methods and checks counts before commit. Rehearse with `bash scripts/upgrade-rehearsal.sh --from v2.2.1`. Verify fresh administrator entry before reopening traffic. Restore the protected pre-upgrade backup if rollback is necessary.
 
@@ -895,19 +927,19 @@ have up to 60 minutes. A blocking failure fails the native build job and the
 `Container QC` summary. The rehearsal's job summary lists each check. The
 rehearsal:
 
-1. **Seeds the previous release.** By default the baseline is the newest stable
+1. **Seeds the baseline release** (`v1.5.0`, `v2.0.0`, or `v2.2.1`). By default the baseline is the newest stable
    `vX.Y.Z` tag reachable from the commit, excluding tags on that commit
    (prereleases never). Its published image starts with its own
    `SEED_TEST_DATA` fixtures, then the rehearsal adds data through that
-   release's own server actions and upload route: saved SMTP, Twilio and
-   Cloudflare secrets; avatars, a shared cover and an unreferenced upload; an
+   release's own server actions and upload route: saved SMTP, legacy Twilio/Cloudflare fixtures; avatars, a shared cover and an unreferenced upload; an
    Unlisted password-protected event with display settings and reminders;
    polls, potluck claims, two guests with the same name, companions, an edited
    RSVP and email/SMS invitations. Every upload is then aged 48 hours.
 2. **Takes the operator backup** from [Before You Upgrade](#before-you-upgrade--back-up-your-data)
    (a `pg_dump` and a copy of uploads) and snapshots every table.
-3. **Upgrades** by starting the candidate on the same database, uploads,
-   backups and `.env` values, and checks that:
+3. **For unsupported baselines (`v1.5.0`, `v2.0.0`):** Starts the candidate with its normal command and asserts readiness refusal before any migration, secret conversion, backup write, or app start—comparing normalized pre/post full `pg_dump` schema, data, and `_prisma_migrations` plus exact snapshot match.
+4. **Upgrades supported baselines (`v2.2.1`+)** by starting the candidate on the same database, uploads,
+   backups and `.env` values (with explicit `SMS_PROVIDER=apprise` pointing at the isolated Apprise capture server), and checks that:
    - every migration added since the baseline applied. The list comes from Git
      and must match both images, so a release needs no edit;
    - the private `pre-migration-schema_*` and `pre-migration-secrets_*` snapshots
@@ -919,8 +951,8 @@ rehearsal:
      also compared directly;
    - sign-in by link and by code, public and password-protected RSVPs with
      contact verification, editing with a pre-upgrade edit token, same-name
-     votes, invitations and event-update notifications work by email and SMS.
-4. **Rehearses the rollback** on separate copies of the upgraded data, which
+     votes, invitations and event-update notifications work by email and Apprise SMS, `/api/webhooks/twilio` returns `404`, and zero candidate requests reach the direct Twilio mock.
+5. **Rehearses the rollback** on separate copies of the upgraded data, which
    include responses received after the upgrade. Each path starts the baseline
    image again and repeats its health, saved-credential sign-in (email and SMS),
    image, event URL, protected RSVP, vote and potluck checks:
@@ -936,10 +968,10 @@ rehearsal:
    snapshot exactly, including migration history.
 
 Everything runs on an internal Docker network with no published ports and no
-registry login. Mail and SMS go to a capture service on that network. It
+registry login. Mail and SMS go to a capture service on that network (`smtp-capture:2525`, historical Twilio mock on `:443`, and isolated Apprise capture on `http://apprise:8000`). It
 accepts only the disposable test accounts in
 `scripts/upgrade-rehearsal/accounts.cjs` and answers as `api.twilio.com` with a
-certificate authority generated for that run. No real provider is reachable.
+certificate authority generated for that run for historical baseline checks. No real provider is reachable.
 
 **Declaring an intentional data change.** A migration that rewrites existing
 data must add an entry to `scripts/upgrade-rehearsal/expected-rewrites.json`
@@ -950,8 +982,9 @@ the rehearsed upgrade. Additions (tables, columns, rows) never need an entry.
 
 **Baseline scenarios.** `scripts/upgrade-rehearsal/scenarios/vX.Y.Z.cjs`
 seeds and checks baselines from that release until a newer scenario exists
-(`v1.5.0.cjs` covers `v1.5.0`, and `v2.0.0.cjs` covers `v2.0.0+` with existing
-v2 credentials and public RSVP contact verification).
+(`v1.5.0.cjs` and `v2.0.0.cjs` exercise unsupported-floor readiness refusals;
+`v2.2.1.cjs` exercises supported upgrades with existing v2 credentials and
+Apprise SMS capture).
 Add one when a release changes an action signature the scenario calls. The
 post-upgrade checks in `candidate.cjs` follow the current code.
 

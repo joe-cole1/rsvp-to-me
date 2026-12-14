@@ -28,6 +28,9 @@ type Row = Record<string, unknown>;
 type Snapshot = { tables: Record<string, { columns: string[]; rows: Record<string, Row> }> };
 type Rule = Record<string, unknown>;
 type Lib = {
+  MINIMUM_SUPPORTED_BASELINE: string;
+  isSupportedBaseline(version: string): boolean;
+  normalizePgDump(sql: string): string;
   selectBaseline(tags: string[], atCandidate?: string[]): string | null;
   selectScenario(versions: string[], baseline: string): string | null;
   expectedMigrations(baseline: string[], candidate: string[]): string[];
@@ -95,6 +98,33 @@ describe("#918 upgrade rehearsal planning", () => {
     for (const file of readdirSync("scripts/upgrade-rehearsal/scenarios")) {
       expect(file).toMatch(/^v\d+\.\d+\.\d+\.cjs$/);
     }
+  });
+
+  it("validates minimum v2.2.1 upgrade floor and normalizes pg_dump metadata", () => {
+    expect(lib.MINIMUM_SUPPORTED_BASELINE).toBe("v2.2.1");
+    expect(lib.isSupportedBaseline("v1.5.0")).toBe(false);
+    expect(lib.isSupportedBaseline("v2.0.0")).toBe(false);
+    expect(lib.isSupportedBaseline("v2.2.0")).toBe(false);
+    expect(lib.isSupportedBaseline("v2.2.1")).toBe(true);
+    expect(lib.isSupportedBaseline("v3.0.0")).toBe(true);
+
+    const dumpA = [
+      "-- PostgreSQL database dump",
+      "-- Dumped from database version 18.1",
+      "-- Dumped by pg_dump version 18.1",
+      "\\restrict abc123",
+      'CREATE TABLE "User" (id text PRIMARY KEY);',
+      "\\unrestrict abc123",
+    ].join("\n");
+    const dumpB = [
+      "-- PostgreSQL database dump",
+      "-- Dumped from database version 18.2",
+      "-- Dumped by pg_dump version 18.2",
+      "\\restrict zzz999",
+      'CREATE TABLE "User" (id text PRIMARY KEY);',
+      "\\unrestrict zzz999",
+    ].join("\n");
+    expect(lib.normalizePgDump(dumpA)).toBe(lib.normalizePgDump(dumpB));
   });
 
   it("derives the new migrations and rejects a candidate that drops one", () => {
@@ -628,10 +658,21 @@ describe("#949 Container QC PR path selection", () => {
 
   it.each<{ paths: string[]; rename?: string; architectures: string[] }>([
     {
-      paths: ["docs/guide.md", "tests/a.ts", "worker/package.json", "README.md"],
+      paths: ["docs/guide.md", "tests/a.ts", "README.md"],
       architectures: [],
     },
-    { paths: ["app/event.tsx", "worker/package-lock.json"], architectures: ["amd64"] },
+    {
+      paths: ["app/event.tsx", "scripts/preflight.sh"],
+      architectures: ["amd64"],
+    },
+    {
+      paths: ["scripts/check-v3-readiness.cjs"],
+      architectures: ["amd64", "arm64"],
+    },
+    {
+      paths: ["lib/delivery-policy.cjs"],
+      architectures: ["amd64", "arm64"],
+    },
     { paths: ["docs/guide.md", "Dockerfile", "src/event.ts"], architectures: ["amd64", "arm64"] },
     { paths: ["package-lock.json"], architectures: ["amd64", "arm64"] },
     { paths: ["prisma/migrations/new/migration.sql"], architectures: ["amd64", "arm64"] },

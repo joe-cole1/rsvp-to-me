@@ -24,7 +24,6 @@ describe("lib/docs.ts", () => {
       "localization",
       "notifications",
       "sample-data",
-      "sms",
       "upgrading",
     ]);
     for (const doc of docs) {

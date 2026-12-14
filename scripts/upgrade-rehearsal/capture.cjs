@@ -24,6 +24,7 @@ const smtpAccounts = {
 const twilioAccounts = { [accounts.twilio.sid]: accounts.twilio.token };
 const emails = [];
 const sms = [];
+const appriseSms = [];
 const rejected = [];
 
 function decodeQuotedPrintable(text) {
@@ -252,9 +253,69 @@ https
   .listen(443);
 
 http
+  .createServer(async (request, response) => {
+    response.setHeader("content-type", "application/json");
+    if (request.method === "GET" && request.url === "/status") {
+      response.statusCode = 200;
+      response.end(JSON.stringify({ status: "ok" }));
+      return;
+    }
+    if (request.method === "GET" && request.url === "/details") {
+      response.statusCode = 200;
+      response.end(
+        JSON.stringify({
+          version: "2.4.0",
+          schemas: ["twilio", "msgbird", "mailtos", "signals", "whatsapp"],
+        })
+      );
+      return;
+    }
+    if (request.method === "POST" && request.url === "/notify") {
+      const body = await readBody(request);
+      let payload;
+      try {
+        payload = JSON.parse(body || "{}");
+      } catch {
+        response.statusCode = 400;
+        response.end(JSON.stringify({ error: "invalid json" }));
+        return;
+      }
+      const rawUrls = typeof payload.urls === "string" ? payload.urls : "";
+      const rawText = typeof payload.body === "string" ? payload.body : "";
+      const base = rawUrls.split("?")[0];
+      const slashIndex = base.lastIndexOf("/");
+      const to = slashIndex > -1 ? base.slice(slashIndex + 1) : "";
+      const prefix = slashIndex > -1 ? base.slice(0, slashIndex) : "";
+      if (prefix !== accounts.appriseSms.gatewayUrl || !/^\+[1-9]\d{6,14}$/.test(to) || !rawText) {
+        rejected.push({ transport: "apprise", urls: rawUrls, at: new Date().toISOString() });
+        response.statusCode = 400;
+        response.end(JSON.stringify({ error: "unexpected apprise gateway or recipient" }));
+        return;
+      }
+      appriseSms.push({
+        id: appriseSms.length + 1,
+        receivedAt: new Date().toISOString(),
+        transport: "apprise",
+        urls: rawUrls,
+        to,
+        text: rawText,
+        title: typeof payload.title === "string" ? payload.title : undefined,
+      });
+      response.statusCode = 200;
+      response.end(JSON.stringify({ error: null, details: [] }));
+      return;
+    }
+    response.statusCode = 404;
+    response.end(JSON.stringify({ error: "not found" }));
+  })
+  .listen(8000);
+
+http
   .createServer((request, response) => {
     response.setHeader("content-type", "application/json");
     if (request.url === "/health") return response.end('{"status":"ok"}');
-    response.end(JSON.stringify({ emails, sms, rejected }));
+    response.end(JSON.stringify({ emails, sms, appriseSms, rejected }));
   })
-  .listen(8025, () => console.log("[capture] SMTP :2525, Twilio HTTPS :443, API :8025"));
+  .listen(8025, () =>
+    console.log("[capture] SMTP :2525, Twilio HTTPS :443, Apprise HTTP :8000, API :8025")
+  );

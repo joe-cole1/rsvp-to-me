@@ -7,18 +7,13 @@ import type { ConfirmationMessage } from "@/lib/notifications/types";
 import { db } from "@/lib/db";
 import { withEventCapacityLock } from "@/lib/capacityLock";
 import { resolveEventAccess } from "@/lib/eventAccess";
-import { normalizePhone, matchesSmsPhone } from "@/lib/phone";
+import { normalizePhone } from "@/lib/phone";
 import type { Locale } from "@/i18n/config";
 import { notifyRsvp, notifyHostAlert } from "@/lib/notifications/service";
 import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
 import { readRsvpContactProofs, rsvpContacts } from "@/lib/rsvp-contact-proof";
-import {
-  lockEventContacts,
-  upsertRsvpContact,
-  eventContact,
-  syncRsvpLegacyContacts,
-} from "@/lib/rsvp-contacts";
+import { lockEventContacts, upsertRsvpContact, syncRsvpLegacyContacts } from "@/lib/rsvp-contacts";
 import { resolveInvitationRecipients } from "@/lib/invitation-recipients";
 import { isFieldVisibleForRsvpStatus, validateRsvpFieldAnswer } from "@/lib/rsvp-fields";
 
@@ -80,12 +75,7 @@ const eventSelect = {
 } satisfies Prisma.EventSelect;
 type RsvpEvent = Prisma.EventGetPayload<{ select: typeof eventSelect }>;
 
-function validateRules(
-  event: RsvpEvent,
-  data: UpdateInput,
-  editing: boolean,
-  isSmsReply = false
-): RsvpFailure | null {
+function validateRules(event: RsvpEvent, data: UpdateInput, editing: boolean): RsvpFailure | null {
   const now = new Date();
   if (event.status !== "PUBLISHED") return "forbidden";
   if (event.rsvpEnabled === false) return "rsvpsDisabled";
@@ -109,12 +99,10 @@ function validateRules(
     )
       return "invalidRsvp";
   }
-  if (!isSmsReply) {
-    for (const field of event.rsvpFields ?? []) {
-      if (!isFieldVisibleForRsvpStatus(field, data.status)) continue;
-      const result = validateRsvpFieldAnswer(field, data.answers?.[field.id]);
-      if (!result.valid) return result.reason;
-    }
+  for (const field of event.rsvpFields ?? []) {
+    if (!isFieldVisibleForRsvpStatus(field, data.status)) continue;
+    const result = validateRsvpFieldAnswer(field, data.answers?.[field.id]);
+    if (!result.valid) return result.reason;
   }
   return null;
 }
@@ -124,10 +112,8 @@ async function saveAnswers(
   rsvpId: string,
   event: RsvpEvent,
   data: UpdateInput,
-  creating = false,
-  isSmsReply = false
+  creating = false
 ) {
-  if (isSmsReply && data.answers === undefined) return;
   const rsvpFields = event.rsvpFields ?? [];
   const fieldById = new Map(rsvpFields.map((f) => [f.id, f]));
   if (creating) {
@@ -452,14 +438,9 @@ export async function createGuestRsvp(
   };
 }
 
-/**
- * Only the signed webhook supplies smsProof. It is not a Server Action argument.
- * Verify invitation history against current event/contact state inside the lock.
- */
 export async function updateGuestRsvp(
   editToken: string,
   input: UpdateInput,
-  smsProof?: { phone: string; invitationId: string },
   request: GuestRsvpRequestContext = {}
 ) {
   const initial = await db.rSVP.findUnique({ where: { editToken }, select: { eventId: true } });
@@ -475,20 +456,6 @@ export async function updateGuestRsvp(
       },
     });
     if (!rsvp || rsvp.eventId !== initial.eventId) return failure("rsvpNotFound");
-    if (smsProof) {
-      const invitation = await tx.invitation.findUnique({ where: { id: smsProof.invitationId } });
-      if (
-        !invitation ||
-        invitation.channel !== "SMS" ||
-        invitation.rsvpId !== rsvp.id ||
-        invitation.eventId !== rsvp.eventId ||
-        !matchesSmsPhone(invitation.sentTo, smsProof.phone) ||
-        !matchesSmsPhone(eventContact(rsvp, "sms"), smsProof.phone) ||
-        rsvp.status !== "INVITED" ||
-        rsvp.responded
-      )
-        return failure("forbidden");
-    }
     const data = {
       ...input,
       plusOneCount: input.status === "GOING" ? input.plusOneCount : 0,
@@ -496,7 +463,7 @@ export async function updateGuestRsvp(
         input.plusOneGuestNames ??
         rsvp.plusOneGuests.map((g) => g.name).slice(0, input.plusOneCount),
     };
-    const invalid = validateRules(rsvp.event, data, true, Boolean(smsProof));
+    const invalid = validateRules(rsvp.event, data, true);
     if (invalid) return failure(invalid);
     if (
       rsvp.event.capacity &&
@@ -518,7 +485,7 @@ export async function updateGuestRsvp(
     };
     await tx.rSVP.update({ where: { editToken }, data: fields });
     await savePlusOnes(tx, rsvp.id, data);
-    await saveAnswers(tx, rsvp.id, rsvp.event, data, false, Boolean(smsProof));
+    await saveAnswers(tx, rsvp.id, rsvp.event, data, false);
     if (data.status === "NO" && rsvp.checkIn) {
       await tx.checkIn.deleteMany({ where: { rsvpId: rsvp.id, eventId: rsvp.eventId } });
     }

@@ -2,7 +2,7 @@ import "@/tests/helpers/english-request-locale";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { configureGateway, previewDelivery, testGateway } from "@/app/actions/gateways";
 import { decryptConfigStrict } from "@/lib/crypto";
-import { gatewayConfig } from "@/lib/apprise/gateways";
+import { gatewayConfig, sealGateway } from "@/lib/apprise/gateways";
 
 // Keep the real policy, credential encryption, route selection and revision
 // checks. Only database access, request boundaries and the network are faked.
@@ -98,9 +98,6 @@ it("locks before reading and saves an entire email form, preserving masked secre
     smtp_secure: "true",
     smtp_user: "sender",
     smtp_pass: "smtp-fixture",
-    cloudflare_worker_email_url: "https://worker.example.test",
-    cloudflare_worker_api_secret: "worker-fixture",
-    cloudflare_inbound_forward_to: "receiver@example.test",
     cloudflare_account_id: "a".repeat(32),
     cloudflare_api_token: "api-fixture",
   };
@@ -111,11 +108,7 @@ it("locks before reading and saves an entire email form, preserving masked secre
   expect(tx.session.findFirst).toHaveBeenCalledBefore(tx.systemConfig.findMany);
   expect(map.smtp_host).toBe("mail.example.test");
   const masked = { ...values };
-  for (const key of [
-    "smtp_pass",
-    "cloudflare_worker_api_secret",
-    "cloudflare_api_token",
-  ] as const) {
+  for (const key of ["smtp_pass", "cloudflare_api_token"] as const) {
     expect(JSON.stringify(preview)).not.toContain(values[key]);
     expect(decryptConfigStrict(map[key])).toBe(values[key]);
     masked[key] = mask;
@@ -131,22 +124,17 @@ it("changes the selected SMS provider and retires only its affected proofs", asy
   map.apprise_api_url = server;
   map.sms_provider = "twilio";
   const gateway = { type: "save", channel: "sms", url: smsUrl };
-  expect((await save(gateway)).smsProvider).toBe("twilio");
+  expect((await save(gateway)).smsProvider).toBe("retired");
   expect((await gatewayConfig("sms", map))?.raw).toBe(smsUrl);
   expect(tx.magicToken.deleteMany).not.toHaveBeenCalled();
-  await save({ type: "sms", value: "apprise" });
+  expect((await save({ type: "sms", value: "apprise" })).smsProvider).toBe("apprise");
+  expect(tx.magicToken.deleteMany).not.toHaveBeenCalled();
+  const replacementSmsUrl = "msgbird://" + "b".repeat(25) + "/" + phone;
+  await save({ ...gateway, url: replacementSmsUrl });
   expect(tx.magicToken.deleteMany).toHaveBeenCalledWith({
     where: { channel: { in: ["sms"] }, used: false },
   });
   tx.magicToken.deleteMany.mockClear();
-  const values = {
-    twilio_account_sid: "account",
-    twilio_phone_number: phone,
-    twilio_auth_token: "twilio-fixture",
-  };
-  await save({ type: "twilio", values });
-  expect(decryptConfigStrict(map.twilio_auth_token)).toBe(values.twilio_auth_token);
-  expect(tx.magicToken.deleteMany).not.toHaveBeenCalled();
   await save({ ...gateway, url: "" });
   expect(map.apprise_sms_url).toBeUndefined();
   expect(tx.magicToken.deleteMany).toHaveBeenCalledOnce();
@@ -194,6 +182,9 @@ it("binds Basic Auth to its inherited server and clears it on replacement", asyn
 });
 
 it("refuses changes when another account would lose its only viable method", async () => {
+  map.apprise_api_url = server;
+  map.apprise_sms_url = sealGateway("sms", smsUrl, server);
+  map.sms_provider = "apprise";
   const owner = {
     id: "owner",
     email: null,
@@ -235,7 +226,7 @@ it("rejects a changed operation, configuration, session or stale administrator r
   fixture.admin.mockResolvedValueOnce({ ...admin, sessionId: "new-session" });
   expect(await configureGateway(disable, revision)).toBe(false);
   expect(fixture.transaction).toHaveBeenCalledOnce();
-  map.sms_provider = "apprise";
+  map.sms_enabled = "false";
   expect(await configureGateway(disable, revision)).toBe(false);
   tx.session.findFirst.mockResolvedValueOnce(null);
   expect(await configureGateway(disable, revision)).toBe(false);

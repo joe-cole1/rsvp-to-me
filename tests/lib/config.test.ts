@@ -32,25 +32,36 @@ describe("lib/config.ts", () => {
       expect(config).toEqual({ email: true, sms: false });
     });
 
-    it("auto-enables sms when twilio_account_sid is present in DB", async () => {
+    it("keeps sms false when only legacy twilio_account_sid is present in DB", async () => {
       mockFindMany.mockResolvedValue([{ key: "twilio_account_sid", value: "ACtest" }]);
       const { getChannelConfig } = await loadModule();
       const config = await getChannelConfig();
-      expect(config).toEqual({ email: true, sms: true });
+      expect(config).toEqual({ email: true, sms: false });
     });
 
-    it("auto-enables sms when TWILIO_ACCOUNT_SID env var is set", async () => {
+    it("keeps sms false when only TWILIO_ACCOUNT_SID env var is set", async () => {
       process.env.TWILIO_ACCOUNT_SID = "ACfromenv";
       mockFindMany.mockResolvedValue([]);
       const { getChannelConfig } = await loadModule();
       const config = await getChannelConfig();
-      expect(config).toEqual({ email: true, sms: true });
+      expect(config).toEqual({ email: true, sms: false });
       delete process.env.TWILIO_ACCOUNT_SID;
     });
 
-    it("respects explicit sms_enabled=false even when twilio is configured", async () => {
+    it("auto-enables sms when apprise SMS gateway is configured without explicit sms_enabled", async () => {
       mockFindMany.mockResolvedValue([
-        { key: "twilio_account_sid", value: "ACtest" },
+        { key: "apprise_api_url", value: "http://apprise:8000" },
+        { key: "apprise_sms_url", value: "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15551234567" },
+      ]);
+      const { getChannelConfig } = await loadModule();
+      const config = await getChannelConfig();
+      expect(config).toEqual({ email: true, sms: true });
+    });
+
+    it("respects explicit sms_enabled=false even when apprise SMS is configured", async () => {
+      mockFindMany.mockResolvedValue([
+        { key: "apprise_api_url", value: "http://apprise:8000" },
+        { key: "apprise_sms_url", value: "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15551234567" },
         { key: "sms_enabled", value: "false" },
       ]);
       const { getChannelConfig } = await loadModule();
@@ -58,7 +69,7 @@ describe("lib/config.ts", () => {
       expect(config).toEqual({ email: true, sms: false });
     });
 
-    it("respects explicit sms_enabled=true even without twilio credentials", async () => {
+    it("respects explicit sms_enabled=true when apprise SMS credentials are present alongside SMS_PROVIDER=apprise", async () => {
       mockFindMany.mockResolvedValue([{ key: "sms_enabled", value: "true" }]);
       const { getChannelConfig } = await loadModule();
       const config = await getChannelConfig();
@@ -102,10 +113,18 @@ describe("lib/config.ts", () => {
       expect(await isChannelEnabled("sms")).toBe(false);
     });
 
-    it("returns true for sms when twilio_account_sid is present", async () => {
+    it("returns false for sms when only retired twilio_account_sid is present and true for apprise SMS", async () => {
       mockFindMany.mockResolvedValue([{ key: "twilio_account_sid", value: "ACtest" }]);
       const { isChannelEnabled } = await loadModule();
-      expect(await isChannelEnabled("sms")).toBe(true);
+      expect(await isChannelEnabled("sms")).toBe(false);
+
+      vi.resetModules();
+      mockFindMany.mockResolvedValue([
+        { key: "apprise_api_url", value: "http://apprise:8000" },
+        { key: "apprise_sms_url", value: "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15551234567" },
+      ]);
+      const fresh = await loadModule();
+      expect(await fresh.isChannelEnabled("sms")).toBe(true);
     });
   });
 });

@@ -28,7 +28,6 @@ export default defineConfig({
       exclude: [
         "prisma/**",
         "scripts/**",
-        "worker/**",
         "next.config.ts",
         "instrumentation.ts",
         "vitest.config.ts",

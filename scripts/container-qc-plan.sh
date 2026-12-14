@@ -11,7 +11,7 @@ git diff --name-only --no-renames -z HEAD^1 HEAD -- | {
   arm64=false
   while IFS= read -r -d '' path; do
     case "$path" in
-      docs/*|tests/*|worker/*|*.md) continue ;;
+      docs/*|tests/*|*.md) continue ;;
     esac
 
     build=true
@@ -19,6 +19,7 @@ git diff --name-only --no-renames -z HEAD^1 HEAD -- | {
       Dockerfile|.dockerignore|.trivyignore.yaml|.env.example|docker-compose*.yml|package*.json|prisma/*|prisma.config.ts|\
       .github/workflows/container-qc.yml|.github/workflows/release.yml|\
       scripts/container-*|scripts/docker-*|scripts/upgrade-rehearsal*|scripts/promote-candidates.sh|\
+      scripts/check-v3-readiness.cjs|scripts/check-login-identities.cjs|lib/delivery-policy.cjs|\
       scripts/migrate-db.js|scripts/migrate-config-secrets.ts|scripts/pre-migration-backups.cjs)
         arm64=true
         ;;

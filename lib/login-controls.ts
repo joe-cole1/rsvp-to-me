@@ -1,4 +1,5 @@
-import { gatewayKey, smsProvider, type Gateway } from "./apprise/gateways";
+import { resolveEffectiveEmailProvider, resolveEffectiveSmsProvider } from "./delivery-policy.cjs";
+import { gatewayKey, type Gateway } from "./apprise/gateways";
 import { db } from "./db";
 import { config, services, starts, type Tx } from "./login-methods";
 import { loginServices } from "./notifications/channels";
@@ -16,8 +17,8 @@ export async function appriseRoutes(tx: Tx = db, gateway?: Gateway) {
     "telegram",
     "signal",
     ...personalServices,
-    ...(smsProvider(map) === "apprise" ? ["sms"] : []),
-    ...((map.email_provider || process.env.EMAIL_PROVIDER) === "apprise" ? ["email"] : []),
+    ...(resolveEffectiveSmsProvider(map, process.env).provider === "apprise" ? ["sms"] : []),
+    ...(resolveEffectiveEmailProvider(map, process.env).provider === "apprise" ? ["email"] : []),
   ];
   if (!gateway) return routes;
   return map[gatewayKey(gateway)] && routes.includes(gateway) ? [gateway] : [];

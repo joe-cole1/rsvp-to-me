@@ -26,15 +26,10 @@ function readJson<T>(filename: string): T {
 }
 
 describe("GHSA-f88m-g3jw-g9cj: patched Sharp/libvips", () => {
-  it.each(["package-lock.json", "worker/package-lock.json"])(
-    "contains no vulnerable Sharp resolution in %s",
-    (filename) => {
-      const lock = readJson<PackageLock>(filename);
-      // The worker is an independent toolchain: its safe native version need
-      // not equal the app's. Sharp remains required for app image transforms.
-      assertResolvedFloor(lock.packages, "sharp", "0.35.4", filename === "package-lock.json");
-    }
-  );
+  it("contains no vulnerable Sharp resolution in package-lock.json", () => {
+    const lock = readJson<PackageLock>("package-lock.json");
+    assertResolvedFloor(lock.packages, "sharp", "0.35.4", true);
+  });
 
   it("supports the transform pipeline used by the Next.js image optimizer", async () => {
     const lock = readJson<PackageLock>("package-lock.json");

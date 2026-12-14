@@ -33,7 +33,7 @@ A verified contact can answer its existing invitation, keeping that invitation's
 contact details. An already-answered or conflicting guest record requires its
 private edit link or help from the host. Typing someone else's contact cannot
 answer their invitation or reveal their private link. Guests using their
-invitation link or replying to an invitation by text keep the existing flow.
+invitation link keep the existing flow.
 Guests who leave both contacts blank can still create a new RSVP and save its
 private edit link.
 
@@ -71,7 +71,7 @@ Turn on **Approval Required** when you want to vet responses. New RSVPs then wai
 
 Set a maximum number of approved primary **Going** RSVPs. Plus-ones do not consume
 additional capacity slots. Guest submissions check and save under a database lock,
-including text replies, so simultaneous guests cannot claim the same final slot.
+so simultaneous guests cannot claim the same final slot.
 Hosts and co-hosts can still override guest limits when managing the guest list.
 Once that limit is reached:
 
@@ -134,7 +134,7 @@ Guests don't need an account to change their RSVP. Every invitation and confirma
 private link unique to that guest; clicking it lets them update their status or answers until the
 event starts. If a guest loses their link, see the [FAQ](faq.md).
 
-An invited guest's first answer through their invitation link or a signed SMS reply counts as their RSVP: they see the
+An invited guest's first answer through their invitation link counts as their RSVP: they see the
 usual "You're in!" confirmation, get a confirmation email or text at the contact you invited, and
 you get a **New RSVP** alert (see [Messaging Guests & Reminders](messaging-and-reminders.md)).
 

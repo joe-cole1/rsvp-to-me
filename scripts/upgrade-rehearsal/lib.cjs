@@ -2,10 +2,33 @@
 // No I/O and no application imports, so any Node version can load it.
 
 const STABLE_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
+const MINIMUM_SUPPORTED_BASELINE = "v2.2.1";
 
 function parseStableTag(tag) {
   const match = STABLE_TAG.exec(String(tag).trim());
   return match ? match.slice(1).map(Number) : null;
+}
+
+function isSupportedBaseline(version) {
+  const parsed = parseStableTag(version);
+  const minimum = parseStableTag(MINIMUM_SUPPORTED_BASELINE);
+  return !!(parsed && minimum && compareVersions(parsed, minimum) >= 0);
+}
+
+/**
+ * Strip only known nondeterministic PostgreSQL dump metadata (version banner and
+ * pg_dump 18 session restrict/unrestrict tokens) so before/after dumps from
+ * refused upgrades can be byte-compared cleanly.
+ */
+function normalizePgDump(sql) {
+  return String(sql ?? "")
+    .split(/\r?\n/)
+    .filter(
+      (line) =>
+        !/^-- Dumped (?:from database|by pg_dump) version /.test(line) &&
+        !/^\\(?:un)?restrict\s+[A-Za-z0-9]+$/.test(line)
+    )
+    .join("\n");
 }
 
 function compareVersions(a, b) {
@@ -298,6 +321,12 @@ function cli([command, ...args], stdin = "") {
     const [before, after = ""] = stdin.split(/^---$/m);
     return selectNewSnapshot(lines(before), lines(after), args[0]);
   }
+  if (command === "supported") {
+    return isSupportedBaseline(args[0]) ? "true" : "false";
+  }
+  if (command === "normalize-dump") {
+    return normalizePgDump(stdin);
+  }
   throw new Error(`Unknown command: ${command}`);
 }
 
@@ -319,8 +348,11 @@ if (require.main === module) {
 
 module.exports = {
   cli,
+  MINIMUM_SUPPORTED_BASELINE,
   parseStableTag,
   compareVersions,
+  isSupportedBaseline,
+  normalizePgDump,
   selectBaseline,
   selectScenario,
   expectedMigrations,

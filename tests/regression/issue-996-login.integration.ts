@@ -36,6 +36,7 @@ vi.mock("@/lib/session", () => ({
 const email = "legacy@example.test",
   phone = "+15550001001",
   origin = "http://localhost:3000";
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(async () => {
   await truncateAll();
   vi.clearAllMocks();
@@ -43,9 +44,9 @@ beforeEach(async () => {
   vi.stubEnv("NEXT_PUBLIC_APP_URL", origin);
   vi.stubEnv("OPEN_REGISTRATION", "true");
   vi.stubEnv("EMAIL_FROM", "ci@example.com");
-  vi.stubEnv("TWILIO_ACCOUNT_SID", "fixture");
-  vi.stubEnv("TWILIO_AUTH_TOKEN", "fixture");
-  vi.stubEnv("TWILIO_PHONE_NUMBER", "+15550001000");
+  vi.stubEnv("SMS_PROVIDER", "apprise");
+  vi.stubEnv("APPRISE_API_URL", "http://apprise:8000");
+  vi.stubEnv("APPRISE_SMS_URL", "msgbird://" + "a".repeat(25) + "/+15550001000");
   await db.user.create({ data: { id: "owner", email, phone, role: "HOST" } });
 });
 

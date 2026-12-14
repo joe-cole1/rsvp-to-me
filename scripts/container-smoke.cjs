@@ -48,10 +48,9 @@ async function prepareConfigUpgrade() {
     await client.query('DELETE FROM "SystemConfig" WHERE key = $1', ["config_encryption_version"]);
     for (const [key, value] of [
       ["smtp_pass", credential("qc-smtp-fixture", false)],
-      ["twilio_auth_token", "qc-twilio-fixture"],
-      ["cloudflare_worker_api_secret", credential("qc-worker-fixture", true)],
-      ["cloudflare_api_token", ""],
-      ["apprise_api_auth", credential("qc-apprise-user:qc-apprise-pass", false)],
+      ["apprise_sms_url", credential("msgbird://0123456789abcdef012345678/+15551234567", false)],
+      ["cloudflare_api_token", "qc-cf-api-plaintext"],
+      ["apprise_api_auth", ""],
       ["telegram_bot_token", credential("123456789:qc-telegram-fixture-token-000", true)],
     ]) {
       await client.query(
@@ -117,8 +116,7 @@ async function main() {
       [
         [
           "smtp_pass",
-          "twilio_auth_token",
-          "cloudflare_worker_api_secret",
+          "apprise_sms_url",
           "cloudflare_api_token",
           "apprise_api_auth",
           "telegram_bot_token",
@@ -128,12 +126,11 @@ async function main() {
     );
     const config = Object.fromEntries(secrets.rows.map((row) => [row.key, row.value]));
     assert.equal(config.config_encryption_version, "2");
-    assert.equal(config.cloudflare_api_token, "");
+    assert.equal(config.apprise_api_auth, "");
     for (const [name, expected] of [
       ["smtp_pass", "qc-smtp-fixture"],
-      ["twilio_auth_token", "qc-twilio-fixture"],
-      ["cloudflare_worker_api_secret", "qc-worker-fixture"],
-      ["apprise_api_auth", "qc-apprise-user:qc-apprise-pass"],
+      ["apprise_sms_url", "msgbird://0123456789abcdef012345678/+15551234567"],
+      ["cloudflare_api_token", "qc-cf-api-plaintext"],
       ["telegram_bot_token", "123456789:qc-telegram-fixture-token-000"],
     ]) {
       const [version, salt, iv, tag, text] = config[name].split(":");
@@ -246,7 +243,15 @@ async function main() {
         signal: AbortSignal.timeout(10000),
       });
       assert.equal(assetResponse.status, 200, "Effect catalog sprite asset must be served");
-      console.log("Standalone docs (/help) and effect catalog smoke checks passed");
+      const webhookResponse = await fetch("http://127.0.0.1:3000/api/webhooks/twilio", {
+        method: "POST",
+        signal: AbortSignal.timeout(10000),
+      });
+      assert.equal(webhookResponse.status, 404, "Retired direct Twilio webhook must return 404");
+
+      console.log(
+        "Standalone docs (/help), effect catalog, and webhook retirement smoke checks passed"
+      );
     } finally {
       await db.query('DELETE FROM "User" WHERE id = $1', [smokeUserId]);
     }

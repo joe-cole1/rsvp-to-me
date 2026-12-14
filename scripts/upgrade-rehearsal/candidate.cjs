@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createDecipheriv, scryptSync } = require("node:crypto");
 const accounts = require("./accounts.cjs");
-const { createClient, lastMessageId, waitForMessage } = require("./action-client.cjs");
+const { captured, createClient, lastMessageId, waitForMessage } = require("./action-client.cjs");
 const {
   checker,
   eventually,
@@ -71,7 +71,7 @@ async function act(client, name, args, pagePath) {
 }
 
 async function proveContact(client, eventId, channel, destination, pagePath) {
-  const kind = channel === "email" ? "emails" : "sms";
+  const kind = channel === "email" ? "emails" : "appriseSms";
   const since = await lastMessageId(kind);
   const requested = await act(
     client,
@@ -82,10 +82,18 @@ async function proveContact(client, eventId, channel, destination, pagePath) {
   assert.equal(requested?.success, true, `proof request failed: ${JSON.stringify(requested)}`);
   const message = await waitForMessage(
     kind,
-    (m) => (kind === "sms" ? m.to === destination : m.to.includes(destination)),
+    (m) => (channel === "sms" ? m.to === destination : m.to.includes(destination)),
     { since }
   );
-  assert.equal(message.authUser, channel === "email" ? accounts.smtp.user : accounts.twilio.sid);
+  if (channel === "email") {
+    assert.equal(message.authUser, accounts.smtp.user);
+  } else {
+    assert.equal(message.transport, "apprise");
+    assert.ok(
+      message.urls.startsWith(`${accounts.appriseSms.gatewayUrl}/${destination}?`),
+      `unexpected Apprise gateway target: ${message.urls}`
+    );
+  }
   const code = /\b(\d{8})\b/.exec(message.text)?.[1];
   assert.ok(code, "proof message has no eight-digit code");
   const verified = await act(
@@ -417,7 +425,7 @@ async function functional(check, before) {
       };
     });
     const emailSince = await lastMessageId("emails");
-    const smsSince = await lastMessageId("sms");
+    const smsSince = await lastMessageId("appriseSms");
     const sent = await act(
       host,
       "app/actions/event/invites.ts#sendGuestInvitations",
@@ -433,9 +441,17 @@ async function functional(check, before) {
       (m) => m.to.includes("invitee.three@rehearsal.invalid"),
       { since: emailSince }
     );
-    const text = await waitForMessage("sms", (m) => m.to === "+15550009184", { since: smsSince });
+    const text = await waitForMessage("appriseSms", (m) => m.to === "+15550009184", {
+      since: smsSince,
+    });
     assert.equal(mail.authUser, accounts.smtp.user);
-    assert.equal(text.authUser, accounts.twilio.sid);
+    assert.equal(text.transport, "apprise");
+    assert.ok(
+      text.urls.startsWith(`${accounts.appriseSms.gatewayUrl}/+15550009184?`),
+      `unexpected Apprise URL: ${text.urls}`
+    );
+    assert.match(text.text, /\/e\/.*rsvp\?token=/i, "SMS invitation must contain RSVP link");
+    assert.doesNotMatch(text.text, /reply yes/i, "SMS invitation must not mention YES/NO replies");
   });
   await check("Event update notification reaches pre-upgrade guests", async () => {
     const message = "Rehearsal update sent after the upgrade";
@@ -453,6 +469,36 @@ async function functional(check, before) {
       { since }
     );
   });
+  await check(
+    "Retired direct Twilio webhook returns 404 and receives no candidate requests",
+    async () => {
+      const webhookRes = await fetch(`${APP_URL}/api/webhooks/twilio`, {
+        method: "POST",
+        signal: AbortSignal.timeout(10000),
+      });
+      assert.equal(
+        webhookRes.status,
+        404,
+        `expected 404 from retired webhook, got ${webhookRes.status}`
+      );
+      const twilioBefore = Number(
+        fs.existsSync("/work/twilio-before-candidate.txt")
+          ? fs.readFileSync("/work/twilio-before-candidate.txt", "utf8").trim()
+          : "0"
+      );
+      const cap = await captured();
+      assert.equal(
+        cap.sms.length,
+        twilioBefore,
+        `candidate sent ${cap.sms.length - twilioBefore} unexpected direct Twilio request(s)`
+      );
+      assert.ok(
+        cap.appriseSms.length >= 2,
+        "expected candidate SMS delivery through Apprise capture"
+      );
+      return `webhook 404; ${cap.appriseSms.length} Apprise SMS; 0 new direct Twilio`;
+    }
+  );
 }
 
 async function verifyUpgrade() {

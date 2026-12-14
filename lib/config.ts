@@ -19,16 +19,19 @@ export async function getFreshSystemConfigMap(): Promise<Record<string, string>>
   return Object.fromEntries(rows.map((r) => [r.key, r.value]));
 }
 
+import { resolveEffectiveDeliveryDetails } from "@/lib/delivery-policy.cjs";
+
 export const getChannelConfig = cache(async (): Promise<ChannelConfig> => {
   const map = await getSystemConfigMap();
-
   const emailEnabled = map["email_enabled"] !== "false";
-
-  const twilioConfigured = !!(map["twilio_account_sid"] || process.env.TWILIO_ACCOUNT_SID);
+  const delivery = resolveEffectiveDeliveryDetails(map, process.env, {
+    allowConsole: process.env.NODE_ENV !== "production",
+  });
   const smsEnabled =
     map["sms_enabled"] !== undefined
       ? map["sms_enabled"] === "true"
-      : twilioConfigured || !!(map.apprise_sms_url || process.env.APPRISE_SMS_URL);
+      : delivery.smsSelection.provider === "apprise" &&
+        !!(map.apprise_sms_url || process.env.APPRISE_SMS_URL);
   const appriseConfigured = !!(map.apprise_api_url?.trim() || process.env.APPRISE_API_URL?.trim());
   const whatsappInvite =
     appriseConfigured &&
