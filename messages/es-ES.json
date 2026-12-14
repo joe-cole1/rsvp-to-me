@@ -333,6 +333,7 @@
         "invitationConflict": "Varios invitados coinciden con este contacto. Revisa sus registros antes de enviar.",
         "invitationReviewChanged": "Este invitado ha cambiado desde la vista previa. Revisa la invitación de nuevo.",
         "invitationChannelDisabled": "Este canal de invitación está desactivado.",
+        "invitationWhatsappPrivateUnsupported": "Las invitaciones por WhatsApp no incluyen enlaces de acceso privados. Usa correo o SMS para eventos privados sin contraseña, o establece una contraseña del evento.",
         "invitationSendFailed": "No se pudo enviar la invitación. Revisa este destinatario y vuelve a intentarlo.",
         "unlistedUrlDecision": "Usa los controles de URL del evento para confirmar un enlace no listado.",
         "rsvpProofRequired": "Verifica cada dirección de correo y número de teléfono antes de confirmar tu respuesta.",

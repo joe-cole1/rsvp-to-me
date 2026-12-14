@@ -300,7 +300,7 @@ export async function createSignalNotificationAdapter(): Promise<NotificationAda
 }
 
 export async function createWhatsAppNotificationAdapter(
-  options: { hostAlerts?: boolean } = {}
+  options: { hostAlerts?: boolean; includeHostAlerts?: boolean } = {}
 ): Promise<NotificationAdapter> {
   let map: Record<string, string>;
   try {

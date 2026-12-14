@@ -29,7 +29,7 @@ explains that guests must be invited directly.
 
 - **Email invites** go to email addresses (available when email is enabled on your site).
 - **Text invites** go to mobile numbers (available when texting is enabled).
-- **WhatsApp invites** can be chosen per phone row when WhatsApp utility-template invitations are configured. WhatsApp invitations send the guest's name, event title, and sign-in instructions using an approved Meta template (without a private RSVP link) and incur template charges.
+- **WhatsApp invites** can be chosen per phone row when WhatsApp utility-template invitations are configured on Public, Unlisted, or password-protected events. WhatsApp invitations send the guest's name, event title, and next-step instructions using an approved Meta template (without a private RSVP link) and incur template charges. For Private events without a password, WhatsApp invitations are disabled because invitees require a private access link (use Email or Text instead, or set an event password).
 
 Invited guests appear on your guest list with an **Invited** status until they respond.
 

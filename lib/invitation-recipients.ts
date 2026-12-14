@@ -11,7 +11,10 @@ import type { InvitationPreviewRecipient, ReviewedInvitationRecipient } from "./
 export class InvitationStateError extends Error {
   constructor(
     public readonly code:
-      "invitationConflict" | "invitationReviewChanged" | "invitationChannelDisabled"
+      | "invitationConflict"
+      | "invitationReviewChanged"
+      | "invitationChannelDisabled"
+      | "invitationWhatsappPrivateUnsupported"
   ) {
     super(code);
   }

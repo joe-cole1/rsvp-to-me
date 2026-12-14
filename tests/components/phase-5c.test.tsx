@@ -7,6 +7,7 @@ import { NotificationPreferences } from "@/components/notifications/Notification
 import { PersonalPush } from "@/components/notifications/PersonalPush";
 import { GatewaySettings } from "@/app/(app)/admin/tabs/GatewaySettings";
 import { InvitationComposer } from "@/components/event/InvitationComposer";
+import { HostBar } from "@/components/event/HostBar";
 import { emptyInvitationDraft, invitationDraftReducer } from "@/lib/invitation-draft-rows";
 import { managementFixture, profileFixture } from "@/tests/helpers/notification-management";
 import type { ManagementData } from "@/lib/notifications/manage";
@@ -52,6 +53,9 @@ vi.mock("@/app/actions/gateways", () => ({
   testGateway: m.testGateway,
 }));
 vi.mock("@/app/actions/event", () => ({
+  sendBlast: vi.fn(),
+  sendSmsBlast: vi.fn(),
+  saveEventSettings: vi.fn(),
   previewGuestInvitations: m.previewGuestInvitations,
   sendGuestInvitations: m.sendGuestInvitations,
   getEventEmailPreview: m.getEventEmailPreview,
@@ -391,4 +395,35 @@ describe("Phase 5C UI components", () => {
       ).toBeTruthy();
     });
   }
+
+  it("hides WHATSAPP invite option in HostBar for passwordless PRIVATE events and shows it when password-protected", async () => {
+    const channelConfig = { email: true, sms: true, whatsappInvite: true };
+    const { rerender } = render(
+      <HostBar
+        eventId="event-private"
+        eventSlug="private-party"
+        theme={APP_SHELL_THEME}
+        visibility="PRIVATE"
+        hasPassword={false}
+        channelConfig={channelConfig}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Email or phone for recipient 1" }), {
+      target: { value: "+15551234567" },
+    });
+    expect(screen.queryByRole("combobox", { name: "Delivery method for recipient 1" })).toBeNull();
+
+    rerender(
+      <HostBar
+        eventId="event-private"
+        eventSlug="private-party"
+        theme={APP_SHELL_THEME}
+        visibility="PRIVATE"
+        hasPassword={true}
+        channelConfig={channelConfig}
+      />
+    );
+    expect(screen.getByRole("combobox", { name: "Delivery method for recipient 1" })).toBeTruthy();
+  });
 });

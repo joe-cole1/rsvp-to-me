@@ -333,6 +333,7 @@
         "invitationConflict": "Mehrere Gäste stimmen mit diesem Kontakt überein. Kläre die Gasteinträge vor dem Senden.",
         "invitationReviewChanged": "Dieser Gast hat sich seit der Vorschau geändert. Prüfe die Einladung erneut.",
         "invitationChannelDisabled": "Dieser Einladungskanal ist deaktiviert.",
+        "invitationWhatsappPrivateUnsupported": "WhatsApp-Einladungen enthalten keine privaten Zugangslinks. Nutze für private Veranstaltungen ohne Passwort E-Mail oder SMS oder lege ein Veranstaltungspasswort fest.",
         "invitationSendFailed": "Die Einladung konnte nicht gesendet werden. Prüfe diesen Empfänger und versuche es erneut.",
         "unlistedUrlDecision": "Bestätige einen nicht gelisteten Link über die Veranstaltungs-URL-Einstellungen.",
         "rsvpProofRequired": "Bestätige jede E-Mail-Adresse und Telefonnummer, bevor du deine Antwort absendest.",

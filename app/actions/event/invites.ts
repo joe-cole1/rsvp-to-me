@@ -60,6 +60,13 @@ async function validateInput(raw: unknown, reviewed?: true) {
   }
 }
 
+function isWhatsAppInviteAllowedForEvent(event: {
+  visibility: string;
+  passwordHash: string | null;
+}): boolean {
+  return !(event.visibility === "PRIVATE" && event.passwordHash === null);
+}
+
 async function hostLimits(userId: string, eventId: string) {
   if (isTrustedIpConfigured()) {
     const ip = await getClientIp();
@@ -187,6 +194,15 @@ async function prepareLockedInvitation(
   // Recipients without a saved language get the event's language, then the site default.
   const fallbackLocale = await getEventFallbackLocale(eventId);
   return db.$transaction(async (client) => {
+    if (invitationRecipientChannel(recipient) === "whatsapp") {
+      const liveEvent = await client.event.findUnique({
+        where: { id: eventId },
+        select: { visibility: true, passwordHash: true },
+      });
+      if (!liveEvent || !isWhatsAppInviteAllowedForEvent(liveEvent)) {
+        throw new InvitationStateError("invitationWhatsappPrivateUnsupported");
+      }
+    }
     // Transaction-scoped locks are shared by reviewed host sends and guest sends.
     // Parameterized values cannot become SQL, and distinct contacts can proceed independently.
     await lockEventContacts(client, eventId, [
@@ -307,6 +323,15 @@ export async function previewGuestInvitations(eventId: string, recipients: unkno
     throw new Error(await eventActionMessage("rsvpsDisabled"));
   }
   const validated = await validateInput(recipients);
+  if (validated.some((r) => invitationRecipientChannel(r) === "whatsapp")) {
+    const liveEvent = await db.event.findUnique({
+      where: { id: eventId },
+      select: { visibility: true, passwordHash: true },
+    });
+    if (!liveEvent || !isWhatsAppInviteAllowedForEvent(liveEvent)) {
+      throw new Error(await eventActionMessage("invitationWhatsappPrivateUnsupported"));
+    }
+  }
   const resolved = await resolveInvitationRecipients(eventId, validated, await unnamedGuestLabel());
   return { recipients: resolved.map(({ preview }) => preview) };
 }
@@ -337,7 +362,16 @@ export async function sendGuestInvitations(
         throw new InvitationStateError("invitationChannelDisabled");
       }
       if (channel === "whatsapp") {
-        const freshMap = await getFreshSystemConfigMap();
+        const [freshMap, liveEvent] = await Promise.all([
+          getFreshSystemConfigMap(),
+          db.event.findUnique({
+            where: { id: eventId },
+            select: { visibility: true, passwordHash: true },
+          }),
+        ]);
+        if (!liveEvent || !isWhatsAppInviteAllowedForEvent(liveEvent)) {
+          throw new InvitationStateError("invitationWhatsappPrivateUnsupported");
+        }
         if (
           !channels.whatsappInvite ||
           freshMap.whatsapp_enabled === "false" ||

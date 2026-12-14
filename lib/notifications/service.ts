@@ -118,7 +118,12 @@ async function safeFreshSystemConfigMap(): Promise<Record<string, string>> {
 
 /** Channels the site actually offers: enabled by an administrator and configured. */
 export async function offeredChannels(
-  options: { hostAlerts?: boolean; role?: string; linked?: boolean } = {}
+  options: {
+    hostAlerts?: boolean;
+    includeHostAlerts?: boolean;
+    role?: string;
+    linked?: boolean;
+  } = {}
 ): Promise<Channel[]> {
   const [adapters, map] = await Promise.all([
     Promise.all([

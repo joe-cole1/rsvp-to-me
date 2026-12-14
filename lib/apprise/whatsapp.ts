@@ -93,15 +93,16 @@ export function getWhatsAppTemplateName(
 
 export function hasConfiguredWhatsAppTemplates(
   map: Record<string, string>,
-  options: { hostAlerts?: boolean } = {}
+  options: { hostAlerts?: boolean; includeHostAlerts?: boolean } = {}
 ): boolean {
   if (map.whatsapp_enabled === "false") return false;
   if (options.hostAlerts) {
     return getWhatsAppTemplateName(map, "host_alerts") !== null;
   }
-  return (["confirmation", "approval", "updates", "reminders"] as const).some(
-    (op) => getWhatsAppTemplateName(map, op) !== null
-  );
+  const ops = options.includeHostAlerts
+    ? (["confirmation", "approval", "updates", "reminders", "host_alerts"] as const)
+    : (["confirmation", "approval", "updates", "reminders"] as const);
+  return ops.some((op) => getWhatsAppTemplateName(map, op) !== null);
 }
 
 export async function renderWhatsAppTemplateParams(

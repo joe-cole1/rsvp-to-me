@@ -333,6 +333,7 @@
         "invitationConflict": "Meerdere gasten komen overeen met dit contact. Los de gastgegevens op voordat je verstuurt.",
         "invitationReviewChanged": "Deze gast is gewijzigd sinds het voorbeeld. Controleer de uitnodiging opnieuw.",
         "invitationChannelDisabled": "Dit kanaal voor uitnodigingen is uitgeschakeld.",
+        "invitationWhatsappPrivateUnsupported": "WhatsApp-uitnodigingen bevatten geen privé-toegangslinks. Gebruik e-mail of sms voor besloten evenementen zonder wachtwoord, of stel een wachtwoord voor het evenement in.",
         "invitationSendFailed": "De uitnodiging kon niet worden verstuurd. Controleer deze ontvanger en probeer het opnieuw.",
         "unlistedUrlDecision": "Bevestig een niet-vermelde link met de instellingen voor de evenement-URL.",
         "rsvpProofRequired": "Verifieer elk e-mailadres en telefoonnummer voordat je je RSVP bevestigt.",

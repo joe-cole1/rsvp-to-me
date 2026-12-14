@@ -91,6 +91,15 @@ describe("WhatsApp Meta utility templates", () => {
         { hostAlerts: true }
       )
     ).toBe(true);
+    expect(hasConfiguredWhatsAppTemplates({ whatsapp_template_host_alerts: "rsvp_host" })).toBe(
+      false
+    );
+    expect(
+      hasConfiguredWhatsAppTemplates(
+        { whatsapp_template_host_alerts: "rsvp_host" },
+        { includeHostAlerts: true }
+      )
+    ).toBe(true);
   });
 
   it("builds valid 0-param and parameterized Apprise WhatsApp template URLs and rejects unsafe inputs", () => {

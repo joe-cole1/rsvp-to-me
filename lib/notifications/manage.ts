@@ -181,6 +181,7 @@ export async function readManagement(raw: unknown) {
       : [],
     offeredChannels({
       hostAlerts: kind === "organizer",
+      includeHostAlerts: kind === "profile",
       role: context.user?.role,
       linked: isLinkedOwner,
     }),
@@ -316,6 +317,7 @@ export async function saveManagement(rawScope: unknown, rawData: unknown) {
       : true;
   const offered = await offeredChannels({
     hostAlerts: kind === "organizer",
+    includeHostAlerts: kind === "profile",
     role: context.user?.role,
     linked: isLinkedOwner,
   });
@@ -782,7 +784,11 @@ export async function updateWhatsAppOptIn(rawScope: unknown, rawInput: unknown) 
   }
 
   if (destination !== null) {
-    const offered = await offeredChannels({ hostAlerts: false, role: context.user?.role });
+    const offered = await offeredChannels({
+      hostAlerts: false,
+      includeHostAlerts: context.scope.kind === "profile",
+      role: context.user?.role,
+    });
     if (!offered.includes("whatsapp")) throw new Error("verificationUnavailable");
     const keys = [`owner:${context.id}`, `destination:${hashToken(destination)}`];
     if (isTrustedIpConfigured()) keys.push(`ip:${await getClientIp()}`);
