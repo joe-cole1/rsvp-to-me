@@ -162,4 +162,41 @@ describe("invitation draft rows", () => {
     expect(filled(sent)).toEqual([["B", "b@example.com"]]);
     expect(invitationDraftReducer(sent, { type: "undo" })).toBe(sent);
   });
+
+  it("supports explicit WHATSAPP channel selection on phone rows without altering SMS defaults", () => {
+    const added = run({
+      type: "add",
+      at: null,
+      recipients: [
+        { name: "Ada", contact: "+15551234567" },
+        { name: "Grace", contact: "+15559876543" },
+      ],
+    });
+    const switched = invitationDraftReducer(added, {
+      type: "channel",
+      id: added.rows[0].id,
+      channel: "WHATSAPP",
+    });
+    expect(
+      describeInvitationRows(switched.rows, { email: true, sms: true, whatsappInvite: true })
+    ).toEqual([
+      {
+        kind: "ready",
+        channel: "WHATSAPP",
+        recipient: { contact: "+15551234567", name: "Ada", channel: "WHATSAPP" },
+      },
+      {
+        kind: "ready",
+        channel: "SMS",
+        recipient: { contact: "+15559876543", name: "Grace" },
+      },
+      { kind: "empty" },
+    ]);
+    expect(
+      describeInvitationRows(switched.rows, { email: true, sms: true, whatsappInvite: false })[0]
+    ).toEqual({
+      kind: "channelDisabled",
+      channel: "WHATSAPP",
+    });
+  });
 });

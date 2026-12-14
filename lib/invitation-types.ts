@@ -6,7 +6,7 @@ export interface InvitationPreviewRecipient {
   contact: string;
   guestName: string;
   disposition: InvitationDisposition;
-  channel: "EMAIL" | "SMS";
+  channel: "EMAIL" | "SMS" | "WHATSAPP";
 }
 
 export interface ReviewedInvitationRecipient extends InvitationRecipient {

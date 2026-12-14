@@ -181,7 +181,7 @@ Manage your profile at `/profile`:
 
 - **Details:** edit your display name and upload a profile picture.
 - **Sign-in methods:** see which method you're using and when you last used each passkey or provider. Choose **Rename** or **Remove** for a passkey, or **Disconnect** for a provider.
-- **Contact methods:** verify a new email address or number with a code. After your first sign-in following an upgrade, verify any other imported contact here before using it to sign in.
+- **Contact methods:** verify a new email address or number with a code, manage personal app endpoints, or opt in to WhatsApp utility-template notifications. After your first sign-in following an upgrade, verify any other imported contact here before using it to sign in.
 - **Notification preferences:** turn email or SMS notifications on or off, and (when both are available) choose whether you'd like to be reached by **Email**, **SMS**, or **Both**.
 - **Your data:** download a copy of your account data (see below).
 

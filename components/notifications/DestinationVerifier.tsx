@@ -6,7 +6,7 @@ import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { Button, buttonProps } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import type { ResolvedTheme } from "@/lib/theme";
-import type { Channel } from "@/lib/notifications/preferences";
+import type { VerifiableChannel } from "@/lib/notifications/preferences";
 import type { ManagementData, ManagementScope } from "@/lib/notifications/manage";
 import { beginNotificationProof, completeNotificationProof } from "@/app/actions/notifications";
 import { actionFailure } from "./action-error";
@@ -26,7 +26,7 @@ export function DestinationVerifier({
   onCancel,
 }: {
   scope: ManagementScope;
-  channel: Channel;
+  channel: VerifiableChannel;
   theme: ResolvedTheme;
   telegramBotUsername?: string | null;
   onVerified: (data: ManagementData) => void;
@@ -126,7 +126,7 @@ export function DestinationInput({
   destination,
   setDestination,
 }: {
-  channel: Channel;
+  channel: VerifiableChannel;
   theme: ResolvedTheme;
   telegramBotUsername?: string | null;
   destination: string;

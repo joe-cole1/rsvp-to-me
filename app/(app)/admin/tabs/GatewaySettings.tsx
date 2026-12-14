@@ -12,6 +12,7 @@ import { Toggle } from "@/components/ui/Toggle";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { APP_SHELL_THEME as theme } from "@/lib/theme";
 import { providerNames, providers, isCustom } from "@/lib/apprise/personal-providers";
+import { WHATSAPP_TEMPLATE_LANGUAGES } from "@/lib/apprise/builders";
 import type { Gateway } from "@/lib/apprise/gateways";
 const examples = {
   sms: "twilio://SID:TOKEN@+15551234567 · msgbird://KEY/+15551234567",
@@ -19,6 +20,15 @@ const examples = {
   signal: "signals://signal.example.org/+15551234567",
   whatsapp: "whatsapp://TOKEN@PHONE_ID",
 };
+const TEMPLATE_FIELDS = [
+  "invitation",
+  "confirmation",
+  "approval",
+  "updates",
+  "reminders",
+  "host_alerts",
+  "test",
+] as const;
 export function GatewaySettings({
   config,
   changed,
@@ -29,6 +39,19 @@ export function GatewaySettings({
   const [channel, setChannel] = useState<Gateway>("email");
   const [url, setUrl] = useState("");
   const [to, setTo] = useState("");
+  const [langMode, setLangMode] = useState<"recipient" | "fixed">(
+    config.whatsapp_template_lang_mode === "fixed" ? "fixed" : "recipient"
+  );
+  const [fixedLang, setFixedLang] = useState(config.whatsapp_template_lang || "en_US");
+  const [templates, setTemplates] = useState<Record<string, string>>(() => ({
+    whatsapp_template_invitation: config.whatsapp_template_invitation || "",
+    whatsapp_template_confirmation: config.whatsapp_template_confirmation || "",
+    whatsapp_template_approval: config.whatsapp_template_approval || "",
+    whatsapp_template_updates: config.whatsapp_template_updates || "",
+    whatsapp_template_reminders: config.whatsapp_template_reminders || "",
+    whatsapp_template_host_alerts: config.whatsapp_template_host_alerts || "",
+    whatsapp_template_test: config.whatsapp_template_test || "",
+  }));
   const [pending, start] = useTransition();
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const { confirm, dialog } = useConfirm(theme);
@@ -56,6 +79,20 @@ export function GatewaySettings({
       const ok = await testGateway({ channel, to }).catch(() => false);
       setStatus({ ok, message: ok ? t("testAccepted") : t("errors.saveFailed") });
     });
+  }
+  function saveTemplates() {
+    const values = {
+      whatsapp_template_lang_mode: langMode,
+      whatsapp_template_lang: fixedLang,
+      whatsapp_template_invitation: templates.whatsapp_template_invitation ?? "",
+      whatsapp_template_confirmation: templates.whatsapp_template_confirmation ?? "",
+      whatsapp_template_approval: templates.whatsapp_template_approval ?? "",
+      whatsapp_template_updates: templates.whatsapp_template_updates ?? "",
+      whatsapp_template_reminders: templates.whatsapp_template_reminders ?? "",
+      whatsapp_template_host_alerts: templates.whatsapp_template_host_alerts ?? "",
+      whatsapp_template_test: templates.whatsapp_template_test ?? "",
+    };
+    run({ type: "whatsapp_templates", values }, values);
   }
   const key = "apprise_" + channel + "_url";
   const card = {
@@ -85,10 +122,30 @@ export function GatewaySettings({
           <option value="email">{t("email")}</option>
           <option value="sms">SMS</option>
           <option value="signal">Signal</option>
-          <option value="whatsapp">WhatsApp · {t("testOnly")}</option>
+          <option value="whatsapp">{t("whatsapp")}</option>
         </Select>
       </Field>
       {channel === "signal" && <LoginToggle service="signal" config={config} changed={changed} />}
+      {channel === "whatsapp" && (
+        <>
+          <Toggle
+            theme={theme}
+            label={t("whatsappEnabledLabel")}
+            description={t("whatsappEnabledHint")}
+            disabled={pending}
+            value={config.whatsapp_enabled !== "false"}
+            onChange={(enabled) =>
+              run(
+                { type: "enabled", service: "whatsapp", enabled },
+                { whatsapp_enabled: String(enabled) }
+              )
+            }
+          />
+          <InlineAlert theme={theme} tone="info">
+            {t("whatsappPolicyNotice")}
+          </InlineAlert>
+        </>
+      )}
       {channel === "sms" && (
         <Field theme={theme} label={t("smsProvider")}>
           <Select
@@ -140,6 +197,64 @@ export function GatewaySettings({
           {!url.trim() && config[key] ? common("remove") : common("save")}
         </Button>
       </div>
+      {channel === "whatsapp" && (
+        <>
+          <h4>{t("whatsappTemplatesTitle")}</h4>
+          <p style={{ color: theme.textSecondary, margin: 0 }}>{t("whatsappTemplatesHint")}</p>
+          <Field theme={theme} label={t("whatsappLangMode")}>
+            <Select
+              theme={theme}
+              disabled={pending}
+              value={langMode}
+              onChange={(e) => setLangMode(e.target.value === "fixed" ? "fixed" : "recipient")}
+            >
+              <option value="recipient">{t("whatsappLangModeRecipient")}</option>
+              <option value="fixed">{t("whatsappLangModeFixed")}</option>
+            </Select>
+          </Field>
+          {langMode === "fixed" && (
+            <Field theme={theme} label={t("whatsappFixedLang")}>
+              <Select
+                theme={theme}
+                disabled={pending}
+                value={fixedLang}
+                onChange={(e) => setFixedLang(e.target.value)}
+              >
+                {WHATSAPP_TEMPLATE_LANGUAGES.map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          {TEMPLATE_FIELDS.map((fieldKey) => {
+            const cfgKey = `whatsapp_template_${fieldKey}`;
+            return (
+              <Field
+                key={cfgKey}
+                theme={theme}
+                label={t(`whatsappTemplateLabels.${fieldKey}`)}
+                hint={t(`whatsappTemplateSlots.${fieldKey}`)}
+              >
+                <Input
+                  theme={theme}
+                  disabled={pending}
+                  autoComplete="off"
+                  placeholder={fieldKey === "test" ? "hello_world" : ""}
+                  value={templates[cfgKey] ?? ""}
+                  onChange={(e) => setTemplates((prev) => ({ ...prev, [cfgKey]: e.target.value }))}
+                />
+              </Field>
+            );
+          })}
+          <div>
+            <Button type="button" theme={theme} disabled={pending} onClick={saveTemplates}>
+              {t("whatsappSaveTemplates")}
+            </Button>
+          </div>
+        </>
+      )}
       {channel !== "email" && (
         <>
           <Field theme={theme} label={t("pushTarget")}>

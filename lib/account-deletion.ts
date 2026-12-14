@@ -88,6 +88,7 @@ export async function performImmediateUserDeletion(userId: string): Promise<void
       data: {
         email: null,
         phone: null,
+        whatsappNumber: null,
         name: "Deleted User",
         deletedAt: new Date(),
         activatedAt: null,

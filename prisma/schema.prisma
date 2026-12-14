@@ -15,6 +15,7 @@ model User {
   id                  String              @id @default(cuid())
   email               String?             @unique
   phone               String?             @unique
+  whatsappNumber      String?
   name                String?
   avatarUrl           String?
   preferredLocale     String?

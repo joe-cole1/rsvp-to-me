@@ -14,6 +14,7 @@ export type AttemptOutcome = {
 export type EventUpdateMessage = {
   kind: "event_update";
   id: string;
+  eventId?: string;
   eventSlug: string;
   eventTitle: string;
   body: string;
@@ -21,6 +22,8 @@ export type EventUpdateMessage = {
   smsBody?: string;
   /** Explicit operation for capability/payload projection ("updates" vs "reminders"). */
   operation?: "updates" | "reminders";
+  /** Expected event start timestamp (ms) for post-queue reminder rechecks. */
+  expectedStartAt?: number;
   hostName: string | null;
   replyTo?: string;
   theme?: EmailThemeInput | null;
@@ -61,6 +64,8 @@ export type NotificationRecipient = {
   policy: { channels: readonly string[] };
   /** Channels whose destination is proved: each gets its own copy. The rest share one. */
   proved?: readonly string[];
+  /** Channels explicitly opted in without proof (e.g. WhatsApp): each gets its own copy. */
+  explicit?: readonly string[];
   canSend?: (
     channel: string,
     destination: string,

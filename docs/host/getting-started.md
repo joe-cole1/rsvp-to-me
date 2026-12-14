@@ -18,7 +18,7 @@ Choose a method you've set up on this site.
 
 - **Passkey.** Choose **Use a passkey** or pick your saved passkey from your browser's suggestions. Follow the prompt on your device. You can cancel and use a different method.
 - **Google, Telegram or your site's provider.** Choose the provider and sign in there. The site shows only the providers your administrator has enabled.
-- **Email, text, Signal or Telegram code.** Choose the service beside the input and enter your email, phone number or private Telegram chat ID. Switching between SMS and Signal keeps the number you typed. Use the service you registered with, since the same number on a different service can belong to another account.
+- **Email, text, Signal or Telegram code.** Choose the service beside the input and enter your email, phone number or private Telegram chat ID. Switching between SMS and Signal keeps the number you typed. Use the service you registered with, since the same number on a different service can belong to another account. WhatsApp is available for explicit notification opt-in and template invitations, not sign-in.
 
 Enter the six-digit code within 15 minutes. For email or text you can also open the link, check the masked account and confirm **Sign in**. Using either credential retires the pair. Five incorrect attempts retire it too. An administrator welcome link fills in the address so you can request your own code.
 

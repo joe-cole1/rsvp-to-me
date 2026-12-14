@@ -31,6 +31,11 @@ export type ReviewedPersonalProvider = (typeof REVIEWED_PERSONAL_PROVIDERS)[numb
 
 export const TELEGRAM_BOT_TOKEN_PATTERN = /^\d{5,16}:[A-Za-z0-9_-]{20,128}$/;
 export const TELEGRAM_PRIVATE_CHAT_ID_PATTERN = /^[1-9]\d{4,19}$/;
+export const WHATSAPP_GATEWAY_PATTERN = /^whatsapp:\/\/[a-zA-Z0-9]{20,1024}@[1-9]\d{4,24}$/;
+export const WHATSAPP_PHONE_PATTERN = /^\+[1-9]\d{6,14}$/;
+export const WHATSAPP_TEMPLATE_NAME_PATTERN = /^[a-z0-9_]{1,512}$/;
+export const WHATSAPP_TEMPLATE_LANGUAGES = ["en_US", "de_DE", "es_ES", "nl_NL"] as const;
+export type WhatsAppTemplateLanguage = (typeof WHATSAPP_TEMPLATE_LANGUAGES)[number];
 
 const DISCORD_WEBHOOK_ID_PATTERN = /^\d{15,25}$/;
 const DISCORD_WEBHOOK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{30,128}$/;
@@ -85,7 +90,9 @@ function requireSpecificDevice(value: string, pattern: RegExp, label: string): s
 function appendValidatedQuery(baseUrl: string, query?: URLSearchParams): string {
   if (!query) return assertSingleAppriseUrl(baseUrl);
   assertSafeAppriseQueryParams(query);
-  const serialized = query.toString();
+  const serialized = Array.from(query.entries())
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    .join("&");
   return assertSingleAppriseUrl(serialized ? `${baseUrl}?${serialized}` : baseUrl);
 }
 
@@ -195,6 +202,77 @@ export function buildPushbulletPersonalUrl(input: {
 
 export function buildTelegramPersonalUrl(input: { botToken: string; chatId: string }): string {
   return buildTelegramGatewayUrl(input);
+}
+
+export function isValidWhatsAppTemplateName(name: string): boolean {
+  return WHATSAPP_TEMPLATE_NAME_PATTERN.test(name);
+}
+
+/**
+ * Normalize and bound a Meta WhatsApp template text variable:
+ * collapses newlines, tabs, and repeated whitespace so Meta never rejects `>4` spaces.
+ */
+export function sanitizeWhatsAppParam(value: string, maxLength = 160, fallback = "—"): string {
+  const collapsed = value
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/ {2,}/g, " ")
+    .trim();
+  if (!collapsed) return fallback;
+  if (collapsed.length <= maxLength) return collapsed;
+  return `${collapsed.slice(0, Math.max(1, maxLength - 1)).trimEnd()}…`;
+}
+
+/**
+ * Construct a single-recipient Apprise `whatsapp://` template URL with validated
+ * template name, language code, and positional `{{1}}`..`{{N}}` parameters.
+ */
+export function buildWhatsAppTemplateUrl(input: {
+  gatewayRaw: string;
+  to: string;
+  templateName: string;
+  language: WhatsAppTemplateLanguage;
+  params: readonly string[];
+}): string {
+  if (!WHATSAPP_GATEWAY_PATTERN.test(input.gatewayRaw)) {
+    throw new AppriseBuilderError("Invalid WhatsApp gateway configuration.");
+  }
+  if (!WHATSAPP_PHONE_PATTERN.test(input.to)) {
+    throw new AppriseBuilderError("Invalid WhatsApp recipient phone number.");
+  }
+  if (!isValidWhatsAppTemplateName(input.templateName)) {
+    throw new AppriseBuilderError("Invalid WhatsApp template name.");
+  }
+  if (!(WHATSAPP_TEMPLATE_LANGUAGES as readonly string[]).includes(input.language)) {
+    throw new AppriseBuilderError("Invalid WhatsApp template language.");
+  }
+  const rest = input.gatewayRaw.slice("whatsapp://".length);
+  const atIndex = rest.lastIndexOf("@");
+  const token = rest.slice(0, atIndex);
+  const fromPhoneId = rest.slice(atIndex + 1);
+
+  const query = new URLSearchParams();
+  query.set("lang", input.language);
+  input.params.forEach((value, index) => {
+    const clean = sanitizeWhatsAppParam(value, 500);
+    if (!clean || /[\r\n\0]/.test(clean)) {
+      throw new AppriseBuilderError("Invalid WhatsApp template parameter.");
+    }
+    query.set(`:${index + 1}`, clean);
+  });
+
+  return appendValidatedQuery(
+    `whatsapp://${templateNameToken(input.templateName, token, fromPhoneId, input.to)}`,
+    query
+  );
+}
+
+function templateNameToken(
+  templateName: string,
+  token: string,
+  fromPhoneId: string,
+  to: string
+): string {
+  return `${templateName}:${token}@${fromPhoneId}/${to}`;
 }
 
 export type ReviewedProviderInput =

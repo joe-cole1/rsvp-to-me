@@ -333,6 +333,7 @@
         "invitationConflict": "Mehrere Gäste stimmen mit diesem Kontakt überein. Kläre die Gasteinträge vor dem Senden.",
         "invitationReviewChanged": "Dieser Gast hat sich seit der Vorschau geändert. Prüfe die Einladung erneut.",
         "invitationChannelDisabled": "Dieser Einladungskanal ist deaktiviert.",
+        "invitationWhatsappPrivateUnsupported": "WhatsApp-Einladungen enthalten keine privaten Zugangslinks. Nutze für private Veranstaltungen ohne Passwort E-Mail oder SMS oder lege ein Veranstaltungspasswort fest.",
         "invitationSendFailed": "Die Einladung konnte nicht gesendet werden. Prüfe diesen Empfänger und versuche es erneut.",
         "unlistedUrlDecision": "Bestätige einen nicht gelisteten Link über die Veranstaltungs-URL-Einstellungen.",
         "rsvpProofRequired": "Bestätige jede E-Mail-Adresse und Telefonnummer, bevor du deine Antwort absendest.",
@@ -1243,7 +1244,8 @@
           "invalidName": "Verwende einen Namen mit 1–100 Zeichen ohne Zeilenumbrüche.",
           "duplicate": "Gleicher Kontakt wie Empfänger {number}. Entferne einen davon.",
           "emailDisabled": "Einladungen per E-Mail sind auf dieser Website deaktiviert.",
-          "smsDisabled": "Einladungen per SMS sind auf dieser Website deaktiviert."
+          "smsDisabled": "Einladungen per SMS sind auf dieser Website deaktiviert.",
+          "whatsappDisabled": "WhatsApp-Einladungen sind auf dieser Website nicht eingerichtet."
         },
         "pasteList": "Liste einfügen",
         "pasteListLabel": "Empfänger, einer pro Zeile",
@@ -1315,7 +1317,11 @@
         "resultSent": "{count, plural, one {# Einladung gesendet.} other {# Einladungen gesendet.}}",
         "resultFailed": "{count, plural, one {# fehlgeschlagen und bleibt in deiner Liste.} other {# fehlgeschlagen und bleiben in deiner Liste.}}",
         "continue": "Zurück zu den Empfängern",
-        "unnamedGuest": "Gast"
+        "unnamedGuest": "Gast",
+        "channelWhatsapp": "WhatsApp",
+        "channelWhatsappHint": "WhatsApp (Vorlagenhinweis – kein privater Link; Vorlagengebühren fallen an)",
+        "channelSelectLabel": "Zustellweg für Empfänger {number}",
+        "whatsappPreview": "WhatsApp-Einladungen senden eine freigegebene Meta-Utility-Vorlage mit Gastnamen ({name}), Veranstaltungstitel und nächstem Schritt (ohne privaten RSVP-Link)."
       },
       "EventUrlSettings": {
         "eventUrl": "Veranstaltungs-URL",
@@ -2346,10 +2352,10 @@
       "privateAlert": "Du hast eine neue Antwort. Öffne dein Dashboard.",
       "testNotice": "Testnachricht. Prüfe den Versand unter Benachrichtigungen.",
       "push": "Persönliche Push-Mitteilungen",
-      "pushHelp": "Wähle, wo du deine eigenen Gastgebermeldungen erhältst. Bestätige bis zu fünf Ziele.",
+      "pushHelp": "Wähle, wo du deine Benachrichtigungen erhältst. Bestätige bis zu fünf persönliche Ziele.",
       "pushRemove": "Dieses Ziel entfernen?",
       "pushRemoveHint": "Kein Event verwendet dieses Ziel mehr.",
-      "pushProviders": "Persönliche Push-Dienste zulassen",
+      "pushProviders": "Persönliche Benachrichtigungsdienste erlauben",
       "pushAdmin": "Nur Administratoren",
       "pushLabel": "Bezeichnung",
       "gateway": "Apprise-Gateway",
@@ -2383,7 +2389,46 @@
       "newTelegram": "Telegram-Chat-ID",
       "telegramStartHint": "Öffne zuerst den privaten Chat mit dem Bot der Website und tippe auf Start.",
       "telegramOpenBot": "@{username} in Telegram öffnen",
-      "telegramChatIdHint": "Gib deine positive numerische Telegram-Chat-ID ein. Gruppen- und Kanal-IDs sind nicht zulässig."
+      "telegramChatIdHint": "Gib deine positive numerische Telegram-Chat-ID ein. Gruppen- und Kanal-IDs sind nicht zulässig.",
+      "whatsapp": "WhatsApp",
+      "apprise": "Persönliche Apps",
+      "contactOptedIn": "Aktiviert",
+      "newWhatsapp": "WhatsApp-Nummer (mit Landesvorwahl)",
+      "whatsappOptInHint": "WhatsApp verwendet freigegebene Utility-Vorlagen und meldet dich weder an noch bestätigt es deine Nummer.",
+      "whatsappSaved": "WhatsApp-Nummer gespeichert.",
+      "whatsappRemoved": "WhatsApp-Nummer entfernt.",
+      "pushTierPrivate": "Privat",
+      "pushTierShared": "Nur kurzer Hinweis",
+      "pushTierPrivateHint": "Privates Geräteziel: erhält vollständige Benachrichtigungen und freigegebene private RSVP-Links.",
+      "pushTierSharedHint": "Geteilter Kanal oder Topic: erhält nur minimale Hinweise (keine privaten RSVP-Links, Codes, Gastnamen oder privaten Veranstaltungstitel).",
+      "whatsappEnabledLabel": "WhatsApp-Benachrichtigungen aktivieren",
+      "whatsappEnabledHint": "Benachrichtigungen und Einladungen über freigegebene Meta-Utility-Vorlagen senden.",
+      "whatsappPolicyNotice": "Meta beschränkt freie Nachrichten auf ein offenes 24-Stunden-Kundendienstfenster. Geschäftliche Benachrichtigungen außerhalb dieses Fensters erfordern freigegebene Meta-Utility-Vorlagen und sind kostenpflichtig. WhatsApp-Anmeldung bleibt zurückgestellt.",
+      "whatsappTemplatesTitle": "Meta-Utility-Vorlagen",
+      "whatsappTemplatesHint": "Gib die genauen Namen der freigegebenen Meta-Utility-Vorlagen pro Nachrichtentyp ein (leer deaktiviert diesen Typ).",
+      "whatsappLangMode": "Vorlagensprache",
+      "whatsappLangModeRecipient": "An Sprache des Empfängers anpassen",
+      "whatsappLangModeFixed": "Feste Ausweichsprache",
+      "whatsappFixedLang": "Freigegebene Vorlagensprache",
+      "whatsappSaveTemplates": "WhatsApp-Vorlagen speichern",
+      "whatsappTemplateLabels": {
+        "invitation": "Einladungsvorlage",
+        "confirmation": "Bestätigungsvorlage",
+        "approval": "Genehmigungsvorlage",
+        "updates": "Veranstaltungs-Update-Vorlage",
+        "reminders": "Erinnerungsvorlage",
+        "host_alerts": "Gastgebermeldung-Vorlage",
+        "test": "Admin-Testvorlage"
+      },
+      "whatsappTemplateSlots": {
+        "invitation": "Felder: '{{1}}' Gastname, '{{2}}' Veranstaltungstitel, '{{3}}' nächster Schritt",
+        "confirmation": "Felder: '{{1}}' Gastname, '{{2}}' Veranstaltungstitel, '{{3}}' nächster Schritt",
+        "approval": "Felder: '{{1}}' Gastname, '{{2}}' Veranstaltungstitel, '{{3}}' nächster Schritt",
+        "updates": "Felder: '{{1}}' Veranstaltungstitel, '{{2}}' Update-Text, '{{3}}' nächster Schritt",
+        "reminders": "Felder: '{{1}}' Veranstaltungstitel, '{{2}}' nächster Schritt",
+        "host_alerts": "Felder: '{{1}}' Veranstaltungstitel, '{{2}}' Zu-/Absagen, '{{3}}' nächster Schritt",
+        "test": "Testvorlage ohne Parameter (Standard: hello_world, wenn leer)"
+      }
     }
   },
   "Email": {
@@ -2582,7 +2627,15 @@
     "verificationSubject": "Bestätige dein Benachrichtigungsziel",
     "verificationBody": "Dein Bestätigungscode für Benachrichtigungen lautet {code}. Er gilt 15 Minuten. Du wirst damit nicht angemeldet und Benachrichtigungen werden nicht aktiviert.",
     "rsvpVerificationSubject": "Bestätige deinen Kontakt für die Antwort",
-    "rsvpVerificationBody": "Dein Bestätigungscode für die Antwort lautet {code}. Er läuft nach 15 Minuten ab. Dadurch wird keine Antwort gespeichert und du wirst nicht angemeldet. Wenn du ihn nicht angefordert hast, ignoriere diese Nachricht."
+    "rsvpVerificationBody": "Dein Bestätigungscode für die Antwort lautet {code}. Er läuft nach 15 Minuten ab. Dadurch wird keine Antwort gespeichert und du wirst nicht angemeldet. Wenn du ihn nicht angefordert hast, ignoriere diese Nachricht.",
+    "sharedConfirmationTitle": "Deine Zusage für {eventTitle} ist bestätigt. Öffne dein Dashboard zum Ansehen oder Ändern.",
+    "sharedConfirmationPrivate": "Deine Antwort ist bestätigt. Öffne dein Dashboard zum Ansehen oder Ändern.",
+    "sharedApprovalTitle": "Dein Teilnahmestatus für {eventTitle} hat sich geändert. Öffne dein Dashboard.",
+    "sharedApprovalPrivate": "Dein Teilnahmestatus hat sich geändert. Öffne dein Dashboard.",
+    "sharedUpdateTitle": "Es gibt ein Update für {eventTitle}. Öffne dein Dashboard zum Lesen.",
+    "sharedUpdatePrivate": "Für eine deiner Veranstaltungen gibt es ein Update. Öffne dein Dashboard.",
+    "sharedReminderTitle": "Erinnerung für {eventTitle}. Öffne dein Dashboard für Details.",
+    "sharedReminderPrivate": "Du hast eine bevorstehende Veranstaltungserinnerung. Öffne dein Dashboard."
   },
   "Telegram": {
     "test": "Testnachricht von RSVP to Me. Deine Apprise- und Telegram-Konfiguration funktioniert!",
@@ -2598,6 +2651,19 @@
       "GOING": "Dabei",
       "MAYBE": "Vielleicht",
       "NO": "Kann nicht"
+    }
+  },
+  "WhatsApp": {
+    "fallbackGuest": "Gast",
+    "fallbackEvent": "deine Veranstaltung",
+    "fallbackUpdate": "Prüfe dein Dashboard für aktuelle Details.",
+    "hints": {
+      "invitation": "Melde dich auf der Veranstaltungsseite an, um Details zu sehen und zu antworten.",
+      "confirmation": "Besuche die Veranstaltungsseite oder nutze deine E-Mail- bzw. SMS-Bestätigung zum Ändern.",
+      "approval": "Melde dich auf der Veranstaltungsseite an, um deinen Status zu sehen.",
+      "updates": "Melde dich auf der Veranstaltungsseite an, um das ganze Update zu lesen.",
+      "reminders": "Melde dich auf der Veranstaltungsseite an, um Zeit und Ort zu prüfen.",
+      "host_alerts": "Öffne dein Gastgeber-Dashboard für Gastdetails."
     }
   }
 }

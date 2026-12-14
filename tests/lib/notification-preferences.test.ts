@@ -77,6 +77,12 @@ describe("notification preference inheritance", () => {
   it("validates duplicate, unknown and foreign fields on the server", () => {
     const valid = { revision: 0, categories: [{ category: "updates", channels: ["email"] }] };
     expect(PreferenceInput.safeParse(valid).success).toBe(true);
+    expect(
+      PreferenceInput.safeParse({
+        revision: 0,
+        categories: [{ category: "updates", channels: ["email", "whatsapp", "apprise"] }],
+      }).success
+    ).toBe(true);
     // An empty row turns a message off; no rows at all means "follow the profile".
     expect(
       PreferenceInput.safeParse({ ...valid, categories: [{ category: "updates", channels: [] }] })
@@ -130,5 +136,16 @@ describe("delivery routes", () => {
     expect(deliveryRoutes(["email", "sms"], ["sms"])).toEqual([["sms"], ["email"]]);
     // Proof of a channel that isn't checked sends nothing there.
     expect(deliveryRoutes(["email"], ["sms"])).toEqual([["email"]]);
+  });
+  it("delivers explicitly opted-in routes separately without certifying other channels", () => {
+    expect(deliveryRoutes(["email", "sms", "whatsapp"], ["email"], ["whatsapp"])).toEqual([
+      ["email"],
+      ["whatsapp"],
+      ["sms"],
+    ]);
+    expect(deliveryRoutes(["email", "whatsapp"], [], ["whatsapp"])).toEqual([
+      ["whatsapp"],
+      ["email"],
+    ]);
   });
 });

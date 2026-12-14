@@ -54,7 +54,7 @@ export function HostBar({
   eventSlug: string;
   theme: ResolvedTheme;
   visibility: Visibility;
-  channelConfig?: { email: boolean; sms: boolean; signal?: boolean };
+  channelConfig?: { email: boolean; sms: boolean; signal?: boolean; whatsappInvite?: boolean };
   telegramEnabled?: boolean;
   rsvpEnabled?: boolean;
   hasPassword?: boolean;
@@ -91,10 +91,21 @@ export function HostBar({
     },
   ];
 
+  const [visibility, setVisibility] = useState<Visibility>(initialVisibility);
+  const [visibilityPending, setVisibilityPending] = useState(false);
+
   const [activePanel, setActivePanel] = useState<string | null>(null);
   // Owned here so closing the dialog keeps unsent recipients until the page reloads.
   const [inviteDraft, dispatchInvite] = useReducer(invitationDraftReducer, emptyInvitationDraft);
-  const messagingOn = channelConfig.email || channelConfig.sms;
+  const effectiveChannelConfig = {
+    ...channelConfig,
+    whatsappInvite:
+      Boolean(channelConfig.whatsappInvite) && !(visibility === "PRIVATE" && !hasPassword),
+  };
+  const messagingOn =
+    effectiveChannelConfig.email ||
+    effectiveChannelConfig.sms ||
+    Boolean(effectiveChannelConfig.whatsappInvite);
   const [inviteTab, setInviteTab] = useState<"invite" | "share">(messagingOn ? "invite" : "share");
   const inviteTabs = [
     { id: "invite", label: translate("tabInvite") },
@@ -125,9 +136,6 @@ export function HostBar({
       });
     }
   };
-  const [visibility, setVisibility] = useState<Visibility>(initialVisibility);
-  const [visibilityPending, setVisibilityPending] = useState(false);
-
   const [copiedLink, setCopiedLink] = useState(false);
   const canShowShareQr =
     activePanel === "invite" && (visibility !== "PRIVATE" || (!rsvpEnabled && hasPassword));
@@ -375,7 +383,7 @@ export function HostBar({
               ) : (
                 <InvitationComposer
                   eventId={eventId}
-                  channelConfig={channelConfig}
+                  channelConfig={effectiveChannelConfig}
                   theme={ct}
                   draft={inviteDraft}
                   dispatch={dispatchInvite}

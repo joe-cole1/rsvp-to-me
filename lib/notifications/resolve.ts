@@ -1,9 +1,13 @@
 import { db } from "@/lib/db";
+import { getFreshSystemConfigMap, getSystemConfigMap } from "@/lib/config";
+import { resolveAppriseConfig } from "@/lib/apprise/config";
+import { allowedProviders } from "@/lib/apprise/personal-providers";
 import { getActiveTelegramBotId, resolveFreshTelegramBotConfig } from "@/lib/apprise/telegram";
 import { resolveLocale, type Locale } from "@/i18n/config";
 import { eventFallbackLocales } from "@/i18n/event-locale";
 import {
   CHANNELS,
+  VERIFIABLE_CHANNELS,
   legacySettings,
   resolvePreference,
   normalizeDestination,
@@ -23,6 +27,7 @@ export type RecipientRow = {
   contacts?: { channel: string; destination: string }[];
   userId: string | null;
   user: {
+    role?: string;
     notificationChannel: "EMAIL" | "SMS" | "BOTH";
     emailNotifications: boolean;
     smsNotifications: boolean;
@@ -37,6 +42,7 @@ export const recipientSelect = {
   userId: true,
   user: {
     select: {
+      role: true,
       notificationChannel: true,
       emailNotifications: true,
       smsNotifications: true,
@@ -57,6 +63,7 @@ export type RouteStates = Record<
     state: RouteState;
     destination?: string;
     proved?: boolean;
+    explicit?: boolean;
     botId?: string | null;
     connectionGeneration?: number | null;
   }
@@ -64,13 +71,20 @@ export type RouteStates = Record<
 
 type BindingRow = {
   rsvpId: string | null;
+  settingsId?: string | null;
   channel: string;
   destination: string | null;
   botId?: string | null;
   revokedAt: Date | null;
   connectionId: string | null;
   connectionGeneration: number | null;
-  connection: { revokedAt: Date | null; generation: number; botId?: string | null } | null;
+  connection: {
+    revokedAt: Date | null;
+    generation: number;
+    botId?: string | null;
+    providerKey?: string | null;
+    status?: string;
+  } | null;
 };
 type ConnectionRow = {
   userId: string;
@@ -78,6 +92,8 @@ type ConnectionRow = {
   destination: string;
   botId?: string | null;
   generation?: number;
+  selected?: boolean;
+  providerKey?: string | null;
 };
 
 export function bindingUsable(
@@ -115,10 +131,59 @@ export function rsvpRouteStates(
   row: RecipientRow,
   bindings: BindingRow[],
   connections: ConnectionRow[],
-  activeTelegramBotId?: string | null
+  activeTelegramBotId?: string | null,
+  options?: {
+    appriseConfigured?: boolean;
+    allowedAppriseProviders?: readonly string[];
+    settingsById?: Map<string, { appriseSelectionMode?: string }>;
+  }
 ): RouteStates {
   const states = {} as RouteStates;
   for (const channel of CHANNELS) {
+    if (channel === "whatsapp") {
+      const destination = rsvpDestinationForChannel(row, "whatsapp");
+      states.whatsapp = destination
+        ? { state: "ready", destination, proved: false, explicit: true }
+        : { state: "missing" };
+      continue;
+    }
+    if (channel === "apprise") {
+      if (!row.userId || options?.appriseConfigured === false) {
+        states.apprise = { state: "missing" };
+        continue;
+      }
+      const allowed = options?.allowedAppriseProviders;
+      const isAllowedProvider = (providerKey: string | null | undefined) =>
+        !allowed || (!!providerKey && allowed.includes(providerKey));
+      const settings = options?.settingsById?.get(`rsvp:${row.id}`);
+      const customMode = settings?.appriseSelectionMode === "CUSTOM";
+      const appriseConns = connections.filter(
+        (c) =>
+          c.userId === row.userId && c.channel === "apprise" && isAllowedProvider(c.providerKey)
+      );
+      if (customMode) {
+        const customBindings = bindings.filter(
+          (b) =>
+            b.settingsId === `rsvp:${row.id}` &&
+            b.channel === "apprise" &&
+            !b.revokedAt &&
+            b.connection &&
+            b.connection.status !== "REVOKED" &&
+            !b.connection.revokedAt &&
+            b.connection.generation === b.connectionGeneration &&
+            isAllowedProvider(b.connection.providerKey)
+        );
+        states.apprise = customBindings.length
+          ? { state: "ready", destination: `rsvp:${row.id}`, proved: true }
+          : { state: "missing" };
+      } else {
+        const hasSelected = appriseConns.some((c) => c.selected);
+        states.apprise = hasSelected
+          ? { state: "ready", destination: `rsvp:${row.id}`, proved: true }
+          : { state: "missing" };
+      }
+      continue;
+    }
     const destination = rsvpDestinationForChannel(row, channel);
     if (!destination) {
       states[channel] = { state: "missing" };
@@ -164,11 +229,12 @@ export function rsvpRouteStates(
 
 async function loadRecipientContext(rows: RecipientRow[], fresh = false) {
   const userIds = rows.flatMap((row) => (row.userId ? [row.userId] : []));
-  const [settings, connections, bindings] = await Promise.all([
+  const rsvpIds = rows.map((row) => row.id);
+  const [settings, connections, bindings, map] = await Promise.all([
     db.notificationSettings.findMany({
       where: {
         id: {
-          in: [...rows.map((row) => `rsvp:${row.id}`), ...userIds.map((id) => `profile:${id}`)],
+          in: [...rsvpIds.map((id) => `rsvp:${id}`), ...userIds.map((id) => `profile:${id}`)],
         },
       },
       include: { categories: true },
@@ -177,14 +243,34 @@ async function loadRecipientContext(rows: RecipientRow[], fresh = false) {
       where: {
         userId: { in: userIds },
         status: "ACTIVE",
-        channel: { in: [...CHANNELS] },
+        channel: { in: [...VERIFIABLE_CHANNELS, "apprise"] },
         revokedAt: null,
       },
     }),
     db.notificationBinding.findMany({
-      where: { rsvpId: { in: rows.map((row) => row.id) } },
+      where: {
+        OR: [
+          { rsvpId: { in: rsvpIds } },
+          { settingsId: { in: rsvpIds.map((id) => `rsvp:${id}`) }, channel: "apprise" },
+        ],
+      },
       include: { connection: true },
     }),
+    (async () => {
+      try {
+        return await (fresh ? getFreshSystemConfigMap() : getSystemConfigMap());
+      } catch (err: unknown) {
+        if (
+          err instanceof TypeError ||
+          (err instanceof Error &&
+            (err.message.includes('No "getSystemConfigMap" export') ||
+              err.message.includes('No "getFreshSystemConfigMap" export')))
+        ) {
+          return {} as Record<string, string>;
+        }
+        throw err;
+      }
+    })(),
   ]);
   const needsTelegramBotId =
     rows.some((row) => row.contacts?.some((c) => c.channel === "telegram")) ||
@@ -197,11 +283,16 @@ async function loadRecipientContext(rows: RecipientRow[], fresh = false) {
         )
       : await getActiveTelegramBotId()
     : null;
+  const appriseConfigured = (await resolveAppriseConfig(map)).status === "configured";
   return {
-    byId: new Map(settings.map((row) => [row.id, row as Settings])),
+    byId: new Map(
+      settings.map((row) => [row.id, row as Settings & { appriseSelectionMode?: string }])
+    ),
     connections,
     bindings,
     activeTelegramBotId,
+    appriseConfigured,
+    map,
   };
 }
 
@@ -214,27 +305,35 @@ function routeFor(
   const profile = context.byId.get(`profile:${row.userId}`) ?? legacySettings(row.user);
   const policy = resolvePreference(category, profile, context.byId.get(`rsvp:${row.id}`));
   if (ceiling) policy.channels = policy.channels.filter((channel) => ceiling.includes(channel));
+  const role = row.user?.role ?? "GUEST";
   return {
     policy,
     states: rsvpRouteStates(
       row,
       context.bindings,
       context.connections,
-      context.activeTelegramBotId
+      context.activeTelegramBotId,
+      {
+        appriseConfigured: context.appriseConfigured,
+        allowedAppriseProviders: allowedProviders(context.map, role),
+        settingsById: context.byId,
+      }
     ),
   };
 }
 
-/** Deliverable destinations, and which of them are proved and so get their own copy. */
+/** Deliverable destinations, and which of them are proved (or explicit) and so get their own copy. */
 export function readyRoutes(states: RouteStates) {
   const destinations: Record<string, string> = {};
   const proved: Channel[] = [];
+  const explicit: Channel[] = [];
   for (const channel of CHANNELS) {
     if (states[channel].state !== "ready") continue;
     destinations[channel] = states[channel].destination!;
     if (states[channel].proved) proved.push(channel);
+    if (states[channel].explicit) explicit.push(channel);
   }
-  return { destinations, proved };
+  return { destinations, proved, ...(explicit.length ? { explicit } : {}) };
 }
 
 async function resolveRecipientEntries(
@@ -329,12 +428,18 @@ export async function describeRsvpRoutes(rsvpId: string, categories: readonly Ca
   const row = await db.rSVP.findUnique({ where: { id: rsvpId }, select: recipientSelect });
   if (!row) return null;
   const context = await loadRecipientContext([row]);
+  const role = row.user?.role ?? "GUEST";
   return {
     contacts: rsvpRouteStates(
       row,
       context.bindings,
       context.connections,
-      context.activeTelegramBotId
+      context.activeTelegramBotId,
+      {
+        appriseConfigured: context.appriseConfigured,
+        allowedAppriseProviders: allowedProviders(context.map, role),
+        settingsById: context.byId,
+      }
     ),
     routes: categories.map((category) => ({ category, ...routeFor(category, row, context) })),
   };

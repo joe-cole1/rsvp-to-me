@@ -53,6 +53,54 @@ const ACTIVE_ADAPTER_KINDS = [
   "connection_verification",
 ] as const satisfies readonly NotificationMessage["kind"][];
 
+const WHATSAPP_ADAPTER_KINDS = [
+  "event_update",
+  "confirmation",
+  "approval",
+  "host_alert",
+] as const satisfies readonly NotificationMessage["kind"][];
+
+const APPRISE_PRIVATE_PAYLOAD_FIELDS: Readonly<
+  Partial<Record<NotificationOperation, readonly PayloadField[]>>
+> = {
+  login: ["one_time_code"],
+  connection_verification: ["one_time_code"],
+  confirmation: [
+    "event_title",
+    "event_slug",
+    "guest_name",
+    "private_rsvp_link",
+    "manage_notifications_link",
+  ],
+  approval: ["event_title", "event_slug", "guest_name", "update_body"],
+  updates: ["event_title", "event_slug", "update_body"],
+  reminders: ["event_title", "event_slug", "update_body"],
+  host_alerts: [
+    "event_title",
+    "event_slug",
+    "guest_name",
+    "guest_note",
+    "rsvp_status_counts",
+    "dashboard_link",
+  ],
+};
+
+const APPRISE_SHARED_PAYLOAD_FIELDS: Readonly<
+  Partial<Record<NotificationOperation, readonly PayloadField[]>>
+> = {
+  connection_verification: ["one_time_code"],
+  confirmation: ["event_title", "dashboard_link"],
+  approval: ["event_title", "dashboard_link"],
+  updates: ["event_title", "dashboard_link"],
+  reminders: ["event_title", "dashboard_link"],
+  host_alerts: ["event_title", "rsvp_status_counts", "dashboard_link"],
+};
+
+export const APPRISE_TIER_PAYLOAD_FIELDS = {
+  private: APPRISE_PRIVATE_PAYLOAD_FIELDS,
+  shared: APPRISE_SHARED_PAYLOAD_FIELDS,
+} as const;
+
 /**
  * Single source of truth for registered notification channels, capabilities,
  * permitted rendered payload fields, normalization, and destination masking.
@@ -189,6 +237,47 @@ export const CHANNEL_REGISTRY = {
     normalizeDestination: (destination: string) => destination.trim().replace(/[\s().-]/g, ""),
     maskDestination: (destination: string) => "•••• " + destination.slice(-4),
   },
+  whatsapp: {
+    id: "whatsapp",
+    loginCredential: "code",
+    selfStarting: false,
+    phoneBudgetGroup: true,
+    recipientTier: "private",
+    operations: ["invitation", "confirmation", "approval", "updates", "reminders", "host_alerts"],
+    adapterKinds: WHATSAPP_ADAPTER_KINDS,
+    payloadFields: {
+      invitation: ["event_title", "guest_name", "next_step_hint"],
+      confirmation: ["event_title", "guest_name", "next_step_hint"],
+      approval: ["event_title", "guest_name", "next_step_hint"],
+      updates: ["event_title", "update_body", "next_step_hint"],
+      reminders: ["event_title", "next_step_hint"],
+      host_alerts: ["event_title", "rsvp_status_counts", "next_step_hint"],
+    },
+    normalizeDestination: (destination: string) => destination.trim().replace(/[\s().-]/g, ""),
+    maskDestination: (destination: string) => "•••• " + destination.slice(-4),
+  },
+  apprise: {
+    id: "apprise",
+    loginCredential: "code",
+    selfStarting: false,
+    phoneBudgetGroup: false,
+    recipientTier: "shared",
+    operations: [
+      "connection_verification",
+      "confirmation",
+      "approval",
+      "updates",
+      "reminders",
+      "host_alerts",
+    ],
+    adapterKinds: ACTIVE_ADAPTER_KINDS,
+    payloadFields: APPRISE_SHARED_PAYLOAD_FIELDS,
+    normalizeDestination: (destination: string) => destination.trim(),
+    maskDestination: (destination: string) => {
+      const trimmed = destination.trim();
+      return trimmed.length > 4 ? `•••• ${trimmed.slice(-4)}` : "••••";
+    },
+  },
 } as const satisfies Record<string, ChannelDescriptor>;
 
 export const CHANNELS = [
@@ -196,8 +285,18 @@ export const CHANNELS = [
   "sms",
   "telegram",
   "signal",
+  "whatsapp",
+  "apprise",
 ] as const satisfies readonly (keyof typeof CHANNEL_REGISTRY)[];
 export type Channel = (typeof CHANNELS)[number];
+
+/** Channels that support independent code-based destination proof. */
+export const VERIFIABLE_CHANNELS = ["email", "sms", "telegram", "signal"] as const;
+export type VerifiableChannel = (typeof VERIFIABLE_CHANNELS)[number];
+
+export function isVerifiableChannel(channel: string): channel is VerifiableChannel {
+  return (VERIFIABLE_CHANNELS as readonly string[]).includes(channel);
+}
 
 export function isRegisteredChannel(channel: string): channel is Channel {
   return (CHANNELS as readonly string[]).includes(channel);
@@ -280,7 +379,10 @@ const privateCode = {
   recipientTier: "private",
 } as const;
 export const LOGIN_SERVICES = {
-  ...CHANNEL_REGISTRY,
+  email: CHANNEL_REGISTRY.email,
+  sms: CHANNEL_REGISTRY.sms,
+  telegram: CHANNEL_REGISTRY.telegram,
+  signal: CHANNEL_REGISTRY.signal,
   pushover: privateCode,
   pushbullet: privateCode,
   personal_telegram: privateCode,
@@ -302,3 +404,136 @@ export const recipientTiers = {
   telegram: "private",
   barks: "private",
 } as const;
+export type RecipientTier = "private" | "shared";
+
+export function getRecipientTier(providerKey: string | null | undefined): RecipientTier {
+  if (providerKey && Object.hasOwn(recipientTiers, providerKey)) {
+    return recipientTiers[providerKey as keyof typeof recipientTiers];
+  }
+  return "shared";
+}
+
+export function projectAppriseTierPayload<T extends Partial<Record<PayloadField, unknown>>>(
+  tier: RecipientTier,
+  operation: NotificationOperation,
+  payload: T,
+  isPublicTitle: boolean
+): Partial<T> {
+  const allowed = APPRISE_TIER_PAYLOAD_FIELDS[tier][operation];
+  if (!allowed) return {};
+  const projected: Partial<T> = {};
+  for (const key of PAYLOAD_FIELDS) {
+    if (!(key in payload) || payload[key] === undefined) continue;
+    if (!allowed.includes(key)) continue;
+    if (
+      tier === "shared" &&
+      !isPublicTitle &&
+      (key === "event_title" || key === "rsvp_status_counts")
+    ) {
+      continue;
+    }
+    projected[key] = payload[key];
+  }
+  return projected;
+}
+
+export type SharedPrivacyCheckInput = {
+  isPublicTitle: boolean;
+  eventTitle?: string | null;
+  eventSlug?: string | null;
+  guestName?: string | null;
+  guestNote?: string | null;
+  updateBody?: string | null;
+  rsvpStatusCounts?: string | null;
+  editToken?: string | null;
+  oneTimeCode?: string | null;
+  magicLink?: string | null;
+};
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function containsSecretFragment(haystack: string, needle: string | null | undefined): boolean {
+  const trimmed = needle?.trim();
+  if (!trimmed || trimmed.length < 2) return false;
+  if (trimmed.length >= 4) {
+    return haystack.toLowerCase().includes(trimmed.toLowerCase());
+  }
+  return new RegExp(
+    `(?:^|[^\\p{L}\\p{N}_])${escapeRegExp(trimmed)}(?:$|[^\\p{L}\\p{N}_])`,
+    "iu"
+  ).test(haystack);
+}
+
+export type SharedPrivacyViolation =
+  | "empty_body"
+  | "private_url_or_token"
+  | "edit_token"
+  | "one_time_code"
+  | "magic_link"
+  | "non_public_event_title"
+  | "non_public_counts"
+  | "event_slug"
+  | "guest_name"
+  | "guest_note"
+  | "update_body";
+
+/**
+ * Post-render, pre-submission privacy check for shared-tier Apprise destinations.
+ * Fails closed whenever private tokens, links, slugs, bodies, or guest details leak.
+ */
+export function assertSharedPayloadSafe(
+  renderedBody: string,
+  context: SharedPrivacyCheckInput
+): { ok: true } | { ok: false; violation: SharedPrivacyViolation } {
+  if (!renderedBody.trim()) {
+    return { ok: false, violation: "empty_body" };
+  }
+  if (/\/e\/|\/rsvp\b|\/notifications\b|\btoken=/i.test(renderedBody)) {
+    return { ok: false, violation: "private_url_or_token" };
+  }
+  if (context.editToken && renderedBody.includes(context.editToken)) {
+    return { ok: false, violation: "edit_token" };
+  }
+  if (context.oneTimeCode && renderedBody.includes(context.oneTimeCode)) {
+    return { ok: false, violation: "one_time_code" };
+  }
+  if (context.magicLink && renderedBody.includes(context.magicLink)) {
+    return { ok: false, violation: "magic_link" };
+  }
+  if (!context.isPublicTitle) {
+    if (containsSecretFragment(renderedBody, context.eventTitle)) {
+      return { ok: false, violation: "non_public_event_title" };
+    }
+    if (containsSecretFragment(renderedBody, context.rsvpStatusCounts)) {
+      return { ok: false, violation: "non_public_counts" };
+    }
+  }
+  let remainder = renderedBody.replace(/https?:\/\/[^\s/]+\/dashboard/gi, "");
+  if (context.isPublicTitle) {
+    if (context.eventTitle?.trim()) {
+      remainder = remainder.replaceAll(context.eventTitle.trim(), "");
+    }
+    if (context.rsvpStatusCounts?.trim()) {
+      remainder = remainder.replaceAll(context.rsvpStatusCounts.trim(), "");
+    }
+  }
+  if (
+    context.eventSlug?.trim() &&
+    !/^(dashboard|http|https)$/i.test(context.eventSlug.trim()) &&
+    containsSecretFragment(remainder, context.eventSlug)
+  ) {
+    return { ok: false, violation: "event_slug" };
+  }
+  if (containsSecretFragment(remainder, context.guestName)) {
+    return { ok: false, violation: "guest_name" };
+  }
+  if (containsSecretFragment(remainder, context.guestNote)) {
+    return { ok: false, violation: "guest_note" };
+  }
+  if (containsSecretFragment(remainder, context.updateBody)) {
+    return { ok: false, violation: "update_body" };
+  }
+  return { ok: true };
+}

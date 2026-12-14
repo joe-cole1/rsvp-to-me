@@ -31,6 +31,7 @@ export async function buildAccountExport(userId: string) {
       name: true,
       email: true,
       phone: true,
+      whatsappNumber: true,
       avatarUrl: true,
       preferredLocale: true,
       role: true,

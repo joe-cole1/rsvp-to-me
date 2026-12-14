@@ -26,6 +26,7 @@ export function isCustom(key: string) {
 export function allowedProviders(map: Record<string, string>, role: string) {
   return providers.filter(
     (key) =>
-      map["push_" + key] === "true" && (role === "ADMIN" || (role === "HOST" && !isCustom(key)))
+      map["push_" + key] === "true" &&
+      (role === "ADMIN" || ((role === "HOST" || role === "GUEST") && !isCustom(key)))
   );
 }

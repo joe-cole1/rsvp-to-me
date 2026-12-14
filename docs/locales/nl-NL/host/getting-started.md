@@ -18,7 +18,7 @@ Kies een inlogmethode die je op deze site hebt ingesteld.
 
 - **Passkey.** Kies **Een passkey gebruiken** of selecteer je opgeslagen passkey in de suggesties van je browser. Volg de instructies op je apparaat. Je kunt annuleren en een andere methode kiezen.
 - **Google, Telegram of een andere aanbieder van de site.** Kies de aanbieder en log daar in. Je ziet alleen aanbieders die de beheerder heeft ingeschakeld.
-- **Code via e-mail, sms, Signal of Telegram.** Kies de dienst naast het invoerveld en vul je e-mailadres, telefoonnummer of privéchat-ID van Telegram in. Als je wisselt tussen sms en Signal blijft het ingevulde nummer staan. Gebruik de dienst waarmee je je hebt geregistreerd. Hetzelfde nummer kan bij een andere dienst bij een ander account horen.
+- **Code via e-mail, sms, Signal of Telegram.** Kies de dienst naast het invoerveld en vul je e-mailadres, telefoonnummer of privéchat-ID van Telegram in. Als je wisselt tussen sms en Signal blijft het ingevulde nummer staan. Gebruik de dienst waarmee je je hebt geregistreerd. Hetzelfde nummer kan bij een andere dienst bij een ander account horen. WhatsApp is beschikbaar na expliciete aanmelding voor sjabloonmeldingen en -uitnodigingen, niet voor inloggen.
 
 Voer de zescijferige code binnen 15 minuten in. Bij e-mail of sms kun je ook de link openen, het deels verborgen adres of nummer controleren en **Inloggen** kiezen. De link en de code vervallen allebei zodra je een van beide gebruikt of vijf keer een verkeerde code invoert. Een welkomstlink van de beheerder vult je adres in zodat je zelf een code kunt aanvragen.
 
