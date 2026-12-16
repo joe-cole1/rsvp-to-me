@@ -20,7 +20,6 @@ import { supportsDestination } from "./delivery-routes";
 import { claimable } from "./login-claims";
 import { rateLimit } from "./rateLimit";
 import { logger, safeErrorFields } from "@/lib/logger";
-import { normalizePhone } from "./phone";
 import { RegisterHostSchema } from "@/lib/schemas";
 import { cookies } from "next/headers";
 import { LOCALE_COOKIE } from "@/i18n/config";
@@ -39,15 +38,6 @@ export function looksLikePhone(s: string): boolean {
 export { normalizePhone } from "./phone";
 
 export { isSafeRedirect };
-
-export function normalizeLoginIdentifier(identifier: string): string {
-  return looksLikePhone(identifier) ? normalizePhone(identifier) : identifier.toLowerCase().trim();
-}
-
-export function loginIdentifierWhere(identifier: string) {
-  const normalized = normalizeLoginIdentifier(identifier);
-  return looksLikePhone(identifier) ? { phone: normalized } : { email: normalized };
-}
 
 export async function isOpenRegistrationActive(): Promise<boolean> {
   try {
@@ -309,9 +299,6 @@ export async function consumeLoginToken(token: string) {
   if (!/^[a-f0-9]{64}$/.test(token)) return null;
   const proof = await db.magicToken.findUnique({ where: { token: hashToken(token) } });
   return proof ? prove(proof.id) : null;
-}
-export async function verifyMagicToken(token: string) {
-  return finish(await consumeLoginToken(token));
 }
 export async function verifySignInCode(identifier: string, code: string, flowId?: string) {
   if (!/^\d{6}$/.test(code) || !flowId || !/^[a-f0-9]{48}$/.test(flowId)) return false;

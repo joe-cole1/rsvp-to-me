@@ -16,7 +16,7 @@ import {
   type StructuredAddress,
 } from "@/lib/rsvp-fields";
 
-export type QuestionnaireFieldItem = {
+type QuestionnaireFieldItem = {
   id: string;
   label: string;
   description?: string | null;

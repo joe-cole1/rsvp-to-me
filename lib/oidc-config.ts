@@ -7,7 +7,7 @@ import { resolveTelegramBotCredentials } from "./apprise/telegram";
 import { providerTransport, safeEndpoint } from "./oidc-network";
 
 export const providerIds = ["google", "telegram", "custom"] as const;
-export type ProviderId = (typeof providerIds)[number];
+type ProviderId = (typeof providerIds)[number];
 export type ProviderConfig = {
   id: ProviderId;
   issuer: string;

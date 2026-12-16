@@ -22,7 +22,7 @@ import {
 } from "../integration/helpers/migrations";
 
 const m = vi.hoisted(() => ({ session: vi.fn() }));
-vi.mock("@/lib/session", () => ({ getSession: m.session, revokeUserSessions: vi.fn() }));
+vi.mock("@/lib/session", () => ({ getSession: m.session }));
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: vi.fn() }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: vi.fn().mockResolvedValue({ success: true }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));

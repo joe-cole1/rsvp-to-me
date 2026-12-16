@@ -1,7 +1,13 @@
 "use server";
+
+import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
+import { projectActivityForViewer } from "@/lib/guestList";
 import { claimable, verifiedContacts } from "@/lib/login-claims";
 import { lockAccount } from "@/lib/login-methods";
-import { revalidatePath } from "next/cache";
+import { getSession } from "@/lib/session";
+import { assertHostOrCohost } from "./shared";
+import type { DashboardActivity, DashboardEvent, DashboardInvite } from "./types";
 
 export async function claimInvite(id: string) {
   const session = await getSession();
@@ -22,12 +28,6 @@ export async function availableClaims() {
   const session = await getSession();
   return session ? claimable(db, session.userId, await verifiedContacts(db, session.userId)) : [];
 }
-
-import { db } from "@/lib/db";
-import { projectActivityForViewer } from "@/lib/guestList";
-import { getSession } from "@/lib/session";
-import { assertHostOrCohost } from "./shared";
-import type { DashboardEvent, DashboardInvite, DashboardActivity } from "./types";
 
 // ── Dashboard ──────────────────────────────────────────────────────────────────
 

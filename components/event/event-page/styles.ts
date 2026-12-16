@@ -21,5 +21,3 @@ export function buildStyles(t: ResolvedTheme) {
     },
   };
 }
-
-export type EventPageStyles = ReturnType<typeof buildStyles>;

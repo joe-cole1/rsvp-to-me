@@ -18,18 +18,3 @@ export function maxCodeUnits(maximum: number) {
     }
   });
 }
-
-export function minCodeUnits(minimum: number) {
-  return z.check<string>((ctx) => {
-    if (ctx.value.length < minimum) {
-      ctx.issues.push({
-        origin: "string",
-        code: "too_small",
-        minimum,
-        inclusive: true,
-        input: ctx.value,
-        continue: true,
-      });
-    }
-  });
-}

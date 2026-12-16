@@ -22,9 +22,9 @@ import { PHOTO_OVERLAY, isDarkTheme, type ResolvedTheme } from "@/lib/theme";
  */
 export type ButtonVariant =
   "primary" | "secondary" | "destructive" | "add" | "link" | "icon" | "overlay" | "toolbar";
-export type ButtonSize = "md" | "sm";
+type ButtonSize = "md" | "sm";
 
-export interface ButtonLook {
+interface ButtonLook {
   variant?: ButtonVariant;
   size?: ButtonSize;
   disabled?: boolean;
@@ -205,7 +205,7 @@ export function buttonProps(
 
 type NativeButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "disabled">;
 
-export type ButtonProps = NativeButtonProps & {
+type ButtonProps = NativeButtonProps & {
   theme: ResolvedTheme;
   size?: ButtonSize;
   disabled?: boolean;

@@ -6,7 +6,6 @@ import {
   completeAuthorization,
   finishAuthorization,
   formReceipt,
-  replacementMethodId,
   replacementReceipt,
 } from "@/lib/oidc-account";
 
@@ -249,8 +248,13 @@ describe("enrollment and custom issuer replacement", () => {
   });
 
   it("offers replacement only for a stored identity from another custom issuer", async () => {
-    expect(await replacementMethodId("owner", { ...provider, id: "google" })).toBeUndefined();
-    expect(await replacementMethodId("owner", provider)).toBeUndefined();
+    expect(replacementReceipt(previous, { ...provider, id: "google" })).toBeUndefined();
+    expect(
+      replacementReceipt(
+        { ...previous, federated: { provider: "google", issuer: previous.federated.issuer } },
+        provider
+      )
+    ).toBeUndefined();
     expect(
       replacementReceipt(previous, { ...provider, issuer: previous.federated.issuer })
     ).toBeUndefined();
@@ -259,7 +263,7 @@ describe("enrollment and custom issuer replacement", () => {
 
   it("replaces only the specifically confirmed connection and notifies active contacts", async () => {
     tx.signInMethod.findFirst.mockResolvedValue(previous);
-    const replaceMethodId = await replacementMethodId(account.userId, provider);
+    const replaceMethodId = replacementReceipt(previous, provider);
     const target = { channel: "email", revokedAt: null };
     tx.signInMethod.findMany.mockResolvedValue([
       { delivery: target },

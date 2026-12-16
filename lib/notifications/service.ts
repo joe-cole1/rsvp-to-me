@@ -166,7 +166,7 @@ export function organizerEligibility(event: { hostAlertsEnabled: boolean }) {
 }
 
 /** Without personal choices an organizer follows their profile, limited to eligible contacts. */
-export function organizerBaseline(event: { hostAlertsEnabled: boolean }) {
+function organizerBaseline(event: { hostAlertsEnabled: boolean }) {
   return {
     channels: [] as string[],
     blockedChannels: [] as string[],

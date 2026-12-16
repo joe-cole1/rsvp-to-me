@@ -1,7 +1,8 @@
 import { fixture as state, resetProof, token } from "@/tests/helpers/login-fixture";
 import { NextRequest } from "next/server";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { verifyMagicToken, verifySignInCode } from "@/lib/auth";
+import { verifySignInCode } from "@/lib/auth";
+import { verifyMagicToken } from "@/tests/helpers/auth";
 import { POST } from "@/app/auth/verify/route";
 describe.each(["action", "route", "code"] as const)("verified LOGIN language via %s", (entry) => {
   beforeEach(() => {

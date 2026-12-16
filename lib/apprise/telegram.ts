@@ -16,28 +16,28 @@ import {
 import { sendAppriseNotification } from "./client";
 import { resolveAppriseConfig, validateAppriseApiUrl } from "./config";
 
-export const TELEGRAM_API_BASE_URL = "https://api.telegram.org";
+const TELEGRAM_API_BASE_URL = "https://api.telegram.org";
 const TELEGRAM_MAX_RESPONSE_BYTES = 64 * 1024;
 const TELEGRAM_BOT_ID_PATTERN = /^[1-9]\d{0,19}$/;
 
-export type ResolvedTelegramBotConfig =
+type ResolvedTelegramBotConfig =
   | { status: "unconfigured" }
   | { status: "disabled"; botId?: string; botUsername?: string }
   | { status: "invalid"; reason: "invalid_token" | "missing_bot_identity" }
   | { status: "configured"; botToken: string; botId: string; botUsername: string };
 
-export type TelegramBotIdentityResult =
+type TelegramBotIdentityResult =
   | { ok: true; botId: string; botUsername: string }
   | { ok: false; error: "invalid_token" | "auth_rejected" | "invalid_response" | "unreachable" };
 
-export type TelegramPrivateChatCheckResult =
+type TelegramPrivateChatCheckResult =
   | { ok: true; chatId: string }
   | {
       ok: false;
       reason: "not_private" | "chat_not_started" | "auth_rejected" | "unreachable";
     };
 
-export type TelegramBotSaveErrorCode =
+type TelegramBotSaveErrorCode =
   "invalid_token" | "auth_rejected" | "unreachable" | "replace_confirmation_required";
 
 export class TelegramBotSaveError extends Error {
@@ -58,7 +58,7 @@ export class TelegramBotSaveError extends Error {
   }
 }
 
-export type SaveTelegramBotResult =
+type SaveTelegramBotResult =
   | {
       status: "cleared";
       botId: null;
@@ -74,7 +74,7 @@ export type SaveTelegramBotResult =
       revokedBindings: number;
     };
 
-export type TelegramTestResult =
+type TelegramTestResult =
   | { success: true }
   | {
       success: false;
@@ -257,13 +257,6 @@ export async function getActiveTelegramBotId(
 ): Promise<string | null> {
   const resolved = await resolveTelegramBotConfig(configMap);
   return resolved.status === "configured" ? resolved.botId : null;
-}
-
-export async function getActiveTelegramBotUsername(
-  configMap?: Record<string, string>
-): Promise<string | null> {
-  const resolved = await resolveTelegramBotConfig(configMap);
-  return resolved.status === "configured" ? resolved.botUsername : null;
 }
 
 export async function isTelegramOffered(): Promise<boolean> {

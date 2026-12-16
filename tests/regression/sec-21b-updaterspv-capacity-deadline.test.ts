@@ -52,15 +52,9 @@ vi.mock("@/lib/crypto", () => ({ getUnlockSignature: vi.fn() }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: vi.fn() }));
 vi.mock("@/lib/clientIp", () => ({ isTrustedIpConfigured: () => true, getClientIp: vi.fn() }));
 vi.mock("@/lib/email", () => ({
-  sendRsvpConfirmationEmail: vi.fn(),
-  sendBlastEmail: vi.fn(),
   sendEventInviteEmail: vi.fn(),
-  sendApprovalEmail: vi.fn(),
 }));
 vi.mock("@/lib/sms", () => ({
-  sendRsvpConfirmationSms: vi.fn(),
-  sendSmsBlast: vi.fn(),
-  sendApprovalSms: vi.fn(),
   sendEventInviteSms: vi.fn(),
 }));
 

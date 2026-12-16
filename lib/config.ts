@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { db } from "@/lib/db";
+import { resolveEffectiveDeliveryDetails } from "@/lib/delivery-policy.cjs";
 
 export type ChannelConfig = {
   email: boolean;
@@ -18,8 +19,6 @@ export async function getFreshSystemConfigMap(): Promise<Record<string, string>>
   const rows = await db.systemConfig.findMany();
   return Object.fromEntries(rows.map((r) => [r.key, r.value]));
 }
-
-import { resolveEffectiveDeliveryDetails } from "@/lib/delivery-policy.cjs";
 
 export async function getChannelConfig(options?: { fresh: boolean }): Promise<ChannelConfig> {
   const map = options?.fresh ? await getFreshSystemConfigMap() : await getSystemConfigMap();

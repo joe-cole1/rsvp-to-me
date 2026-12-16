@@ -44,7 +44,7 @@ export const WHATSAPP_OPERATIONS = [
   "host_alerts",
 ] as const;
 
-export type WhatsAppOperation = (typeof WHATSAPP_OPERATIONS)[number];
+type WhatsAppOperation = (typeof WHATSAPP_OPERATIONS)[number];
 
 export const WHATSAPP_TEMPLATE_KEYS = {
   invitation: "whatsapp_template_invitation",
@@ -165,9 +165,7 @@ export async function renderWhatsAppTemplateParams(
   }
 }
 
-export function resolveMessageWhatsAppOperation(
-  message: NotificationMessage
-): WhatsAppOperation | null {
+function resolveMessageWhatsAppOperation(message: NotificationMessage): WhatsAppOperation | null {
   switch (message.kind) {
     case "confirmation":
       return "confirmation";

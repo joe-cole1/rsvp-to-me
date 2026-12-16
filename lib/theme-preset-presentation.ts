@@ -10,8 +10,8 @@ import {
   type StoredEffectFields,
 } from "./effects";
 
-export const PRESET_CATEGORIES = ["general", "seasonal", "occasion"] as const;
-export type PresetCategory = (typeof PRESET_CATEGORIES)[number];
+const PRESET_CATEGORIES = ["general", "seasonal", "occasion"] as const;
+type PresetCategory = (typeof PRESET_CATEGORIES)[number];
 
 export interface PresetPresentation {
   category: PresetCategory;
@@ -20,7 +20,7 @@ export interface PresetPresentation {
 }
 
 /** Shown until an administrator picks a tile icon. */
-export const FALLBACK_TILE_ICON_ID = "noto:artist-palette";
+const FALLBACK_TILE_ICON_ID = "noto:artist-palette";
 
 export const BUILTIN_PRESENTATIONS = data as Record<string, PresetPresentation>;
 

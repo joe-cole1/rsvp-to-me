@@ -57,15 +57,9 @@ vi.mock("@/lib/clientIp", () => ({
   getClientIp: vi.fn().mockResolvedValue("127.0.0.1"),
 }));
 vi.mock("@/lib/email", () => ({
-  sendRsvpConfirmationEmail: vi.fn(),
-  sendBlastEmail: vi.fn(),
   sendEventInviteEmail: vi.fn(),
-  sendApprovalEmail: vi.fn(),
 }));
 vi.mock("@/lib/sms", () => ({
-  sendRsvpConfirmationSms: vi.fn(),
-  sendSmsBlast: vi.fn(),
-  sendApprovalSms: vi.fn(),
   sendEventInviteSms: vi.fn(),
 }));
 

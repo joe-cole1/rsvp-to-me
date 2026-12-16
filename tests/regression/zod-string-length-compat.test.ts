@@ -12,7 +12,6 @@ import {
   HttpUrlSchema,
   RegisterHostSchema,
   SaveEventSettingsSchema,
-  SendMagicLinkSchema,
   UpdateRsvpSchema,
 } from "@/lib/schemas";
 import { templateOverridesSchema } from "@/lib/email-settings";
@@ -20,7 +19,6 @@ import { templateOverridesSchema } from "@/lib/email-settings";
 vi.mock("@/lib/db", () => ({ db: {} }));
 
 const boundedStrings = [
-  ["sign-in identifier", SendMagicLinkSchema.shape.identifier, 100],
   ["host name", RegisterHostSchema.shape.name, 100],
   ["invite code", RegisterHostSchema.shape.inviteCode, 100],
   ["comment author", AddCommentSchema.shape.guestName, 100],
@@ -47,25 +45,6 @@ describe("validation string length compatibility", () => {
         unit.repeat(Math.floor(maximum / unit.length)) + "a".repeat(maximum % unit.length);
       expect(schema.safeParse(boundary).success).toBe(true);
       expect(schema.safeParse(boundary + "a").success).toBe(false);
-    }
-  });
-
-  it("measures the sign-in minimum after trimming, in UTF-16 units", () => {
-    expect(SendMagicLinkSchema.parse({ identifier: "  a😀  " })).toEqual({
-      identifier: "a😀",
-    });
-    const result = SendMagicLinkSchema.safeParse({ identifier: "  😀  " });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues).toEqual([
-        expect.objectContaining({
-          code: "too_small",
-          origin: "string",
-          minimum: 3,
-          inclusive: true,
-          path: ["identifier"],
-        }),
-      ]);
     }
   });
 

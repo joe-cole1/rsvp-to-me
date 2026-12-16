@@ -22,7 +22,7 @@ const RequestInput = z
 const Receipt = z.object({ challengeId: z.uuid(), receipt: z.uuid() }).strict();
 const Receipts = z.array(Receipt).max(3);
 export type RsvpContactReceipt = z.infer<typeof Receipt>;
-export type RsvpProofFailure =
+type RsvpProofFailure =
   | "rsvpProofRequired"
   | "rsvpProofInvalid"
   | "rsvpProofRateLimited"

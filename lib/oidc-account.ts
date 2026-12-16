@@ -72,21 +72,6 @@ export function replacementReceipt(
   return digest("oidc:replace", method.id, provider.revision);
 }
 
-export async function replacementMethodId(userId: string, provider: ProviderConfig) {
-  if (provider.id !== "custom") return undefined;
-  const method = await db.signInMethod.findFirst({
-    where: {
-      userId,
-      kind: "federated",
-      service: "oidc:custom",
-      revokedAt: null,
-      verifiedAt: { not: null },
-    },
-    select: { id: true, federated: { select: { provider: true, issuer: true } } },
-  });
-  return method ? replacementReceipt(method, provider) : undefined;
-}
-
 export async function linkContinuationState(
   userId: string,
   sessionId: string,

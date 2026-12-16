@@ -4,9 +4,9 @@ import type { AttemptOutcome, TransportContext } from "@/lib/notifications/types
 import type { ResolvedAppriseConfig } from "./config";
 
 export const APPRISE_MAX_NOTIFY_RESPONSE_BYTES = 64 * 1024;
-export const APPRISE_MAX_DETAILS_RESPONSE_BYTES = 2 * 1024 * 1024;
+const APPRISE_MAX_DETAILS_RESPONSE_BYTES = 2 * 1024 * 1024;
 
-export type AppriseNotifyRequest = {
+type AppriseNotifyRequest = {
   urls: string;
   body: string;
   title?: string;
@@ -14,7 +14,7 @@ export type AppriseNotifyRequest = {
   format?: "text" | "markdown" | "html";
 };
 
-export type AppriseHealthCheckResult =
+type AppriseHealthCheckResult =
   | { ok: true; status: number }
   | {
       ok: false;
@@ -30,7 +30,7 @@ export type AppriseHealthCheckResult =
         | "unreachable";
     };
 
-export type AppriseDetailsCheckResult =
+type AppriseDetailsCheckResult =
   | { ok: true; status: number; version?: string; schemaCount?: number }
   | {
       ok: false;

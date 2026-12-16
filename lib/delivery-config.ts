@@ -4,13 +4,9 @@ import {
   cloudflareApiSendUrl as policyCloudflareApiSendUrl,
   resolveEffectiveEmailProvider,
   resolveEffectiveSmsProvider,
-  type EmailProviderSelection,
-  type SmsProviderSelection,
 } from "./delivery-policy.cjs";
 
 export const cloudflareApiSendUrl = policyCloudflareApiSendUrl;
-
-export type { EmailProviderSelection, SmsProviderSelection };
 
 export function emailConfig(configMap: Record<string, string>) {
   const from = (

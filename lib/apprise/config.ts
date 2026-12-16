@@ -34,10 +34,10 @@ allowedPlaintextIpv6.addSubnet("::ffff:10.0.0.0", 104, "ipv6");
 allowedPlaintextIpv6.addSubnet("::ffff:172.16.0.0", 108, "ipv6");
 allowedPlaintextIpv6.addSubnet("::ffff:192.168.0.0", 112, "ipv6");
 
-export type AppriseUrlValidationResult =
+type AppriseUrlValidationResult =
   { ok: true; url: string } | { ok: false; reason: "invalid_url" | "insecure_url" };
 
-export type AppriseAuthEncodingResult =
+type AppriseAuthEncodingResult =
   { ok: true; header: string } | { ok: false; reason: "invalid_auth" };
 
 export type ResolvedAppriseConfig =

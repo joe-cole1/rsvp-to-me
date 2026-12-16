@@ -2,8 +2,7 @@ import "server-only";
 import type { z } from "zod";
 import type { Prisma } from "@/app/generated/prisma/client";
 import type { AddRsvpSchema, UpdateRsvpSchema } from "@/lib/schemas";
-import type { sendHostRsvpAlertEmail } from "@/lib/email";
-import type { ConfirmationMessage } from "@/lib/notifications/types";
+import type { ConfirmationMessage, HostRsvpAlertOptions } from "@/lib/notifications/types";
 import { db } from "@/lib/db";
 import { withEventCapacityLock } from "@/lib/capacityLock";
 import { resolveEventAccess } from "@/lib/eventAccess";
@@ -185,13 +184,13 @@ type RsvpAlertRecipient = {
 // blocks the guest's RSVP. Per-event toggles gate each channel; the email
 // alert is intentionally immune to the guest email_enabled channel toggle
 // (see Guest Messaging Channel Toggles, PR #181) while the SMS alert stays
-// behind sms_enabled inside sendHostRsvpAlertSms.
+// behind the sms_enabled toggle in the SMS adapter.
 function sendHostRsvpAlerts(
   event: {
     id: string;
     title: string;
     slug: string;
-    theme: Parameters<typeof sendHostRsvpAlertEmail>[1]["theme"];
+    theme: HostRsvpAlertOptions["theme"];
     hostAlertsEnabled: boolean;
     host: RsvpAlertRecipient;
     coHosts: { user: RsvpAlertRecipient }[];
@@ -243,7 +242,7 @@ function sendRsvpConfirmations(
 }
 
 /** Request-only context for a guest's own browser submission; never saved to an account. */
-export type GuestRsvpRequestContext = { browserLocale?: Locale | null };
+type GuestRsvpRequestContext = { browserLocale?: Locale | null };
 
 function notifyResponse(
   event: RsvpEvent,

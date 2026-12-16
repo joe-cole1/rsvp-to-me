@@ -14,8 +14,8 @@ import { db } from "./db";
  * bookkeeping. Comments written without an RSVP aren't linked to an account,
  * so they can't be included.
  */
-export const ACCOUNT_EXPORT_FORMAT = "rsvp-to-me.account-export";
-export const ACCOUNT_EXPORT_VERSION = 2;
+const ACCOUNT_EXPORT_FORMAT = "rsvp-to-me.account-export";
+const ACCOUNT_EXPORT_VERSION = 2;
 
 const EVENT_REF = { select: { title: true, slug: true, startAt: true } } as const;
 const FIELD_LABEL = { select: { label: true } } as const;
@@ -248,5 +248,3 @@ export async function buildAccountExport(userId: string) {
     uploads,
   };
 }
-
-export type AccountExport = NonNullable<Awaited<ReturnType<typeof buildAccountExport>>>;

@@ -49,9 +49,9 @@ export function fieldStyle(t: ResolvedTheme, disabled?: boolean): CSSProperties 
   } as StyleWithVars;
 }
 
-export const FIELD_CLASS = "rsvp-control rsvp-field";
+const FIELD_CLASS = "rsvp-control rsvp-field";
 
-export function labelStyle(t: ResolvedTheme): CSSProperties {
+function labelStyle(t: ResolvedTheme): CSSProperties {
   return {
     display: "block",
     fontSize: "12px",

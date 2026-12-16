@@ -6,12 +6,6 @@ import type { ResolvedTheme } from "@/lib/theme";
 export const RSVP_RESPONSE_STATUSES = ["GOING", "MAYBE", "NO"] as const;
 export type RsvpResponseStatus = (typeof RSVP_RESPONSE_STATUSES)[number];
 
-export const RSVP_STATUS_LABELS: Record<RsvpResponseStatus, string> = {
-  GOING: "Going",
-  MAYBE: "Maybe",
-  NO: "Can't go",
-};
-
 export const RSVP_STATUS_EMOJIS: Record<RsvpResponseStatus, string> = {
   GOING: "🎉",
   MAYBE: "🤔",

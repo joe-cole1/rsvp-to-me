@@ -8,8 +8,9 @@ import { GET, POST } from "@/app/auth/verify/route";
 import { changeMethod } from "@/app/actions/login-methods";
 import { getDashboardInvites, availableClaims, claimInvite } from "@/app/actions/event/dashboard";
 import { registerHost, requestLogin, verifySignInCode } from "@/lib/auth";
-import { digest, budget } from "@/lib/login-methods";
-import { disable, disableApprise, lockoutCount } from "@/lib/login-controls";
+import { digest, budget, config } from "@/lib/login-methods";
+import { disable, lockoutCount } from "@/lib/login-controls";
+import { applyAuthChange, previewAuthChange } from "@/lib/method-policy";
 import { changePush } from "@/lib/notifications/push";
 import { sealGateway } from "@/lib/apprise/gateways";
 import { encryptConfig } from "@/lib/crypto";
@@ -103,7 +104,15 @@ it("includes primary routes selected through Apprise when protecting sole sign-i
   });
   await db.systemConfig.create({ data: { key: "email_provider", value: "apprise" } });
   expect((await requestLogin(email)).challenge).toBeTruthy();
-  await expect(db.$transaction((tx) => disableApprise(tx))).rejects.toThrow("Sign-in required");
+  await expect(
+    db.$transaction(async (tx) => {
+      const before = await config(tx);
+      const after = { ...before, apprise_email_url: "" };
+      const preview = await previewAuthChange(tx, before, after);
+      expect(preview.blocked).toBe(1);
+      await applyAuthChange(tx, before, after, preview.revision);
+    })
+  ).rejects.toThrow("Sign-in required");
 });
 afterEach(() => vi.unstubAllEnvs());
 async function login(source = "email", value = email, target = source) {

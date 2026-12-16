@@ -102,14 +102,6 @@ vi.mock("@/lib/notifications/service", () => ({
   notifyRsvp: vi.fn().mockResolvedValue(undefined),
   notifyHostAlert: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/email", () => ({
-  sendRsvpConfirmationEmail: vi.fn(),
-  sendBlastEmail: vi.fn(),
-}));
-vi.mock("@/lib/sms", () => ({
-  sendRsvpConfirmationSms: vi.fn(),
-  sendSmsBlast: vi.fn(),
-}));
 
 vi.mock("@/lib/db", () => {
   const dbClient = {

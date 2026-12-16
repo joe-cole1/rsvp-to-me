@@ -20,7 +20,6 @@ import {
   finishAuthorization,
   formReceipt,
   linkContinuationState,
-  replacementMethodId,
 } from "@/lib/oidc-account";
 import { providerPatch, resolveProvider } from "@/lib/oidc-config";
 
@@ -123,7 +122,7 @@ it.each(["enroll", "link"] as const)(
       available: false,
     });
     expect(JSON.stringify(view)).not.toContain("https://a.example.test");
-    const consent = await replacementMethodId("owner", provider);
+    const consent = view?.addProviders[0]?.replaceMethodId;
     expect(consent).toBeTruthy();
     expect(view?.addProviders[0]).toMatchObject({
       label: "New provider",
@@ -201,13 +200,15 @@ it.each(["enroll", "link"] as const)(
       subject: "old",
     });
     expect(state.notice).not.toHaveBeenCalled();
-    await expect(connect(consent)).resolves.toBe("/profile");
+    await expect(connect(consent!)).resolves.toBe("/profile");
     expect(state.session?.sessionId).not.toBe(sessionId);
     expect(state.notice).toHaveBeenCalledOnce();
     expect(await db.federatedIdentity.findMany({ where: { method: { userId: "owner" } } })).toEqual(
       [expect.objectContaining({ issuer, subject: "new" })]
     );
-    expect(await replacementMethodId("owner", provider)).toBeUndefined();
+    expect(
+      (await linkContinuationState("owner", state.session!.sessionId, provider)).replaceMethodId
+    ).toBeUndefined();
     expect((await securityMethods())?.addProviders).toEqual([]);
   }
 );

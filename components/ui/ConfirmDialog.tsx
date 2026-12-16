@@ -11,7 +11,7 @@ import { Dialog } from "./Dialog";
  * title, one sentence that says what will happen, Cancel and the action. Replaces the
  * browser's `confirm()`, which can't be themed or labeled and blocks the page.
  */
-export interface ConfirmOptions {
+interface ConfirmOptions {
   /** What is about to happen, as a question: "Remove this RSVP?" */
   title: string;
   /** One sentence on the consequence: "This can't be undone." */

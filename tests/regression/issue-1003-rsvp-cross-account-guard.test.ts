@@ -141,7 +141,6 @@ vi.mock("@/lib/db", () => ({
 
 vi.mock("@/lib/session", () => ({
   getSession: async () => store.session,
-  createSession: vi.fn(),
 }));
 vi.mock("@/lib/notifications/lifecycle", () => ({
   retireChangedAccountConnection: vi.fn(),

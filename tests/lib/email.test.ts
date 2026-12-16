@@ -124,33 +124,54 @@ describe("lib/email.ts", () => {
     });
 
     it("sends RSVP confirmation with edit link in body", async () => {
-      const { sendRsvpConfirmationEmail } = await loadModule();
-      await sendRsvpConfirmationEmail("guest@example.com", {
-        locale: "en-US",
-        guestName: "Alice",
-        eventTitle: "Wine Night",
-        eventSlug: "wine-night",
-        status: "GOING",
-        editToken: "tok123",
-        startAt: new Date("2026-07-04T19:00:00Z"),
-      });
+      const { createEmailNotificationAdapter } = await loadModule();
+      const { createTransportContext } = await import("@/lib/notifications/transport");
+      const adapter = await createEmailNotificationAdapter();
+      const outcomes = await adapter.deliver(
+        {
+          kind: "confirmation",
+          id: "msg-confirm-1",
+          options: {
+            guestName: "Alice",
+            eventTitle: "Wine Night",
+            eventSlug: "wine-night",
+            status: "GOING",
+            editToken: "tok123",
+            startAt: new Date("2026-07-04T19:00:00Z"),
+          },
+        },
+        [{ recipientId: "r-1", destination: "guest@example.com", locale: "en-US" }],
+        createTransportContext()
+      );
+      expect(outcomes).toEqual([{ status: "accepted" }]);
       expect(mockSendMail).toHaveBeenCalledWith(
         expect.objectContaining({
-          to: "guest@example.com",
+          bcc: ["guest@example.com"],
           html: expect.stringContaining("tok123"),
         })
       );
     });
 
     it("sends blast email to BCC list", async () => {
-      const { sendBlastEmail } = await loadModule();
-      await sendBlastEmail(["a@example.com", "b@example.com"], {
-        locale: "en-US",
-        eventTitle: "Wine Night",
-        eventSlug: "wine-night",
-        message: "Can't wait!",
-        hostName: "Bob",
-      });
+      const { createEmailNotificationAdapter } = await loadModule();
+      const { createTransportContext } = await import("@/lib/notifications/transport");
+      const adapter = await createEmailNotificationAdapter();
+      const outcomes = await adapter.deliver(
+        {
+          kind: "event_update",
+          id: "msg-blast-1",
+          eventTitle: "Wine Night",
+          eventSlug: "wine-night",
+          body: "Can't wait!",
+          hostName: "Bob",
+        },
+        [
+          { recipientId: "r-1", destination: "a@example.com", locale: "en-US" },
+          { recipientId: "r-2", destination: "b@example.com", locale: "en-US" },
+        ],
+        createTransportContext()
+      );
+      expect(outcomes).toEqual([{ status: "accepted" }, { status: "accepted" }]);
       expect(mockSendMail).toHaveBeenCalledWith(
         expect.objectContaining({
           bcc: ["a@example.com", "b@example.com"],

@@ -1,32 +1,10 @@
-import { resolveEffectiveEmailProvider, resolveEffectiveSmsProvider } from "./delivery-policy.cjs";
-import { gatewayKey, type Gateway } from "./apprise/gateways";
 import { db } from "./db";
-import { config, services, starts, type Tx } from "./login-methods";
-import { loginServices } from "./notifications/channels";
+import { type Tx } from "./login-methods";
 
-export const personalServices = loginServices.filter((k) => !starts(k));
 export async function lockLoginConfig(tx: Tx) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('telegram:bot-config',0))`;
 }
 
-// A stored gateway need not be the selected transport. An individual removal
-// also cannot remove a route configured solely through the environment.
-export async function appriseRoutes(tx: Tx = db, gateway?: Gateway) {
-  const map = await config(tx);
-  const routes = [
-    "telegram",
-    "signal",
-    ...personalServices,
-    ...(resolveEffectiveSmsProvider(map, process.env).provider === "apprise" ? ["sms"] : []),
-    ...(resolveEffectiveEmailProvider(map, process.env).provider === "apprise" ? ["email"] : []),
-  ];
-  if (!gateway) return routes;
-  return map[gatewayKey(gateway)] && routes.includes(gateway) ? [gateway] : [];
-}
-export async function disableApprise(tx: Tx) {
-  await lockLoginConfig(tx);
-  await disable(tx, await appriseRoutes(tx));
-}
 export async function lockoutCount(affected: string[], tx: Tx = db) {
   if (!affected.length) return 0;
   const { countDisabled } = await import("./method-policy");
@@ -64,17 +42,4 @@ export async function retireProofs(tx: Tx, affected: string[]) {
       ) ELSE false END
     )`;
   await tx.magicToken.deleteMany({ where: { channel: { in: affected }, used: false } });
-}
-export async function setLoginConfig(key: string, value: string, affected: string[]) {
-  return db.$transaction(async (tx) => {
-    await lockLoginConfig(tx);
-    if (value === "false") await disable(tx, affected);
-    else if (key.endsWith("_login")) {
-      const enabled = await services({ ...(await config(tx)), [key]: value });
-      if (!affected.some((s) => enabled.some((k) => k === s)))
-        throw new Error("Missing configuration");
-    }
-    await tx.systemConfig.upsert({ where: { key }, create: { key, value }, update: { value } });
-    return true;
-  });
 }

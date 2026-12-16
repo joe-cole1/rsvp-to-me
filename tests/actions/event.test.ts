@@ -46,8 +46,6 @@ const {
   mockInvitationCreate,
   mockRsvpFindFirst,
   mockInvitationFindFirst,
-  mockSendApprovalEmail,
-  mockSendApprovalSms,
   mockInfoSectionUpdate,
   mockRsvpAnswerCreateMany,
   mockPlusOneGuestCreateMany,
@@ -93,8 +91,6 @@ const {
   mockInvitationCreate: vi.fn(),
   mockRsvpFindFirst: vi.fn(),
   mockInvitationFindFirst: vi.fn(),
-  mockSendApprovalEmail: vi.fn().mockResolvedValue(undefined),
-  mockSendApprovalSms: vi.fn().mockResolvedValue(undefined),
   mockInfoSectionUpdate: vi.fn(),
   mockRsvpAnswerCreateMany: vi.fn(),
   mockPlusOneGuestCreateMany: vi.fn(),
@@ -205,8 +201,6 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/session", () => ({ getSession: mockGetSession }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/email", () => ({
-  sendRsvpConfirmationEmail: vi.fn().mockResolvedValue(undefined),
-  sendBlastEmail: vi.fn().mockResolvedValue(undefined),
   createEmailNotificationAdapter: vi.fn(async () => ({
     channel: "email",
     available: true,
@@ -216,12 +210,8 @@ vi.mock("@/lib/email", () => ({
     ),
   })),
   sendEventInviteEmail: vi.fn().mockResolvedValue(undefined),
-  sendApprovalEmail: mockSendApprovalEmail,
-  sendHostRsvpAlertEmail: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/sms", () => ({
-  sendRsvpConfirmationSms: vi.fn().mockResolvedValue(undefined),
-  sendSmsBlast: vi.fn().mockResolvedValue(2),
   createSmsNotificationAdapter: vi.fn(async () => ({
     channel: "sms",
     available: true,
@@ -232,8 +222,6 @@ vi.mock("@/lib/sms", () => ({
   })),
   sendMagicLinkSms: vi.fn().mockResolvedValue(undefined),
   sendEventInviteSms: vi.fn().mockResolvedValue(undefined),
-  sendApprovalSms: mockSendApprovalSms,
-  sendHostRsvpAlertSms: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("next/headers", () => ({
   cookies: vi.fn().mockResolvedValue({

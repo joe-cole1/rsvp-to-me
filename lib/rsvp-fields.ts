@@ -19,7 +19,7 @@ export type StructuredAddress = {
   country: string;
 };
 
-export const EMPTY_STRUCTURED_ADDRESS: StructuredAddress = {
+const EMPTY_STRUCTURED_ADDRESS: StructuredAddress = {
   line1: "",
   line2: "",
   city: "",
@@ -37,27 +37,19 @@ export const ADDRESS_PART_LIMITS: Record<keyof StructuredAddress, number> = {
   country: 100,
 };
 
-export type TermsFieldConfig = {
+type TermsFieldConfig = {
   text: string;
   url: string;
 };
 
 export const TERMS_ACCEPTED_VALUE = "ACCEPTED";
 
-export const QUESTIONNAIRE_PHONE_REGEX = /^\+?[0-9\s\-().]{7,}$/;
+const QUESTIONNAIRE_PHONE_REGEX = /^\+?[0-9\s\-().]{7,}$/;
 
-export const QUESTIONNAIRE_TEMPLATE_IDS = [
-  "address",
-  "phone",
-  "dietary",
-  "emergencyContact",
-  "accessibility",
-  "terms",
-] as const;
+export type QuestionnaireTemplateId =
+  "address" | "phone" | "dietary" | "emergencyContact" | "accessibility" | "terms";
 
-export type QuestionnaireTemplateId = (typeof QUESTIONNAIRE_TEMPLATE_IDS)[number];
-
-export type QuestionnaireTemplateSpec = {
+type QuestionnaireTemplateSpec = {
   id: QuestionnaireTemplateId;
   fieldType: RsvpFieldTypeValue;
   required: boolean;
@@ -230,7 +222,7 @@ export function isFieldVisibleForRsvpStatus(
   return !field.goingOnly;
 }
 
-export type FieldAnswerValidationResult =
+type FieldAnswerValidationResult =
   | { valid: true; normalized: string | null }
   | {
       valid: false;
@@ -353,7 +345,7 @@ export function formatRsvpAnswerForDisplay(
   return value;
 }
 
-export type QuestionnaireCsvColumn = {
+type QuestionnaireCsvColumn = {
   header: string;
   extract: (answersByFieldId: Map<string, string>) => string;
 };
@@ -417,7 +409,7 @@ export function buildQuestionnaireCsvColumns(
   return columns;
 }
 
-export type FieldValidationMessages = {
+type FieldValidationMessages = {
   questionnaireFieldRequired: string;
   questionnaireInvalidOption: string;
   invalidPhone: string;

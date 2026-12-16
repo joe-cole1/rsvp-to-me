@@ -27,14 +27,6 @@ vi.mock("@/lib/db", () => ({
 
 vi.mock("@/lib/session", () => ({ getSession: mockGetSession }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/email", () => ({
-  sendRsvpConfirmationEmail: vi.fn().mockResolvedValue(undefined),
-  sendBlastEmail: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock("@/lib/sms", () => ({
-  sendRsvpConfirmationSms: vi.fn().mockResolvedValue(undefined),
-  sendSmsBlast: vi.fn().mockResolvedValue(2),
-}));
 
 import { getDashboardEvents, getDashboardActivity, getDashboardInvites } from "@/app/actions/event";
 

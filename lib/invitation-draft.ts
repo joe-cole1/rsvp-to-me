@@ -1,6 +1,6 @@
 import { normalizePhone } from "./phone";
 /** Pure invitation syntax shared by the draft editor and server validation. */
-export type InvitationDeliveryChannel = "EMAIL" | "SMS" | "WHATSAPP";
+type InvitationDeliveryChannel = "EMAIL" | "SMS" | "WHATSAPP";
 
 export interface InvitationRecipient {
   contact: string;
@@ -8,13 +8,13 @@ export interface InvitationRecipient {
   channel?: InvitationDeliveryChannel;
 }
 
-export interface InvitationDraftEntry extends InvitationRecipient {
+interface InvitationDraftEntry extends InvitationRecipient {
   /** UTF-16 offsets into the original text, including surrounding whitespace. */
   start: number;
   end: number;
 }
 
-export type InvitationDraftIssueCode =
+type InvitationDraftIssueCode =
   | "textTooLong"
   | "tooManyRecipients"
   | "unmatchedQuote"
@@ -23,7 +23,7 @@ export type InvitationDraftIssueCode =
   | "invalidMailbox"
   | "missingDelimiter";
 
-export interface InvitationDraftIssue {
+interface InvitationDraftIssue {
   code: InvitationDraftIssueCode;
   start: number;
   end: number;
@@ -31,7 +31,7 @@ export interface InvitationDraftIssue {
   suggestedReplacement?: string;
 }
 
-export interface InvitationDraft {
+interface InvitationDraft {
   entries: InvitationDraftEntry[];
   issues: InvitationDraftIssue[];
   /** Nonempty source tokens, including invalid and duplicate tokens. */
@@ -63,16 +63,6 @@ export function invitationContactKey(value: string): string | null {
 
 export function isValidInvitationName(name: string): boolean {
   return name.trim().length > 0 && name.trim().length <= 100 && !CONTROL.test(name);
-}
-
-/** Always quotes names, making commas, angle brackets, and quotes unambiguous. */
-export function formatInvitationRecipient(recipient: InvitationRecipient): string {
-  const contact = normalizeInvitationContact(recipient.contact);
-  if (!contact) throw new Error("Invalid invitation contact");
-  if (recipient.name === undefined) return contact;
-  if (!isValidInvitationName(recipient.name)) throw new Error("Invalid invitation name");
-  const name = recipient.name.trim().replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-  return `"${name}" <${contact}>`;
 }
 
 function decodeName(source: string): string | null {

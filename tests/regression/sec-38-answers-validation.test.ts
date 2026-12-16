@@ -70,14 +70,6 @@ vi.mock("@/lib/activity", () => ({
   iconLabel: vi.fn(),
 }));
 vi.mock("@/lib/crypto", () => ({ getUnlockSignature: vi.fn() }));
-vi.mock("@/lib/email", () => ({
-  sendRsvpConfirmationEmail: vi.fn(),
-  sendApprovalEmail: vi.fn(),
-}));
-vi.mock("@/lib/sms", () => ({
-  sendRsvpConfirmationSms: vi.fn(),
-  sendApprovalSms: vi.fn(),
-}));
 
 import { addRSVP, updateRSVP } from "@/app/actions/event/rsvp";
 import { AddRsvpSchema } from "@/lib/schemas";

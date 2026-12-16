@@ -32,7 +32,7 @@ export type RsvpFieldEntry = {
   hasAnswers?: boolean;
 };
 
-export type PollOptionEntry = {
+type PollOptionEntry = {
   id: string;
   pollId: string;
   text: string;
@@ -55,7 +55,7 @@ export type PollEntry = {
   options: PollOptionEntry[];
 };
 
-export type PotluckClaimEntry = {
+type PotluckClaimEntry = {
   id: string;
   potluckItemId: string;
   guestName: string;

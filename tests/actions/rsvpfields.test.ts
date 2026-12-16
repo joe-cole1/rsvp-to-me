@@ -61,8 +61,8 @@ vi.mock("@/lib/poll-voter-token", () => ({
   getOrCreatePollVoterTokenHash: vi.fn().mockResolvedValue("voter-hash"),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/lib/email", () => ({ sendRsvpConfirmationEmail: vi.fn(), sendBlastEmail: vi.fn() }));
-vi.mock("@/lib/sms", () => ({ sendRsvpConfirmationSms: vi.fn(), sendSmsBlast: vi.fn() }));
+vi.mock("@/lib/email", () => ({}));
+vi.mock("@/lib/sms", () => ({}));
 
 import {
   addRsvpField,

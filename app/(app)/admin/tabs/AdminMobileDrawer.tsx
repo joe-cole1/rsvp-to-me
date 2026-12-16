@@ -42,16 +42,6 @@ export function AdminMobileDrawer({
           }}
           onClick={() => setIsDrawerOpen(false)}
         >
-          <style
-            dangerouslySetInnerHTML={{
-              __html: `
-                @keyframes slideIn {
-                  from { transform: translateX(-100%); }
-                  to { transform: translateX(0); }
-                }
-              `,
-            }}
-          />
           <div
             style={{
               width: "280px",

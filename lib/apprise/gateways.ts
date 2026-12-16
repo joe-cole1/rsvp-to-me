@@ -90,7 +90,7 @@ export async function gatewayConfig(channel: Gateway, map: MapConfig) {
     return null;
   }
 }
-export type GatewayMail = { subject: string; html: string; from: string; replyTo?: string };
+type GatewayMail = { subject: string; html: string; from: string; replyTo?: string };
 export function gatewayRequest(
   channel: Gateway,
   raw: string,

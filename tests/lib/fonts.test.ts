@@ -1,11 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  FONT_OPTIONS,
-  FONT_CATEGORY_LABELS,
-  getFontById,
-  getHeadingFontValue,
-  isValidFontId,
-} from "@/lib/fonts";
+import { FONT_OPTIONS, getFontById, getHeadingFontValue, isValidFontId } from "@/lib/fonts";
 
 describe("font registry", () => {
   it("has unique ids and css variables", () => {
@@ -22,7 +16,7 @@ describe("font registry", () => {
       expect(f.emailStack).not.toContain("var(");
       expect(f.fallback.length).toBeGreaterThan(0);
       expect(f.cssVar).toMatch(/^--font-[a-z-]+$/);
-      expect(FONT_CATEGORY_LABELS[f.category]).toBeTruthy();
+      expect(["serif", "display", "script", "sans"]).toContain(f.category);
     }
   });
 

@@ -29,13 +29,6 @@ import { QuestionnaireFieldInput } from "./QuestionnaireFieldInput";
 import { normalizePhone } from "@/lib/phone";
 import type { RsvpContactReceipt } from "@/lib/rsvp-contact-proof";
 
-type SessionUser = {
-  email: string;
-  name: string | null;
-  avatarUrl: string | null;
-  role: "GUEST" | "HOST" | "ADMIN";
-};
-
 type RsvpField = {
   id: string;
   label: string;
@@ -97,7 +90,6 @@ export function RsvpFlow({
   existingRsvp?: ExistingRsvp;
   returnPath?: string;
   returnSection?: "potluck" | "polls";
-  sessionUser?: SessionUser | null;
   channelConfig?: { email: boolean; sms: boolean; signal?: boolean };
   organizerOverride?: boolean;
   readOnlyReason?: string;

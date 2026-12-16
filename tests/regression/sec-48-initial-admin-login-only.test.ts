@@ -1,7 +1,8 @@
 // SEC-48: account email alone used to bootstrap an administrator after any login.
 import { fixture, resetProof, token } from "@/tests/helpers/login-fixture";
 import { vi, it, expect, afterEach } from "vitest";
-import { verifyMagicToken, verifySignInCode } from "@/lib/auth";
+import { verifySignInCode } from "@/lib/auth";
+import { verifyMagicToken } from "@/tests/helpers/auth";
 afterEach(() => vi.unstubAllEnvs());
 it.each(["email", "sms"] as const)(
   "only promotes with actual email proof via %s",

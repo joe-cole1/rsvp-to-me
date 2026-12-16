@@ -8,7 +8,13 @@ import { smsConfig } from "./delivery-config";
 import { isChannelEnabled, getSystemConfigMap } from "./config";
 import { AddRsvpSchema } from "./schemas";
 import { getChannelDescriptor } from "./notifications/channels";
-import type { NotificationAdapter, NotificationMessage } from "./notifications/types";
+import type {
+  ApprovalMessage,
+  ConfirmationMessage,
+  HostAlertMessage,
+  NotificationAdapter,
+  NotificationMessage,
+} from "./notifications/types";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -79,27 +85,7 @@ export async function sendSavedEffectiveSmsTestNoFallback(
   return { success: result.status === "accepted" };
 }
 
-export async function sendRsvpConfirmationSms(
-  to: string,
-  opts: {
-    locale: Locale;
-    guestName: string;
-    eventTitle: string;
-    eventSlug: string;
-    status: "GOING" | "MAYBE" | "NO";
-    editToken: string;
-  }
-) {
-  if (!(await isChannelEnabled("sms"))) {
-    // Preserve explicitly enabled local previews without advertising a live invitation channel.
-    if (process.env.NODE_ENV === "production") return;
-    const map = await getSystemConfigMap();
-    if (map.sms_enabled !== "true" || smsConfig(map).provider !== "none") return;
-  }
-  return send(to, await renderConfirmationSms(opts));
-}
-
-async function renderConfirmationSms(opts: Parameters<typeof sendRsvpConfirmationSms>[1]) {
+async function renderConfirmationSms(opts: ConfirmationMessage["options"] & { locale: Locale }) {
   const t = await getTranslator(opts.locale);
   const editUrl = `${APP_URL}/e/${opts.eventSlug}/rsvp?token=${opts.editToken}`;
   const statusLabel = t(`Sms.status.${opts.status}`) + (opts.status === "GOING" ? " ✓" : "");
@@ -154,16 +140,6 @@ export async function sendEventInviteSms(
   );
 }
 
-export async function sendSmsBlast(
-  phones: string[],
-  opts: { locale: Locale; eventTitle: string; eventSlug: string; message: string; hostName: string }
-) {
-  if (!(await isChannelEnabled("sms"))) return 0;
-  const body = await renderBlastSms(opts);
-  await Promise.allSettled(phones.map((p) => send(p, body)));
-  return phones.length;
-}
-
 async function renderBlastSms(opts: {
   locale: Locale;
   eventTitle: string;
@@ -215,38 +191,14 @@ export async function createSmsNotificationAdapter(): Promise<NotificationAdapte
   };
 }
 
-export async function sendApprovalSms(
-  to: string,
-  opts: { locale: Locale; eventTitle: string; approved: boolean; message?: string }
-) {
-  if (!(await isChannelEnabled("sms"))) return;
-  return send(to, await renderApprovalSms(opts));
-}
-
-async function renderApprovalSms(opts: Parameters<typeof sendApprovalSms>[1]) {
+async function renderApprovalSms(opts: ApprovalMessage["options"] & { locale: Locale }) {
   const t = await getTranslator(opts.locale);
   const statusStr = t(opts.approved ? "Sms.approved" : "Sms.declined");
   const msgStr = opts.message ? t("Sms.hostMessage", { message: opts.message }) : "";
   return t("Sms.approval", { eventTitle: opts.eventTitle, decision: statusStr, message: msgStr });
 }
 
-export async function sendHostRsvpAlertSms(
-  to: string,
-  opts: {
-    locale: Locale;
-    guestName: string;
-    status: "GOING" | "MAYBE" | "NO";
-    plusOneCount: number;
-    note?: string | null;
-    eventTitle: string;
-    eventSlug: string;
-  }
-) {
-  if (!(await isChannelEnabled("sms"))) return;
-  return send(to, await renderHostAlertSms(opts));
-}
-
-async function renderHostAlertSms(opts: Parameters<typeof sendHostRsvpAlertSms>[1]) {
+async function renderHostAlertSms(opts: HostAlertMessage["options"] & { locale: Locale }) {
   const t = await getTranslator(opts.locale);
   const statusLabel = t(`Sms.status.${opts.status}`);
   const plusStr = opts.plusOneCount > 0 ? ` +${opts.plusOneCount}` : "";

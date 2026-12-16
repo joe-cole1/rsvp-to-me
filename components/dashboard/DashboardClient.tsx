@@ -27,7 +27,7 @@ import { Chip } from "@/components/ui/Choice";
 import { Field, Input, Select } from "@/components/ui/Field";
 import type { DashboardEvent, DashboardInvite, DashboardActivity } from "@/app/actions/event";
 
-export interface DashboardGridItem {
+interface DashboardGridItem {
   id: string;
   slug: string;
   title: string;
@@ -55,7 +55,7 @@ export interface DashboardGridItem {
   hostDisplayName?: string | null;
 }
 
-export interface CoHostProfile {
+interface CoHostProfile {
   id: string;
   name: string | null;
   email: string | null;

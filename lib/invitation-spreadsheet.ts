@@ -1,10 +1,10 @@
 import { MAX_INVITATION_RECIPIENTS, normalizeInvitationContact } from "./invitation-draft";
 import type { PastedRecipient } from "./invitation-paste";
 
-export type InvitationSpreadsheetDelimiter = "\t" | "," | ";";
+type InvitationSpreadsheetDelimiter = "\t" | "," | ";";
 
 /** Contact-app exports (Google, Outlook) carry many columns and long rows. */
-export const MAX_INVITATION_COLUMNS = 256;
+const MAX_INVITATION_COLUMNS = 256;
 export const MAX_INVITATION_IMPORT_TEXT = 2_000_000;
 
 export interface InvitationSpreadsheetMapping {
@@ -15,7 +15,7 @@ export interface InvitationSpreadsheetMapping {
   contactColumns: number[];
 }
 
-export type InvitationSpreadsheetIssueCode =
+type InvitationSpreadsheetIssueCode =
   | "textTooLong"
   | "tooManyRows"
   | "tooManyColumns"
@@ -23,14 +23,14 @@ export type InvitationSpreadsheetIssueCode =
   | "unmatchedQuote"
   | "invalidMapping";
 
-export interface InvitationSpreadsheetIssue {
+interface InvitationSpreadsheetIssue {
   code: InvitationSpreadsheetIssueCode;
   /** Zero-based row/column indexes in the parsed grid, before header removal. */
   row?: number;
   column?: number;
 }
 
-export interface InvitationSpreadsheet {
+interface InvitationSpreadsheet {
   rows: string[][];
   issues: InvitationSpreadsheetIssue[];
 }
@@ -124,7 +124,7 @@ export function invitationSpreadsheetWidth(rows: string[][]): number {
   return rows.reduce((width, row) => Math.max(width, row.length), 0);
 }
 
-export function isValidInvitationSpreadsheetMapping(
+function isValidInvitationSpreadsheetMapping(
   mapping: InvitationSpreadsheetMapping,
   width: number
 ): boolean {
@@ -249,7 +249,7 @@ export function suggestInvitationSpreadsheetMapping(
   };
 }
 
-export interface InvitationSpreadsheetImport {
+interface InvitationSpreadsheetImport {
   /** Raw rows for the draft; invalid names or contacts are flagged there, not dropped. */
   recipients: PastedRecipient[];
   issues: InvitationSpreadsheetIssue[];

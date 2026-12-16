@@ -49,18 +49,14 @@ beforeEach(() => {
 
 describe("RsvpFlow — new RSVP", () => {
   it("renders Going, Maybe, and Can't go buttons", () => {
-    render(
-      <RsvpFlow event={baseEvent} theme={testTheme} initialStatus="GOING" sessionUser={null} />
-    );
+    render(<RsvpFlow event={baseEvent} theme={testTheme} initialStatus="GOING" />);
     expect(screen.getByText("Going")).toBeInTheDocument();
     expect(screen.getByText("Maybe")).toBeInTheDocument();
     expect(screen.getByText("Can't go")).toBeInTheDocument();
   });
 
   it("uses the shared 600px event width for the RSVP flow", () => {
-    render(
-      <RsvpFlow event={baseEvent} theme={testTheme} initialStatus="GOING" sessionUser={null} />
-    );
+    render(<RsvpFlow event={baseEvent} theme={testTheme} initialStatus="GOING" />);
 
     const heading = screen.getByRole("heading", { name: "Test Party" });
     expect(heading.parentElement?.parentElement?.style.maxWidth).toBe("600px");
@@ -73,7 +69,6 @@ describe("RsvpFlow — new RSVP", () => {
         theme={testTheme}
         effect={{ effectId: "confetti", density: "sparse", speed: "gentle" }}
         initialStatus="GOING"
-        sessionUser={null}
       />
     );
 
@@ -86,23 +81,18 @@ describe("RsvpFlow — new RSVP", () => {
         event={{ ...baseEvent, maybeEnabled: false }}
         theme={testTheme}
         initialStatus="GOING"
-        sessionUser={null}
       />
     );
     expect(screen.queryByText("Maybe")).not.toBeInTheDocument();
   });
 
   it("renders name input with required placeholder", () => {
-    render(
-      <RsvpFlow event={baseEvent} theme={testTheme} initialStatus="GOING" sessionUser={null} />
-    );
+    render(<RsvpFlow event={baseEvent} theme={testTheme} initialStatus="GOING" />);
     expect(screen.getByPlaceholderText("Your name (required)")).toBeInTheDocument();
   });
 
   it("allows submission so an empty name can receive validation feedback", () => {
-    render(
-      <RsvpFlow event={baseEvent} theme={testTheme} initialStatus="GOING" sessionUser={null} />
-    );
+    render(<RsvpFlow event={baseEvent} theme={testTheme} initialStatus="GOING" />);
     const btn = screen.getByText("Confirm RSVP");
     fireEvent.click(btn);
     expect(screen.getByRole("alert")).toHaveTextContent("Check the highlighted fields.");
@@ -111,9 +101,7 @@ describe("RsvpFlow — new RSVP", () => {
   });
 
   it("submit button is enabled after typing a name", () => {
-    render(
-      <RsvpFlow event={baseEvent} theme={testTheme} initialStatus="GOING" sessionUser={null} />
-    );
+    render(<RsvpFlow event={baseEvent} theme={testTheme} initialStatus="GOING" />);
     fireEvent.change(screen.getByPlaceholderText("Your name (required)"), {
       target: { value: "Alice" },
     });
@@ -129,7 +117,6 @@ describe("RsvpFlow — new RSVP", () => {
         theme={testTheme}
         effect={{ effectId: "confetti", density: "sparse", speed: "gentle" }}
         initialStatus="GOING"
-        sessionUser={null}
       />
     );
     fireEvent.change(screen.getByPlaceholderText("Your name (required)"), {
@@ -146,9 +133,7 @@ describe("RsvpFlow — new RSVP", () => {
   it("shows inline error when addRSVP returns failure", async () => {
     mockAddRSVP.mockResolvedValue({ success: false, error: "Event is at capacity" });
 
-    render(
-      <RsvpFlow event={baseEvent} theme={testTheme} initialStatus="GOING" sessionUser={null} />
-    );
+    render(<RsvpFlow event={baseEvent} theme={testTheme} initialStatus="GOING" />);
     fireEvent.change(screen.getByPlaceholderText("Your name (required)"), {
       target: { value: "Bob" },
     });
@@ -162,9 +147,7 @@ describe("RsvpFlow — new RSVP", () => {
   it("shows 'Noted!' on confirmation for MAYBE status", async () => {
     mockAddRSVP.mockResolvedValue({ success: true, id: "rsvp-1", editToken: "tok-abc" });
 
-    render(
-      <RsvpFlow event={baseEvent} theme={testTheme} initialStatus="MAYBE" sessionUser={null} />
-    );
+    render(<RsvpFlow event={baseEvent} theme={testTheme} initialStatus="MAYBE" />);
     fireEvent.change(screen.getByPlaceholderText("Your name (required)"), {
       target: { value: "Carol" },
     });
@@ -189,7 +172,7 @@ describe("RsvpFlow — confirmation heading race (create → RSC refresh)", () =
     mockAddRSVP.mockResolvedValue({ success: true, id: "rsvp-1", editToken: "tok-abc" });
 
     const { rerender } = render(
-      <RsvpFlow event={baseEvent} theme={testTheme} initialStatus="GOING" sessionUser={null} />
+      <RsvpFlow event={baseEvent} theme={testTheme} initialStatus="GOING" />
     );
     fireEvent.change(screen.getByPlaceholderText("Your name (required)"), {
       target: { value: "Alice" },
@@ -204,7 +187,6 @@ describe("RsvpFlow — confirmation heading race (create → RSC refresh)", () =
         event={baseEvent}
         theme={testTheme}
         initialStatus="GOING"
-        sessionUser={null}
         existingRsvp={{
           id: "rsvp-1",
           editToken: "tok-abc",
@@ -240,40 +222,19 @@ describe("RsvpFlow — edit mode", () => {
   };
 
   it("renders an editable prefilled guest name", () => {
-    render(
-      <RsvpFlow
-        event={baseEvent}
-        theme={testTheme}
-        existingRsvp={existingRsvp}
-        sessionUser={null}
-      />
-    );
+    render(<RsvpFlow event={baseEvent} theme={testTheme} existingRsvp={existingRsvp} />);
     expect(screen.getByPlaceholderText("Your name (required)")).toHaveValue("Alice");
   });
 
   it("shows 'Update RSVP' button in edit mode", () => {
-    render(
-      <RsvpFlow
-        event={baseEvent}
-        theme={testTheme}
-        existingRsvp={existingRsvp}
-        sessionUser={null}
-      />
-    );
+    render(<RsvpFlow event={baseEvent} theme={testTheme} existingRsvp={existingRsvp} />);
     expect(screen.getByRole("button", { name: "Update RSVP" })).toBeInTheDocument();
   });
 
   it("shows 'RSVP updated!' on successful update", async () => {
     mockUpdateRSVP.mockResolvedValue({ success: true });
 
-    render(
-      <RsvpFlow
-        event={baseEvent}
-        theme={testTheme}
-        existingRsvp={existingRsvp}
-        sessionUser={null}
-      />
-    );
+    render(<RsvpFlow event={baseEvent} theme={testTheme} existingRsvp={existingRsvp} />);
     fireEvent.change(screen.getByPlaceholderText("Your name (required)"), {
       target: { value: " Alice Jones " },
     });
@@ -296,7 +257,6 @@ describe("RsvpFlow — edit mode", () => {
         theme={testTheme}
         effect={{ effectId: "confetti", density: "sparse", speed: "gentle" }}
         existingRsvp={existingRsvp}
-        sessionUser={null}
         readOnlyReason="This event has started, so guests can no longer change their RSVP."
       />
     );
@@ -310,13 +270,7 @@ describe("RsvpFlow — edit mode", () => {
   it("uses the authenticated organizer update action in override mode", async () => {
     mockUpdateRsvpAsHost.mockResolvedValue({ success: true });
     render(
-      <RsvpFlow
-        event={baseEvent}
-        theme={testTheme}
-        existingRsvp={existingRsvp}
-        sessionUser={null}
-        organizerOverride
-      />
+      <RsvpFlow event={baseEvent} theme={testTheme} existingRsvp={existingRsvp} organizerOverride />
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Update RSVP" }));
@@ -339,7 +293,6 @@ describe("RSVP localization", () => {
               event={{ ...baseEvent, plusOneAllowed: true, plusOneMax: 2 }}
               theme={testTheme}
               initialStatus="GOING"
-              sessionUser={null}
             />
           </NextIntlClientProvider>
         </>
@@ -367,10 +320,10 @@ describe("RSVP localization", () => {
 
   it("submits canonical RSVP values from a Dutch form", async () => {
     mockAddRSVP.mockResolvedValue({ success: true, editToken: "dutch-edit-token" });
-    render(
-      <RsvpFlow event={baseEvent} theme={testTheme} initialStatus="MAYBE" sessionUser={null} />,
-      { locale: "nl-NL", messages: dutch }
-    );
+    render(<RsvpFlow event={baseEvent} theme={testTheme} initialStatus="MAYBE" />, {
+      locale: "nl-NL",
+      messages: dutch,
+    });
     fireEvent.change(screen.getByPlaceholderText("Je naam (verplicht)"), {
       target: { value: "Sanne" },
     });
@@ -412,14 +365,7 @@ describe("RsvpFlow — typed fields, templates, and goingOnly (#786)", () => {
       ],
     };
 
-    render(
-      <RsvpFlow
-        event={eventWithGoingOnly}
-        theme={testTheme}
-        initialStatus="MAYBE"
-        sessionUser={null}
-      />
-    );
+    render(<RsvpFlow event={eventWithGoingOnly} theme={testTheme} initialStatus="MAYBE" />);
     expect(screen.getByRole("button", { name: "Confirm RSVP" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Continue →" })).not.toBeInTheDocument();
 
@@ -474,14 +420,7 @@ describe("RsvpFlow — typed fields, templates, and goingOnly (#786)", () => {
       ],
     };
 
-    render(
-      <RsvpFlow
-        event={eventWithNewFields}
-        theme={testTheme}
-        initialStatus="GOING"
-        sessionUser={null}
-      />
-    );
+    render(<RsvpFlow event={eventWithNewFields} theme={testTheme} initialStatus="GOING" />);
     fireEvent.change(screen.getByPlaceholderText("Your name (required)"), {
       target: { value: "Sanne" },
     });

@@ -23,7 +23,7 @@ export type Category = (typeof CATEGORIES)[number];
 /** The channels one message type may use, in registry order. */
 export type Policy = { channels: string[] };
 /** A stored row is an explicit choice for that message type; an empty list turns it off. */
-export type CategoryPreference = { category: string; channels: string[] };
+type CategoryPreference = { category: string; channels: string[] };
 export type Settings = {
   channels: string[];
   blockedChannels: string[];

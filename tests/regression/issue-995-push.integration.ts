@@ -2,7 +2,7 @@
 import "@/tests/helpers/english-request-locale";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, truncateAll } from "../integration/helpers/db";
-import { changePush, deliverPush } from "@/lib/notifications/push";
+import { changePush, createPersonalAppriseAdapter } from "@/lib/notifications/push";
 import { performImmediateUserDeletion } from "@/lib/account-deletion";
 import { buildAccountExport } from "@/lib/account-export";
 import { createTransportContext } from "@/lib/notifications/transport";
@@ -33,8 +33,14 @@ const change = (action: Parameters<typeof changePush>[1], event?: string) =>
   changePush(userId, action, "en-US", event);
 const select = (ids: string[], event?: string, revision = 0) =>
   change({ action: "select", mode: "CUSTOM", ids, revision }, event);
-const deliver = (context = createTransportContext()) =>
-  deliverPush(eventId, message, [{ id: userId, locale: "en-US" }], context);
+const deliver = async (context = createTransportContext()) => {
+  const adapter = await createPersonalAppriseAdapter();
+  return adapter.deliver(
+    message,
+    [{ recipientId: userId, destination: `organizer:${eventId}:${userId}`, locale: "en-US" }],
+    context
+  );
+};
 async function pending(n: number, custom = false) {
   await db.notificationChallenge.updateMany({ data: { createdAt: new Date(Date.now() - 120000) } });
   await change({
@@ -70,6 +76,14 @@ beforeEach(async () => {
     ],
   });
   await db.user.create({ data: { id: userId, email: "host@example.test", role: "ADMIN" } });
+  await db.notificationSettings.create({
+    data: {
+      id: `profile:${userId}`,
+      userId,
+      channels: ["apprise"],
+      blockedChannels: [],
+    },
+  });
   await db.event.create({
     data: {
       id: eventId,
@@ -109,19 +123,24 @@ describe("#995 PostgreSQL personal delivery", () => {
   });
   it("encrypts two independent endpoints and isolates mixed outcomes, diagnostics and export", async () => {
     const ids = [await enroll(1), await enroll(2)];
-    expect(await deliver()).toEqual([]);
+    expect(await deliver()).toEqual([{ status: "skipped", reason: "unavailable" }]);
     await select(ids);
     send.mockClear().mockResolvedValueOnce({ status: "failed", reason: "rejected" });
-    expect((await deliver()).map((r) => r.status).sort()).toEqual(["accepted", "failed"]);
+    expect(await deliver()).toEqual([{ status: "accepted" }]);
     expect(new Set(send.mock.calls.map((c) => c[1].urls)).size).toBe(2);
     const data = JSON.stringify(await buildAccountExport(userId));
     expect(data.includes("Phone 1")).toBe(true);
     expect(/privateDevice|ntfys:|v2:/.test(data)).toBe(false);
     await vi.waitFor(async () =>
       expect(
-        await db.deliveryDiagnostic.count({ where: { channel: "apprise" } })
+        await db.deliveryDiagnostic.count({ where: { channel: "apprise", category: "event" } })
       ).toBeGreaterThanOrEqual(2)
     );
+    expect(
+      (await db.deliveryDiagnostic.findMany({ where: { channel: "apprise", category: "event" } }))
+        .map((d) => d.outcome)
+        .sort()
+    ).toEqual(["accepted", "failed"]);
     expect(JSON.stringify(await db.deliveryDiagnostic.findMany()).includes("privateDevice")).toBe(
       false
     );

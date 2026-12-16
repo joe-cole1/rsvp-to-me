@@ -153,7 +153,6 @@ export default async function RsvpPage({ params, searchParams }: Props) {
         initialStatus={initialStatus}
         returnPath={returnTo === "guests" ? `/e/${slug}/guests` : undefined}
         returnSection={returnSection}
-        sessionUser={sessionUser}
         channelConfig={channelConfig}
         organizerOverride={isOrganizer}
         readOnlyReason={
@@ -173,7 +172,6 @@ export default async function RsvpPage({ params, searchParams }: Props) {
       effect={effect}
       initialStatus={initialStatus}
       returnSection={returnSection}
-      sessionUser={sessionUser}
       channelConfig={channelConfig}
     />
   );

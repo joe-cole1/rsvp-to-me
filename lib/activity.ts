@@ -23,7 +23,7 @@ export function iconLabel(key: string): string {
   return ICON_LABELS[key] ?? key;
 }
 
-export type ActivityEventData = {
+type ActivityEventData = {
   id: string;
   type: string;
   actorName: string | null;

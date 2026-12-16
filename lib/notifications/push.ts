@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { decryptConfigStrict, encryptConfig, getConfigEncryptionSecret } from "@/lib/crypto";
 import { getFreshSystemConfigMap } from "@/lib/config";
 import { getTranslator } from "@/i18n/server";
-import { resolveLocale, type Locale } from "@/i18n/config";
+import { type Locale } from "@/i18n/config";
 import { isEventTitlePublic } from "@/lib/event-social";
 import { startDeliveryDiagnostic } from "@/lib/delivery-diagnostics";
 import {
@@ -34,7 +34,6 @@ import { sendAppriseNotificationWithSignal } from "@/lib/apprise/client";
 import { createTransportContext, unconfirmed } from "./transport";
 import type {
   AttemptOutcome,
-  HostAlertMessage,
   NotificationAdapter,
   NotificationMessage,
   TransportContext,
@@ -75,7 +74,7 @@ function scopeSettingsId(scope: PushScope, userId: string): string {
       return rsvpScopeId(scope.rsvpId);
   }
 }
-export async function lockPush(tx: Tx, userId: string) {
+async function lockPush(tx: Tx, userId: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${profile(userId)},0))`;
 }
 function permits(
@@ -90,7 +89,7 @@ function permits(
     kind === (isCustom(key) ? "admin_custom" : "reviewed_provider")
   );
 }
-export function personalUrl(provider: ProviderKey, fields: Record<string, string>) {
+function personalUrl(provider: ProviderKey, fields: Record<string, string>) {
   if (Object.keys(fields).some((k) => !providerFields[provider].some((field) => field === k)))
     throw invalid();
   if (isCustom(provider)) {
@@ -339,11 +338,10 @@ async function begin(userId: string, input: Extract<Input, { action: "begin" }>,
     return row.id;
   });
   const t = await getTranslator(locale);
-  const outcome = await submitPush(
-    { userId, id, generation: 1, locale },
-    createTransportContext(),
-    { body: t("Notifications.verificationBody", { code }), fields: input.fields }
-  );
+  const outcome = await submitPush({ userId, id, generation: 1 }, createTransportContext(), {
+    body: t("Notifications.verificationBody", { code }),
+    fields: input.fields,
+  });
   if (outcome.status === "failed" || outcome.status === "skipped") {
     await db.notificationConnection.deleteMany({ where: { id, userId, status: "PENDING" } });
     throw new Error("verificationUnavailable");
@@ -506,23 +504,19 @@ type Target = {
   userId: string;
   id: string;
   generation: number;
-  locale: Locale;
-  eventId?: string;
-  message?: HostAlertMessage;
 };
 async function submitPush(
   target: Target,
   context: TransportContext,
-  verify?: { body: string; fields: Record<string, string> }
+  verify: { body: string; fields: Record<string, string> }
 ) {
-  const { userId, eventId, id, generation, locale, message } = target;
-  const t = await getTranslator(locale);
-  const finish = startDeliveryDiagnostic("apprise", verify ? "verification" : "event", "apprise");
+  const { userId, id, generation } = target;
+  const finish = startDeliveryDiagnostic("apprise", "verification", "apprise");
   const result = await context.run<AttemptOutcome>(async (signal) => {
     // Recheck after provider validation as well as on admission to the queue.
-    const validate = !!(verify?.fields.device || verify?.fields.botToken);
+    const validate = !!(verify.fields.device || verify.fields.botToken);
     for (let pass = 0; ; pass++) {
-      const [map, row, event, settings] = await Promise.all([
+      const [map, row] = await Promise.all([
         getFreshSystemConfigMap(),
         db.notificationConnection.findFirst({
           where: {
@@ -532,53 +526,21 @@ async function submitPush(
             channel: "apprise",
             revokedAt: null,
             user: { deletedAt: null, deletionScheduledAt: null },
-            ...(verify
-              ? {
-                  status: "PENDING",
-                  expiresAt: { gt: new Date() },
-                  challenges: {
-                    some: {
-                      userId,
-                      usedAt: null,
-                      attempts: { lt: 5 },
-                      expiresAt: { gt: new Date() },
-                    },
-                  },
-                }
-              : { ...active }),
-          },
-          include: {
-            user: { select: { role: true } },
-            bindings: {
-              where: {
-                settingsId: eventId ? organizer(eventId, userId) : "",
-                revokedAt: null,
-                channel: "apprise",
-                connectionGeneration: generation,
+            status: "PENDING",
+            expiresAt: { gt: new Date() },
+            challenges: {
+              some: {
+                userId,
+                usedAt: null,
+                attempts: { lt: 5 },
+                expiresAt: { gt: new Date() },
               },
             },
           },
+          include: {
+            user: { select: { role: true } },
+          },
         }),
-        eventId
-          ? db.event.findFirst({
-              where: {
-                id: eventId,
-                rsvpEnabled: true,
-                status: { notIn: ["CANCELLED", "DELETED"] },
-                OR: [{ hostId: userId }, { coHosts: { some: { userId } } }],
-              },
-              select: {
-                title: true,
-                hostAlertsEnabled: true,
-                visibility: true,
-                passwordHash: true,
-                status: true,
-              },
-            })
-          : null,
-        eventId
-          ? db.notificationSettings.findUnique({ where: { id: organizer(eventId, userId) } })
-          : null,
       ]);
       if (!row || !permits(map, row.user.role, row.providerKey, row.endpointKind)) return skipped;
       const api = await resolveAppriseConfig(map);
@@ -587,7 +549,7 @@ async function submitPush(
       if (!urls) return skipped;
       if (validate && pass === 0) {
         if (signal.aborted) return skipped;
-        if (verify?.fields.device) {
+        if (verify.fields.device) {
           const { apiToken, userKey, device } = verify.fields;
           const response = await fetch("https://api.pushover.net/1/users/validate.json", {
             method: "POST",
@@ -601,7 +563,7 @@ async function submitPush(
             return skipped;
         }
         if (
-          verify?.fields.botToken &&
+          verify.fields.botToken &&
           !(
             await verifyTelegramPrivateChatWithSignal(
               verify.fields.botToken,
@@ -614,80 +576,16 @@ async function submitPush(
 
         continue;
       }
-      let body = verify?.body;
-      if (!verify) {
-        if (!event || !message || !event.hostAlertsEnabled) return skipped;
-        if (settings?.appriseSelectionMode === "CUSTOM" ? !row.bindings.length : !row.selected)
-          return skipped;
-        const info = message.options;
-        const isPublicTitle = event.passwordHash === null && isEventTitlePublic(event);
-        const counts = t("Telegram.counts", {
-          status: t(`Telegram.status.${info.status}`),
-          plusStr: "",
-          going: info.goingCount,
-          maybe: info.maybeCount,
-          no: info.noCount,
-        });
-        const privateAlertText = t("Ui.Notifications.privateAlert");
-        const dashboardUrl =
-          (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000") + "/dashboard";
-        body =
-          (isPublicTitle ? event.title + "\n" + counts : privateAlertText) + "\n" + dashboardUrl;
-        const trimmedNote = info.note?.trim();
-        const truncatedNote =
-          trimmedNote && trimmedNote.length > 60 ? `${trimmedNote.slice(0, 60)}…` : undefined;
-        const safe = assertSharedPayloadSafe(body, {
-          isPublicTitle,
-          expectedDashboardUrl: dashboardUrl,
-          eventTitle: event.title,
-          eventSlug: info.eventSlug,
-          guestName: info.guestName,
-          guestNote: trimmedNote,
-          rsvpStatusCounts: counts,
-          extraFragments: truncatedNote
-            ? [{ violation: "guest_note", value: truncatedNote }]
-            : undefined,
-          allowedBoilerplate: isPublicTitle ? undefined : [privateAlertText],
-        });
-        if (!safe.ok) {
-          logger.warn("notifications.shared_privacy_blocked", { violation: safe.violation });
-          return skipped;
-        }
-      }
-      if (!body || signal.aborted) return skipped;
-      return sendAppriseNotificationWithSignal(api, { urls, body, format: "text" }, signal);
+      if (!verify.body || signal.aborted) return skipped;
+      return sendAppriseNotificationWithSignal(
+        api,
+        { urls, body: verify.body, format: "text" },
+        signal
+      );
     }
   }, unconfirmed);
   finish([result]);
   return result;
-}
-export async function deliverPush(
-  eventId: string,
-  message: HostAlertMessage,
-  organizers: { id: string; locale: Locale }[],
-  context: TransportContext
-) {
-  const rows = await db.notificationConnection.findMany({
-    where: {
-      ...active,
-      userId: { in: organizers.map((u) => u.id) },
-      OR: [{ selected: true }, { bindings: { some: { revokedAt: null, settings: { eventId } } } }],
-    },
-    select: { id: true, generation: true, userId: true },
-  });
-  return Promise.all(
-    rows.map((r) =>
-      submitPush(
-        {
-          ...r,
-          eventId,
-          message,
-          locale: resolveLocale(organizers.find((u) => u.id === r.userId)?.locale),
-        },
-        context
-      )
-    )
-  );
 }
 
 type LiveEventPrivacy = {

@@ -1,6 +1,6 @@
 import type { InvitationRecipient } from "./invitation-draft";
 
-export type InvitationDisposition = "new" | "invited" | "responded" | "conflict";
+type InvitationDisposition = "new" | "invited" | "responded" | "conflict";
 
 export interface InvitationPreviewRecipient {
   contact: string;

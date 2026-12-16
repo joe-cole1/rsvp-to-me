@@ -2,7 +2,7 @@
 
 import type { GuestRsvpDisplayFields } from "@/lib/guestRsvpDisplay";
 
-export type PendingRsvp = {
+type PendingRsvp = {
   id: string;
   guestName: string;
   guestEmail: string | null;

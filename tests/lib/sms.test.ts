@@ -48,15 +48,8 @@ describe("lib/sms.ts", () => {
   describe("console fallback (no SMS gateway configured)", () => {
     it("logs to console when SMS gateway env vars are unset", async () => {
       const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
-      const { sendRsvpConfirmationSms } = await loadModule();
-      await sendRsvpConfirmationSms("+15550001111", {
-        locale: "en-US",
-        guestName: "Alice",
-        eventTitle: "Wine Night",
-        eventSlug: "wine-night",
-        status: "GOING",
-        editToken: "tok123",
-      });
+      const { sendMagicLinkSms } = await loadModule();
+      await sendMagicLinkSms("+15550001111", "http://magic-link", "en-US", "012345");
       expect(consoleSpy).toHaveBeenCalledWith(
         "[sms:dev]",
         expect.objectContaining({ to: "+15550001111" })
@@ -91,15 +84,26 @@ describe("lib/sms.ts", () => {
     });
 
     it("posts the expected JSON payload to the Apprise notify endpoint", async () => {
-      const { sendRsvpConfirmationSms } = await loadModule();
-      await sendRsvpConfirmationSms("+15550001111", {
-        locale: "en-US",
-        guestName: "Alice",
-        eventTitle: "Wine Night",
-        eventSlug: "wine-night",
-        status: "GOING",
-        editToken: "tok123",
-      });
+      const { createSmsNotificationAdapter } = await loadModule();
+      const { createTransportContext } = await import("@/lib/notifications/transport");
+      const adapter = await createSmsNotificationAdapter();
+      const outcomes = await adapter.deliver(
+        {
+          kind: "confirmation",
+          id: "msg-confirm-1",
+          options: {
+            guestName: "Alice",
+            eventTitle: "Wine Night",
+            eventSlug: "wine-night",
+            status: "GOING",
+            editToken: "tok123",
+            startAt: new Date("2026-07-04T19:00:00Z"),
+          },
+        },
+        [{ recipientId: "r-1", destination: "+15550001111", locale: "en-US" }],
+        createTransportContext()
+      );
+      expect(outcomes).toEqual([{ status: "accepted" }]);
 
       const { url, init, json } = getAppriseRequest();
       expect(url).toBe("http://apprise:8000/notify");
@@ -110,7 +114,8 @@ describe("lib/sms.ts", () => {
     });
 
     it("renders Dutch link-based invitation without inbound YES/NO/MAYBE reply prompts", async () => {
-      const { sendEventInviteSms, sendApprovalSms } = await loadModule();
+      const { sendEventInviteSms, createSmsNotificationAdapter } = await loadModule();
+      const { createTransportContext } = await import("@/lib/notifications/transport");
       await sendEventInviteSms("+15550001111", {
         locale: "nl-NL",
         hostName: "O'Brien",
@@ -124,42 +129,72 @@ describe("lib/sms.ts", () => {
       expect(body).toContain("https://example.com/rsvp?token=one");
       for (const replyKeyword of ["YES", "NO", "MAYBE"]) expect(body).not.toContain(replyKeyword);
 
-      await sendApprovalSms("+15550001111", {
-        locale: "nl-NL",
-        eventTitle: "Own title",
-        approved: false,
-        message: "Host's {custom} text",
-      });
+      const adapter = await createSmsNotificationAdapter();
+      await adapter.deliver(
+        {
+          kind: "approval",
+          id: "msg-approval-nl",
+          options: {
+            guestName: "Sanne",
+            eventTitle: "Own title",
+            eventSlug: "own-title",
+            approved: false,
+            message: "Host's {custom} text",
+          },
+        },
+        [{ recipientId: "r-1", destination: "+15550001111", locale: "nl-NL" }],
+        createTransportContext()
+      );
       expect(getAppriseRequest(1).json.body).toContain("is afgewezen");
       expect(getAppriseRequest(1).json.body).toContain("Host's {custom} text");
     });
 
-    it("sendSmsBlast sends to all numbers and returns count", async () => {
-      const { sendSmsBlast } = await loadModule();
-      const count = await sendSmsBlast(["+15550001111", "+15550002222"], {
-        locale: "en-US",
-        eventTitle: "Wine Night",
-        eventSlug: "wine-night",
-        message: "See you there!",
-        hostName: "Bob",
-      });
+    it("event_update delivery sends to all numbers and returns accepted outcomes", async () => {
+      const { createSmsNotificationAdapter } = await loadModule();
+      const { createTransportContext } = await import("@/lib/notifications/transport");
+      const adapter = await createSmsNotificationAdapter();
+      const outcomes = await adapter.deliver(
+        {
+          kind: "event_update",
+          id: "msg-blast-1",
+          eventTitle: "Wine Night",
+          eventSlug: "wine-night",
+          body: "See you there!",
+          hostName: "Bob",
+        },
+        [
+          { recipientId: "r-1", destination: "+15550001111", locale: "en-US" },
+          { recipientId: "r-2", destination: "+15550002222", locale: "en-US" },
+        ],
+        createTransportContext()
+      );
       expect(mockFetch).toHaveBeenCalledTimes(2);
-      expect(count).toBe(2);
+      expect(outcomes).toEqual([{ status: "accepted" }, { status: "accepted" }]);
     });
 
-    it("sendSmsBlast continues when a recipient fails", async () => {
-      const { sendSmsBlast } = await loadModule();
+    it("event_update delivery continues when a recipient fails", async () => {
+      const { createSmsNotificationAdapter } = await loadModule();
+      const { createTransportContext } = await import("@/lib/notifications/transport");
       mockFetch
         .mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }))
         .mockResolvedValueOnce(successfulAppriseResponse());
-      const count = await sendSmsBlast(["+15550001111", "+15550002222"], {
-        locale: "en-US",
-        eventTitle: "Wine Night",
-        eventSlug: "wine-night",
-        message: "Still happening!",
-        hostName: "Bob",
-      });
-      expect(count).toBe(2);
+      const adapter = await createSmsNotificationAdapter();
+      const outcomes = await adapter.deliver(
+        {
+          kind: "event_update",
+          id: "msg-blast-2",
+          eventTitle: "Wine Night",
+          eventSlug: "wine-night",
+          body: "Still happening!",
+          hostName: "Bob",
+        },
+        [
+          { recipientId: "r-1", destination: "+15550001111", locale: "en-US" },
+          { recipientId: "r-2", destination: "+15550002222", locale: "en-US" },
+        ],
+        createTransportContext()
+      );
+      expect(outcomes).toEqual([{ status: "failed", reason: "rejected" }, { status: "accepted" }]);
     });
 
     it("sendSavedEffectiveSmsTestNoFallback succeeds only on accepted Apprise response", async () => {
@@ -205,22 +240,42 @@ describe("lib/sms.ts", () => {
       expect(json.body).toContain("15 minutes");
     });
 
-    it("sendApprovalSms sends approved or declined message", async () => {
-      const { sendApprovalSms } = await loadModule();
-      await sendApprovalSms("+15551112222", {
-        locale: "en-US",
-        eventTitle: "Wine Night",
-        approved: true,
-        message: "Welcome!",
-      });
+    it("approval delivery sends approved or declined message", async () => {
+      const { createSmsNotificationAdapter } = await loadModule();
+      const { createTransportContext } = await import("@/lib/notifications/transport");
+      const adapter = await createSmsNotificationAdapter();
+      await adapter.deliver(
+        {
+          kind: "approval",
+          id: "msg-approval-1",
+          options: {
+            guestName: "Alice",
+            eventTitle: "Wine Night",
+            eventSlug: "wine-night",
+            approved: true,
+            message: "Welcome!",
+          },
+        },
+        [{ recipientId: "r-1", destination: "+15551112222", locale: "en-US" }],
+        createTransportContext()
+      );
       expect(getAppriseRequest().json.urls).toContain("+15551112222");
       expect(getAppriseRequest().json.body).toContain("approved");
 
-      await sendApprovalSms("+15551112222", {
-        locale: "en-US",
-        eventTitle: "Wine Night",
-        approved: false,
-      });
+      await adapter.deliver(
+        {
+          kind: "approval",
+          id: "msg-approval-2",
+          options: {
+            guestName: "Alice",
+            eventTitle: "Wine Night",
+            eventSlug: "wine-night",
+            approved: false,
+          },
+        },
+        [{ recipientId: "r-1", destination: "+15551112222", locale: "en-US" }],
+        createTransportContext()
+      );
       expect(getAppriseRequest(1).json.urls).toContain("+15551112222");
       expect(getAppriseRequest(1).json.body).toContain("declined");
     });

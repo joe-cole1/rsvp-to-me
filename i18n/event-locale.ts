@@ -7,7 +7,7 @@ import { getInstallationLocale } from "./installation";
 import { decodeEventSlugHeader, EVENT_SLUG_HEADER } from "./event-slug-header";
 
 /** An event's own supported language, or null when it follows the site default. */
-export function eventLocale(event: { uiLocale?: string | null } | null | undefined): Locale | null {
+function eventLocale(event: { uiLocale?: string | null } | null | undefined): Locale | null {
   return isLocale(event?.uiLocale) ? event.uiLocale : null;
 }
 

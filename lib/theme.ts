@@ -86,13 +86,6 @@ export const BASE_THEMES: {
   },
 ];
 
-export interface ThemeConfig {
-  base: BaseTheme;
-  gradientFrom: string;
-  gradientTo: string;
-  accentColor: string;
-}
-
 export interface ThemePreset {
   id: string;
   name: string;
@@ -604,7 +597,7 @@ export const ACCENT_PRESETS = [
 export type StatusKind = "success" | "warning" | "error" | "info";
 
 /** One status role: text that reads on `bg` laid over the card, plus a border. */
-export interface StatusColors {
+interface StatusColors {
   text: string;
   bg: string;
   border: string;
@@ -704,7 +697,7 @@ export function getReadableText(bg: string): "#ffffff" | "#0a0a0a" {
 
 // ── Color conversion helpers (shared with lib/email-theme.ts) ────────────────
 
-export function hex2rgb(hex: string) {
+function hex2rgb(hex: string) {
   const h = hex.replace("#", "");
   return {
     r: parseInt(h.slice(0, 2), 16),

@@ -1,43 +1,12 @@
 import { describe, it, expect } from "vitest";
 import * as fc from "fast-check";
 import {
-  SendMagicLinkSchema,
   RegisterHostSchema,
   AddCommentSchema,
   CreateEventSchema,
   AddRsvpSchema,
   UpdateRsvpSchema,
 } from "@/lib/schemas";
-
-describe("SendMagicLinkSchema", () => {
-  it("accepts a valid email string", () => {
-    const res = SendMagicLinkSchema.safeParse({ identifier: "joe@example.com" });
-    expect(res.success).toBe(true);
-  });
-
-  it("accepts a valid phone string", () => {
-    const res = SendMagicLinkSchema.safeParse({ identifier: "+15551234567" });
-    expect(res.success).toBe(true);
-  });
-
-  it("rejects input shorter than 3 chars", () => {
-    const res = SendMagicLinkSchema.safeParse({ identifier: "ab" });
-    expect(res.success).toBe(false);
-  });
-
-  it("rejects input longer than 100 chars", () => {
-    const res = SendMagicLinkSchema.safeParse({ identifier: "a".repeat(101) });
-    expect(res.success).toBe(false);
-  });
-
-  it("trims whitespace from identifier", () => {
-    const res = SendMagicLinkSchema.safeParse({ identifier: "  joe@example.com  " });
-    expect(res.success).toBe(true);
-    if (res.success) {
-      expect(res.data.identifier).toBe("joe@example.com");
-    }
-  });
-});
 
 describe("RegisterHostSchema", () => {
   it("accepts valid email, name, inviteCode", () => {
@@ -198,7 +167,6 @@ describe("UpdateRsvpSchema", () => {
 describe("Zod schemas — property tests", () => {
   it("safeParse never throws for any input shape", () => {
     const schemas = [
-      SendMagicLinkSchema,
       RegisterHostSchema,
       AddCommentSchema,
       CreateEventSchema,

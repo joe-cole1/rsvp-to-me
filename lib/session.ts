@@ -1,7 +1,6 @@
 import { sealData, unsealData } from "iron-session";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
-import { randomUUID } from "crypto";
 import { logSafe } from "./logger";
 
 export interface SessionData {
@@ -61,23 +60,6 @@ export async function sealSession(data: SessionData): Promise<string> {
   return sealData(data, { password: getPassword(), ttl: TTL });
 }
 
-export async function createSession(data: Omit<SessionData, "sessionId">): Promise<void> {
-  const sessionId = randomUUID();
-  const expiresAt = new Date(Date.now() + SESSION_TTL * 1000);
-
-  // Store the session in the database
-  await db.session.create({
-    data: {
-      id: sessionId,
-      token: sessionId,
-      userId: data.userId,
-      expiresAt,
-    },
-  });
-
-  await writeSessionCookie({ ...data, sessionId });
-}
-
 export async function writeSessionCookie(data: SessionData) {
   const sealed = await sealSession(data);
 
@@ -108,9 +90,4 @@ export async function destroySession(): Promise<void> {
     } catch {}
   }
   cookieStore.delete(COOKIE_NAME);
-}
-
-/** Revoke all PostgreSQL sessions for a user. */
-export async function revokeUserSessions(userId: string): Promise<void> {
-  await db.session.deleteMany({ where: { userId } });
 }

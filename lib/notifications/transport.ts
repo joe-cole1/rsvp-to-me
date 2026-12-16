@@ -1,6 +1,6 @@
 import type { AttemptOutcome, TransportContext } from "./types";
 
-export const TRANSPORT_CONCURRENCY = 10;
+const TRANSPORT_CONCURRENCY = 10;
 export const TRANSPORT_TIMEOUT_MS = 30_000;
 export const unconfirmed = (): AttemptOutcome => ({ status: "uncertain", reason: "unconfirmed" });
 

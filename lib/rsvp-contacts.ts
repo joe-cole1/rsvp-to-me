@@ -60,7 +60,7 @@ export async function upsertRsvpContact(
   });
 }
 
-export async function deleteRsvpContact(
+async function deleteRsvpContact(
   tx: RsvpContactClient,
   rsvpId: string,
   channel: Channel

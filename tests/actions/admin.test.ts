@@ -193,7 +193,6 @@ vi.mock("@/lib/db", () => {
 
 vi.mock("@/lib/session", () => ({
   getSession: mockGetSession,
-  revokeUserSessions: vi.fn(),
 }));
 vi.mock("@/i18n/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/i18n/server")>();

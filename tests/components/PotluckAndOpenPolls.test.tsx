@@ -394,13 +394,7 @@ describe("RsvpFlow — potluck returnSection & Next Steps", () => {
 
   it("renders potluckGoingBanner info status on Step 1 when returnSection='potluck'", () => {
     renderWithProviders(
-      <RsvpFlow
-        event={rsvpEvent}
-        theme={theme}
-        initialStatus="GOING"
-        returnSection="potluck"
-        sessionUser={null}
-      />
+      <RsvpFlow event={rsvpEvent} theme={theme} initialStatus="GOING" returnSection="potluck" />
     );
 
     expect(screen.getByRole("status")).toHaveTextContent(
@@ -411,9 +405,7 @@ describe("RsvpFlow — potluck returnSection & Next Steps", () => {
   it("on Done screen for MAYBE omits 'Bring something (Potluck)' from Next Steps", async () => {
     mockAddRSVP.mockResolvedValueOnce({ success: true, id: "rsvp-1", editToken: "tok-maybe" });
 
-    renderWithProviders(
-      <RsvpFlow event={rsvpEvent} theme={theme} initialStatus="MAYBE" sessionUser={null} />
-    );
+    renderWithProviders(<RsvpFlow event={rsvpEvent} theme={theme} initialStatus="MAYBE" />);
 
     fireEvent.change(screen.getByPlaceholderText("Your name (required)"), {
       target: { value: "Morgan" },
@@ -431,13 +423,7 @@ describe("RsvpFlow — potluck returnSection & Next Steps", () => {
     mockAddRSVP.mockResolvedValueOnce({ success: true, id: "rsvp-1", editToken: "tok-going" });
 
     renderWithProviders(
-      <RsvpFlow
-        event={rsvpEvent}
-        theme={theme}
-        initialStatus="GOING"
-        returnSection="potluck"
-        sessionUser={null}
-      />
+      <RsvpFlow event={rsvpEvent} theme={theme} initialStatus="GOING" returnSection="potluck" />
     );
 
     fireEvent.change(screen.getByPlaceholderText("Your name (required)"), {

@@ -50,7 +50,7 @@ export const recipientSelect = {
  * paused: an earlier proof for this contact was revoked or superseded, so it waits for fresh
  * verification. unverified: an organizer account contact nothing vouches for.
  */
-export type RouteState = "ready" | "missing" | "paused" | "unverified";
+type RouteState = "ready" | "missing" | "paused" | "unverified";
 export type RouteStates = Record<
   Channel,
   {

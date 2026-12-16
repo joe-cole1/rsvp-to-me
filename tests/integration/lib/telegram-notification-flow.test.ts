@@ -14,7 +14,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/session-user", () => ({ getSessionUser: mocks.sessionUser }));
 vi.mock("@/lib/session", () => ({
   getSession: mocks.session,
-  revokeUserSessions: vi.fn(),
 }));
 vi.mock("@/lib/clientIp", () => ({
   isTrustedIpConfigured: () => false,

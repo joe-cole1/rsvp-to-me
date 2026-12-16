@@ -1,7 +1,7 @@
 import { safeUploadPath } from "@/lib/upload-path";
 import { MIN_CARD_OPACITY } from "@/lib/theme";
 import { z } from "zod";
-import { maxCodeUnits, minCodeUnits } from "@/lib/string-length";
+import { maxCodeUnits } from "@/lib/string-length";
 import { isLocale } from "@/i18n/config";
 import { RSVP_FIELD_TYPES } from "@/lib/rsvp-fields";
 
@@ -22,15 +22,6 @@ export const HttpUrlSchema = z
 // SEC-37: mirrors the host invite-flow validation (app/actions/event/invites.ts)
 // so RSVP contact info can't pollute the User table with junk identities.
 export const GuestPhoneRegex = /^\+?[0-9\s\-().]{7,}$/;
-
-export const SendMagicLinkSchema = z.object({
-  identifier: z.string().trim().check(minCodeUnits(3)).check(maxCodeUnits(100)),
-});
-
-export const VerifySignInCodeSchema = z.object({
-  identifier: SendMagicLinkSchema.shape.identifier,
-  code: z.string().regex(/^\d{6}$/),
-});
 
 export const RegisterHostSchema = z.object({
   email: z.string().trim().email().toLowerCase().check(maxCodeUnits(100)),

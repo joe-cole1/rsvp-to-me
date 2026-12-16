@@ -10,9 +10,9 @@
 // entry declares an `emailStack` used by resolveEmailTheme() per the
 // degradation contract in AGENTS.md.
 
-export type FontCategory = "serif" | "display" | "script" | "sans";
+type FontCategory = "serif" | "display" | "script" | "sans";
 
-export interface FontOption {
+interface FontOption {
   id: string;
   label: string;
   category: FontCategory;
@@ -126,13 +126,6 @@ export const FONT_OPTIONS: FontOption[] = [
     emailStack: "'Helvetica Neue', Arial, sans-serif",
   },
 ];
-
-export const FONT_CATEGORY_LABELS: Record<FontCategory, string> = {
-  serif: "Elegant",
-  display: "Poster",
-  script: "Script",
-  sans: "Modern",
-};
 
 export function getFontById(id: string | null | undefined): FontOption | null {
   if (!id) return null;

@@ -36,13 +36,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import {
-  createSession,
-  getSession,
-  destroySession,
-  revokeUserSessions,
-  sealSession,
-} from "@/lib/session";
+import { getSession, destroySession, sealSession } from "@/lib/session";
+import { createSession, revokeUserSessions } from "@/tests/helpers/session";
 
 beforeEach(() => {
   vi.clearAllMocks();

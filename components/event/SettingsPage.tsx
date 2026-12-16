@@ -1031,11 +1031,6 @@ export function SettingsPage({
 
   return (
     <div style={S.page}>
-      <style>{`
-        @keyframes spin {
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
       <EventAtmosphere theme={t} effect={activeEffect} />
 
       {/* ── Global nav ── */}

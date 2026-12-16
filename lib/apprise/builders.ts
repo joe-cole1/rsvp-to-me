@@ -27,8 +27,6 @@ export const REVIEWED_PERSONAL_PROVIDERS = [
   "telegram",
 ] as const;
 
-export type ReviewedPersonalProvider = (typeof REVIEWED_PERSONAL_PROVIDERS)[number];
-
 export const TELEGRAM_BOT_TOKEN_PATTERN = /^\d{5,16}:[A-Za-z0-9_-]{20,128}$/;
 export const TELEGRAM_PRIVATE_CHAT_ID_PATTERN = /^[1-9]\d{4,19}$/;
 export const WHATSAPP_GATEWAY_PATTERN = /^whatsapp:\/\/[a-zA-Z0-9]{20,1024}@[1-9]\d{4,24}$/;

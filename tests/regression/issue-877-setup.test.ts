@@ -19,7 +19,7 @@ vi.mock("@/lib/db", () => ({
     $transaction: m.transaction,
   },
 }));
-vi.mock("@/lib/session", () => ({ createSession: vi.fn(), getSession: vi.fn(async () => null) }));
+vi.mock("@/lib/session", () => ({ getSession: vi.fn(async () => null) }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: vi.fn(), set: vi.fn() }),
   headers: async () => ({ get: vi.fn() }),
@@ -38,7 +38,7 @@ vi.mock("@/lib/auth", async (original) => ({
       : null,
   }),
 }));
-import { completeVerifiedAdminSetup, promoteInitialAdmin } from "@/lib/admin-promotion";
+import { hasRealAdmin, matchesInitialAdminEmail } from "@/lib/admin-promotion";
 import { getSetupState } from "@/lib/setup-state";
 import { startAdminSetupAction } from "@/app/actions/auth";
 const guest = { id: "initial", email: "owner@example.test", role: "GUEST", name: null };
@@ -65,62 +65,14 @@ describe("#877 initial administrator", () => {
     m.user.count.mockResolvedValue(1);
     expect(await getSetupState()).toEqual({ required: false, configured: false });
   });
-  it("excludes only SYSTEM from the locked promotion count", async () => {
-    expect(await promoteInitialAdmin("initial", " OWNER@EXAMPLE.TEST ")).toBe(true);
+  it("excludes only SYSTEM from the real-admin check and matches configured email", async () => {
+    expect(matchesInitialAdminEmail(" OWNER@EXAMPLE.TEST ")).toBe(true);
+    expect(matchesInitialAdminEmail("other@example.test")).toBe(false);
+    expect(matchesInitialAdminEmail(null)).toBe(false);
+    expect(await hasRealAdmin()).toBe(false);
     expect(m.user.count).toHaveBeenCalledWith({ where: { role: "ADMIN", id: { not: "system" } } });
-    expect(m.execute.mock.invocationCallOrder[0]).toBeLessThan(
-      m.user.count.mock.invocationCallOrder[0]
-    );
-    expect(m.user.update).toHaveBeenCalledWith({
-      where: { id: "initial" },
-      data: { role: "ADMIN" },
-    });
-  });
-  it("does not promote if a real administrator exists", async () => {
     m.user.count.mockResolvedValue(1);
-    expect(await promoteInitialAdmin("initial", guest.email)).toBe(false);
-    expect(await completeVerifiedAdminSetup("initial", "Owner")).toBeNull();
-    expect(m.user.update).not.toHaveBeenCalled();
-  });
-  it.each([undefined, "", "other@example.test"])(
-    "rejects ineligible verified email %s",
-    async (email) => {
-      m.user.findUnique.mockResolvedValue({ ...guest, email });
-      expect(await completeVerifiedAdminSetup("initial", "Owner")).toBeNull();
-      expect(m.user.update).not.toHaveBeenCalled();
-    }
-  );
-  it("checks current configuration again at proof time", async () => {
-    vi.stubEnv("INITIAL_ADMIN_EMAIL", "changed@example.test");
-    expect(await completeVerifiedAdminSetup("initial", "Owner")).toBeNull();
-    expect(m.user.update).not.toHaveBeenCalled();
-  });
-  it("applies the name only to a verified guest account", async () => {
-    expect(await completeVerifiedAdminSetup("initial", "Owner")).toMatchObject({
-      role: "ADMIN",
-      name: "Owner",
-    });
-    m.user.findUnique.mockResolvedValue({ ...guest, role: "HOST", name: "Existing name" });
-    await completeVerifiedAdminSetup("initial", "Unverified replacement");
-    expect(m.user.update).toHaveBeenLastCalledWith({
-      where: { id: "initial" },
-      data: { role: "ADMIN" },
-    });
-  });
-  it("accepts an already completed setup without overwriting its profile", async () => {
-    m.user.findUnique.mockResolvedValue({ ...guest, role: "ADMIN" });
-    expect(await completeVerifiedAdminSetup("initial", "Other name")).toMatchObject({
-      role: "ADMIN",
-    });
-    expect(m.user.update).not.toHaveBeenCalled();
-  });
-  it("cannot promote SYSTEM or a missing account", async () => {
-    expect(await promoteInitialAdmin("system", guest.email)).toBe(false);
-    m.user.findUnique.mockResolvedValue({ ...guest, id: "system" });
-    expect(await completeVerifiedAdminSetup("system", "System")).toBeNull();
-    m.user.findUnique.mockResolvedValue(null);
-    expect(await completeVerifiedAdminSetup("missing", "Owner")).toBeNull();
-    expect(m.user.update).not.toHaveBeenCalled();
+    expect(await hasRealAdmin()).toBe(true);
   });
 });
 describe("#877 setup request", () => {
