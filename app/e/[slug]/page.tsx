@@ -1,15 +1,17 @@
 import { getRequestLocale, getRequestTranslator } from "@/i18n/server";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import type { Comment } from "@/app/generated/prisma/client";
 import { db } from "@/lib/db";
 import { resolveEventAccess } from "@/lib/eventAccess";
-import { resolveTheme } from "@/lib/theme";
+import { APP_SHELL_THEME, resolveTheme } from "@/lib/theme";
 import { resolveEventEffect } from "@/lib/effect-catalog";
 import { EventPage } from "@/components/event/EventPage";
 import { PasswordGate } from "@/components/event/PasswordGate";
-import { AppShell } from "@/components/ui/AppShell";
+import { buttonProps } from "@/components/ui/Button";
+import { StatePage } from "@/components/ui/StatePage";
 import { getChannelConfig } from "@/lib/config";
 import { isTelegramOffered } from "@/lib/apprise/telegram";
 import { invitedGuestsForViewer, stripHostOnlyEventData } from "@/lib/guestList";
@@ -127,17 +129,15 @@ export default async function EventRoute(props: PageProps<"/e/[slug]">) {
 
   if (event.status === "DELETED") {
     return (
-      <AppShell center>
-        <div style={{ textAlign: "center", maxWidth: "400px", padding: "40px 24px" }}>
-          <div style={{ fontSize: "48px", marginBottom: "16px" }}>🗑️</div>
-          <h1 style={{ fontSize: "24px", fontWeight: 800, marginBottom: "12px" }}>
-            {translate("Ui.Event.Page.deletedTitle")}
-          </h1>
-          <p style={{ color: "rgba(255,255,255,0.6)", fontSize: "15px", lineHeight: 1.5 }}>
-            {translate("Ui.Event.Page.deletedDescription")}
-          </p>
-        </div>
-      </AppShell>
+      <StatePage
+        title={translate("Ui.Event.Page.deletedTitle")}
+        description={translate("Ui.Event.Page.deletedDescription")}
+        actions={
+          <Link href="/" {...buttonProps(APP_SHELL_THEME, { variant: "primary" })}>
+            {translate("Ui.Errors.Common.home")}
+          </Link>
+        }
+      />
     );
   }
 
@@ -157,34 +157,18 @@ export default async function EventRoute(props: PageProps<"/e/[slug]">) {
 
   if (decision === "private-blocked") {
     return (
-      <AppShell center>
-        <div style={{ textAlign: "center", maxWidth: "400px", padding: "40px 24px" }}>
-          <div style={{ fontSize: "48px", marginBottom: "16px" }}>🔒</div>
-          <h1 style={{ fontSize: "24px", fontWeight: 800, marginBottom: "12px" }}>
-            {translate("Ui.Event.Page.privateTitle")}
-          </h1>
-          <p style={{ color: "rgba(255,255,255,0.6)", fontSize: "15px", lineHeight: 1.5 }}>
-            {translate("Ui.Event.Page.privateDescription")}
-          </p>
-          <a
+      <StatePage
+        title={translate("Ui.Event.Page.privateTitle")}
+        description={translate("Ui.Event.Page.privateDescription")}
+        actions={
+          <Link
             href={`/auth/sign-in?redirect=/e/${slug}`}
-            style={{
-              display: "inline-block",
-              marginTop: "20px",
-              padding: "10px 22px",
-              background: "rgba(168,85,247,0.15)",
-              border: "1px solid rgba(168,85,247,0.4)",
-              borderRadius: "8px",
-              color: "#c084fc",
-              textDecoration: "none",
-              fontSize: "14px",
-              fontWeight: 600,
-            }}
+            {...buttonProps(APP_SHELL_THEME, { variant: "primary" })}
           >
             {translate("Ui.Event.Page.signIn")}
-          </a>
-        </div>
-      </AppShell>
+          </Link>
+        }
+      />
     );
   }
 

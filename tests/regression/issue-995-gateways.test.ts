@@ -38,6 +38,10 @@ vi.mock("@/lib/delivery-diagnostics", () => ({
   startDeliveryDiagnostic: () => vi.fn(),
   startEmailDiagnostic: () => vi.fn(),
 }));
+vi.mock("@/lib/email-settings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/email-settings")>()),
+  getEmailTemplateSettings: vi.fn().mockResolvedValue({}),
+}));
 vi.mock("nodemailer", () => ({
   default: { createTransport: () => ({ sendMail: m.smtp, close: vi.fn() }) },
 }));

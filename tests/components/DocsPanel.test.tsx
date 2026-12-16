@@ -134,4 +134,9 @@ describe("DocsPanel language-aware navigation", () => {
     render(<DocsPanel docs={[]} />, { locale: "nl-NL", messages: dutch });
     expect(screen.getByText("Er zijn geen handleidingen beschikbaar.")).toBeInTheDocument();
   });
+
+  it("does not render a nested main landmark inside PageContent", () => {
+    const { container } = render(<DocsPanel docs={docs} />, { locale: "nl-NL", messages: dutch });
+    expect(container.querySelectorAll("main")).toHaveLength(0);
+  });
 });

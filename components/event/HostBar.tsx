@@ -489,7 +489,8 @@ export function HostBar({
       )}
 
       {activePanel === "message" && (
-        <SlideUp
+        <HostSheet
+          sheetId="message"
           theme={ct}
           closeLabel={translate("close")}
           onClose={() => {
@@ -590,11 +591,12 @@ export function HostBar({
               </Button>
             </>
           )}
-        </SlideUp>
+        </HostSheet>
       )}
 
       {activePanel === "visibility" && (
-        <SlideUp
+        <HostSheet
+          sheetId="visibility"
           theme={ct}
           closeLabel={translate("close")}
           onClose={() => setActivePanel(null)}
@@ -676,11 +678,12 @@ export function HostBar({
               {translate("moreOptionsSettings")}
             </a>
           </p>
-        </SlideUp>
+        </HostSheet>
       )}
 
       {activePanel === "preview" && (
-        <SlideUp
+        <HostSheet
+          sheetId="preview"
           theme={ct}
           closeLabel={translate("close")}
           onClose={() => setActivePanel(null)}
@@ -700,76 +703,66 @@ export function HostBar({
           >
             {translate("openGuestPreview")}
           </Button>
-        </SlideUp>
+        </HostSheet>
       )}
     </>
   );
 }
 
-function SlideUp({
+function HostSheet({
+  sheetId,
   children,
   onClose,
-  onOpen,
   title,
   theme,
   closeLabel,
 }: {
+  sheetId: string;
   children: React.ReactNode;
   onClose: () => void;
-  onOpen?: () => void;
   title: string;
   theme: ResolvedTheme;
   closeLabel: string;
 }) {
-  // Call onOpen once when mounted
-  const calledRef = React.useRef(false);
-  React.useEffect(() => {
-    if (!calledRef.current && onOpen) {
-      calledRef.current = true;
-      onOpen();
-    }
-  }, [onOpen]);
-
+  const titleId = `host-sheet-${sheetId}-title`;
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        onClick={onClose}
-        style={{ position: "fixed", inset: 0, background: APP_SHELL.chromeBackdrop, zIndex: 90 }}
-      />
-      {/* Panel */}
+    <Dialog
+      open
+      onClose={onClose}
+      titleId={titleId}
+      overlayStyle={{ alignItems: "flex-end", padding: 0 }}
+      panelStyle={{
+        maxWidth: "480px",
+        background: APP_SHELL.chromeSurface,
+        backdropFilter: "blur(20px)",
+        border: `1px solid ${theme.cardBorder}`,
+        borderRadius: "24px 24px 0 0",
+        padding: "24px 20px 40px",
+        color: theme.textPrimary,
+      }}
+    >
       <div
         style={{
-          position: "fixed",
-          bottom: 0,
-          left: 0,
-          right: 0,
-          zIndex: 95,
-          background: APP_SHELL.chromeSurface,
-          backdropFilter: "blur(20px)",
-          border: `1px solid ${theme.cardBorder}`,
-          borderRadius: "24px 24px 0 0",
-          padding: "24px 20px 40px",
-          maxWidth: "480px",
-          margin: "0 auto",
-          color: theme.textPrimary,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginBottom: "16px",
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: "16px",
-          }}
+        <h3 id={titleId} style={{ color: theme.textPrimary, fontWeight: 700, fontSize: "17px" }}>
+          {title}
+        </h3>
+        <Button
+          theme={theme}
+          variant="icon"
+          type="button"
+          onClick={onClose}
+          aria-label={closeLabel}
         >
-          <h3 style={{ color: theme.textPrimary, fontWeight: 700, fontSize: "17px" }}>{title}</h3>
-          <Button theme={theme} variant="icon" onClick={onClose} aria-label={closeLabel}>
-            <X size={20} aria-hidden="true" />
-          </Button>
-        </div>
-        {children}
+          <X size={20} aria-hidden="true" />
+        </Button>
       </div>
-    </>
+      {children}
+    </Dialog>
   );
 }

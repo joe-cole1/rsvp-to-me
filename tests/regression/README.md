@@ -742,3 +742,7 @@ conditional recovery guidance, transient retries, and database URL privacy.
 - `issue-851-migration-backups.test.ts` checks the nine-minute timeout, decoded PostgreSQL arguments and regular-file restrictions.
 - `issue-1017-oidc.integration.ts` and the OIDC suites cover localhost continuation, HTTPS host-only cookies and rejection of unprefixed state.
 - `v3-legacy-actions.test.ts` checks that the cleanup module exports only administrator-guarded actions.
+
+## Codebase simplification & audit fixes (d2b41b29)
+
+- `settings-password-hash-strip.test.tsx`: `/e/[slug]/settings` strips `passwordHash` before passing event props to `SettingsPage` and sends `hasPassword` instead.

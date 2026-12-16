@@ -87,6 +87,7 @@ describe("Admin NotificationsTab", () => {
     expect(auth).toHaveValue(mask);
   });
   it("warns and clears masked Basic Auth locally when changing Apprise URL, checks health, and manages Telegram bot", async () => {
+    const consoleError = vi.spyOn(console, "error");
     const onConfigChange = vi.fn();
     render(
       <NotificationsTab
@@ -169,14 +170,27 @@ describe("Admin NotificationsTab", () => {
     ).toBeInTheDocument();
 
     // Inline test send submits numeric chat ID and refreshes diagnostics.
+    let resolveTest!: (value: { success: boolean }) => void;
+    m.testTelegram.mockImplementationOnce(
+      () =>
+        new Promise<{ success: boolean }>((resolve) => {
+          resolveTest = resolve;
+        })
+    );
     fireEvent.change(screen.getByLabelText(/Private Telegram chat ID/), {
       target: { value: "555666777" },
     });
     const sendTestButton = screen.getByRole("button", { name: "Send test message" });
     await waitFor(() => expect(sendTestButton).toBeEnabled());
     fireEvent.click(sendTestButton);
+    expect(await screen.findByRole("button", { name: "Testing..." })).toBeDisabled();
+    resolveTest({ success: true });
     await waitFor(() => expect(m.testTelegram).toHaveBeenCalledWith("555666777"));
     expect(await screen.findByText("Test message sent via Apprise.")).toBeInTheDocument();
+    expect(
+      consoleError.mock.calls.flat().some((msg) => String(msg).includes("MISSING_MESSAGE"))
+    ).toBe(false);
+    consoleError.mockRestore();
   });
 
   it("does not submit a blocked toggle or reflect a stale confirmation", async () => {

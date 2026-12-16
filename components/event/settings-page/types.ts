@@ -105,7 +105,7 @@ export type EventInput = Partial<GuestRsvpDisplayFields> & {
   maybeEnabled: boolean;
   questionnaireEnabled: boolean;
   showTimestamps: boolean;
-  passwordHash: string | null;
+  hasPassword?: boolean;
   hostDisplayName: string | null;
   hostAlertsEnabled: boolean;
   theme:

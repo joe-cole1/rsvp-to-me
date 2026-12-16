@@ -65,7 +65,7 @@ const event: EventInput = {
   maybeEnabled: true,
   questionnaireEnabled: false,
   showTimestamps: true,
-  passwordHash: "stored-hash",
+  hasPassword: true,
   hostDisplayName: null,
   hostAlertsEnabled: true,
   theme: null,
@@ -234,7 +234,7 @@ describe("#878 visible, confirmed password management", () => {
   );
 
   it("confirms a first password, then requires explicit replacement without clearing a failed draft", async () => {
-    openSettings({ passwordHash: null });
+    openSettings({ hasPassword: false });
     const input = passwordField();
     fireEvent.change(input, { target: { value: "first-password" } });
     fireEvent.blur(input);

@@ -178,7 +178,7 @@ export function SettingsPage({
   const [visibility, setVisibility] = useState(event.visibility);
   const [password, setPassword] = useState("");
   const [passwordDirty, setPasswordDirty] = useState(false);
-  const [hasPassword, setHasPassword] = useState(Boolean(event.passwordHash));
+  const [hasPassword, setHasPassword] = useState(Boolean(event.hasPassword));
 
   // Notification editors save each switch immediately; reuse the page's save indicator.
   const reportNotificationStatus: SaveReport = (state, message) => {

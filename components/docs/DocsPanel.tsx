@@ -209,7 +209,7 @@ export default function DocsPanel({ docs }: { docs: PanelDoc[] }) {
         </nav>
       </aside>
 
-      <main
+      <div
         className="docs-panel-main"
         lang={activeDoc.locale ?? "en-US"}
         dir={activeDoc.dir ?? "ltr"}
@@ -255,7 +255,7 @@ export default function DocsPanel({ docs }: { docs: PanelDoc[] }) {
             {activeDoc.content}
           </ReactMarkdown>
         </article>
-      </main>
+      </div>
     </div>
   );
 }

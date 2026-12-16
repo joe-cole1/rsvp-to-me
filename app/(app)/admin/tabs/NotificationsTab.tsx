@@ -650,7 +650,7 @@ export function NotificationsTab({
               onClick={handleTestTelegram}
               style={{ whiteSpace: "nowrap" }}
             >
-              {testingTelegram ? tr("sending") : t("sendTest")}
+              {testingTelegram ? tr("testing") : t("sendTest")}
             </Button>
           </div>
 

@@ -122,8 +122,10 @@ export default async function EventSettingsRoute(props: PageProps<"/e/[slug]/set
     })),
   ];
 
+  const { passwordHash, ...eventWithoutPasswordHash } = event;
   const settingsEvent = {
-    ...event,
+    ...eventWithoutPasswordHash,
+    hasPassword: Boolean(passwordHash),
     // #953: a question's type is locked once anyone has answered it.
     rsvpFields: event.rsvpFields.map(({ _count, ...field }) => ({
       ...field,
