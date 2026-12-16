@@ -50,7 +50,10 @@ vi.mock("@/lib/clientIp", () => ({
 vi.mock("@/lib/db", () => ({
   db: {
     // #984: the site language lookup (i18n/installation.ts).
-    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+    systemConfig: {
+      findMany: vi.fn().mockResolvedValue([{ key: "smtp_host", value: "smtp.example.org" }]),
+      findUnique: vi.fn().mockResolvedValue(null),
+    },
     // #984: the event language lookup (i18n/event-locale.ts).
     event: { findMany: vi.fn().mockResolvedValue([]) },
     async $transaction(action: (client: unknown) => Promise<unknown>) {

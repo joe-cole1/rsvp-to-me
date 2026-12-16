@@ -1,6 +1,7 @@
+import { sealGateway } from "@/lib/apprise/gateways";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const mockFindMany = vi.fn();
+const mockFindMany = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/db", () => ({
   db: {
@@ -51,7 +52,14 @@ describe("lib/config.ts", () => {
     it("auto-enables sms when apprise SMS gateway is configured without explicit sms_enabled", async () => {
       mockFindMany.mockResolvedValue([
         { key: "apprise_api_url", value: "http://apprise:8000" },
-        { key: "apprise_sms_url", value: "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15551234567" },
+        {
+          key: "apprise_sms_url",
+          value: sealGateway(
+            "sms",
+            "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15551234567",
+            "http://apprise:8000"
+          ),
+        },
       ]);
       const { getChannelConfig } = await loadModule();
       const config = await getChannelConfig();
@@ -61,7 +69,14 @@ describe("lib/config.ts", () => {
     it("respects explicit sms_enabled=false even when apprise SMS is configured", async () => {
       mockFindMany.mockResolvedValue([
         { key: "apprise_api_url", value: "http://apprise:8000" },
-        { key: "apprise_sms_url", value: "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15551234567" },
+        {
+          key: "apprise_sms_url",
+          value: sealGateway(
+            "sms",
+            "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15551234567",
+            "http://apprise:8000"
+          ),
+        },
         { key: "sms_enabled", value: "false" },
       ]);
       const { getChannelConfig } = await loadModule();
@@ -70,7 +85,19 @@ describe("lib/config.ts", () => {
     });
 
     it("respects explicit sms_enabled=true when apprise SMS credentials are present alongside SMS_PROVIDER=apprise", async () => {
-      mockFindMany.mockResolvedValue([{ key: "sms_enabled", value: "true" }]);
+      mockFindMany.mockResolvedValue([
+        { key: "sms_provider", value: "apprise" },
+        { key: "apprise_api_url", value: "http://apprise:8000" },
+        {
+          key: "apprise_sms_url",
+          value: sealGateway(
+            "sms",
+            "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15551234567",
+            "http://apprise:8000"
+          ),
+        },
+        { key: "sms_enabled", value: "true" },
+      ]);
       const { getChannelConfig } = await loadModule();
       const config = await getChannelConfig();
       expect(config.sms).toBe(true);
@@ -121,7 +148,14 @@ describe("lib/config.ts", () => {
       vi.resetModules();
       mockFindMany.mockResolvedValue([
         { key: "apprise_api_url", value: "http://apprise:8000" },
-        { key: "apprise_sms_url", value: "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15551234567" },
+        {
+          key: "apprise_sms_url",
+          value: sealGateway(
+            "sms",
+            "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15551234567",
+            "http://apprise:8000"
+          ),
+        },
       ]);
       const fresh = await loadModule();
       expect(await fresh.isChannelEnabled("sms")).toBe(true);

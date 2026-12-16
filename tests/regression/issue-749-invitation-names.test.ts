@@ -1,3 +1,4 @@
+// Unavailable SMS used to create invitations and report successful delivery.
 // #749: invitations used contact-derived placeholders and RSVP edits could not
 // correct the name. Keep names event-scoped, preserve reviewed existing identity,
 // and prevent draft preview from exposing global accounts or token authority.
@@ -622,5 +623,38 @@ describe("#749 personalized invitation email preview", () => {
     await expect(getEventEmailPreview(EVENT, "invite", "Preview Guest")).rejects.toThrow(
       "Unauthorized"
     );
+  });
+});
+it("refuses unavailable SMS before preparing host or friend invitations", async () => {
+  const phone = "+15551234567";
+  const recipient = await reviewed(phone);
+  mocks.channels.mockResolvedValue({ email: true, sms: false });
+  expect(await sendGuestInvitations(EVENT, [recipient])).toMatchObject({
+    success: false,
+    results: [{ status: "failed" }],
+  });
+  mocks.findUnique.mockResolvedValue({ ...row({ status: "GOING" }), event });
+  expect(await inviteFriendAsGuest(EVENT, "inviter-token", phone)).toMatchObject({
+    success: false,
+  });
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(mocks.sms).not.toHaveBeenCalled();
+  mocks.channels.mockResolvedValue({ email: true, sms: true });
+  mocks.sms.mockRejectedValueOnce(new Error("private-provider"));
+  const result = await inviteFriendAsGuest(EVENT, "inviter-token", phone);
+  expect(result.success).toBe(false);
+  expect(JSON.stringify(result)).not.toContain("private-provider");
+});
+it("marks only acknowledged SMS submissions sent", async () => {
+  const recipient = await reviewed("+15551234567");
+  mocks.sms.mockRejectedValueOnce(new Error("unconfirmed"));
+  expect(await sendGuestInvitations(EVENT, [recipient])).toMatchObject({
+    success: false,
+    results: [{ status: "failed" }],
+  });
+  const retry = await reviewed("+15551234567");
+  expect(await sendGuestInvitations(EVENT, [retry])).toMatchObject({
+    success: true,
+    results: [{ status: "sent" }],
   });
 });

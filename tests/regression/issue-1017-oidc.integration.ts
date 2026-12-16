@@ -1,3 +1,4 @@
+// Unprefixed cookies on HTTPS previously accepted sibling-domain state.
 // #1017: treating every signed-in browser as an enrollment blocked account
 // switching, and handling errors before binding state lost the original flow.
 import { NextRequest } from "next/server";
@@ -100,17 +101,18 @@ export function oidcRegressionCases(begin: Begin, browser: Browser) {
     const old = await pendingIdentity();
     await callback(await begin({ sub: "another" }));
     const current = await pendingIdentity();
-    const key = browser.jar.get(finishCookie);
+    expect(finishCookie()).toBe("rsvp-oidc-finish");
+    const key = browser.jar.get(finishCookie());
     expect(await cancelOidc(formReceipt(old.row.id, first.sessionId))).toEqual({ error: true });
-    expect(browser.jar.get(finishCookie)).toBe(key);
+    expect(browser.jar.get(finishCookie())).toBe(key);
     const receipt = formReceipt(current.row.id, first.sessionId);
     expect(await cancelOidc(receipt)).toEqual({ url: "/profile" });
-    expect(browser.jar.has(finishCookie)).toBe(false);
+    expect(browser.jar.has(finishCookie())).toBe(false);
     expect(browser.session).toEqual(first);
     expect(await db.authTransaction.findMany({ select: { id: true } })).toEqual([
       { id: old.row.id },
     ]);
-    browser.jar.set(finishCookie, key!);
+    browser.jar.set(finishCookie(), key!);
     expect(await finishOidc(receipt, form)).toEqual({ error: true });
   });
 

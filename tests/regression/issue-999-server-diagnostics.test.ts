@@ -198,7 +198,9 @@ it("retains registration fallback and covers email and SMS sign-in failures", as
 });
 it("keeps SMS configuration fallbacks and redacts gateway test failures", async () => {
   m.config.mockRejectedValue(failure());
-  await sendMagicLinkSms(phone, token, "en-US");
+  await expect(sendMagicLinkSms(phone, token, "en-US")).rejects.toThrow(
+    "SMS transport unconfigured"
+  );
   expect(events()).toEqual(["sms.config_failed", "sms.unconfigured"]);
 
   const fetch = vi

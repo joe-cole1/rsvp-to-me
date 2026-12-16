@@ -189,15 +189,21 @@ describe("Phase 7 failing-invariant migration rollback (#998)", () => {
     for (const entry of ["prisma", "prisma.config.ts", "package.json", "node_modules", "scripts"]) {
       fs.symlinkSync(path.join(process.cwd(), entry), path.join(backupRoot, entry));
     }
-    const migrateDbRes = spawnSync(
-      process.execPath,
-      [path.join(backupRoot, "scripts", "migrate-db.js")],
-      {
+    // Keep the direct Prisma P3009 probe independent of the host's pg_dump version.
+    const dump = path.join(backupRoot, "pg_dump");
+    fs.writeFileSync(dump, "#!/bin/sh\nexit 1\n", { mode: 0o700 });
+    const probe = () =>
+      spawnSync(process.execPath, [path.join(backupRoot, "scripts", "migrate-db.js")], {
         cwd: backupRoot,
         encoding: "utf8",
-        env: { ...process.env, DATABASE_URL: dbUrl },
-      }
-    );
+        env: { ...process.env, DATABASE_URL: dbUrl, PATH: `${backupRoot}:${process.env.PATH}` },
+      });
+    const blocked = probe();
+    expect(blocked.status).toBe(1);
+    expect(blocked.stderr).toContain("permanently drops");
+    expect(blocked.stdout).not.toContain("Deploying database migrations");
+    fs.writeFileSync(dump, '#!/bin/sh\necho fixture > "$8"\n');
+    const migrateDbRes = probe();
     expect(migrateDbRes.status).not.toBe(0);
     const combined = migrateDbRes.stdout + migrateDbRes.stderr;
     expect(combined).toContain("P3009");

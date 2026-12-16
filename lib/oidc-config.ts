@@ -22,7 +22,7 @@ type Settings = Record<string, string>;
 const google = "https://accounts.google.com";
 const telegram = "https://oauth.telegram.org";
 
-function appOrigin() {
+export function appOrigin() {
   const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
   if (!raw || !URL.canParse(raw)) return null;
   const url = new URL(raw);

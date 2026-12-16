@@ -14,20 +14,28 @@ This guide explains how to safely pull new versions of **RSVP to Me**, perform d
 
 ## Table of Contents
 
-1. [How Updates Work](#how-updates-work)
-2. [v2.2.1 release](#v221-release)
-3. [v2.2.0 release](#v220-release)
-4. [v2.1.0 release](#v210-release)
-5. [v2.0.0 release](#v200-release)
-6. [Before You Upgrade — Back Up Your Data](#before-you-upgrade--back-up-your-data)
-7. [Checking the Current Version](#checking-the-current-version)
-8. [Performing the Upgrade](#performing-the-upgrade)
-9. [Database Migrations](#database-migrations)
-10. [Verifying the Upgrade](#verifying-the-upgrade)
-11. [Rolling Back](#rolling-back)
-12. [Setting Up Automatic Backups](#setting-up-automatic-backups)
+1. [v3.0.0 release](#v300-release)
+2. [How Updates Work](#how-updates-work)
+3. [v2.2.1 release](#v221-release)
+4. [v2.2.0 release](#v220-release)
+5. [v2.1.0 release](#v210-release)
+6. [v2.0.0 release](#v200-release)
+7. [Before You Upgrade — Back Up Your Data](#before-you-upgrade--back-up-your-data)
+8. [Checking the Current Version](#checking-the-current-version)
+9. [Performing the Upgrade](#performing-the-upgrade)
+10. [Database Migrations](#database-migrations)
+11. [Verifying the Upgrade](#verifying-the-upgrade)
+12. [Rolling Back](#rolling-back)
+13. [Setting Up Automatic Backups](#setting-up-automatic-backups)
 
 ---
+
+## v3.0.0 release
+
+1. Upgrade to **v2.2.1** first. Verify a surviving administrator sign-in route before stopping writers.
+2. Record the image digest and verify a full backup of PostgreSQL, uploads, Compose and secrets. [Rollback requires a complete restore](#rolling-back-v300-to-v221).
+3. [Refresh Compose, pin the candidate and run the read-only checks](#performing-the-upgrade). Recreate the stack with `--remove-orphans`.
+4. Everyone signs in again once. Test administrator access, delivery, reminders and uploads before resuming traffic.
 
 ## How Updates Work
 
@@ -60,8 +68,7 @@ buckets. Do not rotate credentials as part of this upgrade.
 The new format grants a fresh allowance for link requests and code checks
 (10-minute windows) and registration including first-admin setup (one hour).
 This also affects their configured IP limits. Mixed versions or different
-keys split quotas. A rollback may reactivate old counters. Existing challenges
-retain their five-guess limit, and sessions stay valid.
+keys split quotas. A rollback may reactivate old counters. The counter format alone preserves sessions and the five-guess challenge limit. The bundled v3.0.0 identity migration invalidates all existing sessions, magic links and sign-in codes. Everyone, including administrators, signs in again once.
 
 No data conversion is required. Earlier rows may contain plaintext contacts
 and IP addresses until the first successful startup or daily cleanup after
@@ -138,10 +145,12 @@ The guard uses a read-only PostgreSQL transaction with bounded transient connect
 | 5       | `20261103120000_notification_preferences` finished, `20261206120000_rsvp_linked_vote_claim_foreign_keys` missing    | Reject with `v2.2.1` upgrade instructions                                                                                                        |
 | 6       | Required floor finished and Phase 6 marker absent                                                                   | Run Phase 5 identity precheck, verify `ENCRYPTION_KEY`/`SESSION_SECRET` against encrypted secrets, and verify surviving administrator continuity |
 
+Outcome 2 recognizes the five finished June 2026 PostgreSQL migrations consolidated into `20260623000000_init` by `8f7a584aa`. Leave those historical rows intact. Unresolved attempts, unknown finished migrations and installations below the v2.2.1 floor still block the upgrade.
+
 **Administrator continuity and retired transports (`#997`).** Cloudflare Email Worker and direct Twilio integration are retired in `v3.0.0` and never satisfy administrator sign-in readiness or promote dormant fallback credentials automatically. Before upgrading to `v3.0.0`:
 
 - **Keep your existing encryption key:** Keep the same `ENCRYPTION_KEY` (or `SESSION_SECRET` fallback) so existing secrets remain readable until cleanup.
-- **Ensure at least one active administrator retains a surviving route:** Either keep a verified email/contactless method on a surviving provider (`EMAIL_PROVIDER=smtp|cloudflare_api|apprise` or `SMS_PROVIDER=apprise` + Apprise gateway/passkey/OIDC/Signal/Telegram), or verify an administrator email on `v2.2.1` first. Zero real administrators continues to allow `/setup`.
+- **Ensure at least one active administrator retains a surviving route:** Either keep a verified email/contactless method on a surviving provider (`EMAIL_PROVIDER=smtp|cloudflare_api|apprise` or `SMS_PROVIDER=apprise` + Apprise gateway/passkey/OIDC/Signal/Telegram), or verify an administrator email on `v2.2.1` first. Only zero real administrators permits `/setup`. Pending-deletion administrators still block setup. If only a pending administrator retains access, readiness passes with a warning. Sign in and cancel deletion or appoint another administrator immediately. If nobody retains access, fix the provider or recover access on v2.2.1 first.
 - **Headless provider replacement:** Set `EMAIL_PROVIDER=smtp|cloudflare_api|apprise` and/or `SMS_PROVIDER=apprise` alongside the existing provider credentials/gateway variables. Database overrides keep precedence unless overridden or cleaned up.
 - **Narrow recovery override (`RSVP_V3_ACCEPT_NO_ADMIN_ROUTE=1`):** Accepted **only** for Outcome 6 when all administrators lack a surviving route (for offline DR/staging restores); it never bypasses failed migrations, downgrades, unsupported floors, corrupt secrets, or Phase 5 identity conflicts. Remove it immediately after restoring access.
 
@@ -159,7 +168,7 @@ After `v3.0.0` starts, **Admin → Overview** displays a retirement notice linki
 
 **Everyone upgrading from v2.2.1 signs in again once**, including administrators. Existing sessions and outstanding links and codes expire when the delivery identities are created. Verified notification and RSVP preferences remain separate. Confirm an administrator can receive a fresh email or text before starting.
 
-1. Back up the database and uploads. Pause writes and run `npm run db:check-login-identities` (or `npm run db:check-v3-readiness`) from the candidate against the legacy database before migration. Both read only without mutating data.
+1. Pause writes, back up the database and uploads, and run the [read-only candidate checks](#check-the-candidate-before-it-can-write).
 2. Investigate malformed email or SMS values, duplicate normalized addresses and unexpected contactless accounts privately. Email comparison ignores case and surrounding spaces. Phone comparison removes formatting and preserves country codes. Confirm ownership independently, correct only the relevant legacy record with a supported maintenance procedure, and rerun the check. Never merge accounts by a shared address or mark live users deleted to bypass the check.
 3. Proceed only after a clean result. The migration marks known Deleted User records, creates unverified methods and checks counts before commit. Rehearse with `bash scripts/upgrade-rehearsal.sh --from v2.2.1`. Verify fresh administrator entry before reopening traffic. Restore the protected pre-upgrade backup if rollback is necessary.
 
@@ -168,6 +177,8 @@ The first successful sign-in activates the imported account. Verify any remainin
 Confirm the [canonical application URL](configuration.md#next_public_app_url) before enabling [provider sign-in](admin.md#sign-in-methods). Test a second way into the administrator account before changing domains or disabling a provider. Keep the previous domain available until affected users have another way to sign in.
 
 ## v2.2.1 release
+
+> Historical v2.x instructions below apply to their named releases. For the current cutover, use [Performing the Upgrade](#performing-the-upgrade).
 
 v2.2.1 is a security and correctness patch from the v2.2.0 QC audit (#977).
 
@@ -303,7 +314,7 @@ Check each item before upgrading:
       redirect. See [Event links](#event-links-880). (#880, #884)
 - [ ] **Phone numbers outside North America need a `+` country code.** Existing
       North American numbers without one still match their invitations. See the
-      [SMS guide](sms.md). (#848, #874)
+      [Notifications guide](notifications.md). (#848, #874)
 - [ ] **Redeploy the optional Cloudflare email worker** (or replace the copied
       **Admin → Email** template) to enable its new auto-reply guards. The
       upgrade does not deploy it. See the [email guide](email.md). (#849, #875)
@@ -988,7 +999,7 @@ Apprise SMS capture).
 Add one when a release changes an action signature the scenario calls. The
 post-upgrade checks in `candidate.cjs` follow the current code.
 
-Run it locally on a Docker-enabled machine with Node 22 and `openssl`:
+Run it locally on a Docker-enabled machine with Node 26 and `openssl`:
 
 ```bash
 # Previous release → this working tree (builds it).
@@ -1033,7 +1044,7 @@ Always perform a backup before upgrading, and record the running image digest
 
 ### Method 1: pg_dump via the Postgres Container (recommended)
 
-Use `pg_dump` to create a consistent SQL snapshot while the application is running:
+Use `pg_dump` to create a consistent SQL snapshot with PostgreSQL running and application writers stopped:
 
 ```bash
 mkdir -p ./data/backups
@@ -1077,54 +1088,50 @@ docker image inspect --format '{{json .RepoDigests}}' "$image_id"
 
 ## Performing the Upgrade
 
-### Step 1: Read the Release Notes
+### Prepare the deployment
 
-Check the [Releases Page](https://github.com/joe-cole1/rsvp-to-me/releases) for breaking changes, required `.env` variables, or custom instructions.
-For v2.2.1 from v2.2.0, there are no configuration changes; update any scripts that run `npm` or `npx` inside the app container (see [Commands inside the app container](#commands-inside-the-app-container)). For v2.2.0 from v2.1.1, there are no breaking configuration changes; if you send email through a Cloudflare Worker, check its URL against the stricter [v2.2.0 rules](#v220-release). If upgrading from v1.5.0, work through the [v2.0.0 breaking-change checklist](#breaking-change-checklist) first.
+1. Confirm the running release is **v2.2.1**. For older installations, complete and verify the intermediate upgrade first (`v1.5.0 → v2.2.1 → v3.0.0`). Keep PostgreSQL on its existing major version.
+2. Record the [running image digest](#checking-the-current-version) and save the current Compose file. Pause external writers and stop the app. Keep PostgreSQL running.
 
-> **Upgrading to `v3.0.0` (PostgreSQL-only runtime):** Redis has been removed (#991 / ADR 0007); the stack now runs two containers (`app` + `postgres`). Pull the updated Compose file (`docker-compose.release.yml`), update `app`, and run `docker compose -f docker-compose.release.yml up -d --remove-orphans` so Compose stops and removes the retired `redis` container. Existing `REDIS_URL` and `REDIS_PASSWORD` entries in `.env` are safely ignored with no connection attempt. Once you verify the upgrade, you may remove the unused `./redis_data/` directory (`rm -rf ./redis_data/`).
->
-> **Upgrading from a pre-v2.0.0 version with default database passwords:** the compose files no longer ship a fallback password for `POSTGRES_PASSWORD` — it must be set in `.env` or the stack refuses to start. If your existing installation ever ran **without** `POSTGRES_PASSWORD` set, PostgreSQL initialized its data volume with the old built-in default (`postgres_password_here`). Set `POSTGRES_PASSWORD` to that existing value first so the app can still connect, then rotate it to a strong password with: `docker compose -f docker-compose.release.yml exec postgres psql -U postgres -c "ALTER USER postgres WITH PASSWORD 'new-strong-password';"` and update `.env` to match before restarting. The old compose files also published PostgreSQL on host port `5432`; that mapping has been removed, so external tools must now go through `docker compose -f docker-compose.release.yml exec postgres ...` instead of connecting to `localhost:5432` — or use a loopback-only override / shared Docker network as described in the [Installation Guide's "Connecting Database Tools" section](./installation.md#connecting-database-tools).
+   ```bash
+   docker compose -f docker-compose.release.yml stop app
+   ```
 
-### Step 2: Back Up the Database
+3. Take an independent [PostgreSQL dump and uploads backup](#before-you-upgrade--back-up-your-data). Save `./data/uploads`, `.env`, `SESSION_SECRET` and `ENCRYPTION_KEY` together in protected storage. Test the dump in an isolated database and verify the files and keys are readable before proceeding.
+4. Refresh `docker-compose.release.yml` from the v3.0.0 release. Preserve the project name, mounts, overrides, environment and original secrets. Set the app image to `ghcr.io/joe-cole1/rsvp-to-me:3.0.0`. Check `OPEN_REGISTRATION` because Compose now honors the value in `.env` and defaults to false.
 
-Follow [Method 1](#method-1-pg_dump-via-the-postgres-container-recommended) and also save uploads and `.env`. Record the current image digest before pulling.
-
-### Step 3: Pull the New Image
-
-For v2.2.1, edit only the app image in the Compose file used by your deployment:
-
-```yaml
-services:
-  app:
-    image: ghcr.io/joe-cole1/rsvp-to-me:2.2.1
-```
-
-Wait for the published release's image build to succeed, then pull only the app.
-Do not combine this rollout with a PostgreSQL major upgrade:
+### Check the candidate before it can write
 
 ```bash
-docker compose -f docker-compose.release.yml pull app
+docker compose -f docker-compose.release.yml pull
+docker compose -f docker-compose.release.yml run --rm --no-deps app node scripts/check-v3-readiness.cjs
 ```
 
-_Note:_ This downloads the image layers in the background without affecting your active site.
-
-### Step 4: Re-Launch the App
-
-Recreate only the app container, leaving database and cache services running:
+If the guard reports identity conflicts, run this diagnostic in a private maintenance session. Resolve conflicts and rerun readiness before proceeding.
 
 ```bash
-docker compose -f docker-compose.release.yml up -d --no-deps app
-docker compose -f docker-compose.release.yml logs --tail=100 app
+docker compose -f docker-compose.release.yml run --rm --no-deps app node scripts/check-login-identities.cjs
 ```
 
-The app will briefly be unavailable while startup checks, migrations, and
-seeding finish. Upgrading from v2.2.0 to v2.2.1 applies two migrations (one new
-column and the vote and claim foreign keys) and verifies saved v2 credentials
-(`0 converted, ... verified; v2 ready.`). Upgrading from v2.1.1 applies five
-migrations, from v2.0.0 eight; upgrading directly from v1.5.0 applies all
-twenty migrations and converts saved credentials. See [What runs at startup](#what-runs-at-startup).
-Measure readiness with the health check instead of assuming a fixed downtime.
+Source checkouts can use `npm run db:check-v3-readiness` and `npm run db:check-login-identities`. The app image contains no npm.
+
+**Legacy SMS warning.** The guard counts non-admin accounts whose only sign-in route is SMS with a non-E.164 number. This warning does not block migration. Apprise requires a leading `+` and country code. Privately verify ownership with each affected person on v2.2.1, then have them verify their full international number or add a verified email or another sign-in method. Never infer country codes, publish contacts or merge accounts. Rerun the check.
+
+### Recreate the stack
+
+Run one of these commands after readiness passes. Use the second when operating the optional Apprise sidecar.
+
+```bash
+docker compose -f docker-compose.release.yml up -d --remove-orphans
+# With the Apprise sidecar
+docker compose -f docker-compose.release.yml --profile apprise up -d --remove-orphans
+```
+
+Compose removes the retired Redis container. The app ignores `REDIS_*` variables. Keep `./redis_data/` until verification is complete.
+
+Startup repeats readiness, then `migrate-db.js` takes a database snapshot with a nine-minute timeout. **On an existing database awaiting Phase 7, a failed snapshot stops deployment before migrations.** Check disk space, backup directory permissions, database credentials and `pg_dump`. Fresh installs and restarts with Phase 7 complete retain best-effort snapshots. Keep the independently verified backup even when the automatic snapshot succeeds.
+
+After migrations, startup converts configuration secrets, runs the seed and starts the server. [Verify health, administrator access and event data](#verifying-the-upgrade) before reopening traffic. Then [remove retired credentials](#post-upgrade-cleanup-and-external-decommission).
 
 The image automatically repairs ownership in the mapped `./data/uploads` and
 `./data/backups` directories when it starts, including files written by older
@@ -1304,20 +1311,11 @@ does **not** undo those changes.
   fix the underlying cause before retrying. Mark the migration rolled back with
   `prisma migrate resolve --rolled-back <migration_name>` in the app image or
   `npx prisma migrate resolve --rolled-back <migration_name>` in a source checkout.
-- **If `20261215120000_phase_7_legacy_drop` fails an invariant check (`Phase 7 invariant failed: ...`):**
-  that migration runs inside a single atomic `DO $$ ... END $$;` transaction,
-  so any `Phase 7 invariant failed` error rolls back every column/table change
-  (including `Event.hostAlertsEnabled` and all legacy `DROP TABLE`/`DROP COLUMN`
-  statements) automatically before commit, leaving legacy data untouched. During
-  that initial failing startup, `prisma migrate deploy` prints
-  `Phase 7 invariant failed: ...` and records an unfinished row in
-  `_prisma_migrations`; on any subsequent restart while that row remains
-  unresolved, startup fails closed at readiness Outcome 2 and `migrate-db.js`
-  stops with `P3009` without retrying the migration.
-  Inspect the recorded error message in logs or `_prisma_migrations.logs`,
-  correct the pre-upgrade data (or restore the protected pre-migration backup),
-  mark the failed attempt rolled back (`prisma migrate resolve --rolled-back 20261215120000_phase_7_legacy_drop`),
-  and restart.
+- **Phase 7 invariant failure (`20261215120000_phase_7_legacy_drop`)**
+  1. On the original failure PostgreSQL rolls back the atomic `DO $$ ... END $$;` block, including all drops. Prisma records an unfinished row in `_prisma_migrations`.
+  2. On restart, readiness Outcome 2 stops the Docker `&&` chain before `migrate-db.js`. Running the migration runner directly bypasses that guard and can reach Prisma `P3009` after the snapshot succeeds.
+  3. For in-place repair, inspect `_prisma_migrations.logs` privately, confirm rollback, fix the offending data and run `prisma migrate resolve --rolled-back 20261215120000_phase_7_legacy_drop` against that database before restarting.
+  4. Alternatively, [restore the complete clean pre-upgrade backup](#rolling-back-v300-to-v221). It has no failed Phase 7 row. Do not run `migrate resolve` after that restore.
 - **Post-upgrade organizer alerts (`hostAlertsEnabled`):** existing hosts and
   co-hosts at upgrade time retain their exact pre-upgrade alert channels on
   their canonical `organizer:<eventId>:<userId>` settings row. Co-hosts added
@@ -1364,7 +1362,15 @@ Go to your event page and test functionality:
 
 ## Rolling Back
 
-If you experience issues, you can roll back your application to the previous working version.
+### Rolling back v3.0.0 to v2.2.1
+
+**Never roll back only the image across Phase 7.** Migration `20261215120000_phase_7_legacy_drop` permanently drops `EventReminderSettings`, `SentReminder`, `Event.hostAlertEmail`, `Event.hostAlertSms`, `User.emailNotifications`, `User.smsNotifications`, `User.notificationChannel` and the `NotificationChannel` enum.
+
+1. Stop external writes and run `docker compose -f docker-compose.release.yml stop app`. Preserve the current state for diagnosis. **Activity since the backup will be lost.**
+2. Restore the matching verified pre-upgrade dump into a clean database. Restore uploads, the original `.env`, both keys and the v2.2.1 Compose file including Redis.
+3. Pin the recorded v2.2.1 image digest, bring up the restored stack and verify administrator sign-in, events, uploads and notifications before reopening access.
+
+The following rollback procedures apply only to the historical releases named.
 
 ### Rolling back v2.2.1 to v2.2.0
 
@@ -1601,21 +1607,7 @@ For an extra layer of offsite protection, you can run a host cron job alongside 
 
 The Node.js runtime is bundled inside the pre-built Docker image, so **self-hosters running via Docker do not need to install or manage Node directly** — a `docker compose -f docker-compose.release.yml pull` always brings the correct runtime.
 
-The bundled runtime is **Node.js 22**. From v2.2.1 the image carries only the
-Node executable, without npm (see
-[Commands inside the app container](#commands-inside-the-app-container)).
-For source installations, use Node
-**22.23.1 or newer within 22.x** and npm **10.9.0 or newer within 10.x**, matching
-`package.json`.
-The repository's `.nvmrc` selects Node 22.23.1.
-
-The final September dependency batch aligns `@types/node` with Node 22 using
-version 22.20.4 and its `undici-types` 6.21.0 dependency. These packages supply
-TypeScript declarations; the Node executable, HTTP runtime dependencies, and
-application behavior are unchanged. Run `npm ci` after pulling this batch and
-verify application/test/worker type checks, CI, and both container architectures.
-Future major Node typing updates are coordinated with the runtime instead of
-being proposed independently by Dependabot.
+The image bundles **Node.js 26** without npm. Source installations require Node.js 26 (`>=26.14.0 <27`, selected by `.nvmrc` at `26.14.0`) and npm 11 (`>=11.21.3 <12`). Run `npm ci` against the checked-in lockfile.
 
 ---
 

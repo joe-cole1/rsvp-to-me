@@ -1,3 +1,4 @@
+import { isOrdinaryBackupFilename } from "@/lib/backup";
 import fs from "fs";
 import path from "path";
 import { NextResponse } from "next/server";
@@ -15,17 +16,26 @@ async function handleGet(request: Request, props: { params: Promise<{ filename: 
 
   const { filename } = await props.params;
   const safeFilename = path.basename(filename);
-  if (filename !== safeFilename || filename.startsWith("pre-migration")) {
+  if (!isOrdinaryBackupFilename(filename)) {
     return new NextResponse("Backup file not found", { status: 404 });
   }
   const filePath = path.join(process.cwd(), "data", "backups", safeFilename);
 
-  if (!fs.existsSync(filePath)) {
+  let fd: number | undefined;
+  let stats: fs.Stats;
+  let fileStream: fs.ReadStream;
+  try {
+    fd = fs.openSync(
+      filePath,
+      fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK
+    );
+    stats = fs.fstatSync(fd);
+    if (!stats.isFile()) throw new Error("Not a backup file");
+    fileStream = fs.createReadStream(filePath, { fd });
+  } catch {
+    if (fd !== undefined) fs.closeSync(fd);
     return new NextResponse("Backup file not found", { status: 404 });
   }
-
-  const fileStream = fs.createReadStream(filePath);
-  const stats = fs.statSync(filePath);
 
   // Convert Node.js ReadStream to Web ReadableStream for standard Response usage
   const webStream = new ReadableStream({

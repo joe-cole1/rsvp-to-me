@@ -5,9 +5,10 @@
 #   1. Copy .env.example to .env and fill in your secrets
 #   2. docker compose -f docker-compose.release.yml up -d
 #
-# To upgrade to a newer release:
-#   docker compose -f docker-compose.release.yml pull
-#   docker compose -f docker-compose.release.yml up -d
+# Upgrade to v3.0.0 only from v2.2.1. Stop writers and verify backups of
+# PostgreSQL, uploads and .env. Refresh docker-compose.release.yml, pin the
+# image and follow docs/admin/upgrading.md before recreating the stack:
+#   docker compose -f docker-compose.release.yml up -d --remove-orphans
 
 services:
   app:
@@ -17,7 +18,7 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required - set a strong value in .env}@postgres:5432/rsvp_db
-      OPEN_REGISTRATION: "false"
+      OPEN_REGISTRATION: ${OPEN_REGISTRATION:-false}
     volumes:
       - ./data/uploads:/app/data/uploads
       - ./data/backups:/app/data/backups

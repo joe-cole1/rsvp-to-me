@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/oidc", () => ({
   startAuthorization: mocks.start,
   pendingIdentity: mocks.pending,
-  finishCookie: "finish-cookie",
+  finishCookieDeletion: () => ({ name: "__Host-rsvp-oidc-finish", path: "/", secure: true }),
 }));
 vi.mock("@/lib/oidc-account", () => ({
   finishAuthorization: mocks.finish,
@@ -161,7 +161,11 @@ describe("cancelOidc", () => {
     expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({
       where: { id: row.id, browserHash: row.browserHash, purpose: "oidc:finish" },
     });
-    expect(mocks.clearCookie).toHaveBeenCalledExactlyOnceWith("finish-cookie");
+    expect(mocks.clearCookie).toHaveBeenCalledExactlyOnceWith({
+      name: "__Host-rsvp-oidc-finish",
+      path: "/",
+      secure: true,
+    });
     expect(mocks.remove).toHaveBeenCalledBefore(mocks.clearCookie);
   });
 

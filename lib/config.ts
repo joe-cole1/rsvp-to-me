@@ -21,17 +21,12 @@ export async function getFreshSystemConfigMap(): Promise<Record<string, string>>
 
 import { resolveEffectiveDeliveryDetails } from "@/lib/delivery-policy.cjs";
 
-export const getChannelConfig = cache(async (): Promise<ChannelConfig> => {
-  const map = await getSystemConfigMap();
+export async function getChannelConfig(options?: { fresh: boolean }): Promise<ChannelConfig> {
+  const map = options?.fresh ? await getFreshSystemConfigMap() : await getSystemConfigMap();
   const emailEnabled = map["email_enabled"] !== "false";
   const delivery = resolveEffectiveDeliveryDetails(map, process.env, {
     allowConsole: process.env.NODE_ENV !== "production",
   });
-  const smsEnabled =
-    map["sms_enabled"] !== undefined
-      ? map["sms_enabled"] === "true"
-      : delivery.smsSelection.provider === "apprise" &&
-        !!(map.apprise_sms_url || process.env.APPRISE_SMS_URL);
   const appriseConfigured = !!(map.apprise_api_url?.trim() || process.env.APPRISE_API_URL?.trim());
   const whatsappInvite =
     appriseConfigured &&
@@ -40,12 +35,12 @@ export const getChannelConfig = cache(async (): Promise<ChannelConfig> => {
     /^[a-z0-9_]{1,512}$/.test(map.whatsapp_template_invitation?.trim() ?? "");
 
   return {
-    email: emailEnabled,
-    sms: smsEnabled,
+    email: emailEnabled && (!options?.fresh || delivery.emailOperational),
+    sms: delivery.smsOperational,
     ...(map.apprise_signal_url && map.signal_enabled !== "false" ? { signal: true } : {}),
     ...(whatsappInvite ? { whatsappInvite: true } : {}),
   };
-});
+}
 
 export const isChannelEnabled = async (channel: "email" | "sms"): Promise<boolean> => {
   const cfg = await getChannelConfig();

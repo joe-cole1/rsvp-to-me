@@ -150,7 +150,7 @@ _Note on Themed Templates:_ Every event email (invite, RSVP confirmation, approv
 
 If no email settings are configured in `.env` or the Admin Panel, the application falls back to **console logging** instead of sending.
 
-**In development** (`NODE_ENV` not `production`), the full message — recipient, subject, and body, including magic links — is written to standard output so you can grab a sign-in link locally. Sign-in and sign-up requests also print a dedicated `[auth:magic-link-fallback]` line with both the link and 6-digit code in development.
+**In development** (`NODE_ENV` not `production`), the full message — recipient, subject, and body, including magic links — is written to standard output so you can grab a sign-in link locally. Look for `[email:dev]` and read the link or six-digit code in the rendered message. Keep development logs private.
 
 For a container-based test setup, read the **app container logs**. For example, if your test app uses the source-build Compose file:
 

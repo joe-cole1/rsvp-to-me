@@ -9,7 +9,7 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required - set a strong value in .env}@postgres:5432/rsvp_db
-      OPEN_REGISTRATION: "false"
+      OPEN_REGISTRATION: ${OPEN_REGISTRATION:-false}
       DISABLE_HSTS: "true"
     volumes:
       - ./data/uploads:/app/data/uploads

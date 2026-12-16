@@ -569,6 +569,19 @@ if [[ $'\n'"$expected"$'\n' == *$'\n'20261215120000_phase_7_legacy_drop$'\n'* ]]
   echo "== P7: Phase 7 failed-invariant rollback"
   pg_sql -c "CREATE DATABASE probe_p7_fail"
   pg_sql -d probe_p7_fail -f /operator/pre-upgrade.sql >/dev/null
+  # Run the migration runner on a populated copy with read-only snapshot storage.
+  # No migration should start until a recovery snapshot can be saved.
+  p7_before=$(pg_sql -d probe_p7_fail -tA -c 'SELECT count(*) FROM _prisma_migrations')
+  p7_backup_status=0
+  p7_backup_logs=$(docker run --rm --network "$network" --entrypoint node \
+    -e DATABASE_URL="postgresql://postgres:$pg_password@postgres:5432/probe_p7_fail" \
+    -v "$backups:/app/data/backups:ro" "$to_image" scripts/migrate-db.js 2>&1) || p7_backup_status=$?
+  p7_after=$(pg_sql -d probe_p7_fail -tA -c 'SELECT count(*) FROM _prisma_migrations')
+  if [ "$p7_backup_status" = 1 ] && [[ "$p7_backup_logs" == *"requires a successful pre-migration backup"* ]] && [ "$p7_before" = "$p7_after" ]; then
+    record "P7 backup" ok blocking "Read-only snapshot storage prevents Phase 7 deployment"
+  else
+    record "P7 backup" fail blocking "Read-only snapshot storage prevents Phase 7 deployment" "exit $p7_backup_status"
+  fi
   p7_updated=$(pg_sql -d probe_p7_fail -tA -c 'WITH upd AS (UPDATE "EventReminderSettings" SET "emailHoursBefore" = 9999 WHERE id = (SELECT id FROM "EventReminderSettings" LIMIT 1) RETURNING id) SELECT count(*) FROM upd;')
   if [ "${p7_updated:-0}" -lt 1 ]; then
     pg_sql -d probe_p7_fail -c 'INSERT INTO "EventReminderSettings" (id, "eventId", "emailHoursBefore") SELECT '\''p7-fail-rs'\'', id, 9999 FROM "Event" LIMIT 1;'

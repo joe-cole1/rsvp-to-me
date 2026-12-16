@@ -45,10 +45,10 @@ Set deployment variables in the `.env` file alongside `docker-compose.yml`. Conf
 
 When Docker Compose starts your containers, it loads the `.env` file and passes the variables to the `app` service.
 
-Most changes to `.env` require a restart to take effect:
+`docker compose restart` does not reload `.env`. Recreate the app after changing these values.
 
 ```bash
-docker compose restart
+docker compose -f docker-compose.release.yml up -d --force-recreate app
 ```
 
 > **Security:** Your `.env` file contains sensitive secrets. Never check it into a git repository.
@@ -278,7 +278,7 @@ for deployment and key rotation effects. Other features have separate limits.
 
 **Code verification (`signin-code`):** Always limited to 10 attempts per normalized email/phone per 10 minutes (`id:<digest>:signin-code`). The additional `ip:<digest>:signin-code` bucket allows 20 per 10 minutes only when `TRUSTED_IP_HEADER` is configured (SEC-45). Each token also allows at most five incorrect attempts, then retires both code and link. Codes and links share a 15-minute expiry and single-use state; resend invalidates previous tokens. These limits also apply to verification after registration. Administrator-created welcome links remain link-only with a 48-hour expiry.
 
-> **No account enumeration (SEC-40):** The sign-in screen shows the same "check your inbox" confirmation whether or not the identifier has an account — it never reveals which emails or phone numbers are registered. For a missing link, check `auth.delivery_failed` and the provider’s delivery history. The `[auth:magic-link-fallback]` line appears only outside production. Code format, unknown account, wrong code, expiration and lockout return the same error.
+> **No account enumeration (SEC-40):** The sign-in screen shows the same "check your inbox" confirmation whether or not the identifier has an account — it never reveals which emails or phone numbers are registered. For a missing link, check `auth.delivery_failed` and the provider’s delivery history. Only local development console delivery prints `[email:dev]` or `[sms:dev]` messages. Code format, unknown account, wrong code, expiration and lockout return the same error.
 
 Registration returns the same confirmation for new and existing accounts. Names
 and host privileges are applied only after the recipient verifies the short-lived
@@ -431,6 +431,8 @@ if you do not want that recovery path.
 
 ### OPEN_REGISTRATION
 
+Compose uses `${OPEN_REGISTRATION:-false}`. It honors `.env` and defaults to `"false"` when the setting is missing or empty.
+
 - **Required**: No
 - **Default**: `"false"`
 - **Type**: Boolean string (`"true"` or `"false"`)
@@ -567,7 +569,7 @@ Example of a failed request
 
 ## Email Configuration
 
-RSVP to Me uses email for magic link logins, notifications, and guest invites. In non-production local development, sign-in links and codes are printed with `[auth:magic-link-fallback]`. Production requires working email delivery and never logs these credentials.
+RSVP to Me uses email for magic link logins, notifications, and guest invites. When local development uses console delivery, look for `[email:dev]` for email or `[sms:dev]` for texts. Production requires working email delivery and never logs these credentials.
 
 You configure your email provider either in the **Admin → Notifications** panel (recommended) or with environment variables. Database settings take precedence over environment defaults. When no database provider is set, explicit `EMAIL_PROVIDER` selects the transport (`smtp`, `cloudflare_api`, `apprise`, or `console`); if `EMAIL_PROVIDER` is unset, `SMTP_HOST` selects SMTP and otherwise non-production falls back to console logging. Legacy `CLOUDFLARE_WORKER_*`, `INBOUND_FORWARD_TO`, `TWILIO_*`, `email_provider="cloudflare"`, and `sms_provider="twilio"` configurations are retired and disabled in `v3.0.0` until an explicit surviving replacement is selected—never promoting dormant fallback credentials silently.
 

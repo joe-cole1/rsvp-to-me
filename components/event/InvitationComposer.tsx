@@ -246,7 +246,8 @@ function InvitationFlow({
   }
 
   const sentCount = results.filter((row) => row.status === "sent").length;
-  const failed = results.filter((row) => row.status !== "sent");
+  const failed = results.filter((row) => row.status === "failed");
+  const uncertain = results.filter((row) => row.status === "uncertain");
   const muted = mutedText(theme);
   const stepStyle = (current: boolean): CSSProperties => ({
     fontWeight: current ? 700 : 500,
@@ -448,6 +449,18 @@ function InvitationFlow({
         <>
           <div role="status" style={{ display: "grid", gap: "6px" }}>
             {sentCount > 0 && <strong>{t("resultSent", { count: sentCount })}</strong>}
+            {uncertain.length > 0 && (
+              <div style={{ color: theme.status.warning.text }}>
+                <strong>{t("resultUncertain")}</strong>
+                <ul style={{ margin: 0, paddingLeft: "18px" }}>
+                  {uncertain.map((row) => (
+                    <li key={row.contact}>
+                      {row.contact}: {row.error}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {failed.length > 0 && (
               <>
                 <span>{t("resultFailed", { count: failed.length })}</span>

@@ -1,3 +1,4 @@
+// Unconfirmed WhatsApp submissions previously inflated sent activity.
 // Root cause (#998 + Phase 5-6 security hardening):
 // 1. assertSharedPayloadSafe() missed truncated >60-char notes, case-folded/percent-encoded
 //    tokens/paths, duplicate title==slug copies, reminder body, and non-public counts in
@@ -19,10 +20,12 @@ const mocks = vi.hoisted(() => ({
   rsvpUpdate: vi.fn(),
   rsvpContactUpsert: vi.fn(),
   userFindFirst: vi.fn(),
+  activity: vi.fn().mockResolvedValue(undefined),
   sendWhatsApp: vi.fn(),
   guard: vi.fn(),
 }));
 
+vi.mock("@/lib/activity", () => ({ logActivity: mocks.activity }));
 vi.mock("@/lib/db", () => ({
   db: {
     systemConfig: {
@@ -372,22 +375,40 @@ describe("Phase 5-6 hardening unit regressions", () => {
       return { status: "skipped", reason: "unavailable" };
     });
 
-    const res = await sendGuestInvitations(
-      liveEvent.id,
-      [
-        {
-          name: "Alice",
-          contact: "+15550001234",
-          channel: "WHATSAPP",
-          expectedDisposition: "new",
-          expectedGuestName: "Alice",
-        },
-      ],
-      null
-    );
+    const submit = () =>
+      sendGuestInvitations(
+        liveEvent.id,
+        [
+          {
+            name: "Alice",
+            contact: "+15550001234",
+            channel: "WHATSAPP",
+            expectedDisposition: "new",
+            expectedGuestName: "Alice",
+          },
+        ],
+        null
+      );
+    const res = await submit();
     expect(res.results[0]).toMatchObject({ status: "failed" });
     expect(mocks.sendWhatsApp).toHaveBeenCalledTimes(1);
     expect(authorizeInvoked).toBe(true);
     expect(authorizeResult).toBe(false);
+    liveEvent.visibility = "PUBLIC";
+    mocks.sendWhatsApp.mockResolvedValueOnce({ status: "uncertain", reason: "unconfirmed" });
+    expect(await submit()).toMatchObject({
+      success: false,
+      results: [
+        {
+          status: "uncertain",
+          guestName: "Alice",
+          error: expect.stringContaining("before resending"),
+        },
+      ],
+    });
+    expect(mocks.activity).not.toHaveBeenCalled();
+    mocks.sendWhatsApp.mockResolvedValueOnce({ status: "accepted" });
+    expect(await submit()).toMatchObject({ success: true, results: [{ status: "sent" }] });
+    expect(mocks.activity).toHaveBeenCalledTimes(1);
   });
 });

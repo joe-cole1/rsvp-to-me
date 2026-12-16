@@ -13,12 +13,13 @@ import type { NotificationAdapter, NotificationMessage } from "./notifications/t
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
 async function resolveSmsConfig() {
+  let map: Record<string, string> = {};
   try {
-    return smsConfig(await getSystemConfigMap());
+    map = await getSystemConfigMap();
   } catch (err) {
     logger.error("sms.config_failed", safeErrorFields(err));
-    return smsConfig({});
   }
+  return { ...smsConfig(map), disabled: map.sms_enabled === "false" };
 }
 
 async function send(
@@ -42,15 +43,14 @@ async function send(
   }
   if (config.provider === "retired") {
     logger.warn("sms.retired_transport_blocked");
-    if (category === "account") {
-      throw new Error("SMS transport retired");
-    }
-    return;
+    throw new Error("SMS transport retired");
   }
+  if (category === "invitation") throw new Error("SMS invitation unavailable");
   if (process.env.NODE_ENV !== "production") {
     console.log("[sms:dev]", { to, body });
   } else {
     logger.warn("sms.unconfigured");
+    throw new Error("SMS transport unconfigured");
   }
 }
 
@@ -90,7 +90,12 @@ export async function sendRsvpConfirmationSms(
     editToken: string;
   }
 ) {
-  if (!(await isChannelEnabled("sms"))) return;
+  if (!(await isChannelEnabled("sms"))) {
+    // Preserve explicitly enabled local previews without advertising a live invitation channel.
+    if (process.env.NODE_ENV === "production") return;
+    const map = await getSystemConfigMap();
+    if (map.sms_enabled !== "true" || smsConfig(map).provider !== "none") return;
+  }
   return send(to, await renderConfirmationSms(opts));
 }
 
@@ -113,12 +118,14 @@ async function renderConfirmationSms(opts: Parameters<typeof sendRsvpConfirmatio
 }
 
 export async function sendMagicLinkSms(to: string, link: string, locale: Locale, code?: string) {
-  if (!(await isChannelEnabled("sms"))) return;
+  const config = await resolveSmsConfig();
+  if (config.disabled) throw new Error("SMS disabled");
   const t = await getTranslator(locale);
   return send(
     to,
     code ? t("Sms.magicLink", { link, code }) : t("Sms.verificationLink", { link }),
-    "account"
+    "account",
+    config
   );
 }
 
@@ -132,7 +139,7 @@ export async function sendEventInviteSms(
     maybeEnabled?: boolean;
   }
 ) {
-  if (!(await isChannelEnabled("sms"))) return;
+  if (!(await isChannelEnabled("sms"))) throw new Error("SMS invitation unavailable");
   const t = await getTranslator(opts.locale);
   const config = await resolveSmsConfig();
   return send(

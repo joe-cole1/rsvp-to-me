@@ -6,7 +6,12 @@ import { assertCaptcha } from "@/lib/captcha";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 import { db } from "@/lib/db";
 import { digest } from "@/lib/login-methods";
-import { finishCookie, startAuthorization, pendingIdentity, type OidcStart } from "@/lib/oidc";
+import {
+  finishCookieDeletion,
+  startAuthorization,
+  pendingIdentity,
+  type OidcStart,
+} from "@/lib/oidc";
 import { finishAuthorization, formReceipt } from "@/lib/oidc-account";
 import { rateLimit } from "@/lib/rateLimit";
 import { RegisterHostSchema } from "@/lib/schemas";
@@ -68,7 +73,7 @@ export async function cancelOidc(receipt: string): Promise<Result> {
       where: { id: row.id, browserHash: row.browserHash, purpose: "oidc:finish" },
     });
     if (removed.count !== 1) return { error: true };
-    (await cookies()).delete(finishCookie);
+    (await cookies()).delete(finishCookieDeletion());
     return { url: session ? "/profile" : "/auth/sign-in" };
   } catch {
     return { error: true };

@@ -19,6 +19,7 @@ import {
   continuationAction,
   currentProvider,
   finishCookie,
+  finishCookieDeletion,
   oidcLifetime,
   transactionCookie,
   type Identity,
@@ -289,7 +290,7 @@ export async function completeAuthorization({
   });
   if (result.key && result.provider) {
     (await cookies()).set(
-      finishCookie,
+      finishCookie(),
       result.key,
       transactionCookie(providerCallbackUrl(result.provider))
     );
@@ -379,7 +380,7 @@ export async function finishAuthorization(
     },
     { isolationLevel: "Serializable" }
   );
-  (await cookies()).delete(finishCookie);
+  (await cookies()).delete(finishCookieDeletion());
   await publish(login, action === "link");
   return proof.redirect;
 }

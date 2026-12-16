@@ -1,3 +1,4 @@
+// Raw encoded pg_dump arguments and permissive path checks broke backup safety.
 // #851: startup dumps accumulated outside normal backup rotation and admin
 // visibility. A shared pool would also let restarts erase secret-conversion
 // recovery points. Failed/partial dumps must never trigger retention.
@@ -13,14 +14,24 @@ const root = process.cwd();
 let fixture: string;
 let directory: string;
 
-function dump(purpose = "schema", fail = false) {
+function dump(
+  purpose = "schema",
+  fail = false,
+  url = "postgresql://user:fixture-password@localhost/test"
+) {
   return execFileSync(
     process.execPath,
     [
       "-e",
       `
+    const cp=require("node:child_process");
+    const exec=cp.execFileSync;
+    cp.execFileSync=(bin,args,options)=>{
+      if(options.timeout!==540000) throw Error("incorrect timeout");
+      return exec(bin,args,options);
+    };
     const { runPreMigrationBackup } = require(${JSON.stringify(path.join(root, "scripts/migrate-db.js"))});
-    const result = runPreMigrationBackup("postgresql://user:fixture-password@localhost/test", process.argv[1]);
+    const result = runPreMigrationBackup(${JSON.stringify(url)}, process.argv[1]);
     console.log("RESULT=" + Boolean(result));
   `,
       purpose,
@@ -51,6 +62,7 @@ beforeEach(() => {
   fs.writeFileSync(
     path.join(fixture, "bin/pg_dump"),
     `#!/bin/bash
+printf '%s\\n' "$6" "$9" "$PGPASSWORD" > args
 while [ "$#" -gt 0 ]; do
   if [ "$1" = -f ]; then shift; output=$1; fi
   shift
@@ -136,4 +148,43 @@ describe("#851 migration snapshot retention and visibility", () => {
     expect(response.status).toBe(404);
     expect(fs.existsSync(path.join(directory, name))).toBe(true);
   });
+});
+it("passes decoded credentials and database to pg_dump", () => {
+  expect(
+    dump("schema", false, "postgresql://app%40tenant:p%40ss%231@localhost/rsvp%20db")
+  ).toContain("RESULT=true");
+  expect(fs.readFileSync(path.join(fixture, "args"), "utf8")).toBe("app@tenant\nrsvp db\np@ss#1\n");
+  expect(dump("schema", false, "postgresql://app@localhost/db%GG")).toContain("RESULT=false");
+});
+it("only exposes ordinary regular dumps for listing, download and deletion", async () => {
+  vi.spyOn(process, "cwd").mockReturnValue(fixture);
+  const { listBackups, deleteBackup } = await import("@/lib/backup");
+  const { GET } = await import("@/app/api/admin/backups/[filename]/route");
+  const base = path.dirname(directory);
+  const good = [
+    "backup_2026-01-01T00-00-00-000Z.sql",
+    "backup_2026-12-16T01-02-03-456Z_12345678-abcd-4567-8901-123456789012.sql",
+  ];
+  const bad = [
+    "backup_x.sql.partial",
+    "manual-recovery.sql",
+    "pre-migration-schema_x.sql",
+    "../secret.sql",
+  ];
+  for (const name of [...good, ...bad]) fs.writeFileSync(path.join(base, name), "fixture");
+  const link = "backup_2026-12-16T00-00-00-000Z.sql";
+  fs.symlinkSync(path.join(base, "manual-recovery.sql"), path.join(base, link));
+  fs.mkdirSync(path.join(base, "backup_dir.sql"));
+  expect((await listBackups()).map((b) => b.filename).sort()).toEqual(good);
+  for (const filename of [...bad, link, "backup_dir.sql", ...good]) {
+    const allowed = good.includes(filename);
+    const response = await GET(new Request("http://localhost/"), {
+      params: Promise.resolve({ filename }),
+    });
+    expect(response.status).toBe(allowed ? 200 : 404);
+    if (allowed) expect(await response.text()).toBe("fixture");
+    expect(await deleteBackup(filename)).toBe(allowed);
+  }
+  expect(fs.lstatSync(path.join(base, link)).isSymbolicLink()).toBe(true);
+  expect(fs.readFileSync(path.join(base, "manual-recovery.sql"), "utf8")).toBe("fixture");
 });
