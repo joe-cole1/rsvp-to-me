@@ -1304,6 +1304,27 @@ does **not** undo those changes.
   fix the underlying cause before retrying. Mark the migration rolled back with
   `prisma migrate resolve --rolled-back <migration_name>` in the app image or
   `npx prisma migrate resolve --rolled-back <migration_name>` in a source checkout.
+- **If `20261215120000_phase_7_legacy_drop` fails an invariant check (`Phase 7 invariant failed: ...`):**
+  that migration runs inside a single atomic `DO $$ ... END $$;` transaction,
+  so any `Phase 7 invariant failed` error rolls back every column/table change
+  (including `Event.hostAlertsEnabled` and all legacy `DROP TABLE`/`DROP COLUMN`
+  statements) automatically before commit, leaving legacy data untouched. During
+  that initial failing startup, `prisma migrate deploy` prints
+  `Phase 7 invariant failed: ...` and records an unfinished row in
+  `_prisma_migrations`; on any subsequent restart while that row remains
+  unresolved, startup fails closed at readiness Outcome 2 and `migrate-db.js`
+  stops with `P3009` without retrying the migration.
+  Inspect the recorded error message in logs or `_prisma_migrations.logs`,
+  correct the pre-upgrade data (or restore the protected pre-migration backup),
+  mark the failed attempt rolled back (`prisma migrate resolve --rolled-back 20261215120000_phase_7_legacy_drop`),
+  and restart.
+- **Post-upgrade organizer alerts (`hostAlertsEnabled`):** existing hosts and
+  co-hosts at upgrade time retain their exact pre-upgrade alert channels on
+  their canonical `organizer:<eventId>:<userId>` settings row. Co-hosts added
+  _after_ upgrading to v3.0.0 who have no organizer settings row default to
+  email-only unproved account contact eligibility whenever
+  `Event.hostAlertsEnabled` is enabled, and can customize channels or bind
+  verified contacts in notification settings.
 - If you verified that all statements completed, follow the migration-specific
   recovery instructions for marking it applied. If the state is uncertain,
   keep writes stopped and seek help or restore a verified pre-migration backup.

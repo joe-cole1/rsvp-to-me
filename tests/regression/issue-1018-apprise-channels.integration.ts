@@ -4,6 +4,7 @@
 import "@/tests/helpers/english-request-locale";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { Client } from "pg";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { encryptConfig } from "@/lib/crypto";
 import { db, truncateAll } from "../integration/helpers/db";
@@ -158,7 +159,7 @@ describe("#1018 PostgreSQL integration — personal Apprise & WhatsApp", () => {
         status: "PUBLISHED",
         visibility: "PUBLIC",
         rsvpEnabled: true,
-        hostAlertEmail: true,
+        hostAlertsEnabled: true,
       },
     });
     await db.rSVP.createMany({
@@ -424,19 +425,6 @@ describe("#1018 PostgreSQL integration — personal Apprise & WhatsApp", () => {
   });
 
   it("backfills host_alerts with 'apprise' for existing Phase 4/5B organizers without touching guest categories", async () => {
-    const connId = await enrollEndpoint(hostId, "discord", "Existing");
-    await db.notificationConnection.update({ where: { id: connId }, data: { selected: true } });
-    await changePush(
-      hostId,
-      { action: "select", mode: "CUSTOM", ids: [connId], revision: 0 },
-      "en-US",
-      { kind: "organizer", eventId }
-    );
-    // Simulate pre-5C organizer & profile state where 'apprise' wasn't in NotificationCategoryPreference yet.
-    await db.notificationCategoryPreference.deleteMany({
-      where: { settingsId: { in: [`profile:${hostId}`, `organizer:${eventId}:${hostId}`] } },
-    });
-
     const sql = readFileSync(
       resolve(
         "prisma/postgres-migrations/20261214090000_phase_5c_apprise_channels_whatsapp/migration.sql"
@@ -444,31 +432,90 @@ describe("#1018 PostgreSQL integration — personal Apprise & WhatsApp", () => {
       "utf8"
     )
       .replace(/^BEGIN;\s*/m, "")
-      .replace(/ALTER TABLE "User" ADD COLUMN "whatsappNumber" TEXT;\s*/m, "")
       .replace(/\s*COMMIT;\s*$/m, "");
-    for (const stmt of sql
-      .split(/;\s*\n/)
-      .map((s) => s.trim())
-      .filter(Boolean)) {
-      await db.$executeRawUnsafe(stmt);
+
+    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    await client.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`
+        CREATE SCHEMA phase5c_backfill_test;
+        SET LOCAL search_path TO phase5c_backfill_test;
+        CREATE TYPE "AppriseSelectionMode" AS ENUM ('INHERIT', 'CUSTOM');
+        CREATE TYPE "NotificationChannel" AS ENUM ('EMAIL', 'SMS', 'BOTH');
+        CREATE TABLE "User" (
+          id TEXT PRIMARY KEY,
+          "notificationChannel" "NotificationChannel" NOT NULL DEFAULT 'BOTH',
+          "emailNotifications" BOOLEAN NOT NULL DEFAULT true,
+          "smsNotifications" BOOLEAN NOT NULL DEFAULT true,
+          "deletedAt" TIMESTAMPTZ
+        );
+        CREATE TABLE "NotificationSettings" (
+          id TEXT PRIMARY KEY,
+          "userId" TEXT,
+          channels TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+          "blockedChannels" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+          "legacyChannels" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+          revision INTEGER NOT NULL DEFAULT 0,
+          "appriseSelectionMode" "AppriseSelectionMode" NOT NULL DEFAULT 'INHERIT'
+        );
+        CREATE TABLE "NotificationCategoryPreference" (
+          id TEXT PRIMARY KEY,
+          "settingsId" TEXT NOT NULL,
+          category TEXT NOT NULL,
+          channels TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[]
+        );
+        CREATE TABLE "NotificationConnection" (
+          id TEXT PRIMARY KEY,
+          "userId" TEXT NOT NULL,
+          channel TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'ACTIVE',
+          "revokedAt" TIMESTAMPTZ,
+          selected BOOLEAN NOT NULL DEFAULT false,
+          generation INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE TABLE "NotificationBinding" (
+          id TEXT PRIMARY KEY,
+          "settingsId" TEXT,
+          channel TEXT NOT NULL,
+          "connectionId" TEXT,
+          "connectionGeneration" INTEGER,
+          "revokedAt" TIMESTAMPTZ
+        );
+        INSERT INTO "User" (id) VALUES ('host-5c');
+        INSERT INTO "NotificationConnection" (id, "userId", channel, selected)
+        VALUES ('conn-5c', 'host-5c', 'apprise', true);
+        INSERT INTO "NotificationSettings" (id, "userId", channels)
+        VALUES ('profile:host-5c', 'host-5c', ARRAY['email', 'sms']::TEXT[]);
+        INSERT INTO "NotificationSettings" (id, "userId", channels, "appriseSelectionMode")
+        VALUES ('organizer:evt-5c:host-5c', 'host-5c', ARRAY['email', 'sms']::TEXT[], 'CUSTOM');
+        INSERT INTO "NotificationBinding" (id, "settingsId", channel, "connectionId", "connectionGeneration")
+        VALUES ('bind-5c', 'organizer:evt-5c:host-5c', 'apprise', 'conn-5c', 1);
+      `);
+      await client.query(sql);
+
+      const waCol = await client.query(
+        `SELECT 1 FROM information_schema.columns WHERE table_schema = 'phase5c_backfill_test' AND table_name = 'User' AND column_name = 'whatsappNumber'`
+      );
+      expect(waCol.rows).toHaveLength(1);
+
+      const profileCats = await client.query(
+        `SELECT category, channels FROM "NotificationCategoryPreference" WHERE "settingsId" = 'profile:host-5c'`
+      );
+      expect(profileCats.rows.find((c) => c.category === "host_alerts")?.channels).toContain(
+        "apprise"
+      );
+      expect(profileCats.rows.find((c) => c.category === "updates")).toBeUndefined();
+
+      const orgCats = await client.query(
+        `SELECT category, channels FROM "NotificationCategoryPreference" WHERE "settingsId" = 'organizer:evt-5c:host-5c'`
+      );
+      expect(orgCats.rows.find((c) => c.category === "host_alerts")?.channels).toContain("apprise");
+      await client.query("ROLLBACK");
+    } finally {
+      await client.query("ROLLBACK").catch(() => {});
+      await client.end();
     }
-
-    const profileRow = await db.notificationSettings.findUniqueOrThrow({
-      where: { id: `profile:${hostId}` },
-      include: { categories: true },
-    });
-    expect(profileRow.categories.find((c) => c.category === "host_alerts")?.channels).toContain(
-      "apprise"
-    );
-    expect(profileRow.categories.find((c) => c.category === "updates")).toBeUndefined();
-
-    const orgRow = await db.notificationSettings.findUniqueOrThrow({
-      where: { id: `organizer:${eventId}:${hostId}` },
-      include: { categories: true },
-    });
-    expect(orgRow.categories.find((c) => c.category === "host_alerts")?.channels).toContain(
-      "apprise"
-    );
   });
 
   it("allows profile WhatsApp opt-in when only host_alerts template is configured while keeping RSVP opt-in guest-only", async () => {

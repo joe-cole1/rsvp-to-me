@@ -175,7 +175,15 @@ export async function testLegacyReplacementAction(raw: unknown): Promise<
     keyState,
   });
 
-  const created = await db.$transaction(async (tx) => {
+  const txOutcome = await db.$transaction(async (tx) => {
+    await lockLoginConfig(tx);
+    const currentMap = await config(tx);
+    if (
+      effectiveConfigRevision(channel, currentMap, process.env) !== revision ||
+      legacyKeyStateDigest(channel, currentMap) !== keyState
+    ) {
+      return { ok: false as const, error: tr("Ui.Admin.LegacyCleanup.staleConfirmation") };
+    }
     await tx.authTransaction.deleteMany({
       where: {
         userId: admin.userId,
@@ -183,7 +191,7 @@ export async function testLegacyReplacementAction(raw: unknown): Promise<
         purpose,
       },
     });
-    return tx.authTransaction.create({
+    const created = await tx.authTransaction.create({
       data: {
         id: randomUUID(),
         purpose,
@@ -196,15 +204,20 @@ export async function testLegacyReplacementAction(raw: unknown): Promise<
         expiresAt,
       },
     });
+    return { ok: true as const, created };
   });
+
+  if (!txOutcome.ok) {
+    return txOutcome;
+  }
 
   const updatedStatus = await resolveLegacyNotificationStatusForAdmin(admin, map);
   return {
     ok: true,
     channel,
-    confirmationToken: created.id,
+    confirmationToken: txOutcome.created.id,
     testedProvider: provider,
-    expiresAt: created.expiresAt.toISOString(),
+    expiresAt: txOutcome.created.expiresAt.toISOString(),
     keysToRemove,
     status: updatedStatus,
   };
@@ -306,6 +319,16 @@ export async function clearLegacyNotificationConfigAction(raw: unknown): Promise
         return { ok: false as const, error: tr("Ui.Admin.LegacyCleanup.staleConfirmation") };
       }
 
+      const after = { ...before };
+      for (const key of keysToRemove) {
+        delete after[key];
+      }
+
+      const preview = await previewAuthChange(tx, before, after);
+      if (preview.blocked) {
+        return { ok: false as const, error: tr("Ui.Admin.LegacyCleanup.lockoutBlocked") };
+      }
+
       const consumed = await tx.authTransaction.deleteMany({
         where: {
           id: txRow.id,
@@ -316,16 +339,6 @@ export async function clearLegacyNotificationConfigAction(raw: unknown): Promise
       });
       if (consumed.count !== 1) {
         return { ok: false as const, error: tr("Ui.Admin.LegacyCleanup.invalidConfirmation") };
-      }
-
-      const after = { ...before };
-      for (const key of keysToRemove) {
-        delete after[key];
-      }
-
-      const preview = await previewAuthChange(tx, before, after);
-      if (preview.blocked) {
-        return { ok: false as const, error: tr("Ui.Admin.LegacyCleanup.lockoutBlocked") };
       }
 
       await applyAuthChange(tx, before, after, preview.revision);

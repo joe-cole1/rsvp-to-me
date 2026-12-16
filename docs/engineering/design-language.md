@@ -318,14 +318,17 @@ retries. Typed values (names, capacity, deadline) save when the field is left or
 never on each keystroke.
 
 **Sign-in challenge.** Sign-in and registration keep the confirmation and code entry in the
-
-**Legacy transport cleanup** (#997). Admin → Overview shows one pointed alert linking to Admin → Notifications when retired email (Cloudflare Worker) or direct Twilio SMS settings remain in the database or environment. Inside Notifications, `LegacyTransportMigration` renders separate Email and SMS panels showing the live state (`retired_selected`, `replacement_missing`, `replacement_ready`, `tested_ready`, `env_only`). Removing legacy database keys requires configuring a surviving replacement, passing a non-fallback test to a validated address or E.164 number (`+`), and confirming via `useConfirm` dialog naming the exact database keys to delete and the surviving settings kept; legacy keys stay untouched during ordinary saves until cleanup completes, and remaining environment variables are surfaced as read-only operator guidance.
 same `AppCard`. `app/auth/SignInCodeForm.tsx` owns one labeled 6-digit `Input` (numeric
 keyboard, one-time-code autofill), an explicit primary **Sign in** button, `InlineAlert`
 feedback and a secondary **Resend** action. Typing six digits enables the button; it does
 not submit automatically. The sign-in screen also offers **Use a different email or phone**;
 registration links to **Go to sign in**. Neither screen uses segmented digit boxes or a
-second card.
+second card. Standalone server-rendered magic-link confirmation (`app/auth/verify/route.ts`)
+is an intentional exception outside the Next.js React shell: it renders a minimal themed
+HTML document with explicit `<html lang="…">` matching the request locale and one native
+styled submit button so prefetching proxies cannot consume single-use tokens.
+
+**Legacy transport cleanup** (#997). Admin → Overview shows one pointed alert linking to Admin → Notifications when retired email (Cloudflare Worker) or direct Twilio SMS settings remain in the database or environment. Inside Notifications, `LegacyTransportMigration` renders separate Email and SMS panels showing the live state (`retired_selected`, `replacement_missing`, `replacement_ready`, `tested_ready`, `env_only`). Removing legacy database keys requires configuring a surviving replacement, passing a non-fallback test to a validated address or E.164 number (`+`), and confirming via `useConfirm` dialog naming the exact database keys to delete and the surviving settings kept; legacy keys stay untouched during ordinary saves until cleanup completes, and remaining environment variables are surfaced as read-only operator guidance (confirmation state expires client-side via `unlock.expiresAt`, and successful clearance renders in an outer Admin feedback alert so removing the final panel preserves confirmation feedback).
 
 **List row.** Guest and admin lists: avatar, name, a one-line detail, a status chip, one
 primary action, and an overflow menu for the rest (Edit, Remove). Rows don't stack three

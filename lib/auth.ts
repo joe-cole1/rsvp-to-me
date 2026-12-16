@@ -16,6 +16,7 @@ import {
   recentMs,
 } from "./login-methods";
 import { isLoginService, LOGIN_SERVICES } from "./notifications/channels";
+import { supportsDestination } from "./delivery-routes";
 import { claimable } from "./login-claims";
 import { rateLimit } from "./rateLimit";
 import { logger, safeErrorFields } from "@/lib/logger";
@@ -63,7 +64,7 @@ export async function isOpenRegistrationActive(): Promise<boolean> {
 export function defaultSource(identifier: string) {
   return looksLikePhone(identifier) ? "sms" : "email";
 }
-export type LoginOptions = { source?: string; target?: string; previous?: string };
+export type LoginOptions = { source?: string; target?: string; previous?: string; decoy?: boolean };
 export async function requestLogin(
   identifier: string,
   redirect?: string,
@@ -78,6 +79,10 @@ export async function requestLogin(
   if (!value || !starts(source) || !isLoginService(target)) return empty;
   const identifierHash = digest(source, value);
   const flow = { id, source, target, identifierHash, expiresAt: new Date(Date.now() + recentMs) };
+  if (options.decoy) {
+    await db.authFlow.create({ data: flow });
+    return empty;
+  }
   const owner = await db.accountLoginIdentity.findFirst({
     where: {
       channel: source,
@@ -225,62 +230,73 @@ async function applyRegistration(
   return true;
 }
 
+class RollbackResult<T> extends Error {
+  constructor(readonly value: T) {
+    super("rollback");
+  }
+}
+
 async function prove(tokenId: string, code?: string) {
-  return db.$transaction(async (tx) => {
-    const first = await tx.magicToken.findUnique({ where: { id: tokenId } });
-    if (!first || first.type !== "LOGIN" || first.originSessionId) return null;
-    const { userId } = first;
-    await lockAccount(tx, userId);
-    const row = await tx.magicToken.findUnique({ where: { id: tokenId } });
-    if (
-      !row?.methodId ||
-      !row.channel ||
-      !row.flowId ||
-      !isLoginService(row.channel) ||
-      row.type !== "LOGIN" ||
-      row.userId !== userId ||
-      row.originSessionId
-    )
-      return null;
-    if (code === undefined && LOGIN_SERVICES[row.channel].loginCredential !== "link+code")
-      return null;
-    const flow = await tx.authFlow.findFirst({
-      where: { id: row.flowId, tokenId, target: row.channel, expiresAt: { gt: new Date() } },
+  try {
+    return await db.$transaction(async (tx) => {
+      const first = await tx.magicToken.findUnique({ where: { id: tokenId } });
+      if (!first || first.type !== "LOGIN" || first.originSessionId) return null;
+      const { userId } = first;
+      await lockAccount(tx, userId);
+      const row = await tx.magicToken.findUnique({ where: { id: tokenId } });
+      if (
+        !row?.methodId ||
+        !row.channel ||
+        !row.flowId ||
+        !isLoginService(row.channel) ||
+        row.type !== "LOGIN" ||
+        row.userId !== userId ||
+        row.originSessionId
+      )
+        return null;
+      if (code === undefined && LOGIN_SERVICES[row.channel].loginCredential !== "link+code")
+        return null;
+      const flow = await tx.authFlow.findFirst({
+        where: { id: row.flowId, tokenId, target: row.channel, expiresAt: { gt: new Date() } },
+      });
+      if (
+        !flow ||
+        !(await eligible(
+          tx,
+          userId,
+          { ...row, channel: row.channel },
+          row.methodId,
+          flow.source === flow.target
+        ))
+      )
+        return null;
+      const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+      if (!(await consume(tx, row, code))) return null;
+      if (
+        !(await applyRegistration(
+          tx,
+          user,
+          row.metadata,
+          row.channel === "email" ? row.destination : null
+        ))
+      )
+        throw new RollbackResult(null);
+      const verifiedAt = new Date();
+      await tx.signInMethod.update({ where: { id: row.methodId }, data: { verifiedAt } });
+      if (!user.activatedAt)
+        await tx.user.update({ where: { id: userId }, data: { activatedAt: verifiedAt } });
+      await tx.magicToken.updateMany({
+        where: { userId, type: "LOGIN", used: false },
+        data: { used: true, usedAt: verifiedAt },
+      });
+      if (row.destination)
+        await claimable(tx, userId, [{ channel: row.channel, destination: row.destination }], true);
+      return newSession(tx, userId, row.methodId);
     });
-    if (
-      !flow ||
-      !(await eligible(
-        tx,
-        userId,
-        { ...row, channel: row.channel },
-        row.methodId,
-        flow.source === flow.target
-      ))
-    )
-      return null;
-    const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-    if (!(await consume(tx, row, code))) return null;
-    if (
-      !(await applyRegistration(
-        tx,
-        user,
-        row.metadata,
-        row.channel === "email" ? row.destination : null
-      ))
-    )
-      return null;
-    const verifiedAt = new Date();
-    await tx.signInMethod.update({ where: { id: row.methodId }, data: { verifiedAt } });
-    if (!user.activatedAt)
-      await tx.user.update({ where: { id: userId }, data: { activatedAt: verifiedAt } });
-    await tx.magicToken.updateMany({
-      where: { userId, type: "LOGIN", used: false },
-      data: { used: true, usedAt: verifiedAt },
-    });
-    if (row.destination)
-      await claimable(tx, userId, [{ channel: row.channel, destination: row.destination }], true);
-    return newSession(tx, userId, row.methodId);
-  });
+  } catch (err) {
+    if (err instanceof RollbackResult) return err.value;
+    throw err;
+  }
 }
 async function finish(result: Awaited<ReturnType<typeof prove>>) {
   if (!result) return false;
@@ -342,40 +358,41 @@ export async function registerHost(
   }
   // Existing names, roles, RSVP links and invitation usage stay unchanged until
   // the recipient proves ownership. All account states get the same response.
-  if (source === "email" || source === "sms") {
-    const primary = source === "email" ? { email: value } : { phone: value };
-    await db.user.upsert({ where: primary, create: { ...primary, role: "GUEST" }, update: {} });
-  } else {
-    await db.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended('telegram:bot-config',0))`;
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${digest(source, value)},0))`;
-      if (
-        await tx.accountLoginIdentity.findFirst({
-          where: { channel: source, destination: value, revokedAt: null },
-        })
-      )
-        return;
-      const map = await config(tx);
-      if (!(await services(map)).includes(source)) return;
-      await tx.user.create({
-        data: {
-          role: "GUEST",
-          methods: {
-            create: {
-              service: source,
-              delivery: {
-                create: {
-                  channel: source,
-                  destination: value,
-                  botId: source === "telegram" ? map.telegram_bot_id : null,
-                },
+  await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended('telegram:bot-config',0))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${digest(source, value)},0))`;
+    const map = await config(tx);
+    if (!(await services(map)).includes(source) || !supportsDestination(map, source, value)) return;
+    if (
+      await tx.accountLoginIdentity.findFirst({
+        where: { channel: source, destination: value, revokedAt: null },
+      })
+    )
+      return;
+    if (source === "email" || source === "sms") {
+      const primary = source === "email" ? { email: value } : { phone: value };
+      if (await tx.user.findUnique({ where: primary })) return;
+      await tx.user.create({ data: { ...primary, role: "GUEST" } });
+      return;
+    }
+    await tx.user.create({
+      data: {
+        role: "GUEST",
+        methods: {
+          create: {
+            service: source,
+            delivery: {
+              create: {
+                channel: source,
+                destination: value,
+                botId: source === "telegram" ? map.telegram_bot_id : null,
               },
             },
           },
         },
-      });
+      },
     });
-  }
+  });
   const { id, challenge } = await requestLogin(
     value,
     undefined,

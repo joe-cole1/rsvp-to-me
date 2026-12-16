@@ -82,5 +82,59 @@
     "table": "MagicToken",
     "change": "delete-row",
     "reason": "Phase 5 retires unbound pre-upgrade authentication credentials once. The rehearsal checks complete invalidation and administrator re-entry."
+  },
+  {
+    "migration": "20261215120000_phase_7_legacy_drop",
+    "table": "EventReminderSettings",
+    "change": "drop-table",
+    "reason": "Phase 7 drops legacy per-channel reminder settings after verifying backfill into NotificationSchedule."
+  },
+  {
+    "migration": "20261215120000_phase_7_legacy_drop",
+    "table": "SentReminder",
+    "change": "drop-table",
+    "reason": "Phase 7 drops SentReminder after transferring consumed markers to NotificationSchedule.consumedAt."
+  },
+  {
+    "migration": "20261215120000_phase_7_legacy_drop",
+    "table": "Event",
+    "column": "hostAlertEmail",
+    "change": "drop-column",
+    "reason": "Phase 7 replaces legacy hostAlertEmail/hostAlertSms flags with Event.hostAlertsEnabled and organizer NotificationSettings."
+  },
+  {
+    "migration": "20261215120000_phase_7_legacy_drop",
+    "table": "Event",
+    "column": "hostAlertSms",
+    "change": "drop-column",
+    "reason": "Phase 7 replaces legacy hostAlertEmail/hostAlertSms flags with Event.hostAlertsEnabled and organizer NotificationSettings."
+  },
+  {
+    "migration": "20261215120000_phase_7_legacy_drop",
+    "table": "User",
+    "column": "emailNotifications",
+    "change": "drop-column",
+    "reason": "Phase 7 drops retired User notification boolean flags preserved in profile NotificationSettings."
+  },
+  {
+    "migration": "20261215120000_phase_7_legacy_drop",
+    "table": "User",
+    "column": "smsNotifications",
+    "change": "drop-column",
+    "reason": "Phase 7 drops retired User notification boolean flags preserved in profile NotificationSettings."
+  },
+  {
+    "migration": "20261215120000_phase_7_legacy_drop",
+    "table": "User",
+    "column": "notificationChannel",
+    "change": "drop-column",
+    "reason": "Phase 7 drops retired User notificationChannel enum column preserved in profile NotificationSettings."
+  },
+  {
+    "migration": "20261215120000_phase_7_legacy_drop",
+    "table": "NotificationSchedule",
+    "column": "consumedAt",
+    "change": "rewrite",
+    "reason": "Phase 7 ensures SentReminder consumed markers are preserved on NotificationSchedule.consumedAt before dropping SentReminder."
   }
 ]

@@ -531,7 +531,8 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   redundant comment activity previews before serialization, so moderation cannot
   leave deleted text in the client payload.
 - `lib/backup.ts` and `app/api/admin/backups/[filename]/route.ts` own ordinary
-  backup creation/listing/download behavior. Manual and scheduled callers
+  backup creation/listing/download behavior (writing `.partial` dumps with mode
+  `0600` via `wx` before atomic rename and cleaning up partial files on error). Manual and scheduled callers
   own primary failure logging via `lib/backup-error.ts`. The service logs
   independent cleanup and best-effort maintenance failures. Manual actions
   return safe results to the admin client. `scripts/pre-migration-backups.cjs`
@@ -557,12 +558,12 @@ The Prisma schema is organized around:
   `FederatedIdentity`, `AuthTransaction`, `AuthFlow`, `AuthFailure`, `MagicToken`,
   `Session`, `WelcomeReference`, `HostInviteCode`;
 - events and presentation: `Event`, `EventCoHost`, `EventTheme`, `ThemePreset`,
-  `EventInfoSection`, `EventReminderSettings`;
+  `EventInfoSection` (host-alert event toggle consolidated onto `Event.hostAlertsEnabled`);
 - attendance: `RSVP`, `RsvpContact`, `PlusOneGuest`, `RSVPField`, `RSVPAnswer`,
   `QuestionnaireSubmission`, `QuestionnaireAnswer`, `Invitation`;
 - collaboration: `EventUpdate`, `Comment`, `PotluckItem`, `PotluckClaim`,
   `Poll`, `PollOption`, `PollVote`;
-- operations: `SystemConfig`, `SentReminder`, `CheckIn`, `ActivityEvent`,
+- operations: `SystemConfig`, `CheckIn`, `ActivityEvent`,
   `RateLimit`, `CronLock`, `DeliveryDiagnostic`, `CoHostInvitation`, `Upload`.
 
 Inspect `prisma/schema.prisma` before changing persistence or relations. A

@@ -303,7 +303,9 @@ Pick a schedule from the preset dropdown: **Disabled**, **Every hour**, **Every 
 
 ### Manual Actions
 
-- **Create Backup Now:** trigger an immediate `pg_dump` snapshot.
+- **Create Backup Now:** trigger an immediate `pg_dump` snapshot. Both manual
+  and scheduled dumps pre-create `.partial` files with owner-only `0600` permissions,
+  atomically rename on success, and clean up failed partial files.
   If creation or deletion fails, the panel shows a generic error. Check
   `backup.failed`, `backup.delete_failed` or `admin.backup_delete_failed` at that
   time. A `terminated` dump may have reached its nine-minute timeout. For

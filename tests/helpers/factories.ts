@@ -56,8 +56,6 @@ export function makeUser(overrides = {}) {
     name: "Test User",
     role: "HOST" as const,
     avatarUrl: null,
-    emailNotifications: true,
-    smsNotifications: true,
     createdAt: new Date(),
     ...overrides,
   };

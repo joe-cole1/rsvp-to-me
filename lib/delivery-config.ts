@@ -13,7 +13,11 @@ export const cloudflareApiSendUrl = policyCloudflareApiSendUrl;
 export type { EmailProviderSelection, SmsProviderSelection };
 
 export function emailConfig(configMap: Record<string, string>) {
-  const from = configMap.email_from || process.env.EMAIL_FROM || "RSVP to Me <noreply@example.com>";
+  const from = (
+    configMap.email_from ||
+    process.env.EMAIL_FROM ||
+    "RSVP to Me <noreply@example.com>"
+  ).trim();
   const selection = resolveEffectiveEmailProvider(configMap, process.env);
 
   const smtpHost = configMap.smtp_host || process.env.SMTP_HOST;

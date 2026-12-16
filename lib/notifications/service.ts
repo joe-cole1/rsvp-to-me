@@ -19,7 +19,7 @@ import { dispatchNotification } from "./dispatch";
 import {
   CHANNELS,
   VERIFIABLE_CHANNELS,
-  legacySettings,
+  defaultSettings,
   normalizeDestination,
   resolvePreference,
   type Channel,
@@ -160,15 +160,13 @@ export async function notifyRsvp(
   );
 }
 
-/** The event's old alert switches are eligibility for account contacts, never a route. */
-export function organizerEligibility(event: { hostAlertEmail: boolean; hostAlertSms: boolean }) {
-  return CHANNELS.filter((channel) =>
-    channel === "email" ? event.hostAlertEmail : channel === "sms" ? event.hostAlertSms : false
-  );
+/** Default account-contact eligibility for new or unconfigured organizers when host alerts are enabled. */
+export function organizerEligibility(event: { hostAlertsEnabled: boolean }) {
+  return event.hostAlertsEnabled ? (["email"] as Channel[]) : [];
 }
 
 /** Without personal choices an organizer follows their profile, limited to eligible contacts. */
-export function organizerBaseline(event: { hostAlertEmail: boolean; hostAlertSms: boolean }) {
+export function organizerBaseline(event: { hostAlertsEnabled: boolean }) {
   return {
     channels: [] as string[],
     blockedChannels: [] as string[],
@@ -182,8 +180,7 @@ async function loadOrganizerContext(eventId: string, fresh = false) {
     where: { id: eventId },
     include: { host: true, coHosts: { include: { user: true } } },
   });
-  if (!event || event.status === "DELETED" || (!event.hostAlertEmail && !event.hostAlertSms))
-    return null;
+  if (!event || event.status === "DELETED" || !event.hostAlertsEnabled) return null;
   const users = [event.host, ...event.coHosts.map((row) => row.user)];
   const ids = users.map((user) => user.id);
   const [settings, connections, bindings, map] = await Promise.all([
@@ -236,7 +233,7 @@ function organizerRoute(context: OrganizerContext, user: OrganizerContext["users
   const id = `organizer:${context.event.id}:${user.id}`;
   const profile =
     (context.settings.find((row) => row.id === `profile:${user.id}`) as Settings | undefined) ??
-    legacySettings(user);
+    defaultSettings();
   const personalRow = context.settings.find((row) => row.id === id);
   const personal = personalRow ?? organizerBaseline(context.event);
   const policy: Policy = resolvePreference("host_alerts", profile, personal as Settings);

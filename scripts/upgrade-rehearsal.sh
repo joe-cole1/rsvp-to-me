@@ -565,4 +565,62 @@ else
   record "R3b restore-startup-snapshot" fail blocking "Automatic pre-migration snapshot exists"
 fi
 
+if [[ $'\n'"$expected"$'\n' == *$'\n'20261215120000_phase_7_legacy_drop$'\n'* ]]; then
+  echo "== P7: Phase 7 failed-invariant rollback"
+  pg_sql -c "CREATE DATABASE probe_p7_fail"
+  pg_sql -d probe_p7_fail -f /operator/pre-upgrade.sql >/dev/null
+  p7_updated=$(pg_sql -d probe_p7_fail -tA -c 'WITH upd AS (UPDATE "EventReminderSettings" SET "emailHoursBefore" = 9999 WHERE id = (SELECT id FROM "EventReminderSettings" LIMIT 1) RETURNING id) SELECT count(*) FROM upd;')
+  if [ "${p7_updated:-0}" -lt 1 ]; then
+    pg_sql -d probe_p7_fail -c 'INSERT INTO "EventReminderSettings" (id, "eventId", "emailHoursBefore") SELECT '\''p7-fail-rs'\'', id, 9999 FROM "Event" LIMIT 1;'
+  fi
+  clone_storage p7fail
+  p7_fail_app=$(docker run -d --name "$prefix-p7-fail" --network "$network" \
+    -e DATABASE_URL="postgresql://postgres:$pg_password@postgres:5432/probe_p7_fail" \
+    -e SMS_PROVIDER=apprise -e APPRISE_API_URL=http://apprise:8000 -e "APPRISE_SMS_URL=$apprise_sms_url" \
+    -e SESSION_SECRET="$session_secret" -e HEALTH_CHECK_TOKEN="$health_token" \
+    -e EMAIL_FROM=rehearsal@example.invalid -e NEXT_PUBLIC_APP_URL=http://app:3000 \
+    -e SMTP_HOST=smtp-capture -e SMTP_PORT=2525 \
+    -e SMTP_USER="$bootstrap_user" -e SMTP_PASS="$bootstrap_pass" \
+    -e NODE_EXTRA_CA_CERTS=/capture-tls/ca.crt -e SEED_TEST_DATA=false \
+    -v "$r_uploads:/app/data/uploads" -v "$r_backups:/app/data/backups" -v "$tls:/capture-tls:ro" \
+    "$to_image")
+  containers+=("$p7_fail_app")
+  p7_exit1=$(timeout 120 docker wait "$p7_fail_app" || echo 124)
+  p7_logs1=$(docker logs "$p7_fail_app" 2>&1 || true)
+  if [ "$p7_exit1" -ne 0 ] && [ "$p7_exit1" -ne 124 ] && [[ "$p7_logs1" == *"Phase 7 invariant failed"* ]]; then
+    record "P7 invariant-rollback" ok blocking "Candidate halts on Phase 7 invariant violation" "exit $p7_exit1"
+  else
+    printf '%s\n' "$p7_logs1" | tail -n 30 >&2
+    record "P7 invariant-rollback" fail blocking "Candidate halts on Phase 7 invariant violation" "exit $p7_exit1"
+  fi
+  p7_new_col=$(pg_sql -d probe_p7_fail -tA -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Event' AND column_name='hostAlertsEnabled';")
+  p7_old_col=$(pg_sql -d probe_p7_fail -tA -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Event' AND column_name='hostAlertEmail';")
+  p7_old_tbl=$(pg_sql -d probe_p7_fail -tA -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('EventReminderSettings','SentReminder');")
+  p7_failed_row=$(pg_sql -d probe_p7_fail -tA -c "SELECT count(*) FROM _prisma_migrations WHERE migration_name='20261215120000_phase_7_legacy_drop' AND finished_at IS NULL AND rolled_back_at IS NULL;")
+  if [ "$p7_new_col" = "0" ] && [ "$p7_old_col" = "1" ] && [ "$p7_old_tbl" = "2" ] && [ "$p7_failed_row" = "1" ]; then
+    record "P7 invariant-rollback" ok blocking "Failed Phase 7 transaction rolled back cleanly without dropping legacy schema"
+  else
+    record "P7 invariant-rollback" fail blocking "Failed Phase 7 transaction rolled back cleanly without dropping legacy schema" "new=$p7_new_col old_col=$p7_old_col old_tbl=$p7_old_tbl failed=$p7_failed_row"
+  fi
+  p7_fail_app2=$(docker run -d --name "$prefix-p7-fail-retry" --network "$network" \
+    -e DATABASE_URL="postgresql://postgres:$pg_password@postgres:5432/probe_p7_fail" \
+    -e SMS_PROVIDER=apprise -e APPRISE_API_URL=http://apprise:8000 -e "APPRISE_SMS_URL=$apprise_sms_url" \
+    -e SESSION_SECRET="$session_secret" -e HEALTH_CHECK_TOKEN="$health_token" \
+    -e EMAIL_FROM=rehearsal@example.invalid -e NEXT_PUBLIC_APP_URL=http://app:3000 \
+    -e SMTP_HOST=smtp-capture -e SMTP_PORT=2525 \
+    -e SMTP_USER="$bootstrap_user" -e SMTP_PASS="$bootstrap_pass" \
+    -e NODE_EXTRA_CA_CERTS=/capture-tls/ca.crt -e SEED_TEST_DATA=false \
+    -v "$r_uploads:/app/data/uploads" -v "$r_backups:/app/data/backups" -v "$tls:/capture-tls:ro" \
+    "$to_image")
+  containers+=("$p7_fail_app2")
+  p7_exit2=$(timeout 60 docker wait "$p7_fail_app2" || echo 124)
+  p7_logs2=$(docker logs "$p7_fail_app2" 2>&1 || true)
+  if [ "$p7_exit2" -ne 0 ] && [ "$p7_exit2" -ne 124 ] && [[ "$p7_logs2" == *"unresolved failed or interrupted migration"* ]] && [[ "$p7_logs2" != *"Ready in "* ]]; then
+    record "P7 invariant-rollback" ok blocking "Restart fails closed at Outcome 2 while Phase 7 migration is unresolved"
+  else
+    printf '%s\n' "$p7_logs2" | tail -n 30 >&2
+    record "P7 invariant-rollback" fail blocking "Restart fails closed at Outcome 2 while Phase 7 migration is unresolved" "exit $p7_exit2"
+  fi
+fi
+
 print_report

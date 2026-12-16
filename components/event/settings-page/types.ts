@@ -107,8 +107,7 @@ export type EventInput = Partial<GuestRsvpDisplayFields> & {
   showTimestamps: boolean;
   passwordHash: string | null;
   hostDisplayName: string | null;
-  hostAlertEmail: boolean;
-  hostAlertSms: boolean;
+  hostAlertsEnabled: boolean;
   theme:
     | ({
         baseTheme: "DARK" | "SOFT" | "BOLD";
@@ -122,15 +121,6 @@ export type EventInput = Partial<GuestRsvpDisplayFields> & {
         presentation?: unknown;
       } & StoredEffectFields)
     | null;
-  reminderSettings: {
-    emailWeekBefore: boolean;
-    emailDayBefore: boolean;
-    emailHoursBefore: number;
-    smsWeekBefore: boolean;
-    smsDayBefore: boolean;
-    smsHoursBefore: number;
-    nudgeUnresponded: boolean;
-  } | null;
   coHosts: CoHostEntry[];
   coHostInvitations: { id: string; email: string; expiresAt: Date }[];
   rsvpFields: RsvpFieldEntry[];
@@ -160,8 +150,7 @@ export interface SettingsOverrides extends Partial<GuestRsvpDisplayFields> {
   guestSharingEnabled?: boolean;
   guestsCanInvite?: boolean;
   hostDisplayName?: string | null;
-  hostAlertEmail?: boolean;
-  hostAlertSms?: boolean;
+  hostAlertsEnabled?: boolean;
   /** A supported language, or null to follow the site default. */
   uiLocale?: string | null;
 }

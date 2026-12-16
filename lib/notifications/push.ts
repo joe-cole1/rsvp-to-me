@@ -17,7 +17,7 @@ import {
   type NotificationOperation,
   type RecipientTier,
 } from "./channels";
-import { legacySettings, resolvePreference, type Category, type Settings } from "./preferences";
+import { defaultSettings, resolvePreference, type Category, type Settings } from "./preferences";
 import { logger } from "@/lib/logger";
 import { hashToken } from "@/lib/hash";
 import { buildReviewedProviderUrl, type ReviewedProviderInput } from "@/lib/apprise/builders";
@@ -119,9 +119,6 @@ async function account(tx: Tx, userId: string, scope: PushScope = { kind: "profi
     select: {
       role: true,
       id: true,
-      notificationChannel: true,
-      emailNotifications: true,
-      smsNotifications: true,
     },
   });
   if (!user || userId === "system") throw reject();
@@ -444,10 +441,8 @@ export async function changePush(
     const existing = await tx.notificationSettings.findUnique({ where: { id: settingsId } });
     if ((existing?.revision ?? 0) !== input.revision) throw new Error("settingsChanged");
     const mode = scope.kind !== "profile" ? input.mode : "INHERIT";
-    const legacyChannels = event
-      ? [...(event.hostAlertEmail ? ["email"] : []), ...(event.hostAlertSms ? ["sms"] : [])]
-      : [];
-    const baseline = legacySettings(user);
+    const legacyChannels = event && event.hostAlertsEnabled ? ["email"] : [];
+    const baseline = defaultSettings();
     await tx.notificationSettings.upsert({
       where: { id: settingsId },
       create: {
@@ -536,7 +531,7 @@ async function submitPush(
             generation,
             channel: "apprise",
             revokedAt: null,
-            user: { deletionScheduledAt: null },
+            user: { deletedAt: null, deletionScheduledAt: null },
             ...(verify
               ? {
                   status: "PENDING",
@@ -574,8 +569,7 @@ async function submitPush(
               },
               select: {
                 title: true,
-                hostAlertEmail: true,
-                hostAlertSms: true,
+                hostAlertsEnabled: true,
                 visibility: true,
                 passwordHash: true,
                 status: true,
@@ -622,32 +616,38 @@ async function submitPush(
       }
       let body = verify?.body;
       if (!verify) {
-        if (!event || !message || !(event.hostAlertEmail || event.hostAlertSms)) return skipped;
+        if (!event || !message || !event.hostAlertsEnabled) return skipped;
         if (settings?.appriseSelectionMode === "CUSTOM" ? !row.bindings.length : !row.selected)
           return skipped;
         const info = message.options;
         const isPublicTitle = event.passwordHash === null && isEventTitlePublic(event);
-        const counts = isPublicTitle
-          ? t("Telegram.counts", {
-              status: t(`Telegram.status.${info.status}`),
-              plusStr: "",
-              going: info.goingCount,
-              maybe: info.maybeCount,
-              no: info.noCount,
-            })
-          : "";
+        const counts = t("Telegram.counts", {
+          status: t(`Telegram.status.${info.status}`),
+          plusStr: "",
+          going: info.goingCount,
+          maybe: info.maybeCount,
+          no: info.noCount,
+        });
+        const privateAlertText = t("Ui.Notifications.privateAlert");
+        const dashboardUrl =
+          (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000") + "/dashboard";
         body =
-          (isPublicTitle ? event.title + "\n" + counts : t("Ui.Notifications.privateAlert")) +
-          "\n" +
-          (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000") +
-          "/dashboard";
+          (isPublicTitle ? event.title + "\n" + counts : privateAlertText) + "\n" + dashboardUrl;
+        const trimmedNote = info.note?.trim();
+        const truncatedNote =
+          trimmedNote && trimmedNote.length > 60 ? `${trimmedNote.slice(0, 60)}…` : undefined;
         const safe = assertSharedPayloadSafe(body, {
           isPublicTitle,
+          expectedDashboardUrl: dashboardUrl,
           eventTitle: event.title,
           eventSlug: info.eventSlug,
           guestName: info.guestName,
-          guestNote: info.note,
+          guestNote: trimmedNote,
           rsvpStatusCounts: counts,
+          extraFragments: truncatedNote
+            ? [{ violation: "guest_note", value: truncatedNote }]
+            : undefined,
+          allowedBoilerplate: isPublicTitle ? undefined : [privateAlertText],
         });
         if (!safe.ok) {
           logger.warn("notifications.shared_privacy_blocked", { violation: safe.violation });
@@ -699,8 +699,7 @@ type LiveEventPrivacy = {
   status: "DRAFT" | "PUBLISHED" | "CANCELLED" | "DELETED";
   rsvpEnabled: boolean;
   startAt: Date;
-  hostAlertEmail: boolean;
-  hostAlertSms: boolean;
+  hostAlertsEnabled: boolean;
 };
 
 function messageCategory(message: NotificationMessage): Category | null {
@@ -734,15 +733,21 @@ export async function renderPersonalAppriseBody(
   let updateBody: string | null = null;
   let rsvpStatusCounts: string | null = null;
   let editToken: string | null = null;
+  const extraFragments: {
+    violation: "guest_note" | "update_body";
+    value: string | null | undefined;
+  }[] = [];
+  let allowedBoilerplate: string[] | undefined;
 
   if (message.kind === "host_alert") {
     const info = message.options;
     const statusLabel = t(`Telegram.status.${info.status}`);
     const plusStr = info.plusOneCount > 0 ? ` +${info.plusOneCount}` : "";
     const trimmedNote = info.note?.trim();
-    const rawNote = trimmedNote
-      ? ` "${trimmedNote.slice(0, 60)}${trimmedNote.length > 60 ? "…" : ""}"`
+    const truncatedNote = trimmedNote
+      ? `${trimmedNote.slice(0, 60)}${trimmedNote.length > 60 ? "…" : ""}`
       : "";
+    const rawNote = truncatedNote ? ` "${truncatedNote}"` : "";
     const rawCounts = t("Telegram.counts", {
       status: statusLabel,
       plusStr,
@@ -752,6 +757,9 @@ export async function renderPersonalAppriseBody(
     });
     guestName = info.guestName;
     guestNote = trimmedNote ?? null;
+    if (truncatedNote && truncatedNote !== trimmedNote) {
+      extraFragments.push({ violation: "guest_note", value: truncatedNote });
+    }
     rsvpStatusCounts = rawCounts;
 
     const projected = projectAppriseTierPayload(
@@ -768,10 +776,14 @@ export async function renderPersonalAppriseBody(
       isPublicTitle
     );
     if (tier === "shared") {
+      const privateAlertText = t("Ui.Notifications.privateAlert");
+      if (!(projected.event_title && projected.rsvp_status_counts)) {
+        allowedBoilerplate = [privateAlertText];
+      }
       body =
         (projected.event_title && projected.rsvp_status_counts
           ? `${projected.event_title}\n${projected.rsvp_status_counts}`
-          : t("Ui.Notifications.privateAlert")) +
+          : privateAlertText) +
         "\n" +
         (projected.dashboard_link ?? dashboardUrl);
     } else {
@@ -802,6 +814,9 @@ export async function renderPersonalAppriseBody(
       isPublicTitle
     );
     if (tier === "shared") {
+      allowedBoilerplate = projected.event_title
+        ? t("Notifications.sharedConfirmationTitle", { eventTitle: "\u0000" }).split("\u0000")
+        : [t("Notifications.sharedConfirmationPrivate")];
       body =
         (projected.event_title
           ? t("Notifications.sharedConfirmationTitle", { eventTitle: projected.event_title })
@@ -836,6 +851,9 @@ export async function renderPersonalAppriseBody(
       isPublicTitle
     );
     if (tier === "shared") {
+      allowedBoilerplate = projected.event_title
+        ? t("Notifications.sharedApprovalTitle", { eventTitle: "\u0000" }).split("\u0000")
+        : [t("Notifications.sharedApprovalPrivate")];
       body =
         (projected.event_title
           ? t("Notifications.sharedApprovalTitle", { eventTitle: projected.event_title })
@@ -858,6 +876,9 @@ export async function renderPersonalAppriseBody(
     const op: Extract<NotificationOperation, "updates" | "reminders"> =
       message.operation === "reminders" ? "reminders" : "updates";
     updateBody = message.smsBody ?? message.body;
+    if (message.smsBody && message.body !== message.smsBody) {
+      extraFragments.push({ violation: "update_body", value: message.body });
+    }
     const projected = projectAppriseTierPayload(
       tier,
       op,
@@ -878,6 +899,9 @@ export async function renderPersonalAppriseBody(
           : projected.event_title
             ? "Notifications.sharedUpdateTitle"
             : "Notifications.sharedUpdatePrivate";
+      allowedBoilerplate = projected.event_title
+        ? t(key, { eventTitle: "\u0000" }).split("\u0000")
+        : [t(key)];
       body =
         (projected.event_title ? t(key, { eventTitle: projected.event_title }) : t(key)) +
         "\n" +
@@ -896,6 +920,7 @@ export async function renderPersonalAppriseBody(
   if (tier === "shared") {
     const safe = assertSharedPayloadSafe(body, {
       isPublicTitle,
+      expectedDashboardUrl: dashboardUrl,
       eventTitle: liveEvent.title,
       eventSlug: liveEvent.slug,
       guestName,
@@ -903,6 +928,8 @@ export async function renderPersonalAppriseBody(
       updateBody,
       rsvpStatusCounts,
       editToken,
+      extraFragments,
+      allowedBoilerplate,
     });
     if (!safe.ok) {
       logger.warn("notifications.shared_privacy_blocked", { violation: safe.violation });
@@ -995,8 +1022,7 @@ async function deliverPersonalTarget(
           status: true,
           rsvpEnabled: true,
           startAt: true,
-          hostAlertEmail: true,
-          hostAlertSms: true,
+          hostAlertsEnabled: true,
         } as const;
         const [map, row, profileRow, scopeRow, liveEvent, liveRsvp] = await Promise.all([
           getFreshSystemConfigMap(),
@@ -1012,9 +1038,6 @@ async function deliverPersonalTarget(
               user: {
                 select: {
                   role: true,
-                  notificationChannel: true,
-                  emailNotifications: true,
-                  smsNotifications: true,
                 },
               },
               bindings: {
@@ -1060,10 +1083,7 @@ async function deliverPersonalTarget(
 
         const resolvedEvent = parsed.kind === "organizer" ? liveEvent : (liveRsvp?.event ?? null);
         if (!row || !resolvedEvent) return skipped;
-        if (
-          parsed.kind === "organizer" &&
-          !(resolvedEvent.hostAlertEmail || resolvedEvent.hostAlertSms)
-        ) {
+        if (parsed.kind === "organizer" && !resolvedEvent.hostAlertsEnabled) {
           return skipped;
         }
         if (!permits(map, row.user.role, row.providerKey, row.endpointKind)) return skipped;
@@ -1072,7 +1092,7 @@ async function deliverPersonalTarget(
         const urls = decodeEndpoint(row, api.url);
         if (!urls) return skipped;
 
-        const profileSettings = (profileRow as Settings | null) ?? legacySettings(row.user);
+        const profileSettings = (profileRow as Settings | null) ?? defaultSettings();
         const policy = resolvePreference(category, profileSettings, scopeRow as Settings | null);
         if (!policy.channels.includes("apprise")) return skipped;
 

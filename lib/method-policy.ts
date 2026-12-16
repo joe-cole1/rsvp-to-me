@@ -106,6 +106,14 @@ async function lostAccess(
       where: {
         id: { not: "system", gt: cursor },
         deletedAt: null,
+        OR: [
+          { activatedAt: { not: null } },
+          { role: { not: "GUEST" } },
+          { events: { some: {} } },
+          { coHostedEvents: { some: {} } },
+          { rsvps: { some: {} } },
+          { notificationConnections: { some: { revokedAt: null } } },
+        ],
         methods: { some: { service: { in: affected }, revokedAt: null } },
       },
       select: accountSelect,

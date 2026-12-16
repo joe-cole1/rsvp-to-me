@@ -29,9 +29,6 @@ const row: RecipientRow = {
   guestEmail: "event@example.com",
   guestPhone: "+15550001111",
   user: {
-    notificationChannel: "BOTH",
-    emailNotifications: true,
-    smsNotifications: true,
     preferredLocale: "nl-NL",
   },
 };

@@ -29,7 +29,6 @@ export default async function EventSettingsRoute(props: PageProps<"/e/[slug]/set
     include: {
       host: { select: { id: true, name: true, email: true } },
       theme: true,
-      reminderSettings: true,
       coHosts: {
         include: { user: { select: { id: true, name: true, email: true } } },
         orderBy: { id: "asc" },

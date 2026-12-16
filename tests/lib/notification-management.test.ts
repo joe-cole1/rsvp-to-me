@@ -64,8 +64,8 @@ vi.mock("@/lib/notifications/service", () => ({
   deliver: m.deliver,
   offeredChannels: () => m.offered(),
   describeOrganizerRoutes: async () => null,
-  organizerEligibility: (event: { hostAlertEmail?: boolean; hostAlertSms?: boolean }) =>
-    [event.hostAlertEmail && "email", event.hostAlertSms && "sms"].filter(Boolean),
+  organizerEligibility: (event: { hostAlertsEnabled?: boolean }) =>
+    event.hostAlertsEnabled ? ["email"] : [],
 }));
 import {
   authorizeManagement,
@@ -79,9 +79,6 @@ const account = {
   id: "user",
   email: "account@example.com",
   phone: "+15550001111",
-  notificationChannel: "BOTH",
-  emailNotifications: true,
-  smsNotifications: true,
   preferredLocale: "en-US",
 };
 const profile = { kind: "profile" };
@@ -236,11 +233,7 @@ describe("atomic notification preference writes", () => {
         { settingsId: "profile:user", category: "host_alerts", channels: ["email", "sms"] },
       ],
     });
-    expect(m.user.update).toHaveBeenCalledWith({
-      where: { id: "user" },
-      // A legacy binary used the switches for reminders and the channel choice for updates.
-      data: { emailNotifications: true, smsNotifications: false, notificationChannel: "EMAIL" },
-    });
+    expect(m.user.update).not.toHaveBeenCalled();
   });
   it("rejects stale writes before mutation", async () => {
     await expect(saveManagement(profile, { ...input(), revision: 1 })).rejects.toThrow(
@@ -299,11 +292,15 @@ describe("atomic notification preference writes", () => {
   });
   it("lets the table turn every message off", async () => {
     await saveManagement(profile, input([]));
-    expect(m.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ emailNotifications: false, smsNotifications: false }),
-      })
-    );
+    expect(m.notificationCategoryPreference.createMany).toHaveBeenCalledWith({
+      data: [
+        { settingsId: "profile:user", category: "updates", channels: [] },
+        { settingsId: "profile:user", category: "reminders", channels: [] },
+        { settingsId: "profile:user", category: "confirmations", channels: [] },
+        { settingsId: "profile:user", category: "host_alerts", channels: [] },
+      ],
+    });
+    expect(m.user.update).not.toHaveBeenCalled();
   });
   it("saves event rows without writing account preferences, or none to follow the profile", async () => {
     const rows = ["updates", "reminders", "confirmations"].map((category) => ({

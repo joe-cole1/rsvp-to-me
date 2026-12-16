@@ -10,7 +10,7 @@ import { Menu } from "lucide-react";
 import DocsPanel, { type PanelDoc } from "@/components/docs/DocsPanel";
 import { APP_SHELL_THEME as T } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
-import { Toast } from "@/components/ui/Feedback";
+import { InlineAlert, Toast } from "@/components/ui/Feedback";
 import { useDeliveryChange } from "./tabs/useDeliveryChange";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { AppShell } from "@/components/ui/AppShell";
@@ -157,6 +157,7 @@ export default function AdminClient({
   const [inviteCodes, setInviteCodes] = useState(initialInviteCodes);
   const [config, setConfig] = useState(initialConfig);
   const [legacyStatus, setLegacyStatus] = useState(initialLegacyStatus);
+  const [legacyClearMessage, setLegacyClearMessage] = useState<string | null>(null);
 
   const refreshLegacyStatus = async () => {
     try {
@@ -1089,10 +1090,18 @@ export default function AdminClient({
 
             {activeTab === "notifications" && (
               <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+                {legacyClearMessage && (
+                  <InlineAlert theme={T} tone="success" style={{ marginBottom: 0 }}>
+                    {legacyClearMessage}
+                  </InlineAlert>
+                )}
+
                 {legacyStatus.hasAnyNotice && (
                   <LegacyTransportMigration
                     legacyStatus={legacyStatus}
                     onStatusChange={setLegacyStatus}
+                    onRefreshStatus={refreshLegacyStatus}
+                    onClearSuccess={setLegacyClearMessage}
                     defaultEmailRecipient={sessionUser?.email ?? ""}
                   />
                 )}

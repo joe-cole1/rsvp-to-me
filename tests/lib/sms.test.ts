@@ -164,10 +164,16 @@ describe("lib/sms.ts", () => {
 
     it("sendSavedEffectiveSmsTestNoFallback succeeds only on accepted Apprise response", async () => {
       const { sendSavedEffectiveSmsTestNoFallback } = await loadModule();
+      const { sealGateway } = await import("@/lib/apprise/gateways");
+      const sealedSmsGateway = sealGateway(
+        "sms",
+        "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15559999999",
+        "http://apprise:8000"
+      );
       const okRes = await sendSavedEffectiveSmsTestNoFallback("+15551112222", {
         sms_provider: "apprise",
         apprise_api_url: "http://apprise:8000",
-        apprise_sms_url: "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15559999999",
+        apprise_sms_url: sealedSmsGateway,
       });
       expect(okRes).toEqual({ success: true });
       const { json } = getAppriseRequest();
@@ -178,7 +184,7 @@ describe("lib/sms.ts", () => {
       const failRes = await sendSavedEffectiveSmsTestNoFallback("+15551112222", {
         sms_provider: "apprise",
         apprise_api_url: "http://apprise:8000",
-        apprise_sms_url: "msgbird://aaaaaaaaaaaaaaaaaaaaaaaaa/+15559999999",
+        apprise_sms_url: sealedSmsGateway,
       });
       expect(failRes).toEqual({ success: false });
 

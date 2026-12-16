@@ -437,37 +437,9 @@ export function projectAppriseTierPayload<T extends Partial<Record<PayloadField,
   return projected;
 }
 
-export type SharedPrivacyCheckInput = {
-  isPublicTitle: boolean;
-  eventTitle?: string | null;
-  eventSlug?: string | null;
-  guestName?: string | null;
-  guestNote?: string | null;
-  updateBody?: string | null;
-  rsvpStatusCounts?: string | null;
-  editToken?: string | null;
-  oneTimeCode?: string | null;
-  magicLink?: string | null;
-};
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function containsSecretFragment(haystack: string, needle: string | null | undefined): boolean {
-  const trimmed = needle?.trim();
-  if (!trimmed || trimmed.length < 2) return false;
-  if (trimmed.length >= 4) {
-    return haystack.toLowerCase().includes(trimmed.toLowerCase());
-  }
-  return new RegExp(
-    `(?:^|[^\\p{L}\\p{N}_])${escapeRegExp(trimmed)}(?:$|[^\\p{L}\\p{N}_])`,
-    "iu"
-  ).test(haystack);
-}
-
 export type SharedPrivacyViolation =
   | "empty_body"
+  | "encoded_payload"
   | "private_url_or_token"
   | "edit_token"
   | "one_time_code"
@@ -479,6 +451,103 @@ export type SharedPrivacyViolation =
   | "guest_note"
   | "update_body";
 
+export type SharedPrivacyCheckInput = {
+  isPublicTitle: boolean;
+  expectedDashboardUrl?: string | null;
+  eventTitle?: string | null;
+  eventSlug?: string | null;
+  guestName?: string | null;
+  guestNote?: string | null;
+  updateBody?: string | null;
+  rsvpStatusCounts?: string | null;
+  editToken?: string | null;
+  oneTimeCode?: string | null;
+  magicLink?: string | null;
+  extraFragments?: ReadonlyArray<{
+    violation: SharedPrivacyViolation;
+    value: string | null | undefined;
+  }>;
+  allowedBoilerplate?: ReadonlyArray<string | null | undefined>;
+};
+
+const MAX_PERCENT_DECODE_PASSES = 8;
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function isValidDashboardUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.pathname === "/dashboard" &&
+      !parsed.search &&
+      !parsed.hash &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+function decodePercentOnce(value: string): string {
+  return value
+    .replace(/(?:%[0-9a-fA-F]{2})+/g, (segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return segment;
+      }
+    })
+    .normalize("NFKC");
+}
+
+function expandDecodedViews(
+  value: string,
+  maxPasses = MAX_PERCENT_DECODE_PASSES
+): { views: string[]; unresolved: boolean } {
+  const initial = value.normalize("NFKC");
+  const views = [initial];
+  let current = initial;
+  for (let pass = 0; pass < maxPasses; pass++) {
+    const next = decodePercentOnce(current);
+    if (next === current) {
+      return { views, unresolved: false };
+    }
+    views.push(next);
+    current = next;
+  }
+  const probe = decodePercentOnce(current);
+  return { views, unresolved: probe !== current };
+}
+
+function containsSecretFragment(haystack: string, needle: string | null | undefined): boolean {
+  const trimmed = needle?.normalize("NFKC").trim();
+  if (!trimmed || trimmed.length < 2) return false;
+  if (trimmed.length >= 4) {
+    return haystack.toLowerCase().includes(trimmed.toLowerCase());
+  }
+  return new RegExp(
+    `(?:^|[^\\p{L}\\p{N}_])${escapeRegExp(trimmed)}(?:$|[^\\p{L}\\p{N}_])`,
+    "iu"
+  ).test(haystack);
+}
+
+function containsAnyView(views: readonly string[], needle: string | null | undefined): boolean {
+  return views.some((view) => containsSecretFragment(view, needle));
+}
+
+function containsTokenInAnyView(
+  views: readonly string[],
+  token: string | null | undefined
+): boolean {
+  const normalized = token?.normalize("NFKC").trim().toLowerCase();
+  if (!normalized) return false;
+  return views.some((view) => view.toLowerCase().includes(normalized));
+}
+
 /**
  * Post-render, pre-submission privacy check for shared-tier Apprise destinations.
  * Fails closed whenever private tokens, links, slugs, bodies, or guest details leak.
@@ -487,53 +556,127 @@ export function assertSharedPayloadSafe(
   renderedBody: string,
   context: SharedPrivacyCheckInput
 ): { ok: true } | { ok: false; violation: SharedPrivacyViolation } {
-  if (!renderedBody.trim()) {
+  const normalized = renderedBody.normalize("NFKC");
+  if (!normalized.trim()) {
     return { ok: false, violation: "empty_body" };
   }
-  if (/\/e\/|\/rsvp\b|\/notifications\b|\btoken=/i.test(renderedBody)) {
+
+  let withoutDashboard = normalized;
+  if (context.expectedDashboardUrl !== undefined) {
+    const expectedUrl = context.expectedDashboardUrl?.normalize("NFKC").trim();
+    if (!expectedUrl || !isValidDashboardUrl(expectedUrl)) {
+      return { ok: false, violation: "private_url_or_token" };
+    }
+    const lowerBody = withoutDashboard.toLowerCase();
+    const lowerExpected = expectedUrl.toLowerCase();
+    let searchFrom = 0;
+    while (searchFrom < lowerBody.length) {
+      const idx = lowerBody.indexOf(lowerExpected, searchFrom);
+      if (idx === -1) break;
+      const prevChar = idx > 0 ? withoutDashboard[idx - 1] : "";
+      const nextChar =
+        idx + expectedUrl.length < withoutDashboard.length
+          ? withoutDashboard[idx + expectedUrl.length]
+          : "";
+      const boundedStart = !prevChar || /\s/.test(prevChar);
+      const boundedEnd = !nextChar || /[\s.,!?:;)\]]/.test(nextChar);
+      if (boundedStart && boundedEnd) {
+        withoutDashboard =
+          withoutDashboard.slice(0, idx) + withoutDashboard.slice(idx + expectedUrl.length);
+        break;
+      }
+      searchFrom = idx + expectedUrl.length;
+    }
+  } else {
+    // Backwards-compatible single-occurrence strip for direct unit calls omitting expectedDashboardUrl.
+    withoutDashboard = withoutDashboard.replace(/https?:\/\/[^\s/]+\/dashboard(?=$|\s)/i, "");
+  }
+
+  const normalizedExpanded = expandDecodedViews(normalized);
+  if (normalizedExpanded.unresolved) {
+    return { ok: false, violation: "encoded_payload" };
+  }
+  const fullExpanded = expandDecodedViews(withoutDashboard);
+  if (fullExpanded.unresolved) {
+    return { ok: false, violation: "encoded_payload" };
+  }
+  const tokenViews = [...new Set([...normalizedExpanded.views, ...fullExpanded.views])];
+
+  if (
+    fullExpanded.views.some(
+      (view) =>
+        /\/e\/|\/rsvp\b|\/notifications\b|\btoken=/i.test(view) ||
+        /https?:\/\/[^\s]*\/dashboard\b/i.test(view)
+    )
+  ) {
     return { ok: false, violation: "private_url_or_token" };
   }
-  if (context.editToken && renderedBody.includes(context.editToken)) {
+  if (containsTokenInAnyView(tokenViews, context.editToken)) {
     return { ok: false, violation: "edit_token" };
   }
-  if (context.oneTimeCode && renderedBody.includes(context.oneTimeCode)) {
+  if (containsTokenInAnyView(tokenViews, context.oneTimeCode)) {
     return { ok: false, violation: "one_time_code" };
   }
-  if (context.magicLink && renderedBody.includes(context.magicLink)) {
+  if (containsTokenInAnyView(tokenViews, context.magicLink)) {
     return { ok: false, violation: "magic_link" };
   }
+
+  let remainder = withoutDashboard;
+  if (context.allowedBoilerplate?.length) {
+    for (const chunk of context.allowedBoilerplate) {
+      const clean = chunk?.normalize("NFKC");
+      if (clean) {
+        remainder = remainder.replace(clean, "");
+      }
+    }
+  }
+  if (context.isPublicTitle) {
+    const cleanTitle = context.eventTitle?.normalize("NFKC").trim();
+    if (cleanTitle) {
+      remainder = remainder.replace(cleanTitle, "");
+    }
+    const cleanCounts = context.rsvpStatusCounts?.normalize("NFKC").trim();
+    if (cleanCounts) {
+      remainder = remainder.replace(cleanCounts, "");
+    }
+  }
+  const remainderExpanded = expandDecodedViews(remainder);
+  if (remainderExpanded.unresolved) {
+    return { ok: false, violation: "encoded_payload" };
+  }
+  const remainderViews = remainderExpanded.views;
+
   if (!context.isPublicTitle) {
-    if (containsSecretFragment(renderedBody, context.eventTitle)) {
+    if (containsAnyView(remainderViews, context.eventTitle)) {
       return { ok: false, violation: "non_public_event_title" };
     }
-    if (containsSecretFragment(renderedBody, context.rsvpStatusCounts)) {
+    if (containsAnyView(remainderViews, context.rsvpStatusCounts)) {
       return { ok: false, violation: "non_public_counts" };
     }
   }
-  let remainder = renderedBody.replace(/https?:\/\/[^\s/]+\/dashboard/gi, "");
-  if (context.isPublicTitle) {
-    if (context.eventTitle?.trim()) {
-      remainder = remainder.replaceAll(context.eventTitle.trim(), "");
-    }
-    if (context.rsvpStatusCounts?.trim()) {
-      remainder = remainder.replaceAll(context.rsvpStatusCounts.trim(), "");
-    }
-  }
+
   if (
     context.eventSlug?.trim() &&
     !/^(dashboard|http|https)$/i.test(context.eventSlug.trim()) &&
-    containsSecretFragment(remainder, context.eventSlug)
+    containsAnyView(remainderViews, context.eventSlug)
   ) {
     return { ok: false, violation: "event_slug" };
   }
-  if (containsSecretFragment(remainder, context.guestName)) {
+  if (containsAnyView(remainderViews, context.guestName)) {
     return { ok: false, violation: "guest_name" };
   }
-  if (containsSecretFragment(remainder, context.guestNote)) {
+  if (containsAnyView(remainderViews, context.guestNote)) {
     return { ok: false, violation: "guest_note" };
   }
-  if (containsSecretFragment(remainder, context.updateBody)) {
+  if (containsAnyView(remainderViews, context.updateBody)) {
     return { ok: false, violation: "update_body" };
+  }
+  if (context.extraFragments?.length) {
+    for (const extra of context.extraFragments) {
+      if (containsAnyView(remainderViews, extra.value)) {
+        return { ok: false, violation: extra.violation };
+      }
+    }
   }
   return { ok: true };
 }

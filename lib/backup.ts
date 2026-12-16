@@ -2,6 +2,7 @@ import { logger, safeErrorFields } from "./logger";
 import { BackupError } from "./backup-error";
 import fs from "fs";
 import path from "path";
+import { randomUUID } from "crypto";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { db } from "./db";
@@ -82,8 +83,9 @@ export async function runBackup(): Promise<string> {
 
   const url = (process.env.DATABASE_URL ?? "").trim();
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const filename = `backup_${timestamp}.sql`;
+  const filename = `backup_${timestamp}_${randomUUID()}.sql`;
   const outputPath = path.join(backupsDir, filename);
+  const partialPath = `${outputPath}.partial`;
 
   logger.info("backup.started");
 
@@ -101,20 +103,26 @@ export async function runBackup(): Promise<string> {
   const username = dbUrl.username || "postgres";
   const database = dbUrl.pathname.slice(1) || "rsvp-to-me";
 
+  let createdPartial = false;
   try {
+    // Pre-create plaintext SQL dumps exclusively with mode 0600 before pg_dump writes.
+    fs.closeSync(fs.openSync(partialPath, "wx", 0o600));
+    createdPartial = true;
     await execFileAsync(
       "pg_dump",
-      ["-h", host, "-p", port, "-U", username, "-f", outputPath, database],
+      ["-h", host, "-p", port, "-U", username, "-f", partialPath, database],
       {
         env: { ...process.env, PGPASSWORD: password },
         timeout: BACKUP_TIMEOUT_MS,
         killSignal: "SIGKILL",
       }
     );
+    fs.chmodSync(partialPath, 0o600);
+    fs.renameSync(partialPath, outputPath);
     logger.info("backup.completed");
   } catch (err) {
     try {
-      if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
+      if (createdPartial && fs.existsSync(partialPath)) fs.unlinkSync(partialPath);
     } catch (cleanupError) {
       logger.error("backup.cleanup_failed", safeErrorFields(cleanupError));
     }

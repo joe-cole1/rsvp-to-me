@@ -278,6 +278,9 @@ async function deliverHostInvitation(
       replyTo: event.host?.email || undefined,
     });
   } else if (channel === "whatsapp") {
+    if (!isWhatsAppInviteAllowedForEvent(event)) {
+      throw new Error(await eventActionMessage("forbidden"));
+    }
     const rendered = await renderWhatsAppTemplateParams("invitation", locale, {
       guestName: rsvp.guestName,
       eventTitle: event.title ?? t("Email.eventFallback"),
@@ -290,6 +293,19 @@ async function deliverHostInvitation(
       summaryBody: rendered.summaryBody,
       category: "event",
       context: createTransportContext(),
+      authorize: async () => {
+        const live = await db.event.findUnique({
+          where: { id: eventId },
+          select: { visibility: true, passwordHash: true, rsvpEnabled: true, status: true },
+        });
+        return (
+          !!live &&
+          live.rsvpEnabled &&
+          live.status !== "CANCELLED" &&
+          live.status !== "DELETED" &&
+          isWhatsAppInviteAllowedForEvent(live)
+        );
+      },
     });
     if (outcome.status === "failed" || outcome.status === "skipped") {
       throw new Error("WhatsApp invitation delivery failed");

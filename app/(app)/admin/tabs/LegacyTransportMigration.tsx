@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import {
   clearLegacyNotificationConfigAction,
@@ -34,10 +34,14 @@ function providerDisplayName(provider: string): string {
 export function LegacyTransportMigration({
   legacyStatus,
   onStatusChange,
+  onRefreshStatus,
+  onClearSuccess,
   defaultEmailRecipient = "",
 }: {
   legacyStatus: SafeLegacyNotificationStatus;
   onStatusChange: (next: SafeLegacyNotificationStatus) => void;
+  onRefreshStatus?: () => void | Promise<void>;
+  onClearSuccess?: (message: string | null) => void;
   defaultEmailRecipient?: string;
 }) {
   const tr = useTranslations("Ui.Admin.LegacyCleanup");
@@ -50,7 +54,28 @@ export function LegacyTransportMigration({
     Partial<Record<LegacyChannel, { tone: "success" | "error"; message: string }>>
   >({});
   const [activeChannel, setActiveChannel] = useState<LegacyChannel | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [isPending, startTransition] = useTransition();
+
+  const emailExpiry = legacyStatus.email.unlock?.expiresAt ?? null;
+  const smsExpiry = legacyStatus.sms.unlock?.expiresAt ?? null;
+
+  useEffect(() => {
+    const now = Math.max(Date.now(), nowMs);
+    const delays = [emailExpiry, smsExpiry]
+      .filter((value): value is string => typeof value === "string")
+      .map((value) => Date.parse(value) - now)
+      .filter((delay) => Number.isFinite(delay));
+    if (!delays.length) return;
+    const futureDelays = delays.filter((delay) => delay > 0);
+    if (!futureDelays.length) return;
+    const soonest = Math.min(...futureDelays);
+    const timer = setTimeout(() => {
+      setNowMs(Date.now());
+      void Promise.resolve(onRefreshStatus?.()).catch(() => undefined);
+    }, soonest + 50);
+    return () => clearTimeout(timer);
+  }, [emailExpiry, smsExpiry, nowMs, onRefreshStatus]);
 
   if (!legacyStatus.hasAnyNotice) {
     return null;
@@ -68,6 +93,7 @@ export function LegacyTransportMigration({
   };
 
   const handleTest = (channel: LegacyChannel) => {
+    onClearSuccess?.(null);
     const recipient = recipients[channel].trim();
     if (!recipient) {
       setChannelFeedback((prev) => ({
@@ -88,6 +114,7 @@ export function LegacyTransportMigration({
           }));
           return;
         }
+        setNowMs(Date.now());
         onStatusChange(res.status);
         setChannelFeedback((prev) => ({
           ...prev,
@@ -117,6 +144,7 @@ export function LegacyTransportMigration({
     });
     if (!approved) return;
 
+    onClearSuccess?.(null);
     setChannelFeedback((prev) => ({ ...prev, [channelStatus.channel]: undefined }));
     setActiveChannel(channelStatus.channel);
     startTransition(async () => {
@@ -130,14 +158,19 @@ export function LegacyTransportMigration({
             ...prev,
             [channelStatus.channel]: { tone: "error", message: res.error },
           }));
+          setNowMs(Date.now());
+          void onRefreshStatus?.();
           return;
         }
+        const successMessage = tr("clearSuccess", { keys: res.removedKeys.join(", ") });
+        onClearSuccess?.(successMessage);
+        setNowMs(Date.now());
         onStatusChange(res.status);
         setChannelFeedback((prev) => ({
           ...prev,
           [channelStatus.channel]: {
             tone: "success",
-            message: tr("clearSuccess", { keys: res.removedKeys.join(", ") }),
+            message: successMessage,
           },
         }));
       } finally {
@@ -181,7 +214,11 @@ export function LegacyTransportMigration({
         {channels.map((ch) => {
           const isEmail = ch.channel === "email";
           const heading = isEmail ? tr("emailHeading") : tr("smsHeading");
-          const chipTone = ch.uiState === "tested_ready" ? "success" : "neutral";
+          const activeUnlock =
+            ch.unlock && Date.parse(ch.unlock.expiresAt) > nowMs ? ch.unlock : null;
+          const displayUiState =
+            ch.uiState === "tested_ready" && !activeUnlock ? "replacement_ready" : ch.uiState;
+          const chipTone = displayUiState === "tested_ready" ? "success" : "neutral";
           const sourceLabel = tr(`sources.${ch.providerSource}`);
           const feedback = channelFeedback[ch.channel];
           const busy = isPending && activeChannel === ch.channel;
@@ -217,12 +254,12 @@ export function LegacyTransportMigration({
                   {heading}
                 </h4>
                 <StatusChip theme={T} tone={chipTone}>
-                  {tr(`states.${ch.uiState}`)}
+                  {tr(`states.${displayUiState}`)}
                 </StatusChip>
               </div>
 
               <p style={{ color: APP_SHELL.textSecondary, fontSize: "13px", margin: 0 }}>
-                {tr(`descriptions.${ch.uiState}`, {
+                {tr(`descriptions.${displayUiState}`, {
                   provider: providerDisplayName(ch.effectiveProvider),
                   source: sourceLabel,
                 })}
@@ -290,13 +327,13 @@ export function LegacyTransportMigration({
                   >
                     {busy ? tr("testingAction") : tr("sendTestAction")}
                   </Button>
-                  {ch.unlock && (
+                  {activeUnlock && (
                     <Button
                       theme={T}
                       variant="destructive"
                       type="button"
                       disabled={busy}
-                      onClick={() => handleClear(ch)}
+                      onClick={() => handleClear({ ...ch, unlock: activeUnlock })}
                     >
                       {busy ? tr("clearingAction") : tr("clearAction")}
                     </Button>

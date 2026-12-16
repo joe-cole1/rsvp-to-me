@@ -53,6 +53,13 @@ const KEYS_TO_MASK = new Set([
   "apikey",
   "webhookurl",
   "refreshtoken",
+  "clientsecret",
+  "oidcgooglesecret",
+  "oidctelegramsecret",
+  "oidccustomsecret",
+  "cloudflareapitoken",
+  "cloudflareworkerapisecret",
+  "twilioauthtoken",
 ]);
 
 export function maskPII(obj: unknown): unknown {
@@ -307,6 +314,7 @@ const events = {
   "notifications.shared_privacy_blocked": z.object({
     violation: z.enum([
       "empty_body",
+      "encoded_payload",
       "private_url_or_token",
       "edit_token",
       "one_time_code",

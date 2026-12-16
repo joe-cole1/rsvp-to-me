@@ -53,11 +53,8 @@ const host = {
   email: "host@example.com",
   phone: "+15550002222",
   preferredLocale: "en-US",
-  notificationChannel: "BOTH",
-  emailNotifications: true,
-  smsNotifications: true,
 };
-const event = (switches: { hostAlertEmail: boolean; hostAlertSms: boolean }) => ({
+const event = (switches: { hostAlertsEnabled: boolean }) => ({
   id: "event",
   status: "PUBLISHED",
   host,
@@ -66,7 +63,7 @@ const event = (switches: { hostAlertEmail: boolean; hostAlertSms: boolean }) => 
 });
 beforeEach(() => {
   vi.clearAllMocks();
-  m.event.mockResolvedValue(event({ hostAlertEmail: true, hostAlertSms: false }));
+  m.event.mockResolvedValue(event({ hostAlertsEnabled: true }));
   m.settings.mockResolvedValue([]);
   m.connections.mockResolvedValue([]);
   m.bindings.mockResolvedValue([]);
@@ -75,8 +72,7 @@ beforeEach(() => {
   m.organizer.mockResolvedValue({
     id: "event",
     title: "Party",
-    hostAlertEmail: true,
-    hostAlertSms: false,
+    hostAlertsEnabled: true,
   });
 });
 
@@ -102,9 +98,9 @@ describe("organizer alert eligibility", () => {
     expect(recipient.policy.channels).toEqual(["email", "sms"]);
   });
   it("follows the current switches when no row exists, so alerts can be turned back on", async () => {
-    m.event.mockResolvedValue(event({ hostAlertEmail: false, hostAlertSms: false }));
+    m.event.mockResolvedValue(event({ hostAlertsEnabled: false }));
     expect(await resolveHostRecipients("event", false)).toEqual([]);
-    m.event.mockResolvedValue(event({ hostAlertEmail: true, hostAlertSms: false }));
+    m.event.mockResolvedValue(event({ hostAlertsEnabled: true }));
     expect((await resolveHostRecipients("event", false))[0].destinations).toEqual({
       email: "host@example.com",
     });

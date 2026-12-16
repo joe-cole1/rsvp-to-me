@@ -41,7 +41,7 @@ async function seed(channel: "email" | "sms" = "email") {
       startAt: new Date("2099-01-01"),
       plusOneAllowed: true,
       plusOneMax: 3,
-      hostAlertEmail: true,
+      hostAlertsEnabled: true,
     },
   });
   const contact =

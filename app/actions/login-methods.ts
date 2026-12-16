@@ -1,6 +1,6 @@
 "use server";
 import { z } from "zod";
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
 import { getSession, writeSessionCookie } from "@/lib/session";
 import { getRequestLocale } from "@/i18n/server";
@@ -121,6 +121,139 @@ type Intent = {
 type Result = { state: "error" | "last" | "identity" | "done" | "code" | "check"; flow?: string };
 const error = { state: "error" } as const;
 
+class RollbackResult<T> extends Error {
+  constructor(readonly value: T) {
+    super("rollback");
+  }
+}
+
+async function findPlaceholderCandidateIds(
+  client: Pick<typeof db, "accountLoginIdentity" | "user">,
+  ownerId: string,
+  service: LoginService,
+  destination: string
+): Promise<string[]> {
+  const existingIdentity = await client.accountLoginIdentity.findFirst({
+    where: {
+      channel: service,
+      destination,
+      revokedAt: null,
+      method: { userId: { not: ownerId } },
+    },
+    select: { method: { select: { userId: true } } },
+  });
+  const existingUser =
+    service === "email" || service === "sms"
+      ? await client.user.findFirst({
+          where: {
+            id: { not: ownerId },
+            ...(service === "email" ? { email: destination } : { phone: destination }),
+          },
+          select: { id: true },
+        })
+      : null;
+
+  return [
+    ...new Set(
+      [existingIdentity?.method.userId, existingUser?.id].filter(
+        (id): id is string => !!id && id !== ownerId
+      )
+    ),
+  ].sort();
+}
+
+async function resolveChangeTarget(
+  client: Pick<typeof db, "notificationConnection" | "coHostInvitation">,
+  userId: string,
+  data: z.infer<typeof request>,
+  map: Record<string, string>,
+  oldDelivery?: Binding | null
+): Promise<Binding | null> {
+  if (data.remove) {
+    return oldDelivery ? binding(oldDelivery) : null;
+  }
+  const service = data.service;
+  let value = data.value;
+  if (data.contact && starts(service)) {
+    const address = await client.notificationConnection.findFirst({
+      where: {
+        userId,
+        id: data.contact,
+        channel: service,
+        status: "ACTIVE",
+        verifiedAt: { not: null },
+        revokedAt: null,
+      },
+    });
+    if (!address) return null;
+    value = address.destination;
+  }
+  if (data.invite) {
+    const invitation = await client.coHostInvitation.findFirst({
+      where: { token: hashToken(data.invite), expiresAt: { gt: new Date() } },
+    });
+    if (!invitation || service !== "email") return null;
+    value = invitation.email;
+  }
+  const conn = !starts(service)
+    ? await client.notificationConnection.findFirst({
+        where: { userId, id: value, channel: "apprise", revokedAt: null },
+      })
+    : null;
+  return {
+    channel: service,
+    destination: normalizeSource(service, value),
+    botId: service === "telegram" ? map.telegram_bot_id : null,
+    connectionId: conn?.id ?? null,
+    connectionGeneration: conn?.generation ?? null,
+  };
+}
+
+async function reclaimUnactivatedPlaceholder(
+  tx: Tx,
+  ownerId: string,
+  service: LoginService,
+  destination: string,
+  now: Date,
+  lockedAccountIds: ReadonlySet<string>
+) {
+  const squatterIds = await findPlaceholderCandidateIds(tx, ownerId, service, destination);
+
+  for (const squatterId of squatterIds) {
+    if (squatterId === "system" || !lockedAccountIds.has(squatterId)) {
+      throw new RollbackResult(error);
+    }
+    const squatter = await tx.user.findFirst({
+      where: {
+        id: squatterId,
+        deletedAt: null,
+        activatedAt: null,
+        role: "GUEST",
+        events: { none: {} },
+        coHostedEvents: { none: {} },
+        rsvps: { none: {} },
+        sessions: { none: {} },
+        notificationConnections: { none: { revokedAt: null } },
+        methods: { none: { verifiedAt: { not: null } } },
+      },
+      select: { id: true },
+    });
+    if (!squatter) throw new RollbackResult(error);
+    await tx.signInMethod.updateMany({
+      where: { userId: squatterId, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    await tx.accountLoginIdentity.updateMany({
+      where: { method: { userId: squatterId }, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    await tx.user.update({
+      where: { id: squatterId },
+      data: { email: null, phone: null, deletedAt: now },
+    });
+  }
+}
+
 async function notification(tx: Tx, userId: string, target: Binding) {
   const { channel, destination, botId } = target;
   if (!destination) return;
@@ -158,9 +291,83 @@ export async function changeMethod(raw: unknown): Promise<Result> {
     ).success
   )
     return error;
+  let prelockedSquatterIds: string[] = [];
+  if (next.success) {
+    const pending = await db.magicToken.findFirst({
+      where: {
+        flowId: next.data.flow,
+        userId,
+        originSessionId: sessionId,
+        used: false,
+        type: { in: ["IDENTITY_CHECK", "METHOD_CHANGE"] },
+      },
+    });
+    if (!pending?.metadata || !pending.channel) return error;
+    const pendingIntent: Intent = JSON.parse(pending.metadata);
+    if (pending.type === "IDENTITY_CHECK" && !pendingIntent.remove) {
+      const expectedHash = pending.codeHash ? Buffer.from(pending.codeHash, "hex") : null;
+      const actualHash = Buffer.from(
+        digest(pending.type, pending.flowId ?? next.data.flow, next.data.code),
+        "hex"
+      );
+      const codeMatches =
+        !expectedHash ||
+        (expectedHash.length === actualHash.length && timingSafeEqual(expectedHash, actualHash));
+      if (codeMatches) {
+        const changeLimit = await rateLimit(
+          digest(
+            "change",
+            budget(
+              pendingIntent.service,
+              pendingIntent.target.destination ?? pendingIntent.target.connectionId ?? ""
+            )
+          ),
+          3,
+          3600
+        );
+        if (!changeLimit.success) return error;
+      }
+    } else if (
+      pending.type === "METHOD_CHANGE" &&
+      !pendingIntent.remove &&
+      pendingIntent.target.destination
+    ) {
+      prelockedSquatterIds = await findPlaceholderCandidateIds(
+        db,
+        userId,
+        pendingIntent.service,
+        pendingIntent.target.destination
+      );
+    }
+  } else if (begin.success && !begin.data.remove && isLoginService(begin.data.service)) {
+    const livePeek = await db.session.findFirst({
+      where: {
+        id: sessionId,
+        userId,
+        expiresAt: { gt: new Date() },
+        user: { deletedAt: null, deletionScheduledAt: null },
+      },
+    });
+    if (livePeek?.methodId && Date.now() - livePeek.authenticatedAt.getTime() <= recentMs) {
+      const targetPeek = await resolveChangeTarget(db, userId, begin.data, await config());
+      const budgetKey = targetPeek?.destination ?? targetPeek?.connectionId;
+      if (targetPeek && budgetKey) {
+        const changeLimit = await rateLimit(
+          digest("change", budget(begin.data.service, budgetKey)),
+          3,
+          3600
+        );
+        if (!changeLimit.success) return error;
+      }
+    }
+  }
   try {
-    const result = await db.$transaction(async (tx) => {
-      await lockAccount(tx, userId);
+    const lockedOrder = [...new Set([userId, ...prelockedSquatterIds])].sort();
+    const lockedSet = new Set(lockedOrder);
+    const outcome = await db.$transaction(async (tx) => {
+      for (const accountId of lockedOrder) {
+        await lockAccount(tx, accountId);
+      }
       const live = await tx.session.findFirst({
         where: {
           id: sessionId,
@@ -197,56 +404,21 @@ export async function changeMethod(raw: unknown): Promise<Result> {
         intent = JSON.parse(row.metadata);
         if (!(await consume(tx, row, next.data.code))) return error;
         if (row.type === "IDENTITY_CHECK") {
-          if (!row.methodId || row.methodId !== intent.authority) return error;
+          if (!row.methodId || row.methodId !== intent.authority) throw new RollbackResult(error);
           intent.checkedAt = Date.now();
         } else confirmed = true;
       } else {
         if (!begin.success) return error;
-        const { service, remove, notify, check, invite } = begin.data;
+        const { service, remove, notify } = begin.data;
         if (!isLoginService(service)) return error;
         const old = rows.find((r) => r.kind === "delivery" && r.service === service);
         if (remove && !old?.delivery) return error;
-        let value = begin.data.value;
-        if (begin.data.contact && starts(service)) {
-          const address = await tx.notificationConnection.findFirst({
-            where: {
-              userId,
-              id: begin.data.contact,
-              channel: service,
-              status: "ACTIVE",
-              verifiedAt: { not: null },
-              revokedAt: null,
-            },
-          });
-          if (!address) return error;
-          value = address.destination;
-        }
-        if (invite) {
-          const invitation = await tx.coHostInvitation.findFirst({
-            where: { token: hashToken(invite), expiresAt: { gt: new Date() } },
-          });
-          if (!invitation || service !== "email" || remove) return error;
-          value = invitation.email;
-        }
-        const conn = !starts(service)
-          ? await tx.notificationConnection.findFirst({
-              where: { userId, id: value, channel: "apprise", revokedAt: null },
-            })
-          : null;
-        const target: Binding =
-          remove && old?.delivery
-            ? binding(old.delivery)
-            : {
-                channel: service,
-                destination: normalizeSource(service, value),
-                botId: service === "telegram" ? map.telegram_bot_id : null,
-                connectionId: conn?.id ?? null,
-                connectionGeneration: conn?.generation ?? null,
-              };
+        const target = await resolveChangeTarget(tx, userId, begin.data, map, old?.delivery);
         if (
-          !remove &&
-          (!(target.destination || target.connectionId) ||
-            !(await eligible(tx, userId, target, null)))
+          !target ||
+          (!remove &&
+            (!(target.destination || target.connectionId) ||
+              !(await eligible(tx, userId, target, null))))
         )
           return error;
         const current = rows.find((r) => r.id === live.methodId && r.verifiedAt);
@@ -254,7 +426,9 @@ export async function changeMethod(raw: unknown): Promise<Result> {
           current &&
           Date.now() - live.authenticatedAt.getTime() <= recentMs &&
           !(remove && current.id === old?.id);
-        const authority = recent ? current : rows.find((r) => r.service === check && r.verifiedAt);
+        const authority = recent
+          ? current
+          : rows.find((r) => r.service === begin.data.check && r.verifiedAt);
         if (!authority || (remove && old?.id === authority.id))
           return { state: "identity" } as const;
         intent = {
@@ -287,21 +461,19 @@ export async function changeMethod(raw: unknown): Promise<Result> {
       }
       const { service, target, remove, previous, authority, checkedAt } = intent;
       const old = rows.find((r) => r.kind === "delivery" && r.service === service);
+      const rejectPostConsume = <T>(value: T): T => {
+        if (next.success) throw new RollbackResult(value);
+        return value;
+      };
       if (
         (old?.id ?? null) !== previous ||
         !rows.some((r) => r.id === authority && r.verifiedAt) ||
         Date.now() - checkedAt > recentMs
       )
-        return error;
+        return rejectPostConsume(error);
       if (!remove) {
-        if (!(await eligible(tx, userId, target, null))) return error;
+        if (!(await eligible(tx, userId, target, null))) return rejectPostConsume(error);
         if (!confirmed) {
-          const limit = await rateLimit(
-            digest("change", budget(service, target.destination ?? target.connectionId ?? "")),
-            3,
-            3600
-          );
-          if (!limit.success) return error;
           const proof = await issue(
             tx,
             userId,
@@ -319,8 +491,18 @@ export async function changeMethod(raw: unknown): Promise<Result> {
         (remove || !starts(service)) &&
         !(await usableMethodIds(tx, userId, map)).some((id) => id !== previous)
       )
-        return { state: "last" } as const;
+        return rejectPostConsume({ state: "last" } as const);
       const now = new Date();
+      if (!remove && target.destination) {
+        await reclaimUnactivatedPlaceholder(
+          tx,
+          userId,
+          service,
+          target.destination,
+          now,
+          lockedSet
+        );
+      }
       if (old) {
         await tx.signInMethod.update({ where: { id: old.id }, data: { revokedAt: now } });
         if (
@@ -363,6 +545,7 @@ export async function changeMethod(raw: unknown): Promise<Result> {
       if (!remove) notices.push(target);
       return { state: "done", renewed, notices } as const;
     });
+    const result = outcome;
     if (result.state === "check" || result.state === "code") {
       enqueueProof(result.proof, locale);
       return { state: result.state, flow: result.flow };
@@ -383,6 +566,7 @@ export async function changeMethod(raw: unknown): Promise<Result> {
     }
     return { state: result.state };
   } catch (err) {
+    if (err instanceof RollbackResult) return err.value as Result;
     logger.warn("auth.method_failed", safeErrorFields(err));
     return error;
   }

@@ -427,8 +427,7 @@ describe("Issue #843: info-only events without RSVPs", () => {
         rsvpFields: [],
         host: { name: "Host", email: "h@test.local", phone: null, preferredLocale: "en-US" },
         theme: null,
-        hostAlertEmail: false,
-        hostAlertSms: false,
+        hostAlertsEnabled: false,
       });
 
       const addRes = await createGuestRsvp({

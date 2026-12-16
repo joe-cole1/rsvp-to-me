@@ -150,13 +150,14 @@ export async function sendGateway(input: {
   context: TransportContext;
   authorize?: DeliveryTarget["authorize"];
   requireEnabled?: boolean;
+  configMap?: Record<string, string>;
 }): Promise<AttemptOutcome> {
   const { channel, to, body, category, context, authorize } = input;
   const skip: AttemptOutcome = { status: "skipped", reason: "unavailable" };
   if (channel === "whatsapp" && category !== "admin_test") return skip;
   let finish: ReturnType<typeof startDeliveryDiagnostic> | undefined;
   const result = await context.run<AttemptOutcome>(async (signal) => {
-    const map = await getFreshSystemConfigMap();
+    const map = input.configMap ?? (await getFreshSystemConfigMap());
     if (
       category !== "admin_test" &&
       ((input.requireEnabled && map[channel + "_enabled"] === "false") ||

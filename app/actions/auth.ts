@@ -78,7 +78,7 @@ export async function startAdminSetupAction(
           siteLocale: rawSiteLocale,
         })
       : undefined,
-    allowed ? {} : { source: "disabled" }
+    allowed ? {} : { decoy: true }
   );
   return respond(result.id, result.challenge, started);
 }

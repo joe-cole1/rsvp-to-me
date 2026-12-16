@@ -343,7 +343,7 @@ Preserve active or intentionally retained branches.
 
 ## Project Reference
 
-RSVP to Me uses Next.js 16, TypeScript, Tailwind CSS, PostgreSQL/Prisma, magic-link authentication, Nodemailer, and optional Twilio SMS.
+RSVP to Me uses Next.js 16, TypeScript, Tailwind CSS, PostgreSQL/Prisma, magic-link authentication, Nodemailer, and optional Apprise SMS (including Twilio and MessageBird gateways).
 
 Important patterns:
 

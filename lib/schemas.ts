@@ -144,8 +144,7 @@ export const SaveEventSettingsSchema = z.object({
   guestSharingEnabled: z.boolean().optional(),
   guestsCanInvite: z.boolean().optional(),
   hostDisplayName: z.string().trim().check(maxCodeUnits(100)).nullable().optional(),
-  hostAlertEmail: z.boolean().optional(),
-  hostAlertSms: z.boolean().optional(),
+  hostAlertsEnabled: z.boolean().optional(),
   // #962: a supported language, or null to follow the site default.
   uiLocale: z
     .string()

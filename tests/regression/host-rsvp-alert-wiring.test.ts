@@ -16,14 +16,21 @@ import { db } from "@/lib/db";
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockEventFindUnique, mockRsvpCreate, mockRsvpGroupBy, mockAlertEmail, mockAlertSms } =
-  vi.hoisted(() => ({
-    mockEventFindUnique: vi.fn(),
-    mockRsvpCreate: vi.fn(),
-    mockRsvpGroupBy: vi.fn(),
-    mockAlertEmail: vi.fn().mockResolvedValue(undefined),
-    mockAlertSms: vi.fn().mockResolvedValue(undefined),
-  }));
+const {
+  mockEventFindUnique,
+  mockSettingsFindMany,
+  mockRsvpCreate,
+  mockRsvpGroupBy,
+  mockAlertEmail,
+  mockAlertSms,
+} = vi.hoisted(() => ({
+  mockEventFindUnique: vi.fn(),
+  mockSettingsFindMany: vi.fn().mockResolvedValue([]),
+  mockRsvpCreate: vi.fn(),
+  mockRsvpGroupBy: vi.fn(),
+  mockAlertEmail: vi.fn().mockResolvedValue(undefined),
+  mockAlertSms: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock("@/lib/db", () => ({
   db: {
@@ -31,7 +38,7 @@ vi.mock("@/lib/db", () => ({
     systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     // #984: findMany answers the event language lookup (i18n/event-locale.ts).
     event: { findUnique: mockEventFindUnique, findMany: vi.fn().mockResolvedValue([]) },
-    notificationSettings: { findMany: async () => [] },
+    notificationSettings: { findMany: mockSettingsFindMany },
     notificationConnection: { findMany: async () => [] },
     notificationBinding: { findMany: async () => [] },
     rSVP: {
@@ -120,8 +127,7 @@ function eventRow(overrides = {}) {
     locationAddress: null,
     virtualUrl: null,
     theme: THEME,
-    hostAlertEmail: true,
-    hostAlertSms: false,
+    hostAlertsEnabled: true,
     host: { id: "host", name: "Joe", email: "host@example.com", phone: "+15551230000" },
     coHosts: [{ user: { id: "cohost", email: "cohost@example.com", phone: null } }],
     rsvpFields: [],
@@ -145,6 +151,7 @@ async function flushAsync() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockSettingsFindMany.mockResolvedValue([]);
   mockAlertEmail.mockResolvedValue(undefined);
   mockAlertSms.mockResolvedValue(undefined);
   mockRsvpCreate.mockResolvedValue({ id: "rsvp-1", editToken: "tok-1" });
@@ -182,8 +189,24 @@ describe("host new-RSVP alert wiring in addRSVP", () => {
     expect(mockAlertSms).not.toHaveBeenCalled();
   });
 
-  it("texts recipients with a phone number when hostAlertSms is on", async () => {
-    mockEventFindUnique.mockResolvedValue(eventRow({ hostAlertEmail: false, hostAlertSms: true }));
+  it("texts recipients with a phone number when organizer legacyChannels selects sms", async () => {
+    mockEventFindUnique.mockResolvedValue(eventRow({ hostAlertsEnabled: true }));
+    mockSettingsFindMany.mockResolvedValueOnce([
+      {
+        id: "organizer:event-1:host",
+        channels: [],
+        blockedChannels: [],
+        categories: [],
+        legacyChannels: ["sms"],
+      },
+      {
+        id: "organizer:event-1:cohost",
+        channels: [],
+        blockedChannels: [],
+        categories: [],
+        legacyChannels: ["sms"],
+      },
+    ]);
 
     const result = await addRSVP(RSVP_INPUT);
     expect(result.success).toBe(true);
@@ -205,8 +228,8 @@ describe("host new-RSVP alert wiring in addRSVP", () => {
     expect(mockAlertEmail).not.toHaveBeenCalled();
   });
 
-  it("sends nothing when both per-event toggles are off", async () => {
-    mockEventFindUnique.mockResolvedValue(eventRow({ hostAlertEmail: false, hostAlertSms: false }));
+  it("sends nothing when host alerts are turned off", async () => {
+    mockEventFindUnique.mockResolvedValue(eventRow({ hostAlertsEnabled: false }));
 
     const result = await addRSVP(RSVP_INPUT);
     expect(result.success).toBe(true);

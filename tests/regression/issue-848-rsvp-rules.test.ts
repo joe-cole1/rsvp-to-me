@@ -49,8 +49,7 @@ const event = () => ({
   rsvpFields: [],
   host: { email: null },
   coHosts: [],
-  hostAlertEmail: false,
-  hostAlertSms: false,
+  hostAlertsEnabled: false,
 });
 const row = () => ({
   id: "rsvp",
