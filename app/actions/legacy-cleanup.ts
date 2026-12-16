@@ -44,7 +44,7 @@ const clearSchema = z.strictObject({
   confirmationToken: z.string().trim().min(1).max(128),
 });
 
-export async function resolveLegacyNotificationStatusForAdmin(
+async function resolveLegacyNotificationStatusForAdmin(
   admin: { userId: string; sessionId?: string },
   map: Record<string, string>
 ): Promise<SafeLegacyNotificationStatus> {

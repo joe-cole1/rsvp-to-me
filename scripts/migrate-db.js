@@ -26,9 +26,9 @@ function parseDbUrl(rawUrl) {
     return {
       host: parsed.hostname || "localhost",
       port: parsed.port || "5432",
-      user: parsed.username || "postgres",
+      user: decodeURIComponent(parsed.username || "") || "postgres",
       password: decodeURIComponent(parsed.password || ""),
-      database: parsed.pathname.slice(1) || "rsvp_db",
+      database: decodeURIComponent(parsed.pathname.slice(1) || "") || "rsvp_db",
     };
   } catch {
     return null;
@@ -71,7 +71,8 @@ function runPreMigrationBackup(rawUrl, purpose = "schema") {
       {
         env: { ...process.env, PGPASSWORD: conn.password },
         stdio: ["ignore", "ignore", "pipe"],
-        timeout: 60000,
+        timeout: 540_000,
+        killSignal: "SIGKILL",
       }
     );
     fs.renameSync(partialPath, outputPath);
@@ -87,8 +88,6 @@ function runPreMigrationBackup(rawUrl, purpose = "schema") {
     console.log("[migrate-db] Pre-migration backup complete: %s", filename);
     return outputPath;
   } catch {
-    // Schema startup keeps its best-effort backup policy. Secret conversion
-    // checks the return value and aborts before writes if its backup fails.
     console.warn("[migrate-db] Pre-migration backup failed; check pg_dump and backup storage.");
     if (created && fs.existsSync(partialPath)) fs.unlinkSync(partialPath);
   }
@@ -174,11 +173,45 @@ async function runMigrations() {
   }
 }
 
+async function phase7Pending(connectionString) {
+  const { Client } = require("pg");
+  const client = new Client({ connectionString, connectionTimeoutMillis: 10000 });
+  try {
+    await client.connect();
+    const table = await client.query("SELECT to_regclass('_prisma_migrations') AS history");
+    if (!table.rows[0].history) return false;
+    const result = await client.query(`
+      SELECT EXISTS (SELECT FROM _prisma_migrations)
+        AND NOT EXISTS (SELECT FROM _prisma_migrations
+          WHERE migration_name = '20261215120000_phase_7_legacy_drop'
+            AND finished_at IS NOT NULL AND rolled_back_at IS NULL) AS pending`);
+    return result.rows[0].pending;
+  } finally {
+    await client.end();
+  }
+}
+
 async function main() {
   const rawUrl = process.env.DATABASE_URL || "";
   console.log("[migrate-db] DATABASE_URL: %s", rawUrl ? "set" : "unset");
 
-  runPreMigrationBackup(rawUrl);
+  let required;
+  try {
+    required = await phase7Pending(rawUrl);
+  } catch {
+    console.error(
+      "[migrate-db] Cannot verify Phase 7 migration history. Check database connectivity and credentials before retrying."
+    );
+    process.exitCode = 1;
+    return;
+  }
+  if (!runPreMigrationBackup(rawUrl) && required) {
+    console.error(
+      "[migrate-db] Phase 7 permanently drops legacy tables and columns and requires a successful pre-migration backup. Check pg_dump, database credentials, backup directory permissions and disk space."
+    );
+    process.exitCode = 1;
+    return;
+  }
 
   console.log("[migrate-db] Deploying database migrations...");
   if (await runMigrations()) {

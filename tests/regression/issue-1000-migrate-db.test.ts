@@ -1,3 +1,4 @@
+// A failed snapshot used to allow destructive Phase 7 deployment.
 // #1000: inherited Prisma stdio left no output for the runner to inspect.
 // Stuck migrations retried without recovery guidance, and the startup banner
 // could print connection details from a malformed URL or its query string.
@@ -19,6 +20,19 @@ beforeEach(() => {
   }
   fs.mkdirSync(path.join(root, "node_modules/.bin"), { recursive: true });
   fs.mkdirSync(path.join(root, "bin"));
+  fs.writeFileSync(
+    path.join(root, "node_modules/pg.js"),
+    `
+    exports.Client = class {
+      async connect() {}
+      async end() {}
+      async query(sql) {
+        const mode = process.env.HISTORY;
+        if (mode === "error") throw new Error("private");
+        return {rows:[sql.includes("to_regclass") ? {history: mode !== "fresh"} : {pending: mode === "pending"}]};
+      }
+    };`
+  );
   for (const tool of ["prisma", "npx", "npm"]) {
     executable("bin/" + tool, "echo unexpected-path-tool >&2; exit 90");
   }
@@ -33,7 +47,7 @@ function executable(name: string, body: string) {
   fs.writeFileSync(path.join(root, name), "#!/bin/bash\nset -eu\n" + body + "\n", { mode: 0o755 });
 }
 
-async function run(body: string | null, url = "") {
+async function run(body: string | null, url = "", history = "fresh") {
   if (body !== null) {
     executable(
       "node_modules/.bin/prisma",
@@ -51,6 +65,7 @@ ${body}`
       PATH: path.join(root, "bin") + ":/usr/bin:/bin",
       NODE_PATH: path.resolve("node_modules"),
       DATABASE_URL: url,
+      HISTORY: history,
     },
     timeout: 20000,
   });
@@ -159,3 +174,17 @@ exit 1`);
     expect(stderr).not.toContain(hint);
   });
 });
+it.each([
+  ["fresh", 0, 1],
+  ["finished", 0, 1],
+  ["pending", 1, 0],
+  ["error", 1, 0],
+] as const)(
+  "checks %s history before deploying with a failed dump",
+  async (history, expected, deploys) => {
+    executable("bin/pg_dump", "exit 1");
+    const { code, attempts, stderr } = await run("exit 0", "postgresql://localhost/db", history);
+    expect([code, attempts]).toEqual([expected, deploys]);
+    if (history === "pending") expect(stderr).toContain("permanently drops");
+  }
+);

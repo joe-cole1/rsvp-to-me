@@ -307,7 +307,13 @@ async function deliverHostInvitation(
         );
       },
     });
-    if (outcome.status === "failed" || outcome.status === "skipped") {
+    if (outcome.status === "uncertain")
+      return {
+        status: "uncertain" as const,
+        guestName: rsvp.guestName,
+        error: await eventActionMessage("invitationSendUncertain"),
+      };
+    if (outcome.status !== "accepted") {
       throw new Error("WhatsApp invitation delivery failed");
     }
   } else {
@@ -319,7 +325,7 @@ async function deliverHostInvitation(
       maybeEnabled: event.maybeEnabled ?? true,
     });
   }
-  return rsvp.guestName;
+  return { status: "sent" as const, guestName: rsvp.guestName };
 }
 
 function recordHostInvites(eventId: string, email: string | undefined | null, count: number) {
@@ -369,7 +375,7 @@ export async function sendGuestInvitations(
   const results: InvitationSendResult["results"] = [];
   for (const recipient of validated) {
     try {
-      const channels = await getChannelConfig();
+      const channels = await getChannelConfig({ fresh: true });
       const channel = invitationRecipientChannel(recipient);
       if (channel === "email" && !channels.email) {
         throw new InvitationStateError("invitationChannelDisabled");
@@ -398,8 +404,8 @@ export async function sendGuestInvitations(
         }
       }
       const prepared = await prepareLockedInvitation(eventId, recipient, true, recipient);
-      const guestName = await deliverHostInvitation(eventId, recipient, prepared);
-      results.push({ contact: recipient.contact, status: "sent", guestName });
+      const result = await deliverHostInvitation(eventId, recipient, prepared);
+      results.push({ contact: recipient.contact, ...result });
     } catch (error) {
       // Only explicitly generated domain errors cross this boundary. Delivery errors
       // may contain SMTP details or private provider data and are intentionally generic.
@@ -530,6 +536,9 @@ export async function inviteFriendAsGuest(
     };
   }
 
+  const channels = await getChannelConfig({ fresh: true });
+  if (!channels[isEmail ? "email" : "sms"])
+    return { success: false, error: await eventActionMessage("invitationChannelDisabled") };
   const target = entry;
   let prepared: Awaited<ReturnType<typeof prepareLockedInvitation>>;
   try {
@@ -543,36 +552,39 @@ export async function inviteFriendAsGuest(
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const rsvpBaseUrl = `${appUrl}/e/${event.slug}/rsvp?token=${rsvp.editToken}`;
 
-  if (isEmail) {
-    await sendEventInviteEmail(entry, {
-      locale: locale,
-      guestName: rsvp.guestName,
-      hostName: invitingRsvp.guestName,
-      eventTitle: event.title,
-      eventSlug: event.slug,
-      eventId: event.id,
-      startAt: event.startAt,
-      endAt: event.endAt,
-      timezone: event.timezone,
-      locationType: event.locationType,
-      locationName: event.locationName,
-      locationAddress: event.locationAddress,
-      virtualUrl: event.virtualUrl,
-      rsvpBaseUrl,
-      maybeEnabled: event.maybeEnabled,
-      theme: event.theme,
-      replyTo: eventContact(invitingRsvp, "email") || undefined,
-    });
-  } else {
-    await sendEventInviteSms(target, {
-      locale: locale,
-      hostName: invitingRsvp.guestName,
-      eventTitle: event.title,
-      rsvpBaseUrl,
-      maybeEnabled: event.maybeEnabled,
-    });
+  try {
+    if (isEmail) {
+      await sendEventInviteEmail(entry, {
+        locale: locale,
+        guestName: rsvp.guestName,
+        hostName: invitingRsvp.guestName,
+        eventTitle: event.title,
+        eventSlug: event.slug,
+        eventId: event.id,
+        startAt: event.startAt,
+        endAt: event.endAt,
+        timezone: event.timezone,
+        locationType: event.locationType,
+        locationName: event.locationName,
+        locationAddress: event.locationAddress,
+        virtualUrl: event.virtualUrl,
+        rsvpBaseUrl,
+        maybeEnabled: event.maybeEnabled,
+        theme: event.theme,
+        replyTo: eventContact(invitingRsvp, "email") || undefined,
+      });
+    } else {
+      await sendEventInviteSms(target, {
+        locale: locale,
+        hostName: invitingRsvp.guestName,
+        eventTitle: event.title,
+        rsvpBaseUrl,
+        maybeEnabled: event.maybeEnabled,
+      });
+    }
+  } catch {
+    return { success: false, error: await eventActionMessage("invitationSendFailed") };
   }
-
   logActivity(eventId, "guest_invite", `${invitingRsvp.guestName} invited ${rsvp.guestName}`).catch(
     logSafe("inviteFriendAsGuest")
   );

@@ -5,7 +5,6 @@ DECLARE
   bad_user_id TEXT;
   bad_noncanonical TEXT;
   bad_schedule TEXT;
-  bad_sent TEXT;
 BEGIN
   -- 0. Fail closed before any DDL or backfill if noncanonical NotificationSettings rows already exist.
   SELECT ns."id" INTO bad_noncanonical
@@ -106,19 +105,8 @@ WHERE slot.enabled AND slot.hours > 0 AND slot.hours <= 8760
 GROUP BY rs."eventId", slot.kind, slot.hours, e."startAt"
 ON CONFLICT DO NOTHING;
 
-UPDATE "NotificationSchedule" ns
-SET "consumedAt" = COALESCE(ns."consumedAt", sr."sentAt", CURRENT_TIMESTAMP)
-FROM "SentReminder" sr
-LEFT JOIN "EventReminderSettings" rs ON rs."eventId" = sr."eventId"
-WHERE ns."eventId" = sr."eventId"
-  AND ns."consumedAt" IS NULL
-  AND (
-    (sr."type" IN ('email_week', 'sms_week') AND ns."kind" = 'reminder' AND ns."hoursBefore" = 168)
-    OR (sr."type" IN ('email_day', 'sms_day') AND ns."kind" = 'reminder' AND ns."hoursBefore" = 24)
-    OR (sr."type" IN ('nudge_email', 'nudge_sms') AND ns."kind" = 'nudge' AND ns."hoursBefore" = 72)
-    OR (sr."type" = 'email_hours' AND ns."kind" = 'reminder' AND rs."emailHoursBefore" > 0 AND ns."hoursBefore" = rs."emailHoursBefore")
-    OR (sr."type" = 'sms_hours' AND ns."kind" = 'reminder' AND rs."smsHoursBefore" > 0 AND ns."hoursBefore" = rs."smsHoursBefore")
-  );
+-- Existing v2 schedules may have been re-armed after postponement. Only
+-- the missing slots inserted above inherit historical sent markers.
 
 -- 5. Verify invariants inside the same atomic block immediately before any DROP.
   EXECUTE 'SELECT e."id" FROM "Event" e WHERE e."hostAlertsEnabled" IS DISTINCT FROM (e."hostAlertEmail" OR e."hostAlertSms") LIMIT 1'
@@ -189,26 +177,6 @@ WHERE ns."eventId" = sr."eventId"
   LIMIT 1;
   IF bad_schedule IS NOT NULL THEN
     RAISE EXCEPTION 'Phase 7 invariant failed: EventReminderSettings slot % missing from NotificationSchedule', bad_schedule;
-  END IF;
-
-  SELECT sr."eventId" || ':' || sr."type" INTO bad_sent
-  FROM "SentReminder" sr
-  LEFT JOIN "EventReminderSettings" rs ON rs."eventId" = sr."eventId"
-  WHERE EXISTS (
-    SELECT 1 FROM "NotificationSchedule" ns
-    WHERE ns."eventId" = sr."eventId"
-      AND ns."consumedAt" IS NULL
-      AND (
-        (sr."type" IN ('email_week', 'sms_week') AND ns."kind" = 'reminder' AND ns."hoursBefore" = 168)
-        OR (sr."type" IN ('email_day', 'sms_day') AND ns."kind" = 'reminder' AND ns."hoursBefore" = 24)
-        OR (sr."type" IN ('nudge_email', 'nudge_sms') AND ns."kind" = 'nudge' AND ns."hoursBefore" = 72)
-        OR (sr."type" = 'email_hours' AND ns."kind" = 'reminder' AND rs."emailHoursBefore" > 0 AND ns."hoursBefore" = rs."emailHoursBefore")
-        OR (sr."type" = 'sms_hours' AND ns."kind" = 'reminder' AND rs."smsHoursBefore" > 0 AND ns."hoursBefore" = rs."smsHoursBefore")
-      )
-  )
-  LIMIT 1;
-  IF bad_sent IS NOT NULL THEN
-    RAISE EXCEPTION 'Phase 7 invariant failed: SentReminder % has unconsumed NotificationSchedule', bad_sent;
   END IF;
 
   -- 6. Drop retired reminder tables, legacy host-alert and profile notification columns, and NotificationChannel enum.

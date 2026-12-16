@@ -122,6 +122,7 @@ async function begin(input: OidcStart = login) {
 }
 
 it("binds state, nonce, PKCE, browser, and canonical callback to the reserved transaction", async () => {
+  m.jar.set("rsvp-oidc", "a".repeat(64));
   m.trusted.mockReturnValue(true);
   const { url, row, request, state, query } = await begin({
     ...login,
@@ -137,14 +138,15 @@ it("binds state, nonce, PKCE, browser, and canonical callback to the reserved tr
     code_challenge_method: "S256",
     code_challenge: await calculatePKCECodeChallenge(request.verifier),
   });
-  const browser = m.jar.get("rsvp-oidc")!;
-  expect(m.set).toHaveBeenCalledWith("rsvp-oidc", expect.stringMatching(/^[a-f0-9]{64}$/), {
+  const browser = m.jar.get("__Host-rsvp-oidc")!;
+  expect(m.set).toHaveBeenCalledWith("__Host-rsvp-oidc", expect.stringMatching(/^[a-f0-9]{64}$/), {
     path: "/",
     httpOnly: true,
     sameSite: "lax",
     secure: true,
     maxAge: 600,
   });
+  expect(browser).not.toBe("a".repeat(64));
   const binding = {
     id: digest("oidc:state", state),
     browserHash: digest("oidc:browser", browser),
@@ -217,16 +219,16 @@ it("allows a co-host check to return only to its invitation and reuses a valid b
     methodId: "federated",
     redirect: "/auth/accept-cohost?token=invite",
   });
-  const browser = m.jar.get("rsvp-oidc");
+  const browser = m.jar.get("__Host-rsvp-oidc");
   const second = await begin({ ...input, redirect: "/unrelated" });
   expect(second.request.redirect).toBe("/profile");
-  expect(m.jar.get("rsvp-oidc")).toBe(browser);
+  expect(m.jar.get("__Host-rsvp-oidc")).toBe(browser);
 });
 
 it("stops before discovery when rate limited or disabled", async () => {
   m.limit.mockResolvedValueOnce({ success: false });
   await expect(startAuthorization(login)).rejects.toThrow();
-  m.jar.set("rsvp-oidc", "invalid");
+  m.jar.set("__Host-rsvp-oidc", "invalid");
   m.limit.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ success: false });
   await expect(startAuthorization(login)).rejects.toThrow();
   m.resolve.mockReturnValue(null);
@@ -318,7 +320,10 @@ it("loads an encrypted pending identity only with the matching expiring finish c
   expect(tx.findFirstOrThrow).not.toHaveBeenCalled();
   const proof = await readIdentity(provider, claims(), "/dashboard");
   const key = "browser-reference";
-  m.jar.set(finishCookie, key);
+  m.jar.set("rsvp-oidc-finish", key);
+  await expect(pendingIdentity()).rejects.toThrow();
+  expect(finishCookie()).toBe("__Host-rsvp-oidc-finish");
+  m.jar.set(finishCookie(), key);
   tx.findFirstOrThrow.mockResolvedValue({ data: encryptConfig(JSON.stringify(proof)) });
   expect((await pendingIdentity()).proof).toEqual(proof);
   expect(tx.findFirstOrThrow).toHaveBeenCalledWith({
@@ -338,4 +343,11 @@ it("offers linking only for an independently authenticated or matching owner", (
   expect(continuationAction(session, null)).toBe("signin");
   expect(continuationAction(session, session)).toBe("link");
   expect(continuationAction(session, { ...session, userId: "other" })).toBe("wrong");
+});
+it("rejects callbacks carrying only a parent-domain browser cookie", async () => {
+  const { query } = await begin(login);
+  m.jar.set("rsvp-oidc", m.jar.get("__Host-rsvp-oidc")!);
+  m.jar.delete("__Host-rsvp-oidc");
+  await expect(exchangeAuthorization("custom", query)).rejects.toThrow();
+  expect(m.grant).not.toHaveBeenCalled();
 });

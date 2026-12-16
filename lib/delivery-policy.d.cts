@@ -182,6 +182,8 @@ export function evaluateAdminEligibility(
   options?: PolicyOptions
 ): {
   totalAdmins: number;
+  pendingAdmins: number;
+  viablePendingAdmins: number;
   viableAdmins: number;
   losingAdmins: number;
   hasViableAdmin: boolean;

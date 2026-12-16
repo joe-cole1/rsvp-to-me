@@ -1,3 +1,4 @@
+// Stale v1 sent markers must not consume schedules re-armed by v2 postponements.
 // Root cause (#998): Phase 7 drops legacy hostAlertEmail/hostAlertSms, User notification flags,
 // and EventReminderSettings/SentReminder tables after verified backfill. Route resolution and
 // NotificationSchedule consumedAt markers must remain equivalent across all 4 alert combinations,
@@ -148,8 +149,8 @@ describe("Phase 7 verified backfill & behavioral route equivalence (#998)", () =
 
       // Seed EventReminderSettings + SentReminder (unconsumed schedule row must get consumedAt preserved)
       await client.query(`
-        INSERT INTO "EventReminderSettings" (id, "eventId", "emailDayBefore", "smsDayBefore", "nudgeUnresponded")
-        VALUES ('rs-1', 'e-tt', true, false, true)
+        INSERT INTO "EventReminderSettings" (id, "eventId", "emailDayBefore", "smsDayBefore", "nudgeUnresponded", "emailWeekBefore")
+        VALUES ('rs-1', 'e-tt', true, false, true, true)
       `);
       await client.query(`
         INSERT INTO "NotificationSchedule" (id, "eventId", kind, "hoursBefore", "consumedAt")
@@ -157,7 +158,7 @@ describe("Phase 7 verified backfill & behavioral route equivalence (#998)", () =
       `);
       await client.query(`
         INSERT INTO "SentReminder" (id, "eventId", type, "sentAt")
-        VALUES ('sr-1', 'e-tt', 'email_day', '2026-12-01T12:00:00Z')
+        VALUES ('sr-1', 'e-tt', 'email_day', '2026-12-01T12:00:00Z'), ('sr-2', 'e-tt', 'email_week', '2026-11-25T12:00:00Z')
       `);
 
       // Execute Phase 7 migration SQL
@@ -215,7 +216,8 @@ describe("Phase 7 verified backfill & behavioral route equivalence (#998)", () =
       );
       expect(scheds.rows).toEqual([
         { kind: "nudge", hoursBefore: 72, consumed: false },
-        { kind: "reminder", hoursBefore: 24, consumed: true },
+        { kind: "reminder", hoursBefore: 24, consumed: false },
+        { kind: "reminder", hoursBefore: 168, consumed: true },
       ]);
 
       // Verify legacy tables & columns are gone

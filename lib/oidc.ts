@@ -15,6 +15,7 @@ import { config, digest, type Tx } from "./login-methods";
 import { requireRecentSession } from "./method-policy";
 import {
   discoverProvider,
+  appOrigin,
   providerCallbackUrl,
   resolveProvider,
   type ProviderConfig,
@@ -54,8 +55,17 @@ const identity = z.object({
 });
 export type Identity = z.infer<typeof identity>;
 export const oidcLifetime = 600;
-const browserCookie = "rsvp-oidc";
-export const finishCookie = "rsvp-oidc-finish";
+function transactionName(name: string) {
+  // Only explicit HTTP localhost development can use an unprefixed cookie.
+  return appOrigin()?.protocol === "http:" ? name : "__Host-" + name;
+}
+export function finishCookie() {
+  return transactionName("rsvp-oidc-finish");
+}
+export function finishCookieDeletion() {
+  const name = finishCookie();
+  return { name, path: "/", secure: name.startsWith("__Host-") };
+}
 export function transactionCookie(url: string) {
   return {
     path: "/",
@@ -89,7 +99,7 @@ export async function startAuthorization(raw: OidcStart) {
   )
     throw new Error("Unexpected session");
   const jar = await cookies();
-  const previous = jar.get(browserCookie)?.value;
+  const previous = jar.get(transactionName("rsvp-oidc"))?.value;
   // A browser cookie is optional and replaceable. Bound anonymous work before
   // allocating per-browser buckets, discovering endpoints or encrypting state.
   if (!session?.sessionId && !(await rateLimit(digest("oidc:anonymous", provider), 60, 60)).success)
@@ -140,7 +150,7 @@ export async function startAuthorization(raw: OidcStart) {
       ),
     },
   });
-  jar.set(browserCookie, browser, transactionCookie(callback));
+  jar.set(transactionName("rsvp-oidc"), browser, transactionCookie(callback));
   return url.href;
 }
 
@@ -211,7 +221,7 @@ export async function exchangeAuthorization(
 ) {
   const id = oidcProvider.parse(provider);
   const state = query.get("state");
-  const browser = (await cookies()).get(browserCookie)?.value;
+  const browser = (await cookies()).get(transactionName("rsvp-oidc"))?.value;
   if (!browser || !state || state.length > 128 || query.getAll("state").length !== 1)
     throw new Error("Invalid callback");
   const session = await getSession();
@@ -280,7 +290,7 @@ export function continuationAction(
 }
 
 export async function pendingIdentity() {
-  const key = (await cookies()).get(finishCookie)?.value;
+  const key = (await cookies()).get(finishCookie())?.value;
   if (!key) throw new Error("No signup");
   const row = await db.authTransaction.findFirstOrThrow({
     where: {

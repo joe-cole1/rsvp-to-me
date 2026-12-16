@@ -42,7 +42,7 @@ Fordere für eine **Entwicklungs-App in Docker** einen Anmeldelink für `host@te
 docker compose -f docker-compose.yml logs --since 10m app
 ```
 
-Suche nach `[auth:magic-link-fallback] Magic link for host@test.com is:` und öffne den Link auf einem Rechner, der die URL deiner lokalen App erreichen kann. Links laufen nach 15 Minuten ab und können einmal verwendet werden. Der Link wird beim Anmelden erzeugt; er ist keine feste Zugangsinformation in den Beispieldaten.
+Suche nach `[email:dev]` (`host@test.com`) und öffne den Link auf einem Rechner, der die URL deiner lokalen App erreichen kann. Links laufen nach 15 Minuten ab und können einmal verwendet werden. Der Link wird beim Anmelden erzeugt; er ist keine feste Zugangsinformation in den Beispieldaten.
 
 Lies beim optionalen [nativen WSL-Ablauf](local-development.md) statt der Docker-Protokolle das Terminal, in dem `npm run dev` läuft.
 

@@ -19,7 +19,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) => ({ value: m.jar.get(name) }),
     set: (name: string, value: string) => m.jar.set(name, value),
-    delete: (name: string) => m.jar.delete(name),
+    delete: ({ name }: { name: string }) => m.jar.delete(name),
   }),
 }));
 vi.mock("@/lib/session", () => ({
@@ -147,6 +147,7 @@ it.each(["wrong signature", "wrong issuer", "wrong nonce", "wrong audience", "ex
 
 it("binds callback to browser and configuration and exchanges the code once", async () => {
   const query = await begin();
+  expect(m.jar.has("__Host-rsvp-oidc")).toBe(false);
   const browser = m.jar.get("rsvp-oidc")!;
   m.jar.clear();
   await expect(exchangeAuthorization("google", query)).rejects.toThrow();

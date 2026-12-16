@@ -484,8 +484,9 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 - `lib/legacy-notification-config.ts` and `app/actions/legacy-cleanup.ts` manage
   status inspection, non-fallback test-to-unlock verification, and lock-guarded
   cleanup of retired Cloudflare Email Worker and direct Twilio database keys.
-- `lib/apprise/` owns transport to the optional, digest-pinned Apprise API v2.2.0
-  sidecar (`profiles: ["apprise"]`, isolated on the `notify` Docker network with
+- `lib/apprise/` owns transport to the optional, digest-pinned Apprise API
+  sidecar (see the canonical `caronc/apprise:2.4.0` digest in `docker-compose*.yml`)
+  (`profiles: ["apprise"]`, isolated on the `notify` Docker network with
   no path to PostgreSQL and SSRF-hardening env defaults including pinned
   `LOG_LEVEL: ERROR`): `config.ts` enforces DB-over-env precedence, endpoint-bound
   Basic Auth credentials (bound to the normalized active URL), and

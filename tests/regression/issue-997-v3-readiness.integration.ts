@@ -1,3 +1,5 @@
+// The June 2026 squash left finished historical rows on supported PostgreSQL installations.
+// Pending deletion blocked setup but escaped readiness. Legacy SMS-only users had no warning.
 // Root cause (#997): Phase 6 upgrades require a read-only PostgreSQL preflight guard
 // before running migrations so unsupported baselines (v1.5.0 / v2.0.0), failed/future
 // migrations, login-identity conflicts, corrupt secrets, and total admin lockouts
@@ -281,6 +283,55 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
     });
   }, 60_000);
 
+  it("recognizes only finished June squash records and still requires the v2.2.1 floor", async () => {
+    await withTempDb(async (client, dbUrl) => {
+      await createMigrationsTable(client);
+      const retired = [
+        "20260620000000_init",
+        "20260622213459_add_gradient_colors",
+        "20260623000001_add_theme_presets",
+        "20260623000002_theme_preset_month",
+        "20260623100001_add_deletion_fields",
+      ];
+      expect(readiness.LEGACY_SQUASHED_MIGRATIONS).toEqual(new Set(retired));
+      for (const name of retired) await seedMigration(client, name);
+      const check = () =>
+        checkV3Readiness({
+          databaseUrl: dbUrl,
+          env: { NODE_ENV: "production", EMAIL_PROVIDER: "smtp", SMTP_HOST: "smtp.example.org" },
+          logger: makeLogger().logger,
+        });
+      expect(await check()).toMatchObject({ ok: false, outcome: 4 });
+      const image = listImageMigrations(path.join(process.cwd(), "prisma", "postgres-migrations"));
+      for (const name of image)
+        if (name < V3_REQUIRED_FLOOR_MIGRATION) await seedMigration(client, name);
+      expect(await check()).toMatchObject({ ok: false, outcome: 5 });
+      await seedMigration(client, V3_REQUIRED_FLOOR_MIGRATION);
+      await client.query(`CREATE TABLE "User" (id text PRIMARY KEY,name text,role text,email text,phone text);
+ INSERT INTO "User" VALUES ('admin','Admin','ADMIN','admin@example.org',NULL),('local','Local','GUEST',NULL,'5551234567'),('both','Both','HOST','both@example.org','5551234568'),('international','Intl','HOST',NULL,'+15551234569')`);
+      expect(await check()).toMatchObject({
+        ok: true,
+        outcome: 6,
+        viableAdmins: 1,
+        legacyNonE164SmsOnlyUsers: 1,
+      });
+      const future = "20270101000000_future_v3_1";
+      await seedMigration(client, future);
+      expect(await check()).toMatchObject({
+        ok: false,
+        outcome: 2,
+        reason: "unknown_migration",
+        migrations: [future],
+      });
+      await client.query("DELETE FROM _prisma_migrations WHERE migration_name=$1", [future]);
+      await seedMigration(client, retired[0], { finished: false });
+      expect(await check()).toMatchObject({
+        ok: false,
+        outcome: 2,
+        reason: "unresolved_migration",
+      });
+    });
+  });
   it("validates Phase 5 identities, secret integrity, admin loss topologies, and narrow override scope", async () => {
     await withTempDb(async (client, dbUrl) => {
       await createMigrationsTable(client);
@@ -294,7 +345,7 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
         NEXT_PUBLIC_APP_URL: "https://rsvp.example.com",
       };
 
-      // Zero real admins (SYSTEM + Deleted User + deletedAt + scheduled) -> passes cleanly
+      // Scheduled admins still block setup
       await client.query(`
         INSERT INTO "User" (id, email, phone, name, role, "activatedAt", "deletedAt", "deletionScheduledAt") VALUES
           ('system', NULL, NULL, 'System', 'ADMIN', now(), NULL, NULL),
@@ -306,9 +357,29 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
         INSERT INTO "AccountLoginIdentity" (id, channel, destination) VALUES
           ('m-sched', 'email', 's@example.com');
       `);
+      const check = (env: Record<string, string> = {}, cap = makeLogger()) =>
+        checkV3Readiness({ databaseUrl: dbUrl, env: { ...baseEnv, ...env }, logger: cap.logger });
+      const retired = { EMAIL_PROVIDER: "cloudflare" };
+      expect(await check(retired)).toMatchObject({ ok: false, reason: "no_viable_admin_route" });
+      expect(await check({ ...retired, RSVP_V3_ACCEPT_NO_ADMIN_ROUTE: "1" })).toMatchObject({
+        ok: true,
+        override: true,
+      });
+      const warning = makeLogger();
       expect(
-        await checkV3Readiness({ databaseUrl: dbUrl, env: baseEnv, logger: makeLogger().logger })
-      ).toMatchObject({ ok: true, outcome: 6, totalAdmins: 0, viableAdmins: 0 });
+        await check({ EMAIL_PROVIDER: "smtp", SMTP_HOST: "smtp.example.org" }, warning)
+      ).toMatchObject({ ok: true, viableAdmins: 1 });
+      expect(warning.warns.join(" ")).toContain("cancel deletion");
+      await client.query(`UPDATE "User" SET role='GUEST',"deletedAt"=now() WHERE id='sched-del'`);
+      expect(await check()).toMatchObject({ ok: true, totalAdmins: 0 });
+      await client.query(`
+ INSERT INTO "User" (id,name,role,phone,email) VALUES ('local','Local','GUEST','5551234567',NULL),('both','Both','GUEST','5551234568','both@example.org'),('intl','Intl','GUEST','+15551234569',NULL);
+ INSERT INTO "SignInMethod" (id,"userId",kind,service,"verifiedAt") VALUES ('local','local','delivery','sms',now()),('both','both','delivery','sms',now()),('other','both','delivery','email',now()),('intl','intl','delivery','sms',now());
+ INSERT INTO "AccountLoginIdentity" (id,channel,destination) VALUES ('local','sms','5551234567'),('both','sms','5551234568'),('other','email','both@example.org'),('intl','sms','+15551234569');`);
+      const aggregate = makeLogger();
+      expect(await check({}, aggregate)).toMatchObject({ ok: true, legacyNonE164SmsOnlyUsers: 1 });
+      expect(aggregate.warns.join(" ")).toContain("1 non-admin");
+      expect(aggregate.warns.join(" ")).not.toMatch(/555123|both@/);
 
       // Live admin reliant only on retired Twilio SMS -> blocked, override unlocks ONLY this check
       await client.query(`
@@ -381,6 +452,17 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
       ).toMatchObject({ ok: true, outcome: 6, totalAdmins: 2, viableAdmins: 1, losingAdmins: 1 });
       expect(partial.warns.join("\n")).toContain("1 of 2");
 
+      for (const id of ["admin-pk", "admin-sms"]) {
+        await client.query(
+          `UPDATE "User" SET "deletionScheduledAt"=CASE WHEN id=$1 THEN now() END WHERE id IN ('admin-pk','admin-sms')`,
+          [id]
+        );
+        const cap = makeLogger();
+        expect(await check({}, cap)).toMatchObject({ ok: true, viableAdmins: 1, totalAdmins: 2 });
+        expect(cap.warns.join(" ")).toContain(
+          id === "admin-pk" ? "appoint another" : "block /setup"
+        );
+      }
       // Inject Phase 5 login identity corruption -> fails closed even with viable admin + override
       await client.query(`
         INSERT INTO "SignInMethod" (id, "userId", kind, service, "verifiedAt") VALUES
@@ -396,6 +478,10 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
         })
       ).toMatchObject({ ok: false, outcome: 6, reason: "identity_check_failed" });
 
+      const conflict = makeLogger();
+      await check({}, conflict);
+      expect(conflict.errors.join(" ")).toContain("node scripts/check-login-identities.cjs");
+      expect(conflict.errors.join(" ")).not.toContain("npm run");
       // Direct evaluateReadinessInTransaction works cleanly under READ ONLY
       await client.query("BEGIN TRANSACTION READ ONLY");
       const direct = await evaluateReadinessInTransaction(client, {

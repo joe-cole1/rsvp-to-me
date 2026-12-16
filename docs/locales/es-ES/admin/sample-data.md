@@ -42,7 +42,7 @@ Para una **aplicación de desarrollo ejecutándose en Docker**, solicita un enla
 docker compose -f docker-compose.yml logs --since 10m app
 ```
 
-Busca `[auth:magic-link-fallback] Magic link for host@test.com is:` y abre el enlace en el equipo que tenga acceso a la URL de tu aplicación local. Los enlaces caducan a los 15 minutos y solo pueden usarse una vez. El enlace se genera al solicitar el inicio de sesión; no es una credencial fija de los datos de ejemplo.
+Busca `[email:dev]` (`host@test.com`) y abre el enlace en el equipo que tenga acceso a la URL de tu aplicación local. Los enlaces caducan a los 15 minutos y solo pueden usarse una vez. El enlace se genera al solicitar el inicio de sesión; no es una credencial fija de los datos de ejemplo.
 
 En el [entorno nativo opcional de WSL](local-development.md), consulta la terminal que ejecuta `npm run dev` en lugar de los registros de Docker.
 

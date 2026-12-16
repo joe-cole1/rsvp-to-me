@@ -42,7 +42,7 @@ Voor een **ontwikkelapp in Docker** vraag je een inloglink aan voor `host@test.c
 docker compose -f docker-compose.yml logs --since 10m app
 ```
 
-Zoek naar `[auth:magic-link-fallback] Magic link for host@test.com is:` en open de link op een machine die het lokale app-adres kan bereiken. Links verlopen na 15 minuten en kunnen maar één keer worden gebruikt. De link wordt aangemaakt bij het inloggen; het is geen vaste inlogcode die in de seedgegevens staat.
+Zoek naar `[email:dev]` (`host@test.com`) en open de link op een machine die het lokale app-adres kan bereiken. Links verlopen na 15 minuten en kunnen maar één keer worden gebruikt. De link wordt aangemaakt bij het inloggen; het is geen vaste inlogcode die in de seedgegevens staat.
 
 Gebruik je de optionele [native WSL-werkwijze](local-development.md), lees dan de terminal waarin `npm run dev` draait in plaats van de Docker-logboeken.
 

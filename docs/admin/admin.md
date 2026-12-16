@@ -124,7 +124,7 @@ Click **+ Create User** to open the creation modal and fill in:
 - **Name**, **Email**, and (optionally) **Phone** — email and phone must be unique.
 - **Role** — `GUEST`, `HOST`, or `ADMIN`.
 
-When you create the user, a link-only welcome email with a 48-hour magic sign-in link is sent to them so they can log in immediately. If email delivery fails, the account is still created — the email step is non-blocking.
+The welcome email contains a link valid for 48 hours. It prefills the sign-in form so the user can request a fresh link or code. Opening the welcome link does not start a session. If email delivery fails, the account is still created — the email step is non-blocking.
 
 ### User Roles
 

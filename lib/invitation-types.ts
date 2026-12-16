@@ -18,7 +18,7 @@ export interface InvitationSendResult {
   success: boolean;
   results: {
     contact: string;
-    status: "sent" | "failed";
+    status: "sent" | "uncertain" | "failed";
     guestName?: string;
     error?: string;
   }[];

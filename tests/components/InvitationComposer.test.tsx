@@ -294,3 +294,19 @@ describe("InvitationComposer — review and send", () => {
     expect(screen.queryByTitle("Invitation preview for Alice")).not.toBeInTheDocument();
   });
 });
+it("keeps an unconfirmed recipient with a distinct warning", async () => {
+  render(<Harness />);
+  fireEvent.change(contactField(1), { target: { value: "a@test.internal" } });
+  actions.previewGuestInvitations.mockResolvedValue({ recipients: [newRow("a@test.internal")] });
+  actions.sendGuestInvitations.mockResolvedValue({
+    success: false,
+    results: [{ contact: "a@test.internal", status: "uncertain", error: "Check before resending" }],
+  });
+  fireEvent.click(reviewButton());
+  fireEvent.click(await screen.findByRole("button", { name: "Send 1 invitation" }));
+  expect(await screen.findByText("Delivery unconfirmed")).toBeVisible();
+  expect(screen.getByText(/Check before resending/)).toBeVisible();
+  expect(screen.queryByText(/1 failed|1 invitation sent/)).not.toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Back to recipients" }));
+  expect(contactField(1)).toHaveValue("a@test.internal");
+});

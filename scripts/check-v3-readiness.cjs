@@ -13,6 +13,16 @@ const {
   getConfigEncryptionSecret,
 } = require("../lib/delivery-policy.cjs");
 
+// Commit 8f7a584aa squashed these PostgreSQL migrations into 20260623000000_init.
+// Older installations retain their finished rows. Unresolved attempts still block.
+const LEGACY_SQUASHED_MIGRATIONS = new Set([
+  "20260620000000_init",
+  "20260622213459_add_gradient_colors",
+  "20260623000001_add_theme_presets",
+  "20260623000002_theme_preset_month",
+  "20260623100001_add_deletion_fields",
+]);
+
 const V2_FIRST_MIGRATION = "20261103120000_notification_preferences";
 const V3_REQUIRED_FLOOR_MIGRATION = "20261206120000_rsvp_linked_vote_claim_foreign_keys";
 const V3_MARKER_MIGRATION = "20261214180000_v3_upgrade_readiness_marker";
@@ -79,7 +89,28 @@ async function getSchemaInventory(client) {
   };
 }
 
-async function loadActiveAdmins(client, schema) {
+async function countLegacySmsOnly(client, schema, hasMethods) {
+  if (!schema.hasTable("User")) return 0;
+  const contactFilter = hasMethods
+    ? `
+   EXISTS (SELECT 1 FROM "SignInMethod" m
+     LEFT JOIN "AccountLoginIdentity" d ON d.id=m.id
+     WHERE m."userId"=u.id AND m."revokedAt" IS NULL
+       AND (m.service <> 'sms' OR d."revokedAt" IS NULL)
+     GROUP BY m."userId"
+     HAVING bool_and(m.service='sms' AND d.destination IS NOT NULL AND d.destination !~ $1))`
+    : "u.email IS NULL AND u.phone IS NOT NULL AND u.phone !~ $1";
+  const { rows } = await client.query(
+    `SELECT count(*)::int AS count FROM "User" u
+ WHERE u.role <> 'ADMIN' AND u.id <> 'system'
+ ${schema.hasColumn("User", "deletedAt") ? 'AND u."deletedAt" IS NULL' : ""}
+ AND ${contactFilter}`,
+    ["^[+][1-9][0-9]{6,14}$"]
+  );
+  return rows[0].count;
+}
+
+async function loadSetupBlockingAdmins(client, schema) {
   if (!schema.hasTable("User")) return [];
   const hasDeletedAt = schema.hasColumn("User", "deletedAt");
   const hasDeletionScheduledAt = schema.hasColumn("User", "deletionScheduledAt");
@@ -88,10 +119,9 @@ async function loadActiveAdmins(client, schema) {
   const conditions = [
     `role = 'ADMIN'`,
     `id <> 'system'`,
-    `NOT (email IS NULL AND phone IS NULL AND name = 'Deleted User')`,
+    `NOT (email IS NULL AND phone IS NULL AND name IS NOT DISTINCT FROM 'Deleted User')`,
   ];
   if (hasDeletedAt) conditions.push(`"deletedAt" IS NULL`);
-  if (hasDeletionScheduledAt) conditions.push(`"deletionScheduledAt" IS NULL`);
 
   const selectCols = [
     "id",
@@ -250,7 +280,9 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
       .filter((r) => r.finished_at !== null && r.rolled_back_at === null)
       .map((r) => r.migration_name)
   );
-  const unknownFinished = [...finished].filter((name) => !knownMigrations.has(name));
+  const unknownFinished = [...finished].filter(
+    (name) => !knownMigrations.has(name) && !LEGACY_SQUASHED_MIGRATIONS.has(name)
+  );
   if (unknownFinished.length > 0) {
     log.error(
       `[v3-readiness] BLOCKED: database has finished migration(s) unknown to this image: ${unknownFinished.join(", ")}.`
@@ -305,7 +337,7 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
       `[v3-readiness] BLOCKED: login identity precheck failed (${identityIssues.length} issue(s): ${summary}).`
     );
     log.error(
-      "[v3-readiness] Run `npm run db:check-login-identities` in a private maintenance session and resolve conflicting accounts before upgrading."
+      "[v3-readiness] Run `node scripts/check-login-identities.cjs` in a private maintenance session and resolve conflicting accounts before upgrading."
     );
     return { ok: false, outcome: 6, reason: "identity_check_failed", counts: reasonCounts };
   }
@@ -353,7 +385,12 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
   const hasPhase5Methods =
     schema.hasTable("SignInMethod") && schema.hasTable("AccountLoginIdentity");
 
-  const admins = await loadActiveAdmins(client, schema);
+  const legacyNonE164SmsOnlyUsers = await countLegacySmsOnly(client, schema, hasPhase5Methods);
+  if (legacyNonE164SmsOnlyUsers)
+    log.warn(
+      `[v3-readiness] WARN: ${legacyNonE164SmsOnlyUsers} non-admin SMS-only account(s) need an E.164 number with + country code for Apprise SMS or another sign-in method such as email. See docs/admin/upgrading.md.`
+    );
+  const admins = await loadSetupBlockingAdmins(client, schema);
   const eligibility = evaluateAdminEligibility(admins, map, env, {
     allowConsole: false,
     hasPhase4Schema,
@@ -382,37 +419,49 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
     );
   }
 
+  if (eligibility.pendingAdmins > eligibility.viablePendingAdmins)
+    log.warn(
+      "[v3-readiness] WARN: Some administrators scheduled for deletion have no surviving route. They still block /setup. Cancel deletion and configure a surviving provider before upgrading."
+    );
+  if (
+    eligibility.viablePendingAdmins &&
+    eligibility.viableAdmins === eligibility.viablePendingAdmins
+  )
+    log.warn(
+      "[v3-readiness] WARN: The only administrators with sign-in access are scheduled for deletion. Sign in to cancel deletion or appoint another administrator."
+    );
   if (eligibility.totalAdmins === 0) {
     log.log(
       "[v3-readiness] Zero active real administrators found — preserving first-administrator setup."
     );
-    return { ok: true, outcome: 6, totalAdmins: 0, viableAdmins: 0 };
+    return { ok: true, outcome: 6, legacyNonE164SmsOnlyUsers, totalAdmins: 0, viableAdmins: 0 };
   }
 
   if (eligibility.hasViableAdmin) {
     if (eligibility.losingAdmins > 0) {
       log.warn(
-        `[v3-readiness] WARN: ${eligibility.losingAdmins} of ${eligibility.totalAdmins} active administrator(s) have no surviving sign-in route under current configuration.`
+        `[v3-readiness] WARN: ${eligibility.losingAdmins} of ${eligibility.totalAdmins} administrator(s) have no surviving sign-in route under current configuration.`
       );
     }
     log.log(
-      `[v3-readiness] Passed (${eligibility.viableAdmins}/${eligibility.totalAdmins} active administrator(s) retain a viable sign-in route).`
+      `[v3-readiness] Passed (${eligibility.viableAdmins}/${eligibility.totalAdmins} administrator(s) retain a viable sign-in route).`
     );
     return {
       ok: true,
       outcome: 6,
+      legacyNonE164SmsOnlyUsers,
       totalAdmins: eligibility.totalAdmins,
       viableAdmins: eligibility.viableAdmins,
       losingAdmins: eligibility.losingAdmins,
     };
   }
 
-  // All active real admins would lose sign-in access.
+  // All setup-blocking admins would lose sign-in access.
   if (env.RSVP_V3_ACCEPT_NO_ADMIN_ROUTE === "1") {
     log.warn("================================================================================");
     log.warn("[v3-readiness] WARN: RSVP_V3_ACCEPT_NO_ADMIN_ROUTE=1 override active.");
     log.warn(
-      `[v3-readiness] WARN: None of the ${eligibility.totalAdmins} active administrator(s) retain a surviving sign-in route.`
+      `[v3-readiness] WARN: None of the ${eligibility.totalAdmins} administrator(s) retain a surviving sign-in route.`
     );
     log.warn(
       "[v3-readiness] WARN: Remove RSVP_V3_ACCEPT_NO_ADMIN_ROUTE immediately after restoring delivery/sign-in configuration."
@@ -422,6 +471,7 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
       ok: true,
       outcome: 6,
       override: true,
+      legacyNonE164SmsOnlyUsers,
       totalAdmins: eligibility.totalAdmins,
       viableAdmins: 0,
       losingAdmins: eligibility.losingAdmins,
@@ -429,7 +479,7 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
   }
 
   log.error(
-    `[v3-readiness] BLOCKED: ${eligibility.totalAdmins} active administrator(s) exist, and none retain a surviving configured sign-in route.`
+    `[v3-readiness] BLOCKED: ${eligibility.totalAdmins} administrator(s) exist, and none retain a surviving configured sign-in route.`
   );
   log.error(
     "[v3-readiness] Cloudflare Email Worker and direct Twilio do not satisfy v3 sign-in readiness. Remediate using one of:"
@@ -447,6 +497,7 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
     ok: false,
     outcome: 6,
     reason: "no_viable_admin_route",
+    legacyNonE164SmsOnlyUsers,
     totalAdmins: eligibility.totalAdmins,
     viableAdmins: 0,
     losingAdmins: eligibility.losingAdmins,
@@ -507,6 +558,7 @@ async function checkV3Readiness(options = {}) {
 }
 
 module.exports = {
+  LEGACY_SQUASHED_MIGRATIONS,
   V2_FIRST_MIGRATION,
   V3_REQUIRED_FLOOR_MIGRATION,
   V3_MARKER_MIGRATION,

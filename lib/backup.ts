@@ -37,6 +37,15 @@ export async function getBackupKeepCount(): Promise<number> {
   return isNaN(envVal) || envVal <= 0 ? 7 : envVal;
 }
 
+export function isOrdinaryBackupFilename(filename: string): boolean {
+  return (
+    filename === path.basename(filename) &&
+    /^backup_[A-Za-z0-9][A-Za-z0-9._-]*\.sql$/.test(filename) &&
+    !filename.includes("..") &&
+    !filename.includes(".partial")
+  );
+}
+
 export async function listBackups(): Promise<BackupFile[]> {
   const backupsDir = getBackupsDir();
   if (!fs.existsSync(backupsDir)) {
@@ -48,9 +57,10 @@ export async function listBackups(): Promise<BackupFile[]> {
     const backups: BackupFile[] = [];
 
     for (const file of files) {
-      if (file.startsWith("backup_") && file.endsWith(".sql")) {
+      if (isOrdinaryBackupFilename(file)) {
         const filePath = path.join(backupsDir, file);
-        const stats = fs.statSync(filePath);
+        const stats = fs.lstatSync(filePath);
+        if (!stats.isFile()) continue;
         backups.push({
           filename: file,
           sizeBytes: stats.size,
@@ -90,9 +100,13 @@ export async function runBackup(): Promise<string> {
   logger.info("backup.started");
 
   let dbUrl: URL;
+  let username: string;
+  let database: string;
   let password: string;
   try {
     dbUrl = new URL(url);
+    username = decodeURIComponent(dbUrl.username || "") || "postgres";
+    database = decodeURIComponent(dbUrl.pathname.slice(1) || "") || "rsvp-to-me";
     password = decodeURIComponent(dbUrl.password || "");
   } catch (error) {
     throw new BackupError("configuration", error);
@@ -100,8 +114,6 @@ export async function runBackup(): Promise<string> {
 
   const host = dbUrl.hostname || "localhost";
   const port = dbUrl.port || "5432";
-  const username = dbUrl.username || "postgres";
-  const database = dbUrl.pathname.slice(1) || "rsvp-to-me";
 
   let createdPartial = false;
   try {
@@ -166,12 +178,12 @@ async function rotateBackups(): Promise<void> {
 }
 
 export async function deleteBackup(filename: string): Promise<boolean> {
-  if (filename !== path.basename(filename) || filename.startsWith("pre-migration")) return false;
+  if (!isOrdinaryBackupFilename(filename)) return false;
   const safeFilename = path.basename(filename);
   const filePath = path.join(getBackupsDir(), safeFilename);
 
   try {
-    if (fs.existsSync(filePath)) {
+    if (fs.lstatSync(filePath, { throwIfNoEntry: false })?.isFile()) {
       fs.unlinkSync(filePath);
       logger.info("backup.deleted");
       return true;

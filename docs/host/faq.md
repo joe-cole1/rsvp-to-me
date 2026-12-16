@@ -12,6 +12,14 @@ Quick answers to the things hosts run into most.
 
 ---
 
+## What changes for hosts in v3.0.0?
+
+- **Sign in again once.** Old sessions, links and codes expire during the upgrade. Request a fresh link or code and verify any other imported contacts in Profile.
+- **Choose how to sign in.** Depending on site settings, you can add passkeys, OpenID Connect, or codes delivered through Signal, Telegram or personal push.
+- **Manage host alerts in one place.** One event switch controls host alerts. Each recipient chooses how to receive notifications.
+- **Check WhatsApp invitations before retrying.** Sites can enable paid Meta utility templates except on passwordless private events. If delivery is unconfirmed, check with the guest first to avoid a duplicate message and charge.
+- **Use the RSVP link in texts.** Guests can no longer reply YES, NO or MAYBE by SMS.
+
 ## What changes for hosts in v2.2.1?
 
 - **Who can take part:** calendar downloads, votes, write-ins, potluck claims

@@ -57,6 +57,7 @@ vi.mock("@/lib/method-policy", () => ({
   requireRecentSession: mocks.recent,
 }));
 vi.mock("@/lib/oidc-config", () => ({
+  appOrigin: () => new URL("https://events.example.org"),
   providerCallbackUrl: () => "https://events.example.org/callback",
 }));
 vi.mock("@/lib/oidc", async (original) => ({
@@ -204,11 +205,13 @@ describe("OIDC callback", () => {
         data: "encrypted",
       }),
     });
-    expect(mocks.jar.set).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.any(String),
-      expect.objectContaining({ httpOnly: true, secure: true })
-    );
+    expect(mocks.jar.set).toHaveBeenCalledWith("__Host-rsvp-oidc-finish", expect.any(String), {
+      httpOnly: true,
+      secure: true,
+      path: "/",
+      sameSite: "lax",
+      maxAge: 600,
+    });
     expect(mocks.publish).not.toHaveBeenCalled();
     expect(tx.signInMethod.create).not.toHaveBeenCalled();
   });

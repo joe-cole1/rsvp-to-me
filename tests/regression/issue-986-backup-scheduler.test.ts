@@ -27,7 +27,7 @@ vi.mock("fs", () => ({
     closeSync: vi.fn(),
     chmodSync: vi.fn(),
     renameSync: vi.fn(),
-    statSync: () => ({ size: 1, mtime: new Date() }),
+    lstatSync: () => ({ isFile: () => true, size: 1, mtime: new Date() }),
   },
 }));
 vi.mock("child_process", () => ({ execFile: m.exec }));
@@ -115,7 +115,7 @@ it("preserves list, timestamp, rotation and delete fallback semantics", async ()
   m.read.mockReturnValue(["backup_" + secret + ".sql", "backup_second.sql"]);
   m.unlink.mockImplementation(fail);
   expect(await runBackup()).toMatch(/\.sql$/);
-  expect(await deleteBackup(secret)).toBe(false);
+  expect(await deleteBackup("backup_" + secret + ".sql")).toBe(false);
   expect(
     entries()
       .filter((e) => e.level === "error")

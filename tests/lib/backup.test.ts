@@ -165,6 +165,18 @@ describe("lib/backup.ts", () => {
       expect(fs.existsSync(partialPath)).toBe(false);
     });
 
+    it("decodes pg_dump arguments and rejects malformed escapes", async () => {
+      process.env.DATABASE_URL = "postgres://app%40tenant:p%40ss%231@localhost/rsvp%20db";
+      await runBackup();
+      expect(mockExecFile).toHaveBeenCalledWith(
+        "pg_dump",
+        expect.arrayContaining(["app@tenant", "rsvp db"]),
+        expect.objectContaining({ env: expect.objectContaining({ PGPASSWORD: "p@ss#1" }) }),
+        expect.any(Function)
+      );
+      process.env.DATABASE_URL = "postgres://app%GG@localhost/db";
+      await expect(runBackup()).rejects.toThrow("Invalid DATABASE_URL format");
+    });
     it("throws error for invalid PostgreSQL DATABASE_URL format", async () => {
       process.env.DATABASE_URL = "postgres://invalid url";
       await expect(runBackup()).rejects.toThrow("Invalid DATABASE_URL format");
