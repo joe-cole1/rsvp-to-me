@@ -48,23 +48,10 @@ export const PreferenceInput = z
       context.addIssue({ code: "custom", message: "Duplicate category" });
   });
 
-export function legacySettings(
-  user?: {
-    notificationChannel: "EMAIL" | "SMS" | "BOTH";
-    emailNotifications: boolean;
-    smsNotifications: boolean;
-  } | null
-): Settings {
+export function defaultSettings(): Settings {
   return {
-    channels:
-      user?.notificationChannel === "EMAIL"
-        ? ["email"]
-        : user?.notificationChannel === "SMS"
-          ? ["sms"]
-          : ["email", "sms"],
-    blockedChannels: (["email", "sms"] as const).filter(
-      (channel) => user?.[channel === "email" ? "emailNotifications" : "smsNotifications"] === false
-    ),
+    channels: ["email", "sms"],
+    blockedChannels: [],
     categories: [],
   };
 }

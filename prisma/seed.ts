@@ -35,8 +35,7 @@ interface EventTemplate {
   guestListVis?: "ALL" | "GUESTS_ONLY" | "HOST_ONLY";
   guestSharingEnabled?: boolean;
   guestsCanInvite?: boolean;
-  hostAlertEmail?: boolean;
-  hostAlertSms?: boolean;
+  hostAlertsEnabled?: boolean;
   showTimestamps?: boolean;
   password?: string;
   hostDisplayName?: string;
@@ -460,7 +459,7 @@ async function main() {
       maybeEnabled: true,
       questionnaireEnabled: true,
       invitedCount: 2,
-      hostAlertSms: true,
+      hostAlertsEnabled: true,
     },
     {
       title: "Weekly Team Sync",
@@ -487,7 +486,7 @@ async function main() {
       commentsEnabled: true,
       maybeEnabled: true,
       questionnaireEnabled: false,
-      hostAlertEmail: false,
+      hostAlertsEnabled: false,
     },
     {
       title: "Friday Pizza Social",
@@ -642,8 +641,7 @@ async function main() {
         guestListVis: temp.guestListVis ?? "ALL",
         guestSharingEnabled: temp.guestSharingEnabled ?? true,
         guestsCanInvite: temp.guestsCanInvite ?? false,
-        hostAlertEmail: temp.hostAlertEmail ?? true,
-        hostAlertSms: temp.hostAlertSms ?? false,
+        hostAlertsEnabled: temp.hostAlertsEnabled ?? true,
         plusOneAllowed: temp.plusOneAllowed,
         plusOneMax: temp.plusOneMax ?? 1,
         plusOneNamesRequired: temp.plusOneNamesRequired ?? false,
@@ -675,18 +673,13 @@ async function main() {
       },
     });
 
-    // Create reminder settings
-    await db.eventReminderSettings.create({
-      data: {
-        eventId: event.id,
-        emailWeekBefore: false,
-        emailDayBefore: true,
-        emailHoursBefore: 2,
-        smsWeekBefore: false,
-        smsDayBefore: false,
-        smsHoursBefore: 0,
-        nudgeUnresponded: true,
-      },
+    // Create notification schedule slots
+    await db.notificationSchedule.createMany({
+      data: [
+        { eventId: event.id, kind: "reminder", hoursBefore: 24 },
+        { eventId: event.id, kind: "reminder", hoursBefore: 2 },
+        { eventId: event.id, kind: "nudge", hoursBefore: 72 },
+      ],
     });
 
     // Co-host

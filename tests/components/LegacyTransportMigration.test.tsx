@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { render } from "./render";
 import { LegacyTransportMigration } from "@/app/(app)/admin/tabs/LegacyTransportMigration";
 import type { SafeLegacyNotificationStatus } from "@/lib/legacy-notification-config";
@@ -214,5 +215,315 @@ describe("LegacyTransportMigration", () => {
       })
     );
     expect(onStatusChange).toHaveBeenCalledWith(cleaned);
+  });
+
+  it("expires tested unlock status client-side and passes clearSuccess when unmounted into clean state", async () => {
+    const baseTime = new Date("2026-12-16T00:00:00.000Z").getTime();
+    vi.useFakeTimers();
+    vi.setSystemTime(baseTime);
+    try {
+      const unlocked = makeStatus({
+        email: {
+          channel: "email",
+          state: "replacement_ready",
+          uiState: "tested_ready",
+          hasLegacyDb: true,
+          legacyDbKeys: ["cloudflare_worker_email_url"],
+          hasLegacyEnv: false,
+          legacyEnvVars: [],
+          retiredSelectorActive: false,
+          legacyImplicit: false,
+          effectiveProvider: "smtp",
+          providerSource: "database",
+          replacementReady: true,
+          keysToRemove: ["cloudflare_worker_email_url"],
+          survivingSummary: ["provider:smtp:database"],
+          unlock: {
+            confirmationToken: "tok-expire",
+            testedProvider: "smtp",
+            expiresAt: new Date(baseTime + 5_000).toISOString(),
+            keysToRemove: ["cloudflare_worker_email_url"],
+          },
+        },
+      });
+      const allClean = makeStatus();
+      const onRefreshStatus = vi.fn();
+      const onClearSuccess = vi.fn();
+      const onStatusChange = vi.fn();
+
+      const { rerender, container } = render(
+        <LegacyTransportMigration
+          legacyStatus={unlocked}
+          onStatusChange={onStatusChange}
+          onRefreshStatus={onRefreshStatus}
+          onClearSuccess={onClearSuccess}
+          defaultEmailRecipient="admin@example.com"
+        />
+      );
+
+      expect(screen.getByText("Test verified — ready to clear")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Clear legacy settings" })).toBeTruthy();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_100);
+      });
+
+      expect(onRefreshStatus).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Ready to test")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Clear legacy settings" })).toBeNull();
+
+      // Re-unlock with fresh timer and clear into a completely clean state
+      const freshUnlocked = makeStatus({
+        email: {
+          ...unlocked.email,
+          unlock: {
+            confirmationToken: "tok-clean",
+            testedProvider: "smtp",
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+            keysToRemove: ["cloudflare_worker_email_url"],
+          },
+        },
+      });
+      mocks.clearAction.mockResolvedValueOnce({
+        ok: true,
+        channel: "email",
+        removedKeys: ["cloudflare_worker_email_url"],
+        status: allClean,
+      });
+
+      rerender(
+        <LegacyTransportMigration
+          legacyStatus={freshUnlocked}
+          onStatusChange={onStatusChange}
+          onRefreshStatus={onRefreshStatus}
+          onClearSuccess={onClearSuccess}
+          defaultEmailRecipient="admin@example.com"
+        />
+      );
+
+      vi.useRealTimers();
+      fireEvent.click(screen.getByRole("button", { name: "Clear legacy settings" }));
+      const confirmBtn = await screen.findByRole("button", { name: "Clear keys" });
+      fireEvent.click(confirmBtn);
+
+      await waitFor(() =>
+        expect(onClearSuccess).toHaveBeenCalledWith(
+          expect.stringContaining("cloudflare_worker_email_url")
+        )
+      );
+      expect(onStatusChange).toHaveBeenCalledWith(allClean);
+      rerender(
+        <LegacyTransportMigration
+          legacyStatus={allClean}
+          onStatusChange={onStatusChange}
+          onRefreshStatus={onRefreshStatus}
+          onClearSuccess={onClearSuccess}
+          defaultEmailRecipient="admin@example.com"
+        />
+      );
+      expect(container.textContent).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reschedules later channel expiry even when parent refresh fails", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-16T00:00:00.000Z"));
+      const onRefreshStatus = vi.fn().mockRejectedValue(new Error("network offline"));
+      const onStatusChange = vi.fn();
+
+      const baseStatus = makeStatus();
+      const dualUnlocked = makeStatus({
+        hasAnyNotice: true,
+        email: {
+          ...baseStatus.email,
+          state: "replacement_ready",
+          uiState: "tested_ready",
+          hasLegacyDb: true,
+          legacyDbKeys: ["cloudflare_worker_email_url"],
+          keysToRemove: ["cloudflare_worker_email_url"],
+          unlock: {
+            confirmationToken: "tok-email",
+            testedProvider: "smtp",
+            expiresAt: new Date(Date.now() + 5_000).toISOString(),
+            keysToRemove: ["cloudflare_worker_email_url"],
+          },
+        },
+        sms: {
+          ...baseStatus.sms,
+          state: "replacement_ready",
+          uiState: "tested_ready",
+          hasLegacyDb: true,
+          legacyDbKeys: ["twilio_account_sid"],
+          replacementReady: true,
+          keysToRemove: ["twilio_account_sid"],
+          unlock: {
+            confirmationToken: "tok-sms",
+            testedProvider: "apprise_sms",
+            expiresAt: new Date(Date.now() + 12_000).toISOString(),
+            keysToRemove: ["twilio_account_sid"],
+          },
+        },
+      });
+
+      render(
+        <LegacyTransportMigration
+          legacyStatus={dualUnlocked}
+          onStatusChange={onStatusChange}
+          onRefreshStatus={onRefreshStatus}
+          defaultEmailRecipient="admin@example.com"
+        />
+      );
+
+      expect(screen.getAllByText("Test verified — ready to clear")).toHaveLength(2);
+      expect(screen.getAllByRole("button", { name: "Clear legacy settings" })).toHaveLength(2);
+
+      // First expiration fires for email; refresh fails and returns unchanged props.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_100);
+      });
+
+      expect(onRefreshStatus).toHaveBeenCalledTimes(1);
+      expect(screen.getAllByText("Test verified — ready to clear")).toHaveLength(1);
+      expect(screen.getAllByRole("button", { name: "Clear legacy settings" })).toHaveLength(1);
+      expect(screen.getByText("Ready to test")).toBeTruthy();
+
+      // Second expiration timer must still be scheduled for SMS without parent rerendering.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(7_100);
+      });
+
+      expect(onRefreshStatus).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText("Test verified — ready to clear")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Clear legacy settings" })).toBeNull();
+      expect(screen.getAllByText("Ready to test")).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("preserves parent clear success across panel unmount and clears it on a later remediation failure", async () => {
+    const baseStatus = makeStatus();
+    const smsOnlyPending = makeStatus({
+      hasAnyNotice: true,
+      sms: {
+        ...baseStatus.sms,
+        state: "replacement_ready",
+        uiState: "replacement_ready",
+        hasLegacyDb: true,
+        legacyDbKeys: ["twilio_account_sid"],
+        replacementReady: true,
+        keysToRemove: ["twilio_account_sid"],
+        effectiveProvider: "apprise",
+        providerSource: "database",
+      },
+    });
+    const emailUnlockedSmsPending = makeStatus({
+      hasAnyNotice: true,
+      email: {
+        ...baseStatus.email,
+        state: "replacement_ready",
+        uiState: "tested_ready",
+        hasLegacyDb: true,
+        legacyDbKeys: ["cloudflare_worker_email_url"],
+        keysToRemove: ["cloudflare_worker_email_url"],
+        unlock: {
+          confirmationToken: "tok-e",
+          testedProvider: "smtp",
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          keysToRemove: ["cloudflare_worker_email_url"],
+        },
+      },
+      sms: smsOnlyPending.sms,
+    });
+
+    mocks.clearAction.mockResolvedValueOnce({
+      ok: true,
+      channel: "email",
+      removedKeys: ["cloudflare_worker_email_url"],
+      status: smsOnlyPending,
+    });
+    mocks.testAction.mockResolvedValueOnce({
+      ok: false,
+      error: "Gateway test failed",
+    });
+
+    function ParentHarness() {
+      const [status, setStatus] = useState(emailUnlockedSmsPending);
+      const [clearBanner, setClearBanner] = useState<string | null>(null);
+      return (
+        <div>
+          {clearBanner ? (
+            <div data-testid="parent-clear-banner" role="status">
+              {clearBanner}
+            </div>
+          ) : null}
+          {status.hasAnyNotice ? (
+            <LegacyTransportMigration
+              legacyStatus={status}
+              onStatusChange={setStatus}
+              onClearSuccess={setClearBanner}
+              defaultEmailRecipient="admin@example.com"
+            />
+          ) : null}
+        </div>
+      );
+    }
+
+    render(<ParentHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "Clear legacy settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear keys" }));
+
+    const banner = await screen.findByTestId("parent-clear-banner");
+    expect(banner.textContent).toContain("cloudflare_worker_email_url");
+
+    // Triggering SMS remediation (even failing validation/test) clears the old email success banner.
+    const smsInput = screen.getByPlaceholderText("+15551234567");
+    fireEvent.change(smsInput, { target: { value: "+15550001111" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verify replacement" }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("parent-clear-banner")).toBeNull();
+    });
+    expect(await screen.findByText("Gateway test failed")).toBeTruthy();
+
+    // Completing SMS cleanup into clean state unmounts the panel while preserving parent success feedback.
+    const smsUnlocked = makeStatus({
+      hasAnyNotice: true,
+      sms: {
+        ...smsOnlyPending.sms,
+        uiState: "tested_ready",
+        unlock: {
+          confirmationToken: "tok-s",
+          testedProvider: "apprise",
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          keysToRemove: ["twilio_account_sid"],
+        },
+      },
+    });
+    const allClean = makeStatus();
+    mocks.testAction.mockResolvedValueOnce({
+      ok: true,
+      channel: "sms",
+      testedProvider: "apprise",
+      status: smsUnlocked,
+    });
+    mocks.clearAction.mockResolvedValueOnce({
+      ok: true,
+      channel: "sms",
+      removedKeys: ["twilio_account_sid"],
+      status: allClean,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Verify replacement" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear legacy settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear keys" }));
+
+    const finalBanner = await screen.findByTestId("parent-clear-banner");
+    expect(finalBanner.textContent).toContain("twilio_account_sid");
+    expect(
+      screen.queryByRole("heading", { name: "Legacy transport migration and cleanup" })
+    ).toBeNull();
   });
 });

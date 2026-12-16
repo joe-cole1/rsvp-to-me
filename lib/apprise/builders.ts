@@ -214,8 +214,8 @@ export function isValidWhatsAppTemplateName(name: string): boolean {
  */
 export function sanitizeWhatsAppParam(value: string, maxLength = 160, fallback = "—"): string {
   const collapsed = value
-    .replace(/[\r\n\t]+/g, " ")
-    .replace(/ {2,}/g, " ")
+    .replace(/[\x00-\x1f\x7f\u0080-\u009f]+/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
   if (!collapsed) return fallback;
   if (collapsed.length <= maxLength) return collapsed;

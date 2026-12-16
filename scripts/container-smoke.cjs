@@ -258,6 +258,24 @@ async function main() {
   } finally {
     await db.end();
   }
+  const backupOutput = execFileSync(
+    "tsx",
+    [
+      "-e",
+      'import { runBackup } from "./lib/backup"; import { db } from "./lib/db"; runBackup().then(async (f) => { console.log("BACKUP_FILE=" + f.trim()); await db.$disconnect(); });',
+    ],
+    { encoding: "utf8", timeout: 60000 }
+  );
+  const backupMatch = /^BACKUP_FILE=(backup_.+\.sql)$/m.exec(backupOutput);
+  assert.ok(backupMatch, `Expected runBackup() output filename, got: ${backupOutput}`);
+  const createdBackupPath = path.join("/app/data/backups", backupMatch[1]);
+  try {
+    const stat = await fs.stat(createdBackupPath);
+    assert.ok(stat.size > 0, "Manual backup dump must be non-empty");
+    assert.equal(stat.mode & 0o777, 0o600, "Manual backup dump must be mode 0600");
+  } finally {
+    await fs.rm(createdBackupPath, { force: true });
+  }
   // Exercise native Sharp/libvips on each Alpine architecture, including the
   // WebP conversion used for responsive uploads, rather than only importing it.
   const input = await sharp({

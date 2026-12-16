@@ -1,0 +1,259 @@
+// Root cause (#998): Phase 7 drops legacy tables and columns only after in-transaction
+// SQL invariant assertions succeed. If any invariant fails, the entire BEGIN...COMMIT
+// migration must roll back atomically (leaving Event.hostAlertsEnabled absent and all
+// legacy tables/columns intact), record a failed migration row, trigger check-v3-readiness
+// Outcome 2, and cause migrate-db.js to exit on P3009 without retrying.
+
+import { execFileSync, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Client } from "pg";
+import { afterAll, describe, expect, it } from "vitest";
+import readiness from "@/scripts/check-v3-readiness.cjs";
+
+const { checkV3Readiness } = readiness;
+const baseUrl =
+  process.env.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:5432/rsvp_test";
+const MARKER_MIGRATION = "20261214180000_v3_upgrade_readiness_marker";
+const PHASE7_MIGRATION = "20261215120000_phase_7_legacy_drop";
+
+function withSchema(urlStr: string, schemaName: string): string {
+  const u = new URL(urlStr);
+  u.searchParams.set("schema", schemaName);
+  u.searchParams.set("options", `-c search_path=${schemaName}`);
+  return u.toString();
+}
+
+function copyMigrationsUpTo(stopAt: string): string {
+  const srcRoot = path.join(process.cwd(), "prisma", "postgres-migrations");
+  const dstRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rsvp-p7-pre-"));
+  const dirs = fs
+    .readdirSync(srcRoot, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort();
+  for (const name of dirs) {
+    fs.cpSync(path.join(srcRoot, name), path.join(dstRoot, name), { recursive: true });
+    if (name === stopAt) break;
+  }
+  return dstRoot;
+}
+
+const tempSchemas: string[] = [];
+const tempDirs: string[] = [];
+
+afterAll(async () => {
+  const admin = new Client({ connectionString: baseUrl });
+  await admin.connect();
+  try {
+    for (const name of tempSchemas) {
+      await admin.query(`DROP SCHEMA IF EXISTS "${name}" CASCADE`);
+    }
+  } finally {
+    await admin.end();
+  }
+  for (const dir of tempDirs) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+async function createPrePhase7Schema(prefix: string) {
+  const schemaName = `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  tempSchemas.push(schemaName);
+  const admin = new Client({ connectionString: baseUrl });
+  await admin.connect();
+  try {
+    await admin.query(`CREATE SCHEMA "${schemaName}"`);
+  } finally {
+    await admin.end();
+  }
+
+  const dbUrl = withSchema(baseUrl, schemaName);
+  const preMigrationsDir = copyMigrationsUpTo(MARKER_MIGRATION);
+  tempDirs.push(preMigrationsDir);
+
+  const cfgDir = fs.mkdtempSync(path.join(os.tmpdir(), "rsvp-p7-cfg-"));
+  tempDirs.push(cfgDir);
+  fs.writeFileSync(
+    path.join(cfgDir, "schema.prisma"),
+    `datasource db {\n  provider = "postgresql"\n}\n`
+  );
+  fs.writeFileSync(
+    path.join(cfgDir, "pre.config.mjs"),
+    `export default {\n  schema: "schema.prisma",\n  migrations: { path: ${JSON.stringify(preMigrationsDir)} },\n  datasource: { url: ${JSON.stringify(dbUrl)} },\n};\n`
+  );
+
+  const prismaBin = path.join(process.cwd(), "node_modules", ".bin", "prisma");
+  execFileSync(prismaBin, ["migrate", "deploy", "--config", path.join(cfgDir, "pre.config.mjs")], {
+    stdio: "pipe",
+    env: { ...process.env, DATABASE_URL: dbUrl },
+  });
+  return { schemaName, dbUrl, prismaBin };
+}
+
+describe("Phase 7 failing-invariant migration rollback (#998)", () => {
+  it("rolls back the entire BEGIN...COMMIT migration on invariant violation and triggers Outcome 2 + P3009", async () => {
+    const { schemaName, dbUrl, prismaBin } = await createPrePhase7Schema("phase7_rollback");
+
+    // Inject a violating EventReminderSettings row (out-of-range emailHoursBefore = 9999)
+    const client = new Client({ connectionString: dbUrl });
+    await client.connect();
+    try {
+      await client.query(`
+        INSERT INTO "User" (id, email, role) VALUES ('rb-host', 'rb@example.test', 'HOST')
+      `);
+      await client.query(`
+        INSERT INTO "Event" (id, slug, title, "startAt", "hostId", status, visibility, "hostAlertEmail", "hostAlertSms", "updatedAt")
+        VALUES ('rb-evt', 'rb-evt', 'Rollback Event', '2099-01-01', 'rb-host', 'PUBLISHED', 'PUBLIC', true, false, NOW())
+      `);
+      await client.query(`
+        INSERT INTO "EventReminderSettings" (id, "eventId", "emailHoursBefore")
+        VALUES ('rb-rs', 'rb-evt', 9999)
+      `);
+    } finally {
+      await client.end();
+    }
+
+    // Attempt full Phase 7 migrate deploy against repository migrations: must fail on invariant
+    const deployRes = spawnSync(prismaBin, ["migrate", "deploy"], {
+      encoding: "utf8",
+      env: { ...process.env, DATABASE_URL: dbUrl },
+    });
+    expect(deployRes.status).not.toBe(0);
+    expect(deployRes.stdout + deployRes.stderr).toContain("Phase 7 invariant failed");
+
+    // Verify full transactional rollback & failed _prisma_migrations row
+    const verify = new Client({ connectionString: dbUrl });
+    await verify.connect();
+    try {
+      const failedRows = await verify.query(
+        `SELECT migration_name, finished_at, rolled_back_at, logs FROM _prisma_migrations WHERE migration_name = $1`,
+        [PHASE7_MIGRATION]
+      );
+      expect(failedRows.rows).toHaveLength(1);
+      expect(failedRows.rows[0].finished_at).toBeNull();
+      expect(failedRows.rows[0].rolled_back_at).toBeNull();
+      expect(failedRows.rows[0].logs ?? "").toContain("Phase 7 invariant failed");
+
+      // Event.hostAlertsEnabled must NOT be left behind
+      const newCol = await verify.query(
+        `SELECT 1 FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'Event' AND column_name = 'hostAlertsEnabled'`,
+        [schemaName]
+      );
+      expect(newCol.rows).toHaveLength(0);
+
+      // Legacy tables, columns, and enum must all remain intact
+      const legacyTables = await verify.query(
+        `SELECT table_name FROM information_schema.tables WHERE table_schema = $1 AND table_name IN ('EventReminderSettings', 'SentReminder') ORDER BY table_name`,
+        [schemaName]
+      );
+      expect(legacyTables.rows.map((r) => r.table_name)).toEqual([
+        "EventReminderSettings",
+        "SentReminder",
+      ]);
+
+      const legacyCols = await verify.query(
+        `SELECT table_name, column_name FROM information_schema.columns
+         WHERE table_schema = $1
+           AND (
+             (table_name = 'Event' AND column_name IN ('hostAlertEmail', 'hostAlertSms'))
+             OR (table_name = 'User' AND column_name IN ('emailNotifications', 'smsNotifications', 'notificationChannel'))
+           )
+         ORDER BY table_name, column_name`,
+        [schemaName]
+      );
+      expect(legacyCols.rows).toHaveLength(5);
+
+      const legacyEnum = await verify.query(
+        `SELECT 1 FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace WHERE t.typname = 'NotificationChannel' AND n.nspname = $1`,
+        [schemaName]
+      );
+      expect(legacyEnum.rows).toHaveLength(1);
+    } finally {
+      await verify.end();
+    }
+
+    // Readiness guard must fail closed with Outcome 2 (unresolved_migration)
+    const readinessResult = await checkV3Readiness({ databaseUrl: dbUrl, env: process.env });
+    expect(readinessResult).toMatchObject({
+      ok: false,
+      outcome: 2,
+      reason: "unresolved_migration",
+    });
+
+    // migrate-db.js must report P3009 and stop without retrying
+    const backupRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rsvp-p7-bk-"));
+    tempDirs.push(backupRoot);
+    for (const entry of ["prisma", "prisma.config.ts", "package.json", "node_modules", "scripts"]) {
+      fs.symlinkSync(path.join(process.cwd(), entry), path.join(backupRoot, entry));
+    }
+    const migrateDbRes = spawnSync(
+      process.execPath,
+      [path.join(backupRoot, "scripts", "migrate-db.js")],
+      {
+        cwd: backupRoot,
+        encoding: "utf8",
+        env: { ...process.env, DATABASE_URL: dbUrl },
+      }
+    );
+    expect(migrateDbRes.status).not.toBe(0);
+    const combined = migrateDbRes.stdout + migrateDbRes.stderr;
+    expect(combined).toContain("P3009");
+    expect(combined).not.toContain("retrying in");
+  }, 60000);
+
+  it.each([
+    { label: "organizer", id: "noncanonical-org-1", useEvent: true },
+    { label: "profile", id: "noncanonical-prof-1", useEvent: false },
+  ])(
+    "rejects noncanonical $label NotificationSettings rows before dropping legacy data",
+    async ({ id, useEvent }) => {
+      const { schemaName, dbUrl, prismaBin } = await createPrePhase7Schema("phase7_noncanon");
+      const client = new Client({ connectionString: dbUrl });
+      await client.connect();
+      try {
+        await client.query(`
+          INSERT INTO "User" (id, email, role) VALUES ('nc-host', 'nc@example.test', 'HOST')
+        `);
+        await client.query(`
+          INSERT INTO "Event" (id, slug, title, "startAt", "hostId", status, visibility, "hostAlertEmail", "hostAlertSms", "updatedAt")
+          VALUES ('nc-evt', 'nc-evt', 'Noncanonical Event', '2099-01-01', 'nc-host', 'PUBLISHED', 'PUBLIC', false, true, NOW())
+        `);
+        await client.query(
+          `INSERT INTO "NotificationSettings" (id, "userId", "eventId", "legacyChannels")
+           VALUES ($1, 'nc-host', $2, ARRAY['sms']::TEXT[])`,
+          [id, useEvent ? "nc-evt" : null]
+        );
+      } finally {
+        await client.end();
+      }
+
+      const deployRes = spawnSync(prismaBin, ["migrate", "deploy"], {
+        encoding: "utf8",
+        env: { ...process.env, DATABASE_URL: dbUrl },
+      });
+      expect(deployRes.status).not.toBe(0);
+      expect(deployRes.stdout + deployRes.stderr).toContain("Phase 7 invariant failed");
+
+      const verify = new Client({ connectionString: dbUrl });
+      await verify.connect();
+      try {
+        const newCol = await verify.query(
+          `SELECT 1 FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'Event' AND column_name = 'hostAlertsEnabled'`,
+          [schemaName]
+        );
+        expect(newCol.rows).toHaveLength(0);
+        const existingRow = await verify.query(
+          `SELECT id FROM "NotificationSettings" WHERE id = $1`,
+          [id]
+        );
+        expect(existingRow.rows).toHaveLength(1);
+      } finally {
+        await verify.end();
+      }
+    },
+    60000
+  );
+});

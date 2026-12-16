@@ -31,9 +31,6 @@ interface ProfileData {
   phone: string | null;
   avatarUrl: string | null;
   role: "GUEST" | "HOST" | "ADMIN";
-  emailNotifications: boolean;
-  smsNotifications: boolean;
-  notificationChannel: "EMAIL" | "SMS" | "BOTH";
   deletionRequestedAt: Date | null;
   deletionScheduledAt: Date | null;
 }

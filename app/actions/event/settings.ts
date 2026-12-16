@@ -245,8 +245,7 @@ export async function saveEventSettings(
     guestSharingEnabled?: boolean;
     guestsCanInvite?: boolean;
     hostDisplayName?: string | null;
-    hostAlertEmail?: boolean;
-    hostAlertSms?: boolean;
+    hostAlertsEnabled?: boolean;
     uiLocale?: string | null;
   },
   captchaToken?: string | null
@@ -469,13 +468,11 @@ export async function deleteEvent(eventId: string) {
     db.invitation.deleteMany({ where: { eventId } }),
     db.eventUpdate.deleteMany({ where: { eventId } }),
     db.eventInfoSection.deleteMany({ where: { eventId } }),
-    db.sentReminder.deleteMany({ where: { eventId } }),
     db.activityEvent.deleteMany({ where: { eventId } }),
     db.eventCoHost.deleteMany({ where: { eventId } }),
     db.coHostInvitation.deleteMany({ where: { eventId } }),
     db.eventTheme.deleteMany({ where: { eventId } }),
     db.rSVPField.deleteMany({ where: { eventId } }),
-    db.eventReminderSettings.deleteMany({ where: { eventId } }),
     db.event.update({ where: { id: eventId }, data: { status: "DELETED" } }),
   ]);
 

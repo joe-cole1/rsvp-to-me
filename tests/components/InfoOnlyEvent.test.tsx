@@ -237,8 +237,7 @@ describe("Issue #843: Info-only events UI", () => {
       const [capacity, setCapacity] = useState("");
       const [rsvpDeadline, setRsvpDeadline] = useState("");
       const [allowEditAfterDeadline, setAllowEditAfterDeadline] = useState(false);
-      const [hostAlertEmail, setHostAlertEmail] = useState(true);
-      const [hostAlertSms, setHostAlertSms] = useState(false);
+      const [hostAlertsEnabled, setHostAlertsEnabled] = useState(true);
       return (
         <RsvpOptionsPanel
           rsvpEnabled={rsvpEnabled}
@@ -262,10 +261,8 @@ describe("Issue #843: Info-only events UI", () => {
           setRsvpDeadline={setRsvpDeadline}
           allowEditAfterDeadline={allowEditAfterDeadline}
           setAllowEditAfterDeadline={setAllowEditAfterDeadline}
-          hostAlertEmail={hostAlertEmail}
-          setHostAlertEmail={setHostAlertEmail}
-          hostAlertSms={hostAlertSms}
-          setHostAlertSms={setHostAlertSms}
+          hostAlertsEnabled={hostAlertsEnabled}
+          setHostAlertsEnabled={setHostAlertsEnabled}
           channelConfig={{ email: true, sms: false }}
           triggerSaveSettings={triggerSaveSettings}
           eventId="evt-1"

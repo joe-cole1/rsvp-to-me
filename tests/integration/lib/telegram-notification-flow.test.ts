@@ -218,8 +218,7 @@ describe("Telegram end-to-end notification flow (real Postgres + Apprise capture
         startAt: new Date(Date.now() + 30 * 60 * 1000),
         status: "PUBLISHED",
         visibility: "PUBLIC",
-        hostAlertEmail: true,
-        hostAlertSms: false,
+        hostAlertsEnabled: true,
       },
     });
 

@@ -63,8 +63,7 @@ const eventSelect = {
   locationAddress: true,
   virtualUrl: true,
   theme: true,
-  hostAlertEmail: true,
-  hostAlertSms: true,
+  hostAlertsEnabled: true,
   host: { select: { name: true, email: true, phone: true, preferredLocale: true } },
   coHosts: {
     select: { userId: true, user: { select: { email: true, phone: true, preferredLocale: true } } },
@@ -193,8 +192,7 @@ function sendHostRsvpAlerts(
     title: string;
     slug: string;
     theme: Parameters<typeof sendHostRsvpAlertEmail>[1]["theme"];
-    hostAlertEmail: boolean;
-    hostAlertSms: boolean;
+    hostAlertsEnabled: boolean;
     host: RsvpAlertRecipient;
     coHosts: { user: RsvpAlertRecipient }[];
   },
@@ -205,7 +203,7 @@ function sendHostRsvpAlerts(
     note: string | null;
   }
 ) {
-  if (!event.hostAlertEmail && !event.hostAlertSms) return;
+  if (!event.hostAlertsEnabled) return;
   const alertBase = { ...alert, eventTitle: event.title, eventSlug: event.slug };
   (async () => {
     const counts = await db.rSVP.groupBy({

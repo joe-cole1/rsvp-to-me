@@ -58,9 +58,6 @@ function guest(id: string): RecipientRow {
     guestEmail: `${id}@example.test`,
     guestPhone: "+15550001111",
     user: {
-      notificationChannel: "BOTH",
-      emailNotifications: true,
-      smsNotifications: true,
       preferredLocale: "nl-NL",
     },
   };
@@ -148,10 +145,7 @@ for (const [channel, send] of [
       const optedOut = guest("opted-out");
       optedOut.guestPhone = "+15550002222";
       if (channel === "sms") optedOut.contacts![0].destination = optedOut.guestPhone;
-      optedOut.user = {
-        ...optedOut.user!,
-        [channel === "email" ? "emailNotifications" : "smsNotifications"]: false,
-      };
+      m.settings.mockResolvedValue([settings(`rsvp:${optedOut.id}`, [], [channel])]);
       rows.push(optedOut);
       const result = await send("event", "Host-authored {literal} text", ["GOING"]);
       expect(result).toEqual({

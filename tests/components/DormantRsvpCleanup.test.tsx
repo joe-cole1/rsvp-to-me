@@ -54,10 +54,8 @@ function renderPanel({ rsvpEnabled = false, count = 3 } = {}) {
       setRsvpDeadline={noop}
       allowEditAfterDeadline={false}
       setAllowEditAfterDeadline={noop}
-      hostAlertEmail={false}
-      setHostAlertEmail={noop}
-      hostAlertSms={false}
-      setHostAlertSms={noop}
+      hostAlertsEnabled={false}
+      setHostAlertsEnabled={noop}
       channelConfig={{ email: true, sms: false }}
       triggerSaveSettings={noop}
       eventId="evt-1"

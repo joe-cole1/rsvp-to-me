@@ -30,8 +30,8 @@ import {
   VERIFIABLE_CHANNELS,
   PreferenceInput,
   applyTableRow,
+  defaultSettings,
   isVerifiableChannel,
-  legacySettings,
   maskDestination,
   normalizeDestination,
   resolvePreference,
@@ -78,7 +78,7 @@ export async function authorizeManagement(raw: unknown) {
         status: { not: "DELETED" },
         OR: [{ hostId: user.id }, { coHosts: { some: { userId: user.id } } }],
       },
-      select: { id: true, title: true, hostAlertEmail: true, hostAlertSms: true },
+      select: { id: true, title: true, hostAlertsEnabled: true },
     });
     if (!event) throw new Error("unauthorized");
     const account = await db.user.findUniqueOrThrow({ where: { id: user.id } });
@@ -190,7 +190,7 @@ export async function readManagement(raw: unknown) {
   const activeTelegramBotId = telegramConfig?.status === "configured" ? telegramConfig.botId : null;
   const telegramBotUsername =
     telegramConfig?.status === "configured" ? telegramConfig.botUsername : null;
-  const base = (profile as Settings | null) ?? legacySettings(context.user);
+  const base = (profile as Settings | null) ?? defaultSettings();
   const scoped = kind === "profile" ? null : (stored as Settings | null);
   const categories = scopeCategories(kind);
   // The same resolver producers use, so a checked box is a channel that message may use.
@@ -266,9 +266,7 @@ export async function readManagement(raw: unknown) {
     offered,
     telegramBotUsername,
     linked: kind !== "rsvp" || !!context.rsvp!.userId,
-    hostAlertsEnabled: context.event
-      ? context.event.hostAlertEmail || context.event.hostAlertSms
-      : null,
+    hostAlertsEnabled: context.event ? context.event.hostAlertsEnabled : null,
     // An event scope either follows the profile entirely or sets every row itself.
     own:
       kind === "profile" ||
@@ -337,7 +335,7 @@ export async function saveManagement(rawScope: unknown, rawData: unknown) {
               include,
             })) as Settings | null)
           : null;
-    const base = profile ?? legacySettings(context.user);
+    const base = profile ?? defaultSettings();
     // Hidden channels keep what this row (or the row it inherited) already said.
     const before = (category: Category) =>
       (
@@ -371,27 +369,6 @@ export async function saveManagement(rawScope: unknown, rawData: unknown) {
     await tx.notificationCategoryPreference.createMany({
       data: categories.map((row) => ({ settingsId: context.id, ...row })),
     });
-    if (kind === "profile") {
-      // Conservative projections for a legacy binary, which used the Email/SMS switches for
-      // reminders and the channel choice for updates. The settings row stays authoritative.
-      const effective = (category: Category) =>
-        categories
-          .find((row) => row.category === category)!
-          .channels.filter((channel) => !blockedChannels.includes(channel));
-      const updates = effective("updates").filter(
-        (channel) => channel === "email" || channel === "sms"
-      );
-      const reminders = effective("reminders");
-      await tx.user.update({
-        where: { id: context.user!.id },
-        data: {
-          emailNotifications: reminders.includes("email"),
-          smsNotifications: reminders.includes("sms"),
-          notificationChannel:
-            updates.length === 1 ? (updates[0] === "email" ? "EMAIL" : "SMS") : "BOTH",
-        },
-      });
-    }
   });
 }
 
@@ -448,9 +425,11 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
 
   const code = randomInt(10000000, 100000000).toString();
   const row = await db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
     if (input.channel === "telegram") {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended('telegram:bot-config', 0))`;
+    }
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
+    if (input.channel === "telegram") {
       const botRows = await tx.systemConfig.findMany({
         where: { key: { in: ["telegram_bot_id", "telegram_bot_token", "telegram_enabled"] } },
       });
@@ -552,19 +531,12 @@ export async function verifyDestinationProof(rawScope: unknown, rawInput: unknow
     .strict()
     .parse(rawInput);
   const valid = await db.$transaction(async (tx) => {
+    // Acquire shared bot-config lock BEFORE account/scope and challenge locks so lock
+    // order always matches lockAccount() and never deadlocks with exclusive bot updates.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended('telegram:bot-config', 0))`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`proof:${challengeId}`}, 0))`;
-    const initialRow = await tx.notificationChallenge.findUnique({ where: { id: challengeId } });
-    if (!initialRow) return false;
-    if (initialRow.channel === "telegram") {
-      // Acquire shared bot-config lock BEFORE writing to NotificationChallenge so concurrent
-      // bot replacement (exclusive bot-config -> challenge update) never deadlocks.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended('telegram:bot-config', 0))`;
-    }
-    const row =
-      initialRow.channel === "telegram"
-        ? await tx.notificationChallenge.findUnique({ where: { id: challengeId } })
-        : initialRow;
+    const row = await tx.notificationChallenge.findUnique({ where: { id: challengeId } });
     if (
       !row ||
       !row.destination ||

@@ -74,6 +74,7 @@ export async function sendSavedEffectiveSmsTestNoFallback(
     body: t("Sms.test"),
     category: "admin_test",
     context: createTransportContext(),
+    configMap: map,
   });
   return { success: result.status === "accepted" };
 }

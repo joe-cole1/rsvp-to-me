@@ -23,9 +23,6 @@ vi.mock("@/lib/db", () => ({
 import { resolveRecipients, type RecipientRow } from "@/lib/notifications/resolve";
 
 const user = {
-  notificationChannel: "BOTH" as const,
-  emailNotifications: false,
-  smsNotifications: true,
   preferredLocale: "en-US",
 };
 const row: RecipientRow = {
@@ -69,7 +66,7 @@ describe("legacy opt-out scope after upgrade", () => {
           ...row,
           contacts: [{ channel: "email", destination: "guest@example.com" }],
           guestPhone: null,
-          user: { ...user, notificationChannel: "SMS", emailNotifications: true },
+          user,
         },
       ],
       undefined,

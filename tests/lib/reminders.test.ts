@@ -46,9 +46,6 @@ const guest = {
   status: "GOING",
   responded: true,
   user: {
-    notificationChannel: "BOTH",
-    emailNotifications: true,
-    smsNotifications: true,
     preferredLocale: "en-US",
   },
 };
@@ -192,13 +189,20 @@ describe("recipient-controlled reminders", () => {
     expect(mocks.deliver.mock.calls[0][1][0].policy.channels).toEqual([]);
   });
   it("does not use a historical invitation address as an opt-out bypass", async () => {
+    mocks.settings.mockResolvedValue([
+      {
+        id: "rsvp:rsvp",
+        channels: [],
+        blockedChannels: [],
+        categories: [{ category: "reminders", channels: [] }],
+      },
+    ]);
     const slot = schedule({ kind: "nudge" });
     slot.event.rsvps = [
       {
         ...guest,
         status: "INVITED",
         responded: false,
-        user: { ...guest.user, emailNotifications: false, smsNotifications: false },
       },
     ];
     slot.event.invitations = [{ rsvpId: "rsvp", channel: "EMAIL", sentTo: guest.guestEmail }];

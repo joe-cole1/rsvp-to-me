@@ -95,6 +95,7 @@ export async function bindNotificationConnection(scope: unknown, connectionId: s
     )
       throw new Error("unauthorized");
     await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended('telegram:bot-config', 0))`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"profile:" + user.id},0))`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
       const initialConnection = await tx.notificationConnection.findFirst({
@@ -109,7 +110,6 @@ export async function bindNotificationConnection(scope: unknown, connectionId: s
         throw new Error("proofRequired");
       let activeConnection = initialConnection;
       if (activeConnection.channel === "telegram") {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended('telegram:bot-config', 0))`;
         const freshConnection = await tx.notificationConnection.findFirst({
           where: { id: activeConnection.id, userId: user.id, revokedAt: null },
         });

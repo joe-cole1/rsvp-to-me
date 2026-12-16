@@ -23,6 +23,10 @@ vi.mock("fs", () => ({
     existsSync: () => true,
     readdirSync: m.read,
     unlinkSync: m.unlink,
+    openSync: () => 42,
+    closeSync: vi.fn(),
+    chmodSync: vi.fn(),
+    renameSync: vi.fn(),
     statSync: () => ({ size: 1, mtime: new Date() }),
   },
 }));

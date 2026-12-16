@@ -58,10 +58,8 @@ const event = {
   showTimestamps: true,
   passwordHash: null,
   hostDisplayName: null,
-  hostAlertEmail: true,
-  hostAlertSms: false,
+  hostAlertsEnabled: true,
   theme: null,
-  reminderSettings: null,
   coHosts: [
     {
       id: "ch-1",

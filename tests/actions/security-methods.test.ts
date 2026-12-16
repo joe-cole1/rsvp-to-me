@@ -30,14 +30,16 @@ const m = vi.hoisted(() => ({
 }));
 const tx = vi.hoisted(() => ({
   session: { findFirst: vi.fn() },
-  user: { update: vi.fn(), updateMany: vi.fn() },
+  user: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   signInMethod: {
     findMany: vi.fn(),
     findFirst: vi.fn(),
     create: vi.fn(),
     delete: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
   },
+  accountLoginIdentity: { findFirst: vi.fn(), updateMany: vi.fn() },
   passkey: { update: vi.fn() },
   magicToken: { findFirst: vi.fn() },
   notificationConnection: {

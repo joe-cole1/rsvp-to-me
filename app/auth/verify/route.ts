@@ -7,7 +7,7 @@ import { sealSession, COOKIE_NAME, SESSION_TTL } from "@/lib/session";
 import { isSafeRedirect, consumeLoginToken } from "@/lib/auth";
 import { hashToken } from "@/lib/hash";
 import { maskDestination } from "@/lib/notifications/channels";
-import { getRequestTranslator } from "@/i18n/server";
+import { getRequestLocale, getTranslator } from "@/i18n/server";
 
 const headers = {
   "Cache-Control": "private, no-store",
@@ -33,13 +33,14 @@ export async function GET(request: NextRequest) {
     },
   });
   if (!row?.destination || !row.channel || !row.methodId) return invalid();
-  const t = await getRequestTranslator();
+  const locale = await getRequestLocale();
+  const t = await getTranslator(locale);
   const title = t("Ui.Login.confirm", { address: maskDestination(row.channel, row.destination) })
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
   return new NextResponse(
-    `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>${title}</title><style>body{font:1rem system-ui;display:grid;min-height:90vh;place-items:center;color-scheme:light dark}main{text-align:center;padding:2rem}h1{font-size:1.4rem;overflow-wrap:anywhere}button{padding:.85rem 1.5rem;font:inherit;cursor:pointer;border-radius:.75rem}</style><main><h1>${title}</h1><form method=post><button type=submit>${t("Ui.Auth.signIn")}</button></form></main>`,
+    `<!doctype html><html lang="${locale}"><head><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>${title}</title><style>body{font:1rem system-ui;display:grid;min-height:90vh;place-items:center;color-scheme:light dark}main{text-align:center;padding:2rem}h1{font-size:1.4rem;overflow-wrap:anywhere}button{padding:.85rem 1.5rem;font:inherit;cursor:pointer;border-radius:.75rem}</style></head><body><main><h1>${title}</h1><form method=post><button type=submit>${t("Ui.Auth.signIn")}</button></form></main></body></html>`,
     {
       headers: {
         ...headers,

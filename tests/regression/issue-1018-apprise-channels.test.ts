@@ -43,8 +43,7 @@ const publicEvent = {
   status: "PUBLISHED" as const,
   rsvpEnabled: true,
   startAt: new Date("2099-05-01T12:00:00Z"),
-  hostAlertEmail: true,
-  hostAlertSms: false,
+  hostAlertsEnabled: true,
 };
 
 const messages: (ConfirmationMessage | ApprovalMessage | EventUpdateMessage | HostAlertMessage)[] =

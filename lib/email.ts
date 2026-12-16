@@ -967,6 +967,7 @@ export async function testEmailConfig(
       accountId?: string;
       apiToken?: string;
     };
+    configMap?: Record<string, string>;
   },
   locale: Locale = DEFAULT_LOCALE
 ): Promise<{ success: boolean; error?: string }> {
@@ -996,6 +997,7 @@ export async function testEmailConfig(
       body: html,
       category: "admin_test",
       context: createTransportContext(),
+      configMap: config.configMap,
     });
     return { success: result.status === "accepted" };
   }
@@ -1132,6 +1134,7 @@ export async function sendSavedEffectiveEmailTestNoFallback(
       from: cfg.from,
       smtp: cfg.smtp,
       cloudflare: cfg.cloudflare,
+      configMap: map,
     },
     locale
   );

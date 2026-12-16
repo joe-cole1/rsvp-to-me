@@ -41,10 +41,8 @@ export function RsvpOptionsPanel({
   setRsvpDeadline,
   allowEditAfterDeadline,
   setAllowEditAfterDeadline,
-  hostAlertEmail,
-  setHostAlertEmail,
-  hostAlertSms,
-  setHostAlertSms,
+  hostAlertsEnabled,
+  setHostAlertsEnabled,
   triggerSaveSettings,
   eventId,
   onNotificationStatus,
@@ -74,10 +72,8 @@ export function RsvpOptionsPanel({
   setRsvpDeadline: React.Dispatch<React.SetStateAction<string>>;
   allowEditAfterDeadline: boolean;
   setAllowEditAfterDeadline: React.Dispatch<React.SetStateAction<boolean>>;
-  hostAlertEmail: boolean;
-  setHostAlertEmail: React.Dispatch<React.SetStateAction<boolean>>;
-  hostAlertSms: boolean;
-  setHostAlertSms: React.Dispatch<React.SetStateAction<boolean>>;
+  hostAlertsEnabled: boolean;
+  setHostAlertsEnabled: React.Dispatch<React.SetStateAction<boolean>>;
   channelConfig: { email: boolean; sms: boolean };
   triggerSaveSettings: TriggerSaveSettings;
   eventId: string;
@@ -303,22 +299,16 @@ export function RsvpOptionsPanel({
             <p style={hint}>{translate("newRsvpAlertsGoCoHosts")}</p>
             <Toggle
               label={notifications("enableHostAlerts")}
-              value={hostAlertEmail || hostAlertSms}
+              value={hostAlertsEnabled}
               onChange={(val) => {
                 // The event decides whether alerts exist; each organizer chooses how to get them.
-                const previous = { email: hostAlertEmail, sms: hostAlertSms };
+                const previous = hostAlertsEnabled;
                 save(
                   "hostAlerts",
-                  val ? { hostAlertEmail: true } : { hostAlertEmail: false, hostAlertSms: false },
+                  { hostAlertsEnabled: val },
                   {
-                    apply: () => {
-                      setHostAlertEmail(val);
-                      if (!val) setHostAlertSms(false);
-                    },
-                    revert: () => {
-                      setHostAlertEmail(previous.email);
-                      setHostAlertSms(previous.sms);
-                    },
+                    apply: () => setHostAlertsEnabled(val),
+                    revert: () => setHostAlertsEnabled(previous),
                   }
                 );
               }}
@@ -330,7 +320,7 @@ export function RsvpOptionsPanel({
             {!adminModerating && (
               <>
                 <Label theme={t}>{notifications("organizerTitle")}</Label>
-                {hostAlertEmail || hostAlertSms ? (
+                {hostAlertsEnabled ? (
                   <NotificationPreferences
                     scope={{ kind: "organizer", eventId }}
                     theme={t}

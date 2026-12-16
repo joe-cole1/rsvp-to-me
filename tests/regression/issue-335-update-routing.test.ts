@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   guests: vi.fn(),
+  settings: vi.fn(),
   event: vi.fn(),
   create: vi.fn(),
   guard: vi.fn(),
@@ -17,7 +18,7 @@ vi.mock("@/lib/db", () => ({
   db: {
     // #984: the site language lookup (i18n/installation.ts).
     systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
-    notificationSettings: { findMany: async () => [] },
+    notificationSettings: { findMany: mocks.settings },
     notificationConnection: { findMany: async () => [] },
     notificationBinding: { findMany: async () => [] },
     rSVP: { findMany: mocks.guests },
@@ -64,14 +65,12 @@ const guest = {
   guestEmail: "guest@example.com",
   guestPhone: "+15550001111",
   user: {
-    notificationChannel: "BOTH",
-    emailNotifications: true,
-    smsNotifications: true,
     preferredLocale: "en-US",
   },
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.settings.mockResolvedValue([]);
   mocks.guard.mockResolvedValue({ id: "event-1", slug: "party" });
   mocks.captcha.mockResolvedValue(undefined);
   mocks.create.mockResolvedValue({ id: "update-1", createdAt: new Date("2026-11-03") });
@@ -96,28 +95,35 @@ describe("#335 event-update notification routing", () => {
   });
 
   it("honors both opt-outs instead of sending an update anyway", async () => {
-    mocks.guests.mockResolvedValue([
+    mocks.settings.mockResolvedValueOnce([
       {
-        ...guest,
-        user: {
-          ...guest.user,
-          emailNotifications: false,
-          smsNotifications: false,
-        },
+        id: "profile:user",
+        channels: ["email", "sms"],
+        blockedChannels: [],
+        categories: [{ category: "updates", channels: [] }],
       },
     ]);
+    mocks.guests.mockResolvedValue([{ ...guest, userId: "user" }]);
     await addEventUpdate("event-1", "See you soon", true);
     expect(mocks.email).not.toHaveBeenCalled();
     expect(mocks.sms).not.toHaveBeenCalled();
   });
 
   it("keeps an explicit SMS choice from falling through to email", async () => {
+    mocks.settings.mockResolvedValueOnce([
+      {
+        id: "profile:user",
+        channels: ["email", "sms"],
+        blockedChannels: [],
+        categories: [{ category: "updates", channels: ["sms"] }],
+      },
+    ]);
     mocks.guests.mockResolvedValue([
       {
         ...guest,
+        userId: "user",
         contacts: [{ channel: "email", destination: "guest@example.com" }],
         guestPhone: null,
-        user: { ...guest.user, notificationChannel: "SMS" },
       },
     ]);
     await addEventUpdate("event-1", "See you soon", true);
@@ -156,7 +162,7 @@ describe("#335 event-update notification routing", () => {
     });
     expect(JSON.stringify(result)).not.toContain(guest.guestEmail);
     expect(JSON.stringify(result)).not.toContain(guest.guestPhone);
-    expect(JSON.stringify(mocks.guests.mock.calls[0][0])).toContain('"emailNotifications":true');
+    expect(JSON.stringify(mocks.guests.mock.calls[0][0])).toContain('"preferredLocale":true');
   });
 
   it("keeps the update posted after preparation failure and redacts diagnostics", async () => {

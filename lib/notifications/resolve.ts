@@ -8,7 +8,7 @@ import { eventFallbackLocales } from "@/i18n/event-locale";
 import {
   CHANNELS,
   VERIFIABLE_CHANNELS,
-  legacySettings,
+  defaultSettings,
   resolvePreference,
   normalizeDestination,
   type Category,
@@ -28,9 +28,6 @@ export type RecipientRow = {
   userId: string | null;
   user: {
     role?: string;
-    notificationChannel: "EMAIL" | "SMS" | "BOTH";
-    emailNotifications: boolean;
-    smsNotifications: boolean;
     preferredLocale: string | null;
   } | null;
 };
@@ -43,9 +40,6 @@ export const recipientSelect = {
   user: {
     select: {
       role: true,
-      notificationChannel: true,
-      emailNotifications: true,
-      smsNotifications: true,
       preferredLocale: true,
     },
   },
@@ -302,7 +296,7 @@ function routeFor(
   context: Awaited<ReturnType<typeof loadRecipientContext>>,
   ceiling?: string[]
 ): { policy: Policy; states: RouteStates } {
-  const profile = context.byId.get(`profile:${row.userId}`) ?? legacySettings(row.user);
+  const profile = context.byId.get(`profile:${row.userId}`) ?? defaultSettings();
   const policy = resolvePreference(category, profile, context.byId.get(`rsvp:${row.id}`));
   if (ceiling) policy.channels = policy.channels.filter((channel) => ceiling.includes(channel));
   const role = row.user?.role ?? "GUEST";

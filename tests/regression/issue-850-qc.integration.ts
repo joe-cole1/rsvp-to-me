@@ -277,14 +277,16 @@ describe("#850 event deletion", () => {
       },
     });
     await db.rSVPField.create({ data: { eventId: target.id, label: "Food?", fieldType: "TEXT" } });
-    await db.eventReminderSettings.create({ data: { eventId: target.id } });
+    await db.notificationSchedule.create({
+      data: { eventId: target.id, kind: "reminder", hoursBefore: 24 },
+    });
     const parent = await comment(target.id);
     await comment(target.id, parent.id);
     await deleteEvent(target.id);
     expect((await db.event.findUniqueOrThrow({ where: { id: target.id } })).status).toBe("DELETED");
     expect(await db.coHostInvitation.count({ where: { eventId: target.id } })).toBe(0);
     expect(await db.rSVPField.count({ where: { eventId: target.id } })).toBe(0);
-    expect(await db.eventReminderSettings.count({ where: { eventId: target.id } })).toBe(0);
+    expect(await db.notificationSchedule.count({ where: { eventId: target.id } })).toBe(0);
     expect(await db.eventTheme.count({ where: { eventId: target.id } })).toBe(0);
     expect(await db.comment.count({ where: { eventId: target.id } })).toBe(0);
     expect(await db.eventTheme.count({ where: { eventId: other.id } })).toBe(1);

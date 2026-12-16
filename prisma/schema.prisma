@@ -20,9 +20,6 @@ model User {
   avatarUrl           String?
   preferredLocale     String?
   role                Role                @default(GUEST)
-  emailNotifications  Boolean             @default(true)
-  smsNotifications    Boolean             @default(true)
-  notificationChannel NotificationChannel @default(BOTH)
   createdAt           DateTime            @default(now())
   deletionRequestedAt DateTime?
   deletionScheduledAt DateTime?
@@ -59,12 +56,6 @@ enum Role {
   GUEST
   HOST
   ADMIN
-}
-
-enum NotificationChannel {
-  EMAIL
-  SMS
-  BOTH
 }
 
 enum MagicTokenType {
@@ -278,8 +269,7 @@ model Event {
   guestInvitedCount  GuestCountDisplay @default(HIDDEN)
 
   // Host notifications — "New RSVP" alerts to the host and co-hosts
-  hostAlertEmail Boolean @default(true)
-  hostAlertSms   Boolean @default(false)
+  hostAlertsEnabled Boolean @default(true)
 
   // Feature flags
   rsvpEnabled          Boolean @default(true)
@@ -296,13 +286,11 @@ model Event {
   host                     User                      @relation(fields: [hostId], references: [id])
   coHosts                  EventCoHost[]
   theme                    EventTheme?
-  reminderSettings         EventReminderSettings?
   infoSections             EventInfoSection[]
   rsvps                    RSVP[]
   invitations              Invitation[]
   updates                  EventUpdate[]
   potluckItems             PotluckItem[]
-  sentReminders            SentReminder[]
   comments                 Comment[]
   rsvpFields               RSVPField[]
   questionnaireSubmissions QuestionnaireSubmission[]
@@ -420,20 +408,6 @@ model EventInfoSection {
   content String
   url     String?
   order   Int     @default(0)
-
-  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
-}
-
-model EventReminderSettings {
-  id               String  @id @default(cuid())
-  eventId          String  @unique
-  emailWeekBefore  Boolean @default(false)
-  emailDayBefore   Boolean @default(true)
-  emailHoursBefore Int     @default(0) // 0 = disabled
-  smsWeekBefore    Boolean @default(false)
-  smsDayBefore     Boolean @default(false)
-  smsHoursBefore   Int     @default(0)
-  nudgeUnresponded Boolean @default(true)
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 }
@@ -800,21 +774,6 @@ model PotluckClaim {
 
   @@index([potluckItemId])
   @@index([rsvpId])
-}
-
-// ──────────────────────────────────────────────
-// REMINDERS
-// ──────────────────────────────────────────────
-
-model SentReminder {
-  id      String   @id @default(cuid())
-  eventId String
-  type    String // email_week | email_day | email_hours | sms_week | sms_day | sms_hours | nudge_email
-  sentAt  DateTime @default(now())
-
-  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
-
-  @@unique([eventId, type])
 }
 
 // ──────────────────────────────────────────────

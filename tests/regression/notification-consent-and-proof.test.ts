@@ -28,9 +28,6 @@ const account = {
   id: "user",
   email: "account@example.com",
   phone: null,
-  notificationChannel: "BOTH",
-  emailNotifications: true,
-  smsNotifications: true,
   preferredLocale: "en-US",
 };
 const rsvp = {

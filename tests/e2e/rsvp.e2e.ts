@@ -98,11 +98,11 @@ test.describe("#712 personalized invitation details journey", () => {
           expect(host.rows).toHaveLength(1);
           await pool.query(
             `INSERT INTO "Event" (id, slug, title, status, visibility, "startAt", timezone,
-              "locationType", "hostId", "maybeEnabled", "approvalRequired", "hostAlertEmail",
-              "hostAlertSms", "createdAt", "updatedAt")
+              "locationType", "hostId", "maybeEnabled", "approvalRequired", "hostAlertsEnabled",
+              "createdAt", "updatedAt")
              VALUES ($1, $2, 'Issue 712 Invitation Event', 'PUBLISHED'::"EventStatus",
               $3::"Visibility", '2099-12-01T20:00:00Z', 'America/New_York',
-              'PHYSICAL'::"LocationType", $4, true, false, false, false, now(), now())`,
+              'PHYSICAL'::"LocationType", $4, true, false, false, now(), now())`,
             [eventId, slug, visibility, host.rows[0].id]
           );
           // No email, phone, or user identity: this fixture never sends guest confirmations.

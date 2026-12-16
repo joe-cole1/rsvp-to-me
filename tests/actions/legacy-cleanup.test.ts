@@ -257,16 +257,15 @@ describe("app/actions/legacy-cleanup.ts", () => {
       keyState,
     });
 
-    // Lockout blocked inside transaction (re-test after in separate test)
+    // Lockout blocked inside transaction must preserve confirmation token
     fx.previewAuthChange.mockResolvedValueOnce({ blocked: 1, revision: "rev-auth" });
-    const snapshotTx = { ...fx.authTx[0] };
     expect(
       await clearLegacyNotificationConfigAction({
         channel: "email",
         confirmationToken: tested.confirmationToken,
       })
     ).toMatchObject({ ok: false });
-    fx.authTx.push(snapshotTx);
+    expect(fx.authTx).toHaveLength(1);
 
     const cleared = await clearLegacyNotificationConfigAction({
       channel: "email",

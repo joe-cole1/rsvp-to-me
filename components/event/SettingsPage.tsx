@@ -167,8 +167,7 @@ export function SettingsPage({
     event.allowEditAfterDeadline
   );
   const [hostDisplayName, setHostDisplayName] = useState(event.hostDisplayName || "");
-  const [hostAlertEmail, setHostAlertEmail] = useState(event.hostAlertEmail);
-  const [hostAlertSms, setHostAlertSms] = useState(event.hostAlertSms);
+  const [hostAlertsEnabled, setHostAlertsEnabled] = useState(event.hostAlertsEnabled);
 
   // ── Display & Privacy State ──
   const [commentsEnabled, setCommentsEnabled] = useState(event.commentsEnabled);
@@ -1226,10 +1225,8 @@ export function SettingsPage({
             setRsvpDeadline={setRsvpDeadline}
             allowEditAfterDeadline={allowEditAfterDeadline}
             setAllowEditAfterDeadline={setAllowEditAfterDeadline}
-            hostAlertEmail={hostAlertEmail}
-            setHostAlertEmail={setHostAlertEmail}
-            hostAlertSms={hostAlertSms}
-            setHostAlertSms={setHostAlertSms}
+            hostAlertsEnabled={hostAlertsEnabled}
+            setHostAlertsEnabled={setHostAlertsEnabled}
             channelConfig={channelConfig}
             triggerSaveSettings={triggerSaveSettings}
             eventId={event.id}

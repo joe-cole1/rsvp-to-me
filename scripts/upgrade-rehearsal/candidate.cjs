@@ -265,13 +265,16 @@ async function preservation(check, before, after, expected) {
   await check("Display settings and event URLs unchanged", () => {
     // A count whose names were hidden becomes hidden too when upgrading across #811; nothing else moves.
     const hidesHiddenCounts = expected.includes("20261107120000_guest_invited_display");
+    const dropsLegacyAlerts = expected.includes("20261215120000_phase_7_legacy_drop");
     const counts = {
       guestGoingCount: "guestGoingList",
       guestMaybeCount: "guestMaybeList",
       guestDeclinedCount: "guestDeclinedList",
     };
-    const fields = before.tables.Event.columns.filter((column) =>
-      /^(guest|plusOne|visibility|slug|passwordHash|hostAlert)/.test(column)
+    const fields = before.tables.Event.columns.filter(
+      (column) =>
+        /^(guest|plusOne|visibility|slug|passwordHash)/.test(column) ||
+        (!dropsLegacyAlerts && /^hostAlert/.test(column))
     );
     const next = Object.fromEntries(rows(after, "Event").map((row) => [row.id, row]));
     let hidden = 0;
@@ -287,6 +290,68 @@ async function preservation(check, before, after, expected) {
     }
     return `${rows(before, "Event").length} events × ${fields.length} fields; ${hidden} count(s) hidden with their names`;
   });
+  if (expected.includes("20261215120000_phase_7_legacy_drop")) {
+    await check("Phase 7 drops retired schema and preserves host-alert eligibility", () => {
+      assert.equal(
+        after.tables.EventReminderSettings,
+        undefined,
+        "EventReminderSettings still exists"
+      );
+      assert.equal(after.tables.SentReminder, undefined, "SentReminder still exists");
+      assert.ok(
+        after.tables.Event.columns.includes("hostAlertsEnabled"),
+        "Event.hostAlertsEnabled missing"
+      );
+      for (const col of ["hostAlertEmail", "hostAlertSms"]) {
+        assert.ok(!after.tables.Event.columns.includes(col), `Event.${col} still exists`);
+      }
+      for (const col of ["emailNotifications", "smsNotifications", "notificationChannel"]) {
+        assert.ok(!after.tables.User.columns.includes(col), `User.${col} still exists`);
+      }
+      const nextEvents = Object.fromEntries(rows(after, "Event").map((row) => [row.id, row]));
+      const nextSettings = Object.fromEntries(
+        rows(after, "NotificationSettings").map((row) => [row.id, row])
+      );
+      const beforeSettings = Object.fromEntries(
+        rows(before, "NotificationSettings").map((row) => [row.id, row])
+      );
+      const cohostsByEvent = new Map();
+      for (const cohost of rows(before, "EventCoHost")) {
+        const list = cohostsByEvent.get(cohost.eventId) ?? [];
+        list.push(cohost.userId);
+        cohostsByEvent.set(cohost.eventId, list);
+      }
+      for (const row of rows(before, "Event")) {
+        const expectedEnabled = Boolean(row.hostAlertEmail || row.hostAlertSms);
+        assert.equal(
+          nextEvents[row.id]?.hostAlertsEnabled,
+          expectedEnabled,
+          `${row.slug}.hostAlertsEnabled`
+        );
+        if (expectedEnabled) {
+          const expectedFromFlags = [
+            ...(row.hostAlertEmail ? ["email"] : []),
+            ...(row.hostAlertSms ? ["sms"] : []),
+          ];
+          const organizerIds = new Set([row.hostId, ...(cohostsByEvent.get(row.id) ?? [])]);
+          for (const userId of organizerIds) {
+            const id = `organizer:${row.id}:${userId}`;
+            const prior = beforeSettings[id];
+            const expectedChannels =
+              prior && Array.isArray(prior.legacyChannels)
+                ? prior.legacyChannels
+                : expectedFromFlags;
+            assert.deepEqual(
+              nextSettings[id]?.legacyChannels,
+              expectedChannels,
+              `${row.slug} organizer ${userId} legacyChannels`
+            );
+          }
+        }
+      }
+      return `${rows(before, "Event").length} events verified; retired schema removed`;
+    });
+  }
 }
 
 async function functional(check, before) {

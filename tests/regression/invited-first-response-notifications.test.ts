@@ -151,8 +151,7 @@ function invitedRsvp(overrides: Record<string, unknown> = {}) {
       locationAddress: null,
       virtualUrl: null,
       theme: THEME,
-      hostAlertEmail: true,
-      hostAlertSms: true,
+      hostAlertsEnabled: true,
       host: { id: "host", email: "host@example.com", phone: "+15551230000", preferredLocale: null },
       coHosts: [
         { user: { id: "cohost", email: "cohost@example.com", phone: null, preferredLocale: null } },

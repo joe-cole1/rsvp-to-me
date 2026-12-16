@@ -49,8 +49,7 @@ const mockEvent: EventInput = {
   showTimestamps: true,
   passwordHash: null,
   hostDisplayName: null,
-  hostAlertEmail: true,
-  hostAlertSms: false,
+  hostAlertsEnabled: true,
   theme: {
     baseTheme: "DARK",
     gradientFrom: "#7c3aed",
@@ -62,7 +61,6 @@ const mockEvent: EventInput = {
     effectSpeed: "medium",
     effectSize: 1,
   },
-  reminderSettings: null,
   coHosts: [],
   coHostInvitations: [],
   rsvpFields: [],

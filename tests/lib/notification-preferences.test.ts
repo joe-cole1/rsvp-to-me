@@ -3,8 +3,8 @@ import {
   CATEGORIES,
   PreferenceInput,
   applyTableRow,
+  defaultSettings,
   deliveryRoutes,
-  legacySettings,
   maskDestination,
   resolvePreference,
   type Settings,
@@ -54,26 +54,16 @@ describe("notification preference inheritance", () => {
     expect(resolvePreference("updates", p, e).channels).toEqual([]);
     expect(resolvePreference("updates", p, event())).toEqual(resolvePreference("updates", p));
   });
-  it.each(["EMAIL", "SMS", "BOTH"] as const)(
-    "translates %s conservatively for every flag combination",
-    (notificationChannel) => {
-      for (const emailNotifications of [true, false])
-        for (const smsNotifications of [true, false]) {
-          const policy = resolvePreference(
-            "updates",
-            legacySettings({ notificationChannel, emailNotifications, smsNotifications })
-          );
-          expect(policy.channels).toEqual(
-            (notificationChannel === "EMAIL"
-              ? ["email"]
-              : notificationChannel === "SMS"
-                ? ["sms"]
-                : ["email", "sms"]
-            ).filter((channel) => (channel === "email" ? emailNotifications : smsNotifications))
-          );
-        }
-    }
-  );
+  it("provides email and sms defaults without hard blocks when no profile settings exist", () => {
+    expect(defaultSettings()).toEqual({
+      channels: ["email", "sms"],
+      blockedChannels: [],
+      categories: [],
+    });
+    expect(resolvePreference("updates", defaultSettings())).toEqual({
+      channels: ["email", "sms"],
+    });
+  });
   it("validates duplicate, unknown and foreign fields on the server", () => {
     const valid = { revision: 0, categories: [{ category: "updates", channels: ["email"] }] };
     expect(PreferenceInput.safeParse(valid).success).toBe(true);

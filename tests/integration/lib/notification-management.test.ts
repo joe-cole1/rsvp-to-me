@@ -171,8 +171,8 @@ describe("notification destination authority with PostgreSQL", () => {
     await expect(verifyDestinationProof(profile, proof)).rejects.toThrow("invalidProof");
     // Verification and consent are separate: nothing was blocked or rewritten.
     expect(await db.notificationSettings.count()).toBe(0);
-    expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).emailNotifications).toBe(
-      true
+    expect(await db.notificationChallenge.count({ where: { userId: user.id, usedAt: null } })).toBe(
+      0
     );
   });
   it("keeps profile enrollment separate from authentication and existing event destinations", async () => {

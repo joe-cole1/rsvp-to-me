@@ -79,7 +79,7 @@ beforeEach(async () => {
       startAt: new Date("2099-01-01"),
       status: "PUBLISHED",
       visibility: "PUBLIC",
-      hostAlertEmail: true,
+      hostAlertsEnabled: true,
       rsvpEnabled: true,
     },
   });
