@@ -14,3 +14,14 @@ export function authRateKey(
     .digest("hex");
   return [kind, digest, purpose].join(":");
 }
+
+// Guest-invite rate limiting must never persist a raw RSVP edit token in the
+// rate-limit store. Hash the token with the same keyed HMAC as authRateKey,
+// keeping the per-token quota semantics of the previous `sec-18-guest-invite`
+// bucket.
+export function guestInviteRateLimitKey(editToken: string): string {
+  const digest = createHmac("sha256", getConfigEncryptionSecret())
+    .update(JSON.stringify(["guest-invite-rate:v1", editToken]))
+    .digest("hex");
+  return ["sec-18-guest-invite", digest].join(":");
+}
