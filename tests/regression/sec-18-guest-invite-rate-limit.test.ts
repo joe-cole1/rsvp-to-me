@@ -91,6 +91,7 @@ vi.mock("@/lib/sms", () => ({
 }));
 
 import { inviteFriendAsGuest } from "@/app/actions/event";
+import { guestInviteTokenRateKey } from "@/lib/auth-rate-key";
 
 const ALLOW = { success: true, limit: 30, remaining: 29, reset: new Date() };
 const DENY = { success: false, limit: 30, remaining: 0, reset: new Date() };
@@ -149,7 +150,11 @@ describe("SEC-18: guest-invite rate limiting", () => {
     // No user/RSVP/invitation created, nothing sent.
     expect(mockUserFindFirst).not.toHaveBeenCalled();
     expect(mockSendEventInviteEmail).not.toHaveBeenCalled();
-    expect(mockRateLimit).toHaveBeenCalledWith("guest-invite:token:tok_abc", 10, 600);
+    const expectedTokenKey = guestInviteTokenRateKey("tok_abc");
+    expect(expectedTokenKey).not.toContain("tok_abc");
+    expect(expectedTokenKey).toMatch(/^guest-invite:token:[0-9a-f]{64}$/);
+    expect(guestInviteTokenRateKey("tok_def")).not.toBe(expectedTokenKey);
+    expect(mockRateLimit).toHaveBeenCalledWith(expectedTokenKey, 10, 600);
   });
 
   it("blocks on the per-RSVP daily cap before creating rows or sending", async () => {

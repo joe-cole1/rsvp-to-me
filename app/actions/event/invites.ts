@@ -14,6 +14,7 @@ import { sendEventInviteSms } from "@/lib/sms";
 import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
 import { rateLimit } from "@/lib/rateLimit";
+import { guestInviteTokenRateKey } from "@/lib/auth-rate-key";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 import { assertHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
@@ -521,7 +522,7 @@ export async function inviteFriendAsGuest(
   // SEC-18: per-token burst limit + per-RSVP daily cap. Checked only after the
   // token is validated/authorized and the target is well-formed, so legitimate
   // rejections (bad token, typo'd address) don't burn the inviting guest's cap.
-  const tokenLimit = await rateLimit(`guest-invite:token:${editToken}`, 10, 600);
+  const tokenLimit = await rateLimit(guestInviteTokenRateKey(editToken), 10, 600);
   if (!tokenLimit.success) {
     return {
       success: false,
