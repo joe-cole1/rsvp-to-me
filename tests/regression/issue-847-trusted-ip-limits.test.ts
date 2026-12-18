@@ -1,4 +1,4 @@
-import { authRateKey } from "@/lib/auth-rate-key";
+import { authRateKey, guestInviteTokenRateKey } from "@/lib/auth-rate-key";
 import { db } from "@/lib/db";
 // #847 root cause: absent TRUSTED_IP_HEADER mapped every visitor to loopback.
 // IP quotas then blocked unrelated people; destination/owner quotas must survive
@@ -181,7 +181,7 @@ describe("#847: invitations, password attempts and destination proofs", () => {
     }));
     expect((await inviteFriendAsGuest("event", "token", "guest@example.com")).success).toBe(false);
     expect(keys()).toEqual([
-      "guest-invite:token:token",
+      guestInviteTokenRateKey("token"),
       ...(deny === "rsvp" ? ["guest-invite:rsvp:guest"] : []),
     ]);
     expect(m.headers).not.toHaveBeenCalled();
