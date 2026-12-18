@@ -65,6 +65,8 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 - `lib/event-date.ts` formats event cards in the event's stored time zone with a
   zone label; dashboard query projections retain that zone. Event hero times also
   label their zone, including both ends of a range across a daylight-saving change.
+- `lib/event-timezones.ts` lists the IANA zones the new-event form offers and their
+  labels; the runtime's time zone data owns each zone's offsets and clock changes.
 - The global header is rendered once at the root, including authentication and
   public access screens. Its language selector shares the profile preference
   action. Event settings define a default language for that event's pages and

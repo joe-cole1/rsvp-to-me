@@ -37,6 +37,20 @@ This guide explains how to safely pull new versions of **RSVP to Me**, perform d
 3. [Refresh Compose, pin the candidate and run the read-only checks](#performing-the-upgrade). Recreate the stack with `--remove-orphans`.
 4. Everyone signs in again once. Test administrator access, delivery, reminders and uploads before resuming traffic.
 
+### Canadian time zones (#1035)
+
+The new-event timezone menu adds British Columbia (`America/Vancouver`), Alberta
+(`America/Edmonton`) and Manitoba (`America/Winnipeg`), which stopped seasonal clock
+changes in 2026. No data migration or new configuration is required. Existing events
+keep their stored timezone, which hosts cannot change.
+
+The server's Node.js time zone data decides these zones' offsets and must be release
+`2026e` or later to cover all three provinces. The Docker image's Node 26.14.0
+includes it. For a source installation whose Node uses the operating system's ICU,
+check with `node -p process.versions.tz`. Some guest and dashboard views also format
+times in the browser, so devices without their 2026 time zone updates may show these
+zones' winter times an hour off.
+
 ## How Updates Work
 
 RSVP to Me is distributed as a pre-built Docker image. When a new version is released:

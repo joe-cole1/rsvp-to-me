@@ -1,5 +1,9 @@
 # Regression Tests
 
+## #1035 · Canadian time zones
+
+- `issue-1035-canadian-timezones.test.tsx` checks that the new-event timezone menu offers British Columbia, Alberta and Manitoba with each locale's own labels, and that their zones store 7 PM at one UTC offset in winter and summer while the US zones still fall back.
+
 ## #1017 · Passkeys and federated sign-in
 
 - `issue-1017-auth.integration.ts` exercises anonymous workload limits, passkey cookies and origins, Telegram private-chat identity, bot lifecycle and administrator session binding.
