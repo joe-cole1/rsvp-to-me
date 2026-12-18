@@ -18,13 +18,18 @@ import type {
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
-async function resolveSmsConfig() {
-  let map: Record<string, string> = {};
+/** A failed read falls back to the environment, so SMS can't stop the other channels. */
+async function readSmsConfigMap(): Promise<Record<string, string>> {
   try {
-    map = await getSystemConfigMap();
+    return await getSystemConfigMap();
   } catch (err) {
     logger.error("sms.config_failed", safeErrorFields(err));
+    return {};
   }
+}
+
+async function resolveSmsConfig() {
+  const map = await readSmsConfigMap();
   return { ...smsConfig(map), disabled: map.sms_enabled === "false" };
 }
 
@@ -157,8 +162,9 @@ async function renderBlastSms(opts: {
 }
 
 export async function createSmsNotificationAdapter(): Promise<NotificationAdapter> {
-  const config = await resolveSmsConfig();
-  const appriseReady = config.apprise && !!(await gatewayConfig("sms", await getSystemConfigMap()));
+  const map = await readSmsConfigMap();
+  const config = smsConfig(map);
+  const appriseReady = config.apprise && !!(await gatewayConfig("sms", map));
   if (config.provider === "retired") {
     logger.warn("sms.retired_transport_blocked");
   }

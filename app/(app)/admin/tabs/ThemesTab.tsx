@@ -1,29 +1,69 @@
 "use client";
-import { presetCategory, presetPresentation } from "@/lib/theme-preset-presentation";
+import { useState } from "react";
+import {
+  presetCategory,
+  presetPresentation,
+  themePresetFields,
+} from "@/lib/theme-preset-presentation";
 import { PresetIcon } from "@/components/event/PresetIcon";
 import { useTranslations } from "next-intl";
 
 import { X } from "lucide-react";
+import { deleteThemePreset, updateThemePreset } from "@/app/actions/admin";
 import { APP_SHELL, APP_SHELL_THEME as T } from "@/lib/theme";
 import { appCardStyle } from "@/components/ui/AppPrimitives";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Choice";
-import type { AdminThemePreset, ThemePresetFormState } from "./types";
+import { ThemePresetModal } from "./ThemePresetModal";
+import type { AdminThemePreset, Confirm, SetAdminFeedback, ThemePresetFormState } from "./types";
 
 export function ThemesTab({
-  themePresets,
-  setThemePresetForm,
-  setThemePresetOriginal,
-  handleTogglePresetActive,
-  handleDeleteThemePreset,
+  initialThemePresets,
+  confirm,
+  setFeedback,
 }: {
-  themePresets: AdminThemePreset[];
-  setThemePresetForm: React.Dispatch<React.SetStateAction<ThemePresetFormState | null>>;
-  setThemePresetOriginal: React.Dispatch<React.SetStateAction<ThemePresetFormState | null>>;
-  handleTogglePresetActive: (preset: AdminThemePreset) => Promise<void>;
-  handleDeleteThemePreset: (id: string) => Promise<void>;
+  initialThemePresets: AdminThemePreset[];
+  confirm: Confirm;
+  setFeedback: SetAdminFeedback;
 }) {
   const tr = useTranslations("Ui.Admin");
+  const [themePresets, setThemePresets] = useState(initialThemePresets);
+  const [form, setForm] = useState<ThemePresetFormState | null>(null);
+  /** The saved values of the preset being edited, for Reset. */
+  const [original, setOriginal] = useState<ThemePresetFormState | null>(null);
+
+  const handleDeleteThemePreset = async (id: string) => {
+    const ok = await confirm({
+      title: tr("deletePresetTitle"),
+      message: tr("deletePresetMessage"),
+      confirmLabel: tr("deleteAction"),
+    });
+    if (!ok) return;
+    try {
+      await deleteThemePreset(id);
+      setThemePresets((prev) => prev.filter((p) => p.id !== id));
+      setFeedback({ type: "success", message: tr("presetDeleted") });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        message: err instanceof Error ? err.message : tr("failedToDeletePreset"),
+      });
+    }
+  };
+
+  const handleTogglePresetActive = async (preset: AdminThemePreset) => {
+    try {
+      await updateThemePreset(preset.id, { active: !preset.active });
+      setThemePresets((prev) =>
+        prev.map((p) => (p.id === preset.id ? { ...p, active: !p.active } : p))
+      );
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        message: err instanceof Error ? err.message : tr("failedToUpdatePreset"),
+      });
+    }
+  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
@@ -69,7 +109,7 @@ export function ThemesTab({
             variant="primary"
             style={{ whiteSpace: "nowrap" }}
             onClick={() =>
-              setThemePresetForm({
+              setForm({
                 name: "",
                 emoji: "🎨",
                 base: "DARK",
@@ -192,22 +232,9 @@ export function ThemesTab({
                       variant="secondary"
                       size="sm"
                       onClick={() => {
-                        const vals = {
-                          id: preset.id,
-                          name: preset.name,
-                          emoji: preset.emoji,
-                          base: preset.base,
-                          gradientFrom: preset.gradientFrom,
-                          gradientTo: preset.gradientTo,
-                          accentColor: preset.accentColor,
-                          seasonal: preset.seasonal,
-                          month: preset.month ?? null,
-                          cardOpacity: preset.cardOpacity ?? null,
-                          fontId: preset.fontId ?? null,
-                          presentation: preset.presentation,
-                        };
-                        setThemePresetForm(vals);
-                        setThemePresetOriginal(vals);
+                        const vals = { id: preset.id, ...themePresetFields(preset) };
+                        setForm(vals);
+                        setOriginal(vals);
                       }}
                       style={{ flex: 1 }}
                     >
@@ -239,6 +266,14 @@ export function ThemesTab({
           </div>
         )}
       </div>
+      <ThemePresetModal
+        themePresetForm={form}
+        setThemePresetForm={setForm}
+        themePresetOriginal={original}
+        themePresets={themePresets}
+        setThemePresets={setThemePresets}
+        setFeedback={setFeedback}
+      />
     </div>
   );
 }

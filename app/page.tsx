@@ -8,7 +8,7 @@ import { getUpcomingPublicEvents } from "@/lib/public-events";
 import Link from "next/link";
 import { formatEventCardDate } from "@/lib/event-date";
 import Image from "@/components/ui/UploadedImage";
-import { resolveTheme } from "@/lib/theme";
+import { resolveEventTheme } from "@/lib/theme";
 import { MessageSquare } from "lucide-react";
 import { GUEST_COUNT_CAP } from "@/lib/guestRsvpDisplay";
 import { getSetupState } from "@/lib/setup-state";
@@ -148,13 +148,7 @@ export default async function Home() {
               }}
             >
               {events.map((event) => {
-                const resolved = resolveTheme(
-                  event.theme?.baseTheme ?? "DARK",
-                  event.theme?.gradientFrom ?? "#7c3aed",
-                  event.theme?.gradientTo ?? "#1e40af",
-                  event.theme?.accentColor ?? "#a855f7",
-                  event.theme?.cardOpacity
-                );
+                const resolved = resolveEventTheme(event.theme);
                 const accent = resolved.accent;
                 const coverUrl = event.theme?.coverImageUrl;
                 const hostName = event.host?.name || event.host?.email?.split("@")[0] || "Host";

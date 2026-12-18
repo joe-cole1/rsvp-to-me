@@ -45,7 +45,10 @@ const {
 vi.mock("@/lib/db", () => ({
   db: {
     // #984: the site language lookup (i18n/installation.ts).
-    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+    systemConfig: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     async $transaction(action: (client: unknown) => Promise<unknown>) {
       const committed = claim.responded;
       try {

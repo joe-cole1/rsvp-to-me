@@ -1,9 +1,12 @@
 "use client";
 
+import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import { Users, X, Check } from "lucide-react";
-import type { EventData } from "./types";
+import { approveRsvp, declineRsvp } from "@/app/actions/event";
+import { useCaptcha } from "@/components/ui/CaptchaProvider";
+import type { EventData, RenderAvatar, SetEvent } from "./types";
 import type { ResolvedTheme } from "@/lib/theme";
 import { EventCard } from "./EventCard";
 import { Button } from "@/components/ui/Button";
@@ -12,26 +15,61 @@ import { Dialog } from "@/components/ui/Dialog";
 
 export function PendingApprovalsCard({
   event,
+  setEvent,
   renderAvatar,
-  isPending,
   t,
   isHost,
-  setActiveApproval,
 }: {
   event: EventData;
-  renderAvatar: (
-    name: string,
-    rsvpId?: string | null,
-    customStyle?: React.CSSProperties
-  ) => React.ReactNode;
-  isPending: boolean;
+  setEvent: SetEvent;
+  renderAvatar: RenderAvatar;
   t: ResolvedTheme;
   isHost: boolean;
-  setActiveApproval: React.Dispatch<
-    React.SetStateAction<{ rsvpId: string; type: "APPROVE" | "DECLINE"; guestName: string } | null>
-  >;
 }) {
   const translate = useTranslations("Ui.Event.PendingApprovals");
+  const { runWithCaptcha } = useCaptcha();
+  const [isPending, startTransition] = useTransition();
+  const [active, setActive] = useState<{
+    rsvpId: string;
+    type: "APPROVE" | "DECLINE";
+    guestName: string;
+  } | null>(null);
+  const [message, setMessage] = useState("");
+
+  const close = () => {
+    setActive(null);
+    setMessage("");
+  };
+
+  const submit = ({ rsvpId, type }: { rsvpId: string; type: "APPROVE" | "DECLINE" }) => {
+    const note = message.trim() || undefined;
+    close();
+    startTransition(async () => {
+      const result = await runWithCaptcha("rsvp_moderation", (token) =>
+        (type === "APPROVE" ? approveRsvp : declineRsvp)(rsvpId, note, token)
+      );
+      if (!result.success) return;
+      const approved =
+        type === "APPROVE" ? event.pendingRsvps.find((r) => r.id === rsvpId) : undefined;
+      setEvent((e) => ({
+        ...e,
+        pendingRsvps: e.pendingRsvps.filter((r) => r.id !== rsvpId),
+        rsvps: approved
+          ? [
+              ...e.rsvps,
+              {
+                id: approved.id,
+                guestName: approved.guestName,
+                status: approved.status,
+                plusOneCount: approved.plusOneCount,
+                note: null,
+                createdAt: approved.createdAt,
+              },
+            ]
+          : e.rsvps,
+      }));
+    });
+  };
 
   return (
     <>
@@ -72,7 +110,7 @@ export function PendingApprovalsCard({
                   variant="primary"
                   size="sm"
                   onClick={() =>
-                    setActiveApproval({ rsvpId: r.id, type: "APPROVE", guestName: r.guestName })
+                    setActive({ rsvpId: r.id, type: "APPROVE", guestName: r.guestName })
                   }
                   disabled={isPending}
                   aria-label={`${translate("approve")}: ${r.guestName}`}
@@ -85,7 +123,7 @@ export function PendingApprovalsCard({
                   variant="secondary"
                   size="sm"
                   onClick={() =>
-                    setActiveApproval({ rsvpId: r.id, type: "DECLINE", guestName: r.guestName })
+                    setActive({ rsvpId: r.id, type: "DECLINE", guestName: r.guestName })
                   }
                   disabled={isPending}
                   aria-label={`${translate("decline")}: ${r.guestName}`}
@@ -98,100 +136,57 @@ export function PendingApprovalsCard({
           </div>
         </EventCard>
       )}
-    </>
-  );
-}
-
-export function ApprovalMessageModal({
-  t,
-  activeApproval,
-  setActiveApproval,
-  approvalMessage,
-  setApprovalMessage,
-  handleApprove,
-  handleDecline,
-}: {
-  t: ResolvedTheme;
-  activeApproval: { rsvpId: string; type: "APPROVE" | "DECLINE"; guestName: string } | null;
-  setActiveApproval: React.Dispatch<
-    React.SetStateAction<{ rsvpId: string; type: "APPROVE" | "DECLINE"; guestName: string } | null>
-  >;
-  approvalMessage: string;
-  setApprovalMessage: React.Dispatch<React.SetStateAction<string>>;
-  handleApprove: (rsvpId: string, message?: string) => void;
-  handleDecline: (rsvpId: string, message?: string) => void;
-}) {
-  const translate = useTranslations("Ui.Event.PendingApprovals");
-
-  const close = () => {
-    setActiveApproval(null);
-    setApprovalMessage("");
-  };
-
-  return (
-    <Dialog
-      open={activeApproval !== null}
-      onClose={close}
-      titleId="approval-message-dialog-title"
-      panelStyle={{
-        background: t.cardBg,
-        border: `1px solid ${t.cardBorder}`,
-        borderRadius: t.cardRadius,
-        padding: "24px",
-        maxWidth: "400px",
-        backdropFilter: "blur(20px)",
-        boxShadow: t.cardShadow || "0 10px 40px rgba(0,0,0,0.3)",
-      }}
-    >
-      {activeApproval && (
-        <>
-          <h3
-            id="approval-message-dialog-title"
-            style={{ fontSize: "18px", fontWeight: 800, color: t.textPrimary, margin: "0 0 8px" }}
-          >
-            {activeApproval.type === "APPROVE"
-              ? translate("approveRsvp")
-              : translate("declineRsvp")}
-          </h3>
-          <p style={{ fontSize: "14px", color: t.textSecondary, margin: "0 0 16px" }}>
-            {activeApproval.type === "APPROVE"
-              ? translate("approvalMessage", { name: activeApproval.guestName })
-              : translate("declineMessage", { name: activeApproval.guestName })}
-          </p>
-          <Textarea
-            theme={t}
-            style={{ resize: "none", marginBottom: "20px" }}
-            rows={3}
-            aria-label={translate("typeOptionalMessage")}
-            placeholder={translate("typeOptionalMessage")}
-            value={approvalMessage}
-            onChange={(e) => setApprovalMessage(e.target.value)}
-          />
-          <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
-            <Button theme={t} variant="secondary" onClick={close}>
-              {translate("cancel")}
-            </Button>
-            <Button
-              theme={t}
-              variant={activeApproval.type === "APPROVE" ? "primary" : "destructive"}
-              onClick={() => {
-                const rsvpId = activeApproval.rsvpId;
-                const type = activeApproval.type;
-                const msg = approvalMessage.trim() || undefined;
-                setActiveApproval(null);
-                setApprovalMessage("");
-                if (type === "APPROVE") {
-                  handleApprove(rsvpId, msg);
-                } else {
-                  handleDecline(rsvpId, msg);
-                }
-              }}
+      <Dialog
+        open={active !== null}
+        onClose={close}
+        titleId="approval-message-dialog-title"
+        panelStyle={{
+          background: t.cardBg,
+          border: `1px solid ${t.cardBorder}`,
+          borderRadius: t.cardRadius,
+          padding: "24px",
+          maxWidth: "400px",
+          backdropFilter: "blur(20px)",
+          boxShadow: t.cardShadow || "0 10px 40px rgba(0,0,0,0.3)",
+        }}
+      >
+        {active && (
+          <>
+            <h3
+              id="approval-message-dialog-title"
+              style={{ fontSize: "18px", fontWeight: 800, color: t.textPrimary, margin: "0 0 8px" }}
             >
-              {activeApproval.type === "APPROVE" ? translate("approve") : translate("decline")}
-            </Button>
-          </div>
-        </>
-      )}
-    </Dialog>
+              {active.type === "APPROVE" ? translate("approveRsvp") : translate("declineRsvp")}
+            </h3>
+            <p style={{ fontSize: "14px", color: t.textSecondary, margin: "0 0 16px" }}>
+              {active.type === "APPROVE"
+                ? translate("approvalMessage", { name: active.guestName })
+                : translate("declineMessage", { name: active.guestName })}
+            </p>
+            <Textarea
+              theme={t}
+              style={{ resize: "none", marginBottom: "20px" }}
+              rows={3}
+              aria-label={translate("typeOptionalMessage")}
+              placeholder={translate("typeOptionalMessage")}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+            />
+            <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
+              <Button theme={t} variant="secondary" onClick={close}>
+                {translate("cancel")}
+              </Button>
+              <Button
+                theme={t}
+                variant={active.type === "APPROVE" ? "primary" : "destructive"}
+                onClick={() => submit(active)}
+              >
+                {active.type === "APPROVE" ? translate("approve") : translate("decline")}
+              </Button>
+            </div>
+          </>
+        )}
+      </Dialog>
+    </>
   );
 }

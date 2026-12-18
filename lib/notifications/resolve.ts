@@ -1,8 +1,7 @@
 import { db } from "@/lib/db";
 import { getFreshSystemConfigMap, getSystemConfigMap } from "@/lib/config";
-import { resolveAppriseConfig } from "@/lib/apprise/config";
 import { allowedProviders } from "@/lib/apprise/personal-providers";
-import { getActiveTelegramBotId, resolveFreshTelegramBotConfig } from "@/lib/apprise/telegram";
+import { resolveNotificationRuntimeConfig } from "./runtime";
 import { resolveLocale, type Locale } from "@/i18n/config";
 import { eventFallbackLocales } from "@/i18n/event-locale";
 import {
@@ -250,34 +249,16 @@ async function loadRecipientContext(rows: RecipientRow[], fresh = false) {
       },
       include: { connection: true },
     }),
-    (async () => {
-      try {
-        return await (fresh ? getFreshSystemConfigMap() : getSystemConfigMap());
-      } catch (err: unknown) {
-        if (
-          err instanceof TypeError ||
-          (err instanceof Error &&
-            (err.message.includes('No "getSystemConfigMap" export') ||
-              err.message.includes('No "getFreshSystemConfigMap" export')))
-        ) {
-          return {} as Record<string, string>;
-        }
-        throw err;
-      }
-    })(),
+    fresh ? getFreshSystemConfigMap() : getSystemConfigMap(),
   ]);
   const needsTelegramBotId =
     rows.some((row) => row.contacts?.some((c) => c.channel === "telegram")) ||
     connections.some((c) => c.channel === "telegram") ||
     bindings.some((b) => b.channel === "telegram");
-  const activeTelegramBotId = needsTelegramBotId
-    ? fresh
-      ? await resolveFreshTelegramBotConfig().then((cfg) =>
-          cfg.status === "configured" ? cfg.botId : null
-        )
-      : await getActiveTelegramBotId()
-    : null;
-  const appriseConfigured = (await resolveAppriseConfig(map)).status === "configured";
+  const { activeTelegramBotId, appriseConfigured } = await resolveNotificationRuntimeConfig({
+    configMap: map,
+    includeTelegramBot: needsTelegramBotId,
+  });
   return {
     byId: new Map(
       settings.map((row) => [row.id, row as Settings & { appriseSelectionMode?: string }])

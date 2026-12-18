@@ -10,7 +10,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({
   db: {
     // #984: the site language lookup (i18n/installation.ts).
-    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+    systemConfig: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     notificationSettings: { findMany: mocks.settings },
     notificationBinding: { findMany: mocks.bindings },
     notificationConnection: { findMany: mocks.connections },

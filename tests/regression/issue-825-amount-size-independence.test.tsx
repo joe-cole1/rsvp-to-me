@@ -14,52 +14,35 @@
 import React, { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, within } from "@/tests/components/render";
-import { ThemePanel } from "@/components/event/settings-page/ThemePanel";
+import { ThemePanel, type ThemeDraft } from "@/components/event/settings-page/ThemePanel";
 import {
   effectStateToFields,
   initialEffectState,
-  type EffectEditorState,
 } from "@/components/event/settings-page/effect-state";
-import type { EventInput, ThemeExtrasOverrides } from "@/components/event/settings-page/types";
+import type { EventInput } from "@/components/event/settings-page/types";
+import { themeEditor } from "@/tests/components/helpers/settings";
 import { EFFECT_AMOUNTS } from "@/lib/effects";
 import { testTheme } from "@/tests/components/helpers/theme";
 
-const noop = vi.fn();
+vi.mock("@/app/actions/event", () => ({ saveEventTheme: vi.fn() }));
 
-function Harness({ theme, saves }: { theme: EventInput["theme"]; saves: ThemeExtrasOverrides[] }) {
-  const [effect, setEffect] = useState<EffectEditorState>(() => initialEffectState(theme));
+/** What each autosave changed; a theme save always carries the whole effect. */
+type Save = Partial<ThemeDraft>;
+
+function Harness({ theme, saves }: { theme: EventInput["theme"]; saves: Save[] }) {
+  const [effect, setEffect] = useState(() => initialEffectState(theme));
+  const preview = (patch: Save) => {
+    if (patch.effect) setEffect(patch.effect);
+  };
+  const change = (patch: Save) => {
+    preview(patch);
+    saves.push(patch);
+  };
   return (
     <ThemePanel
       event={{ title: "Party", theme } as unknown as EventInput}
       themePresets={[]}
-      visibleThemePresets={[]}
-      themeSearch=""
-      setThemeSearch={noop}
-      themeFilter="all"
-      setThemeFilter={noop}
-      themeCustomizeOpen={false}
-      setThemeCustomizeOpen={noop}
-      base="DARK"
-      setBase={noop}
-      gradientFrom="#7c3aed"
-      setGradientFrom={noop}
-      gradientTo="#1e40af"
-      setGradientTo={noop}
-      accent="#a855f7"
-      setAccent={noop}
-      cardOpacity={0.85}
-      setCardOpacity={noop}
-      themePresetId={null}
-      setThemePresetId={noop}
-      fontId={null}
-      setFontId={noop}
-      effect={effect}
-      setEffect={setEffect}
-      libraryIcons={{}}
-      rememberLibraryIcons={noop}
-      triggerSaveTheme={(_b, _f, _t, _a, _p, _o, extras) => {
-        if (extras) saves.push(extras);
-      }}
+      editor={themeEditor({ fontId: null, effect }, { change, preview })}
       t={testTheme}
     />
   );
@@ -77,13 +60,13 @@ const LEGACY = {
   effectSize: 6,
 } as EventInput["theme"];
 
-function open(saves: ThemeExtrasOverrides[], theme = LEGACY) {
+function open(saves: Save[], theme = LEGACY) {
   const view = render(<Harness theme={theme} saves={saves} />);
   fireEvent.click(view.getByText("Effects"));
   return view;
 }
 
-const saved = (s: ThemeExtrasOverrides) => effectStateToFields(s.effect!);
+const saved = (s: Save) => effectStateToFields(s.effect!);
 
 describe("#825 Amount and Size are independent", () => {
   it("Amount steps are densities, never sizes", () => {
@@ -91,7 +74,7 @@ describe("#825 Amount and Size are independent", () => {
   });
 
   it("changing Amount keeps an older event's 6× size", () => {
-    const saves: ThemeExtrasOverrides[] = [];
+    const saves: Save[] = [];
     const { getByRole } = open(saves);
     fireEvent.click(getByRole("button", { name: "More" }));
     fireEvent.click(getByRole("button", { name: "Less" }));
@@ -102,7 +85,7 @@ describe("#825 Amount and Size are independent", () => {
   });
 
   it("changing Size keeps the Amount", () => {
-    const saves: ThemeExtrasOverrides[] = [];
+    const saves: Save[] = [];
     const { getByRole } = open(saves, { ...LEGACY!, effectDensity: "dense" });
     const size = within(getByRole("group", { name: "Size" }));
     fireEvent.click(size.getByRole("button", { name: "Medium" }));
@@ -110,7 +93,7 @@ describe("#825 Amount and Size are independent", () => {
   });
 
   it("a keyboard-only size change saves the exact value with the Amount unchanged", () => {
-    const saves: ThemeExtrasOverrides[] = [];
+    const saves: Save[] = [];
     const { container } = open(saves, { ...LEGACY!, effectDensity: "sparse" });
     const slider = container.querySelector('input[type="range"]') as HTMLInputElement;
     slider.focus();
@@ -125,7 +108,7 @@ describe("#825 Amount and Size are independent", () => {
   it("loading an older event never rewrites its size", () => {
     expect(initialEffectState(LEGACY).effectSize).toBe(6);
     expect(initialEffectState({ ...LEGACY!, effectSize: null }).effectSize).toBe(1);
-    const saves: ThemeExtrasOverrides[] = [];
+    const saves: Save[] = [];
     open(saves);
     expect(saves).toEqual([]);
   });

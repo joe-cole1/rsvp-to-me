@@ -1,5 +1,7 @@
 // ── Types ──────────────────────────────────────────────────────────────────────
 
+import type { CSSProperties, Dispatch, ReactNode, SetStateAction } from "react";
+import type { QuestionnaireField } from "@/components/rsvp/QuestionnaireFieldInput";
 import type { GuestRsvpDisplayFields } from "@/lib/guestRsvpDisplay";
 
 type PendingRsvp = {
@@ -87,15 +89,7 @@ export type EventData = Partial<GuestRsvpDisplayFields> & {
       createdAt: Date;
     }[];
   }[];
-  rsvpFields: {
-    id: string;
-    label: string;
-    description?: string | null;
-    fieldType: string;
-    required: boolean;
-    goingOnly?: boolean;
-    options: string | null;
-  }[];
+  rsvpFields: QuestionnaireField[];
   updates: { id: string; body: string; notifyGuests: boolean; createdAt: Date }[];
   potluckItems: {
     id: string;
@@ -146,6 +140,22 @@ export type EventData = Partial<GuestRsvpDisplayFields> & {
 
 export type LocationType = "PHYSICAL" | "VIRTUAL" | "TBD";
 
+export type SetEvent = Dispatch<SetStateAction<EventData>>;
+
+export type RenderAvatar = (
+  name: string,
+  rsvpId?: string | null,
+  customStyle?: CSSProperties
+) => ReactNode;
+
+export type SessionUser = {
+  email: string;
+  name?: string | null;
+  avatarUrl?: string | null;
+  role: "GUEST" | "HOST" | "ADMIN";
+};
+
+/** The viewer's own RSVP, as the route resolved it from their session or edit token. */
 export type GuestRsvp = {
   id: string;
   guestName: string;

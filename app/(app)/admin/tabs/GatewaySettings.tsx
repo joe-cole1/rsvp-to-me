@@ -11,8 +11,12 @@ import { InlineAlert } from "@/components/ui/Feedback";
 import { Toggle } from "@/components/ui/Toggle";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { APP_SHELL_THEME as theme } from "@/lib/theme";
-import { providerNames, providers, isCustom } from "@/lib/apprise/personal-providers";
-import { WHATSAPP_TEMPLATE_LANGUAGES } from "@/lib/apprise/builders";
+import {
+  providerNames,
+  providers,
+  isCustom,
+  WHATSAPP_TEMPLATE_LANGUAGES,
+} from "@/lib/apprise/personal-providers";
 import type { Gateway } from "@/lib/apprise/gateways";
 const examples = {
   sms: "twilio://SID:TOKEN@+15551234567 · msgbird://KEY/+15551234567",

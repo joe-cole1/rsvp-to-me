@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 
-import React, { useEffect, useReducer, useState } from "react";
+import React, { useReducer, useState } from "react";
 import {
   Mail,
   MessageSquare,
@@ -18,7 +18,6 @@ import {
 import { APP_SHELL, chromeTheme, type ResolvedTheme } from "@/lib/theme";
 import { sendBlast, saveEventSettings } from "@/app/actions/event";
 import Image from "@/components/ui/UploadedImage";
-import QRCode from "qrcode";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 
 import { Dialog } from "@/components/ui/Dialog";
@@ -29,16 +28,11 @@ import { InlineAlert } from "@/components/ui/Feedback";
 import { emptyInvitationDraft, invitationDraftReducer } from "@/lib/invitation-draft-rows";
 import { guestPreviewUrl } from "@/lib/admin-moderation";
 import { InvitationComposer } from "./InvitationComposer";
+import { useQrCode } from "./useQrCode";
 import { NotificationDeliveryFeedback } from "./event-page/NotificationDeliveryFeedback";
 import type { DeliverySummary } from "@/lib/notifications/types";
 
 type Visibility = "PUBLIC" | "UNLISTED" | "PRIVATE";
-
-function visibilityIcon(v: Visibility) {
-  if (v === "PUBLIC") return Globe;
-  if (v === "PRIVATE") return Lock;
-  return Link2;
-}
 
 export function HostBar({
   eventId,
@@ -119,7 +113,6 @@ export function HostBar({
   const [recipientFilters, setRecipientFilters] = useState<
     ("ALL" | "INVITED" | "GOING" | "MAYBE" | "NO")[]
   >(["ALL"]);
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
   const toggleRecipientFilter = (filter: "ALL" | "INVITED" | "GOING" | "MAYBE" | "NO") => {
     if (filter === "ALL") {
@@ -139,26 +132,12 @@ export function HostBar({
   const [copiedLink, setCopiedLink] = useState(false);
   const canShowShareQr =
     activePanel === "invite" && (visibility !== "PRIVATE" || (!rsvpEnabled && hasPassword));
-  useEffect(() => {
-    let cancelled = false;
-    if (canShowShareQr) {
-      QRCode.toDataURL(window.location.href, {
-        width: 220,
-        margin: 1,
-        color: { dark: "#000", light: "#fff" },
-      })
-        .then((url) => {
-          if (!cancelled) setQrDataUrl(url);
-        })
-        .catch(() => {});
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [canShowShareQr]);
+  const qrDataUrl = useQrCode(canShowShareQr ? window.location.href : null, 220);
   const { runWithCaptcha } = useCaptcha();
 
-  const VisIcon = visibilityIcon(visibility);
+  const { icon: VisIcon, label: visibilityLabel } = VISIBILITY_OPTIONS.find(
+    ({ value }) => value === visibility
+  )!;
 
   const actions = [
     ...(rsvpEnabled
@@ -167,17 +146,7 @@ export function HostBar({
           { id: "message", icon: MessageSquare, label: translate("message"), href: null },
         ]
       : [{ id: "invite", icon: Share2, label: translate("share"), href: null }]),
-    {
-      id: "visibility",
-      icon: VisIcon,
-      label:
-        visibility === "PUBLIC"
-          ? translate("public")
-          : visibility === "UNLISTED"
-            ? translate("unlisted")
-            : translate("private"),
-      href: null,
-    },
+    { id: "visibility", icon: VisIcon, label: visibilityLabel, href: null },
     {
       id: "settings",
       icon: Settings,
@@ -211,28 +180,18 @@ export function HostBar({
     setIsSending(true);
     setBlastResult(null);
 
-    const summary: DeliverySummary = { accepted: 0, skipped: 0, failed: 0, uncertain: 0 };
-    let completed = false;
-    let processingFailed = false;
-    {
-      try {
-        const result = await runWithCaptcha("message_send", (token) =>
-          sendBlast(eventId, messageText.trim(), recipientFilters, token)
-        );
-        for (const status of ["accepted", "skipped", "failed", "uncertain"] as const) {
-          summary[status] += result.summary[status];
-        }
-        completed = true;
-        processingFailed ||= !result.success;
-      } catch {
-        processingFailed = true;
-      }
+    try {
+      const { success, summary } = await runWithCaptcha("message_send", (token) =>
+        sendBlast(eventId, messageText.trim(), recipientFilters, token)
+      );
+      setBlastSummary(summary);
+      if (!success) setBlastResult(translate("blastProcessingFailed"));
+      // Accepted/uncertain submissions may already be on their way. Keep a draft only
+      // when nothing was submitted, rather than encouraging a duplicate resend.
+      if (summary.accepted > 0 || summary.uncertain > 0) setMessageText("");
+    } catch {
+      setBlastResult(translate("blastProcessingFailed"));
     }
-    if (completed) setBlastSummary(summary);
-    if (processingFailed) setBlastResult(translate("blastProcessingFailed"));
-    // Accepted/uncertain submissions may already be on their way. Keep a draft only
-    // when nothing was submitted, rather than encouraging a duplicate resend.
-    if (summary.accepted > 0 || summary.uncertain > 0) setMessageText("");
     setIsSending(false);
   };
 

@@ -27,10 +27,6 @@ function renderGuestList(event: EventData, isHost: boolean) {
       renderAvatar={(name) => <span>{name[0]}</span>}
       t={testTheme}
       isHost={isHost}
-      going={[]}
-      maybe={[]}
-      no={[]}
-      totalGoing={0}
     />
   );
 }

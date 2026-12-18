@@ -1,9 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Settings, UtensilsCrossed, X } from "lucide-react";
-import type { EventData } from "./types";
+import { claimPotluckItem, unclaimPotluckItem } from "@/app/actions/event";
+import { withActivity } from "./helpers";
+import { pendingNoticeStyle } from "./styles";
+import type { EventData, GuestRsvp, SetEvent } from "./types";
 import type { ResolvedTheme } from "@/lib/theme";
 import { EventCard } from "./EventCard";
 import { Button, buttonProps } from "@/components/ui/Button";
@@ -11,46 +15,68 @@ import { Input } from "@/components/ui/Field";
 
 export function PotluckSection({
   event,
+  setEvent,
   t,
   isHost,
-  rsvpStatus,
-  rsvpDone = true,
-  guestEditToken = null,
-  rsvpOpen = true,
-  guestName,
-  isPendingGuest,
-  pendingNoticeStyle,
-  claimingItemId,
-  setClaimingItemId,
-  claimName,
-  setClaimName,
-  claimQty,
-  setClaimQty,
-  claimItem,
-  unclaimItem,
+  guestRsvp,
+  rsvpOpen,
 }: {
   event: EventData;
+  setEvent: SetEvent;
   t: ResolvedTheme;
   isHost: boolean;
-  rsvpStatus: "GOING" | "MAYBE" | "NO" | "INVITED" | null;
-  rsvpDone?: boolean;
-  guestEditToken?: string | null;
-  rsvpOpen?: boolean;
-  guestName: string;
-  isPendingGuest: boolean;
-  pendingNoticeStyle: React.CSSProperties;
-  claimingItemId: string | null;
-  setClaimingItemId: React.Dispatch<React.SetStateAction<string | null>>;
-  claimName: string;
-  setClaimName: React.Dispatch<React.SetStateAction<string>>;
-  claimQty: number;
-  setClaimQty: React.Dispatch<React.SetStateAction<number>>;
-  claimItem: (itemId: string, name: string) => Promise<void>;
-  unclaimItem: (itemId: string, name: string) => Promise<void>;
+  guestRsvp: GuestRsvp | null;
+  rsvpOpen: boolean;
 }) {
   const translate = useTranslations("Ui.Event.PotluckSection");
-  const canClaim = !isHost && !isPendingGuest && (rsvpDone ?? true) && rsvpStatus === "GOING";
-  const rsvpHref = `/e/${event.slug}/rsvp?${guestEditToken ? `token=${encodeURIComponent(guestEditToken)}&` : ""}status=GOING&return=potluck`;
+  const [claiming, setClaiming] = useState<{
+    itemId: string;
+    name: string;
+    quantity: number;
+  } | null>(null);
+  // SEC-17, mirroring the server rules: polls and potluck need an APPROVED RSVP
+  // (host/co-host/admin excepted).
+  const isPendingGuest = !!guestRsvp && !guestRsvp.approved;
+  const canClaim =
+    !isHost && !isPendingGuest && !!guestRsvp?.responded && guestRsvp.status === "GOING";
+  const rsvpHref = `/e/${event.slug}/rsvp?${guestRsvp?.editToken ? `token=${encodeURIComponent(guestRsvp.editToken)}&` : ""}status=GOING&return=potluck`;
+
+  const submitClaim = async () => {
+    const name = claiming?.name.trim();
+    if (!claiming || !name) return;
+    const { itemId, quantity } = claiming;
+    const result = await claimPotluckItem(itemId, name, quantity, guestRsvp?.editToken);
+    if (!result.success || !result.claim) return;
+    const claim = { ...result.claim, isMine: true, createdAt: new Date(result.claim.createdAt) };
+    setEvent((e) =>
+      withActivity(
+        {
+          ...e,
+          potluckItems: e.potluckItems.map((i) =>
+            i.id === itemId ? { ...i, claims: [...i.claims, claim] } : i
+          ),
+        },
+        result.activityEvent
+      )
+    );
+    setClaiming(null);
+  };
+
+  const releaseClaim = async (itemId: string, claimId: string) => {
+    const result = await unclaimPotluckItem(itemId, claimId, guestRsvp?.editToken);
+    if (!result.success) return;
+    setEvent((e) =>
+      withActivity(
+        {
+          ...e,
+          potluckItems: e.potluckItems.map((i) =>
+            i.id === itemId ? { ...i, claims: i.claims.filter((c) => c.id !== claimId) } : i
+          ),
+        },
+        result.activityEvent
+      )
+    );
+  };
 
   return (
     <>
@@ -80,7 +106,7 @@ export function PotluckSection({
             )}
           </div>
           {isPendingGuest ? (
-            <div style={pendingNoticeStyle}>{translate("mustApprovedGuestClaimItemsRsvp")}</div>
+            <div style={pendingNoticeStyle(t)}>{translate("mustApprovedGuestClaimItemsRsvp")}</div>
           ) : (
             !isHost &&
             !canClaim && (
@@ -101,9 +127,9 @@ export function PotluckSection({
                 <span style={{ fontSize: "13px", color: t.textSecondary }}>
                   {translate("rsvpGoingClaimNotice")}
                 </span>
-                {rsvpOpen !== false && (
+                {rsvpOpen && (
                   <a href={rsvpHref} {...buttonProps(t, { variant: "secondary", size: "sm" })}>
-                    {rsvpStatus && rsvpStatus !== "INVITED"
+                    {guestRsvp && guestRsvp.status !== "INVITED"
                       ? translate("switchToGoingToClaim")
                       : translate("rsvpGoingToClaim")}
                   </a>
@@ -149,16 +175,14 @@ export function PotluckSection({
                         {totalClaimed > 0 && translate("remainingQuantity", { count: remaining })})
                       </span>
                     </div>
-                    {canClaim && remaining > 0 && claimingItemId !== item.id && (
+                    {canClaim && remaining > 0 && claiming?.itemId !== item.id && (
                       <Button
                         theme={t}
                         variant="secondary"
                         size="sm"
-                        onClick={() => {
-                          setClaimingItemId(item.id);
-                          setClaimName(guestName);
-                          setClaimQty(1);
-                        }}
+                        onClick={() =>
+                          setClaiming({ itemId: item.id, name: guestRsvp.guestName, quantity: 1 })
+                        }
                         style={{ flexShrink: 0 }}
                       >
                         {translate("iLlBring")}
@@ -202,7 +226,7 @@ export function PotluckSection({
                                 theme={t}
                                 variant="icon"
                                 size="sm"
-                                onClick={() => unclaimItem(item.id, claim.id)}
+                                onClick={() => releaseClaim(item.id, claim.id)}
                                 aria-label={`${translate("removeClaim")}: ${claim.guestName}`}
                                 title={translate("removeClaim")}
                               >
@@ -215,7 +239,7 @@ export function PotluckSection({
                     </div>
                   )}
 
-                  {canClaim && claimingItemId === item.id && (
+                  {canClaim && claiming?.itemId === item.id && (
                     <div
                       style={{
                         display: "flex",
@@ -229,11 +253,10 @@ export function PotluckSection({
                         style={{ flex: 1, width: "auto" }}
                         aria-label={translate("name")}
                         placeholder={translate("name")}
-                        value={claimName}
-                        onChange={(e) => setClaimName(e.target.value)}
+                        value={claiming.name}
+                        onChange={(e) => setClaiming({ ...claiming, name: e.target.value })}
                         onKeyDown={(e) => {
-                          if (e.key === "Enter" && claimName.trim())
-                            claimItem(item.id, claimName.trim());
+                          if (e.key === "Enter") submitClaim();
                         }}
                         autoFocus
                       />
@@ -244,23 +267,27 @@ export function PotluckSection({
                         max={remaining}
                         aria-label={translate("qty")}
                         style={{ width: "72px", textAlign: "center", padding: "10px 6px" }}
-                        value={claimQty}
+                        value={claiming.quantity}
                         onChange={(e) =>
-                          setClaimQty(
-                            Math.min(remaining, Math.max(1, parseInt(e.target.value) || 1))
-                          )
+                          setClaiming({
+                            ...claiming,
+                            quantity: Math.min(
+                              remaining,
+                              Math.max(1, parseInt(e.target.value) || 1)
+                            ),
+                          })
                         }
                         placeholder={translate("qty")}
                       />
                       <Button
                         theme={t}
                         variant="primary"
-                        onClick={() => claimName.trim() && claimItem(item.id, claimName.trim())}
-                        disabled={!claimName.trim()}
+                        onClick={submitClaim}
+                        disabled={!claiming.name.trim()}
                       >
                         {translate("claim")}
                       </Button>
-                      <Button theme={t} variant="secondary" onClick={() => setClaimingItemId(null)}>
+                      <Button theme={t} variant="secondary" onClick={() => setClaiming(null)}>
                         {translate("cancel")}
                       </Button>
                     </div>

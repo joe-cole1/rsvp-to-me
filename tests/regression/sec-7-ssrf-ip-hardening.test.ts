@@ -6,12 +6,12 @@
 //   and IPv4-mapped IPv6 ranges accessible, which could allow SSRF bypasses.
 //
 // Fix: Enforce public-unicast IP classification across all reserved IPv4 and IPv6
-//   subnets in `lib/public-address.ts` and `lib/delivery-policy.cjs` (`isPublicAddress`),
+//   subnets in `lib/network-policy.cjs` (`isPublicAddress`),
 //   covering surviving OIDC HTTPS endpoints (`safeOidcEndpoint`).
 
 import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
-import { isPublicAddress } from "@/lib/public-address";
+import { isPublicAddress } from "@/lib/network-policy.cjs";
 
 const requirePolicy = createRequire(import.meta.url);
 const { safeOidcEndpoint } = requirePolicy("../../lib/delivery-policy.cjs") as {

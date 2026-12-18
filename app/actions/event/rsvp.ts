@@ -374,7 +374,8 @@ export async function deleteDormantRsvps(eventId: string) {
 
 // ── RSVP approval ─────────────────────────────────────────────────────────────
 
-export async function approveRsvp(rsvpId: string, message?: string, captchaToken?: string | null) {
+/** The pending RSVP a host may approve or decline, and the notice that tells its guest. */
+async function moderateRsvp(rsvpId: string, message?: string, captchaToken?: string | null) {
   // SEC-42: see deleteRsvpAsHost.
   const session = await getSession();
   if (!session) throw new Error(await eventActionMessage("unauthorized"));
@@ -382,7 +383,6 @@ export async function approveRsvp(rsvpId: string, message?: string, captchaToken
   const rsvp = await db.rSVP.findUnique({
     where: { id: rsvpId },
     include: {
-      user: { select: { preferredLocale: true } },
       event: {
         select: {
           slug: true,
@@ -396,72 +396,43 @@ export async function approveRsvp(rsvpId: string, message?: string, captchaToken
   });
   if (!rsvp) throw new Error(await eventActionMessage("forbidden"));
   await assertHostOrCohost(rsvp.eventId);
-  if (rsvp.event.rsvpEnabled === false) {
+  const { event } = rsvp;
+  if (event.rsvpEnabled === false) {
     throw new Error(await eventActionMessage("rsvpsDisabled"));
   }
+  return {
+    slug: event.slug,
+    notify: (approved: boolean) =>
+      notifyRsvp(rsvp.id, {
+        kind: "approval",
+        id: rsvp.id,
+        options: {
+          guestName: rsvp.guestName,
+          eventTitle: event.title,
+          eventSlug: event.slug,
+          approved,
+          message,
+          theme: event.theme,
+          replyTo: event.host.email || undefined,
+        },
+      }),
+  };
+}
 
+export async function approveRsvp(rsvpId: string, message?: string, captchaToken?: string | null) {
+  const { slug, notify } = await moderateRsvp(rsvpId, message, captchaToken);
   await db.rSVP.update({ where: { id: rsvpId }, data: { approved: true } });
-
-  await notifyRsvp(rsvp.id, {
-    kind: "approval",
-    id: rsvp.id,
-    options: {
-      guestName: rsvp.guestName,
-      eventTitle: rsvp.event.title,
-      eventSlug: rsvp.event.slug,
-      approved: true,
-      message,
-      theme: rsvp.event.theme,
-      replyTo: rsvp.event.host.email || undefined,
-    },
-  }).catch(logSafe("approveRsvp"));
-
-  revalidatePath(`/e/${rsvp.event.slug}`);
+  await notify(true).catch(logSafe("approveRsvp"));
+  revalidatePath(`/e/${slug}`);
   return { success: true };
 }
 
 export async function declineRsvp(rsvpId: string, message?: string, captchaToken?: string | null) {
-  // SEC-42: see deleteRsvpAsHost.
-  const session = await getSession();
-  if (!session) throw new Error(await eventActionMessage("unauthorized"));
-  await assertCaptcha("rsvp_moderation", captchaToken);
-  const rsvp = await db.rSVP.findUnique({
-    where: { id: rsvpId },
-    include: {
-      user: { select: { preferredLocale: true } },
-      event: {
-        select: {
-          slug: true,
-          title: true,
-          rsvpEnabled: true,
-          theme: true,
-          host: { select: { email: true } },
-        },
-      },
-    },
-  });
-  if (!rsvp) throw new Error(await eventActionMessage("forbidden"));
-  await assertHostOrCohost(rsvp.eventId);
-  if (rsvp.event.rsvpEnabled === false) {
-    throw new Error(await eventActionMessage("rsvpsDisabled"));
-  }
-
-  await notifyRsvp(rsvp.id, {
-    kind: "approval",
-    id: rsvp.id,
-    options: {
-      guestName: rsvp.guestName,
-      eventTitle: rsvp.event.title,
-      eventSlug: rsvp.event.slug,
-      approved: false,
-      message,
-      theme: rsvp.event.theme,
-      replyTo: rsvp.event.host.email || undefined,
-    },
-  }).catch(logSafe("declineRsvp"));
-
+  const { slug, notify } = await moderateRsvp(rsvpId, message, captchaToken);
+  // The notice reads the RSVP's contact, so it goes out before the row is deleted.
+  await notify(false).catch(logSafe("declineRsvp"));
   // Declining removes the pending RSVP. Its poll votes and potluck claims cascade (#969, #982).
   await db.rSVP.deleteMany({ where: { id: rsvpId } });
-  revalidatePath(`/e/${rsvp.event.slug}`);
+  revalidatePath(`/e/${slug}`);
   return { success: true };
 }

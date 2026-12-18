@@ -248,7 +248,7 @@ import {
 } from "@/app/actions/admin";
 import { resolveEmailTheme } from "@/lib/email-theme";
 
-describe("app/actions/admin.ts", () => {
+describe("app/actions/admin", () => {
   const ADMIN_ID = "admin-1";
 
   beforeEach(() => {

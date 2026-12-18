@@ -4,24 +4,15 @@ import { render, fireEvent } from "@/tests/components/render";
 import { within } from "@testing-library/react";
 import React from "react";
 import { ThemePanel } from "@/components/event/settings-page/ThemePanel";
+import { CONFETTI, themeEditor } from "./helpers/settings";
 import { GuestSharingCard } from "@/components/event/event-page/GuestSharingCard";
 import english from "@/messages/en-US.json";
 import dutch from "@/messages/nl-NL.json";
 import { testTheme } from "./helpers/theme";
 import type { EventInput } from "@/components/event/settings-page/types";
 import type { EventData } from "@/components/event/event-page/types";
-import type { EffectEditorState } from "@/components/event/settings-page/effect-state";
 
-const noop = vi.fn();
-
-const CONFETTI: EffectEditorState = {
-  effectId: "confetti",
-  effectIconIds: [],
-  effectDensity: "medium",
-  effectSpeed: "medium",
-  effectSize: 3,
-  effectMovement: null,
-};
+vi.mock("@/app/actions/event", () => ({ saveEventTheme: vi.fn() }));
 
 function renderPanel(
   overrides: Partial<React.ComponentProps<typeof ThemePanel>> = {},
@@ -42,32 +33,7 @@ function renderPanel(
     <ThemePanel
       event={event}
       themePresets={[]}
-      visibleThemePresets={[]}
-      themeSearch=""
-      setThemeSearch={noop}
-      themeFilter="all"
-      setThemeFilter={noop}
-      themeCustomizeOpen={false}
-      setThemeCustomizeOpen={noop}
-      base="DARK"
-      setBase={noop}
-      gradientFrom="#7c3aed"
-      setGradientFrom={noop}
-      gradientTo="#1e40af"
-      setGradientTo={noop}
-      accent="#a855f7"
-      setAccent={noop}
-      cardOpacity={0.85}
-      setCardOpacity={noop}
-      themePresetId={null}
-      setThemePresetId={noop}
-      fontId="playfair"
-      setFontId={noop}
-      effect={CONFETTI}
-      setEffect={noop}
-      libraryIcons={{}}
-      rememberLibraryIcons={noop}
-      triggerSaveTheme={noop}
+      editor={themeEditor()}
       t={testTheme}
       {...overrides}
     />,
@@ -104,44 +70,34 @@ describe("ThemePanel tabs", () => {
   });
 
   it("an Amount step saves the density and leaves Size alone", () => {
-    const setEffect = vi.fn();
-    const triggerSaveTheme = vi.fn();
+    const change = vi.fn();
     const { getByText, getByRole } = renderPanel({
-      effect: { ...CONFETTI, effectSize: 6 },
-      setEffect,
-      triggerSaveTheme,
+      editor: themeEditor({ effect: { ...CONFETTI, effectSize: 6 } }, { change }),
     });
     fireEvent.click(getByText("Effects"));
     expect(getByRole("button", { name: "Some" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(getByRole("button", { name: "More" }));
     const next = { ...CONFETTI, effectSize: 6, effectDensity: "dense" };
-    expect(setEffect).toHaveBeenCalledWith(next);
-    expect(triggerSaveTheme).toHaveBeenCalledWith(
-      "DARK",
-      "#7c3aed",
-      "#1e40af",
-      "#a855f7",
-      undefined,
-      undefined,
-      { effect: next }
-    );
+    // Only the effect changes; the autosave adds the rest of the theme.
+    expect(change.mock.calls).toEqual([[{ effect: next }]]);
   });
 
   it("a Size choice saves the size and leaves Amount alone", () => {
-    const setEffect = vi.fn();
+    const change = vi.fn();
     const { getByText, getByRole } = renderPanel({
-      effect: { ...CONFETTI, effectDensity: "sparse" },
-      setEffect,
+      editor: themeEditor({ effect: { ...CONFETTI, effectDensity: "sparse" } }, { change }),
     });
     fireEvent.click(getByText("Effects"));
     expect(getByRole("button", { name: "Small" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(getByRole("button", { name: "Large" }));
-    expect(setEffect).toHaveBeenCalledWith({ ...CONFETTI, effectDensity: "sparse", effectSize: 7 });
+    expect(change).toHaveBeenCalledWith({
+      effect: { ...CONFETTI, effectDensity: "sparse", effectSize: 7 },
+    });
   });
 
   it("an older event shows its stored size and Amount step as they are", () => {
     const { container, getByText, getByRole } = renderPanel({
-      effect: { ...CONFETTI, effectDensity: "sparse", effectSize: 6 },
+      editor: themeEditor({ effect: { ...CONFETTI, effectDensity: "sparse", effectSize: 6 } }),
     });
     fireEvent.click(getByText("Effects"));
     expect(getByRole("button", { name: "Less" })).toHaveAttribute("aria-pressed", "true");
@@ -153,18 +109,17 @@ describe("ThemePanel tabs", () => {
   });
 
   it("movement shows the set's own direction until the host picks one", () => {
-    const setEffect = vi.fn();
-    const { getByText, getByRole } = renderPanel({ setEffect });
+    const change = vi.fn();
+    const { getByText, getByRole } = renderPanel({ editor: themeEditor({}, { change }) });
     fireEvent.click(getByText("Effects"));
     // Confetti falls
     expect(getByRole("button", { name: "Down" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(getByRole("button", { name: "Random" }));
-    expect(setEffect).toHaveBeenCalledWith({ ...CONFETTI, effectMovement: "random" });
+    expect(change).toHaveBeenCalledWith({ effect: { ...CONFETTI, effectMovement: "random" } });
   });
 
   it("reset restores the saved effect, including its mixture", () => {
-    const setEffect = vi.fn();
-    const triggerSaveTheme = vi.fn();
+    const change = vi.fn();
     const event = {
       title: "Summer Gala",
       theme: {
@@ -181,7 +136,7 @@ describe("ThemePanel tabs", () => {
         effectMovement: "up",
       },
     } as unknown as EventInput;
-    const { getByRole } = renderPanel({ event, setEffect, triggerSaveTheme });
+    const { getByRole } = renderPanel({ event, editor: themeEditor({}, { change }) });
     fireEvent.click(getByRole("button", { name: "↺ Reset" }));
     const saved = {
       effectId: "custom",
@@ -191,16 +146,20 @@ describe("ThemePanel tabs", () => {
       effectSize: 6,
       effectMovement: "up",
     };
-    expect(setEffect).toHaveBeenCalledWith(saved);
-    expect(triggerSaveTheme).toHaveBeenCalledWith(
-      "DARK",
-      "#7c3aed",
-      "#1e40af",
-      "#a855f7",
-      undefined,
-      0.85,
-      { fontId: "playfair", effect: saved }
-    );
+    // Every field but the applied preset, which stays linked.
+    expect(change.mock.calls).toEqual([
+      [
+        {
+          base: "DARK",
+          gradientFrom: "#7c3aed",
+          gradientTo: "#1e40af",
+          accent: "#a855f7",
+          cardOpacity: 0.85,
+          fontId: "playfair",
+          effect: saved,
+        },
+      ],
+    ]);
   });
 
   it("Font tab shows the font grid and live preview using event title", () => {
@@ -215,7 +174,9 @@ describe("ThemePanel tabs", () => {
   });
 
   it("the Customize colors accordion no longer contains the font picker", () => {
-    const { queryByText } = renderPanel({ themeCustomizeOpen: true });
+    const { queryByText } = renderPanel({
+      editor: themeEditor({}, { customizeOpen: true }),
+    });
     // Accordion is open on the Theme tab: colors are there, fonts are not
     expect(queryByText("Background colors")).toBeTruthy();
     expect(queryByText("Heading Font")).toBeNull();
@@ -231,16 +192,7 @@ describe("event page font scope", () => {
       guestSharingEnabled: true,
       visibility: "PUBLIC",
     } as unknown as EventData;
-    const { getByText } = render(
-      <GuestSharingCard
-        event={event}
-        t={t}
-        isHost={false}
-        eventLinkCopied={false}
-        setEventLinkCopied={noop}
-        setShowShareQr={noop}
-      />
-    );
+    const { getByText } = render(<GuestSharingCard event={event} t={t} isHost={false} />);
     const title = getByText("Share this event");
     expect(title.style.fontFamily).toBe("");
   });
@@ -248,10 +200,14 @@ describe("event page font scope", () => {
 
 describe("localized theme descriptors", () => {
   it("translates built-in labels and color tooltips without changing stable values", () => {
-    const { getByTitle, getByText } = renderPanel({ themeCustomizeOpen: true }, "nl-NL");
+    const change = vi.fn();
+    const { getByTitle, getByText } = renderPanel(
+      { editor: themeEditor({}, { change, customizeOpen: true }) },
+      "nl-NL"
+    );
     expect(getByText("Kleuren aanpassen")).toBeVisible();
     fireEvent.click(getByTitle("Paars"));
-    expect(noop).toHaveBeenCalledWith("#a855f7");
+    expect(change).toHaveBeenCalledWith({ accent: "#a855f7" });
     fireEvent.click(getByText("Effecten"));
     expect(getByText("Hoeveelheid")).toBeVisible();
     expect(getByText("Snelheid")).toBeVisible();
@@ -260,6 +216,6 @@ describe("localized theme descriptors", () => {
     expect(getByText("Beweging")).toBeVisible();
     expect(getByText("Willekeurig")).toBeVisible();
     fireEvent.click(getByTitle("Harten"));
-    expect(noop).toHaveBeenCalledWith({ ...CONFETTI, effectId: "hearts" });
+    expect(change).toHaveBeenCalledWith({ effect: { ...CONFETTI, effectId: "hearts" } });
   });
 });

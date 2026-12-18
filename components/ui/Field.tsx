@@ -14,15 +14,13 @@ import {
 } from "react";
 import { ChevronDown, Eye, EyeOff } from "lucide-react";
 import { isDarkTheme, type ResolvedTheme } from "@/lib/theme";
-import { Button, DISABLED_OPACITY } from "./Button";
+import { Button, DISABLED_OPACITY, type StyleWithVars } from "./Button";
 
 /**
  * The one field set (docs/engineering/design-language.md, Components → Fields): a
  * label in `textSecondary`, the control in the theme's input colors, an optional
  * hint and an error. `Field` ties the hint and error to the control it wraps.
  */
-
-type StyleWithVars = CSSProperties & Record<`--${string}`, string>;
 
 /** The input look shared by text inputs, textareas and selects. */
 export function fieldStyle(t: ResolvedTheme, disabled?: boolean): CSSProperties {

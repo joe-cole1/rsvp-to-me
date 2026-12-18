@@ -28,6 +28,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
 }));
 vi.mock("@/components/ui/LanguageSelector", () => ({ default: () => null }));
 vi.mock("@/components/ui/ProfileDropdown", () => ({ default: () => null }));
+vi.mock("@/app/actions/admin", () => ({}));
 vi.mock("@/app/actions/event", () => ({
   sendBlast: vi.fn(),
   sendSmsBlast: vi.fn(),
@@ -148,30 +149,25 @@ describe("admin (#812)", () => {
   it("stacks the users table instead of forcing a 700px width", () => {
     const { container } = render(
       <UsersTab
-        userSearch=""
-        handleUserSearch={async () => {}}
-        roleFilter="ALL"
-        setRoleFilter={() => {}}
-        statusFilter="ALL"
-        setStatusFilter={() => {}}
-        setCreateUserOpen={() => {}}
-        filteredUsers={[
-          {
-            id: "user-1",
-            name: "Riley",
-            email: "riley@example.test",
-            phone: null,
-            role: "HOST",
-            createdAt: new Date("2026-01-01T00:00:00Z"),
-            deletionRequestedAt: null,
-            deletionScheduledAt: null,
-            _count: { events: 1, rsvps: 0 },
-          },
-        ]}
-        handleRoleChange={() => {}}
-        handleCancelDeletion={() => {}}
-        handleUserDeleteImmediately={() => {}}
-        handleUserDelete={() => {}}
+        initialUsers={{
+          page: 1,
+          hasMore: false,
+          items: [
+            {
+              id: "user-1",
+              name: "Riley",
+              email: "riley@example.test",
+              phone: null,
+              role: "HOST",
+              createdAt: new Date("2026-01-01T00:00:00Z"),
+              deletionRequestedAt: null,
+              deletionScheduledAt: null,
+              _count: { events: 1, rsvps: 0 },
+            },
+          ],
+        }}
+        confirm={async () => false}
+        setFeedback={() => {}}
       />
     );
     expect(container.querySelector(".rsvp-table-wrap table.rsvp-table")).toBeTruthy();

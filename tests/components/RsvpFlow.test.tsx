@@ -5,12 +5,8 @@ import { useState } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import english from "@/messages/en-US.json";
 import dutch from "@/messages/nl-NL.json";
-import {
-  formatDate,
-  formatTime,
-  toDateTimeLocal,
-  tzLocalToUtcClient,
-} from "@/components/event/event-page/helpers";
+import { formatDate, formatTime, toDateTimeLocal } from "@/components/event/event-page/helpers";
+import { tzLocalToUtc } from "@/lib/utils";
 import { testTheme } from "./helpers/theme";
 
 const { mockAddRSVP, mockUpdateRSVP, mockUpdateRsvpAsHost } = vi.hoisted(() => ({
@@ -343,7 +339,7 @@ describe("RSVP localization", () => {
     expect(formatDate(instant, timezone, "de-DE")).toBe("Samstag, 30. November 2030");
     const machineValue = toDateTimeLocal(instant, timezone);
     expect(machineValue).toBe("2030-11-30T19:30");
-    expect(tzLocalToUtcClient(machineValue, timezone).toISOString()).toBe(instant.toISOString());
+    expect(tzLocalToUtc(machineValue, timezone).toISOString()).toBe(instant.toISOString());
   });
 });
 
@@ -476,5 +472,85 @@ describe("RsvpFlow — typed fields, templates, and goingOnly (#786)", () => {
       )
     );
     expect(await screen.findByText("You're in!")).toBeInTheDocument();
+  });
+});
+
+describe("RsvpFlow — moving between the two steps", () => {
+  const twoStepEvent = {
+    ...baseEvent,
+    plusOneAllowed: true,
+    plusOneMax: 3,
+    questionnaireEnabled: true,
+    rsvpFields: [
+      { id: "diet", label: "Diet", fieldType: "TEXT", required: true, options: null },
+      { id: "song", label: "Song", fieldType: "TEXT", required: false, options: null },
+    ],
+  };
+  const value = (label: string | RegExp) =>
+    (screen.getByLabelText(label) as HTMLInputElement | HTMLSelectElement).value;
+
+  it("keeps every answer through Continue, Back and Continue, and clears stale errors", async () => {
+    mockAddRSVP.mockResolvedValue({ success: true, editToken: "tok" });
+    render(<RsvpFlow event={twoStepEvent} theme={testTheme} />);
+    fireEvent.change(screen.getByPlaceholderText(/your name/i), { target: { value: "Ada" } });
+    fireEvent.change(screen.getByLabelText("Attendee Count"), { target: { value: "2" } });
+    fireEvent.change(screen.getByPlaceholderText("Guest 1 Name"), {
+      target: { value: "Grace" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Leave a note…"), { target: { value: "Yay" } });
+
+    const submit = () => document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    submit().focus();
+    fireEvent.click(submit());
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/questions/i);
+    expect(submit()).toHaveFocus();
+
+    fireEvent.change(screen.getByLabelText(/Song/), { target: { value: "Jazz" } });
+    fireEvent.click(submit());
+    expect(screen.getByLabelText(/Diet/)).toHaveFocus();
+    expect(screen.getByLabelText(/Diet/)).toHaveAttribute("aria-invalid", "true");
+    expect(mockAddRSVP).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getAllByRole("button", { name: /back/i })[0]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/your name/i)).toHaveValue("Ada");
+    expect(value("Attendee Count")).toBe("2");
+    expect(screen.getByDisplayValue("Grace")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Yay")).toBeInTheDocument();
+
+    fireEvent.click(submit());
+    expect(screen.getByLabelText(/Diet/)).not.toHaveAttribute("aria-invalid", "true");
+    expect(value(/Song/)).toBe("Jazz");
+    fireEvent.change(screen.getByLabelText(/Diet/), { target: { value: "Vegan" } });
+    fireEvent.click(submit());
+    expect(await screen.findByText("You're in!")).toBeInTheDocument();
+    expect(mockAddRSVP.mock.calls.at(-1)![0]).toEqual({
+      eventId: "event-1",
+      guestName: "Ada",
+      status: "GOING",
+      plusOneCount: 1,
+      plusOneGuestNames: ["Grace"],
+      note: "Yay",
+      answers: { diet: "Vegan", song: "Jazz" },
+    });
+  });
+
+  it("drops extra guests when the party gets smaller and restores blanks when it grows", () => {
+    render(<RsvpFlow event={twoStepEvent} theme={testTheme} />);
+    const count = screen.getByLabelText("Attendee Count");
+    fireEvent.change(count, { target: { value: "3" } });
+    const names = () =>
+      screen
+        .getAllByRole("textbox")
+        .map((el) => (el as HTMLInputElement).value)
+        .filter(Boolean);
+    const guests = screen.getAllByPlaceholderText(/^Guest \d Name$/);
+    expect(guests).toHaveLength(2);
+    fireEvent.change(guests[0], { target: { value: "Grace" } });
+    fireEvent.change(guests[1], { target: { value: "Lin" } });
+    expect(names()).toEqual(["Grace", "Lin"]);
+    fireEvent.change(count, { target: { value: "2" } });
+    fireEvent.change(count, { target: { value: "3" } });
+    expect(names()).toEqual(["Grace"]);
   });
 });

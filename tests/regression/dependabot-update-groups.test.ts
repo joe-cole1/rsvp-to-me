@@ -36,7 +36,7 @@ function updateTypes(group: Group): UpdateType[] {
 }
 
 describe("Dependabot routine batches and coordinated major upgrades", () => {
-  it.each(["next-toolchain", "prisma", "react", "vitest", "react-email"])(
+  it.each(["next-toolchain", "prisma", "react", "vitest"])(
     "%s cannot compete with the routine batch for patch/minor updates",
     (name) => {
       const family = app.groups[name];

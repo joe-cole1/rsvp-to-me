@@ -4,6 +4,8 @@ import { z } from "zod";
 import { maxCodeUnits } from "@/lib/string-length";
 import { isLocale } from "@/i18n/config";
 import { RSVP_FIELD_TYPES } from "@/lib/rsvp-fields";
+import { HTTP_URL_MAX_LENGTH, isHttpUrl, withHttpScheme } from "@/lib/http-url";
+import { TERMS_TEXT_MAX_LENGTH } from "@/lib/terms-config";
 
 // SEC-36: host-supplied URLs (event virtual link, info-section links) are
 // rendered into guest-facing <a href>, so a javascript:/data: URI would execute
@@ -15,9 +17,9 @@ export const HttpUrlSchema = z
   .string()
   .trim()
   .min(1)
-  .check(maxCodeUnits(1000))
-  .transform((v) => (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(v) ? v : `https://${v}`))
-  .refine((v) => /^https?:\/\//i.test(v), "URL must start with http:// or https://");
+  .check(maxCodeUnits(HTTP_URL_MAX_LENGTH))
+  .transform(withHttpScheme)
+  .refine(isHttpUrl, "URL must start with http:// or https://");
 
 // SEC-37: mirrors the host invite-flow validation (app/actions/event/invites.ts)
 // so RSVP contact info can't pollute the User table with junk identities.
@@ -244,7 +246,7 @@ export const UpdateRsvpFieldSchema = z.object({
   options: z.string().check(maxCodeUnits(25000)).nullable().optional(),
 });
 export const TermsConfigSchema = z.object({
-  text: z.string().trim().check(maxCodeUnits(20000)).optional().default(""),
+  text: z.string().trim().check(maxCodeUnits(TERMS_TEXT_MAX_LENGTH)).optional().default(""),
   url: HttpUrlSchema.optional().or(z.literal("")).default(""),
 });
 export const SubmitQuestionnaireSchema = z.object({

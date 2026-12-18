@@ -18,11 +18,13 @@ export default async function DashboardPage() {
   const sessionUser = await getSessionUser();
   if (!sessionUser) redirect("/auth/sign-in");
 
-  const claims = await availableClaims();
-  const t = await getRequestTranslator();
-  const events = await getDashboardEvents();
-  const invites = await getDashboardInvites();
-  const openRegistration = await isOpenRegistrationActive();
+  const [claims, t, events, invites, openRegistration] = await Promise.all([
+    availableClaims(),
+    getRequestTranslator(),
+    getDashboardEvents(),
+    getDashboardInvites(),
+    isOpenRegistrationActive(),
+  ]);
   const eventIds = [...events.map((e) => e.id), ...invites.map((i) => i.id)];
   const recentActivities = await getDashboardActivity(eventIds);
   const userName = sessionUser.name || sessionUser.email.split("@")[0] || "User";

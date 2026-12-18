@@ -49,5 +49,3 @@ export function buildStyles(t: ResolvedTheme) {
     },
   };
 }
-
-export type SettingsPageStyles = ReturnType<typeof buildStyles>;

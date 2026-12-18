@@ -16,7 +16,7 @@ import {
   type StructuredAddress,
 } from "@/lib/rsvp-fields";
 
-type QuestionnaireFieldItem = {
+export type QuestionnaireField = {
   id: string;
   label: string;
   description?: string | null;
@@ -36,7 +36,7 @@ export function QuestionnaireFieldInput({
   theme: t,
   idPrefix = "question",
 }: {
-  field: QuestionnaireFieldItem;
+  field: QuestionnaireField;
   value: string;
   onChange: (value: string) => void;
   error?: string;

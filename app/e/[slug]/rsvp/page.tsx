@@ -1,14 +1,14 @@
 import { getRequestTranslator } from "@/i18n/server";
 import type { Metadata } from "next";
-import { SITE_NAME, isEventTitlePublic } from "@/lib/event-social";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/session-user";
 import { resolveEventAccess } from "@/lib/eventAccess";
-import { resolveTheme } from "@/lib/theme";
+import { resolveEventTheme } from "@/lib/theme";
 import { RsvpFlow } from "@/components/rsvp/RsvpFlow";
 import { getChannelConfig } from "@/lib/config";
 import { resolveEventEffect } from "@/lib/effect-catalog";
+import { eventSubpageMetadata } from "../event-metadata";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -22,16 +22,8 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const [event, translate] = await Promise.all([
-    db.event.findUnique({
-      where: { slug },
-      select: { title: true, status: true, visibility: true, passwordHash: true },
-    }),
-    getRequestTranslator(),
-  ]);
-  const page = translate("Ui.Rsvp.RsvpFlow.rsvp");
-  const title = event && isEventTitlePublic(event) ? `${page} · ${event.title}` : page;
-  return { title: { absolute: `${title} | ${SITE_NAME}` } };
+  const translate = await getRequestTranslator();
+  return eventSubpageMetadata(slug, translate("Ui.Rsvp.RsvpFlow.rsvp"));
 }
 
 export default async function RsvpPage({ params, searchParams }: Props) {
@@ -45,19 +37,15 @@ export default async function RsvpPage({ params, searchParams }: Props) {
   const initialStatus = validStatuses.find((s) => s === status?.toUpperCase());
   const returnSection = returnTo === "potluck" || returnTo === "polls" ? returnTo : undefined;
 
+  // One read, so the access gate judges the same rows the form shows.
   const event = await db.event.findUnique({
     where: { slug },
     include: {
       theme: true,
       coHosts: { select: { userId: true } },
       rsvpFields: { orderBy: { order: "asc" } },
-      polls: {
-        orderBy: { createdAt: "asc" },
-        include: { options: { orderBy: { createdAt: "asc" } } },
-      },
-      potluckItems: {
-        orderBy: { createdAt: "asc" },
-      },
+      polls: { orderBy: { createdAt: "asc" }, select: { id: true, question: true } },
+      potluckItems: { orderBy: { createdAt: "asc" }, select: { id: true, label: true } },
     },
   });
 
@@ -91,15 +79,14 @@ export default async function RsvpPage({ params, searchParams }: Props) {
   const { decision } = await resolveEventAccess(event, slug, { token, admin: !!organizerRsvp });
   if (decision !== "granted") redirect(`/e/${slug}`);
 
-  const theme = resolveTheme(
-    event.theme?.baseTheme ?? "DARK",
-    event.theme?.gradientFrom ?? "#7c3aed",
-    event.theme?.gradientTo ?? "#1e40af",
-    event.theme?.accentColor ?? "#a855f7",
-    event.theme?.cardOpacity,
-    event.theme?.fontId
-  );
+  // Edit flow — token provided
+  if (organizerRsvp && (!isOrganizer || token)) notFound();
+  // New RSVP flow — status from URL
+  const isEdit = !!(token || organizerRsvp);
+  if (!isEdit && !initialStatus) redirect(`/e/${slug}`);
+
   const effect = await resolveEventEffect(event.theme);
+  const theme = resolveEventTheme(event.theme);
 
   const rsvpEvent = {
     id: event.id,
@@ -119,9 +106,7 @@ export default async function RsvpPage({ params, searchParams }: Props) {
     potluckItems: event.potluckItems,
   };
 
-  // Edit flow — token provided
-  if (organizerRsvp && (!isOrganizer || token)) notFound();
-  if (token || organizerRsvp) {
+  if (isEdit) {
     const rsvp = await db.rSVP.findUnique({
       where: organizerRsvp ? { id: organizerRsvp, eventId: event.id } : { editToken: token },
       include: {
@@ -161,9 +146,6 @@ export default async function RsvpPage({ params, searchParams }: Props) {
       />
     );
   }
-
-  // New RSVP flow — status from URL
-  if (!initialStatus) redirect(`/e/${slug}`);
 
   return (
     <RsvpFlow

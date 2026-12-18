@@ -2116,7 +2116,6 @@
       "rsvps": "Rückmeldungen",
       "pageOfMessage": "Seite {value0} von {value1}",
       "goingMessage": "{value0, plural, one {# dabei} other {# dabei}}",
-      "older": "Älter",
       "today": "Heute",
       "yesterday": "Gestern",
       "justNow": "gerade eben",

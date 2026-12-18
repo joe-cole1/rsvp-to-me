@@ -5,7 +5,9 @@ import { useTranslations } from "next-intl";
 
 import type { ResolvedTheme } from "@/lib/theme";
 import { InlineAlert } from "@/components/ui/Feedback";
-import type { SaveOutcome, SettingsOverrides, TriggerSaveSettings } from "./types";
+import { Toggle } from "@/components/ui/Toggle";
+import type { PlainSettings, SettingsForm } from "./settings-form";
+import type { SaveOutcome, SettingsOverrides } from "./types";
 
 type Change = {
   /** Show this change's value. */
@@ -36,9 +38,10 @@ type ControlState = {
  * still reported, and the draft saves when the field is left).
  *
  * `save(control, patch, change)` saves a settings patch; pass a function instead
- * of a patch to run another save with the same outcome callbacks.
+ * of a patch to run another save with the same outcome callbacks. `change(control,
+ * update)` is the short form for settings saved exactly as they are shown.
  */
-export function useSettingSave(triggerSaveSettings: TriggerSaveSettings) {
+export function useSettingSave({ settings, patchSettings, triggerSaveSettings }: SettingsForm) {
   const translate = useTranslations("Ui.Event.SettingsPage");
   const [failure, setFailure] = useState<{ control: string; message: string } | null>(null);
   const controls = useRef(new Map<string, ControlState>());
@@ -88,6 +91,15 @@ export function useSettingSave(triggerSaveSettings: TriggerSaveSettings) {
     else triggerSaveSettings(patch, outcome);
   };
 
+  const change = (control: string, update: Partial<PlainSettings>) => {
+    const keys = Object.keys(update) as (keyof PlainSettings)[];
+    const previous = Object.fromEntries(keys.map((key) => [key, settings[key]]));
+    save(control, update, {
+      apply: () => patchSettings(update),
+      revert: () => patchSettings(previous),
+    });
+  };
+
   /**
    * What to say next to `control` when its last save failed: the reason and that
    * the previous setting still applies. A control named `group:part` (one field of
@@ -105,7 +117,36 @@ export function useSettingSave(triggerSaveSettings: TriggerSaveSettings) {
     if (state) state.editedAfter = state.latest;
   };
 
-  return { save, edit, failureFor };
+  return { settings, save, change, edit, failureFor };
+}
+
+type SwitchSetting = {
+  [K in keyof PlainSettings]: PlainSettings[K] extends boolean ? K : never;
+}[keyof PlainSettings];
+
+/** One on/off setting: it saves at once, and a failed save says so directly under it. */
+export function SettingToggle({
+  name,
+  label,
+  saver,
+  t,
+}: {
+  name: SwitchSetting;
+  label: string;
+  saver: ReturnType<typeof useSettingSave>;
+  t: ResolvedTheme;
+}) {
+  return (
+    <>
+      <Toggle
+        label={label}
+        value={saver.settings[name]}
+        onChange={(value) => saver.change(name, { [name]: value })}
+        theme={t}
+      />
+      <SettingSaveError message={saver.failureFor(name)} t={t} />
+    </>
+  );
 }
 
 /** A failed save's message, shown directly under the switch or choice it belongs to. */

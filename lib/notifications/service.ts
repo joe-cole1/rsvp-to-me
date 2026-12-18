@@ -2,9 +2,8 @@ import { createTransportContext } from "./transport";
 import { createPersonalAppriseAdapter } from "./push";
 import { db } from "@/lib/db";
 import { getFreshSystemConfigMap, getSystemConfigMap } from "@/lib/config";
-import { resolveAppriseConfig } from "@/lib/apprise/config";
 import { allowedProviders } from "@/lib/apprise/personal-providers";
-import { getActiveTelegramBotId, resolveFreshTelegramBotConfig } from "@/lib/apprise/telegram";
+import { resolveNotificationRuntimeConfig } from "./runtime";
 import { createEmailNotificationAdapter } from "@/lib/email";
 import { createSmsNotificationAdapter } from "@/lib/sms";
 import {
@@ -83,39 +82,6 @@ export async function deliver(
   return dispatchNotification(message, recipients, adapters, context);
 }
 
-function isMissingMockSystemConfigError(err: unknown): boolean {
-  if (err instanceof TypeError) return true;
-  if (err instanceof Error) {
-    return (
-      err.message.includes('No "getSystemConfigMap" export') ||
-      err.message.includes('No "getFreshSystemConfigMap" export')
-    );
-  }
-  return false;
-}
-
-async function safeSystemConfigMap(): Promise<Record<string, string>> {
-  try {
-    return await getSystemConfigMap();
-  } catch (err) {
-    if (isMissingMockSystemConfigError(err)) {
-      return {};
-    }
-    throw err;
-  }
-}
-
-async function safeFreshSystemConfigMap(): Promise<Record<string, string>> {
-  try {
-    return await getFreshSystemConfigMap();
-  } catch (err) {
-    if (isMissingMockSystemConfigError(err)) {
-      return {};
-    }
-    throw err;
-  }
-}
-
 /** Channels the site actually offers: enabled by an administrator and configured. */
 export async function offeredChannels(
   options: {
@@ -125,7 +91,7 @@ export async function offeredChannels(
     linked?: boolean;
   } = {}
 ): Promise<Channel[]> {
-  const [adapters, map] = await Promise.all([
+  const [adapters, runtime] = await Promise.all([
     Promise.all([
       createEmailNotificationAdapter(options),
       createSmsNotificationAdapter(),
@@ -133,13 +99,12 @@ export async function offeredChannels(
       createSignalNotificationAdapter(),
       createWhatsAppNotificationAdapter(options),
     ]),
-    safeSystemConfigMap(),
+    resolveNotificationRuntimeConfig(),
   ]);
-  const appriseConfig = await resolveAppriseConfig(map);
   const appriseOffered =
-    appriseConfig.status === "configured" &&
+    runtime.appriseConfigured &&
     options.linked !== false &&
-    allowedProviders(map, options.role ?? "GUEST").length > 0;
+    allowedProviders(runtime.map, options.role ?? "GUEST").length > 0;
   return CHANNELS.filter((channel) =>
     channel === "apprise"
       ? appriseOffered
@@ -202,19 +167,15 @@ async function loadOrganizerContext(eventId: string, fresh = false) {
       where: { settingsId: { in: ids.map((id) => `organizer:${eventId}:${id}`) } },
       include: { connection: true },
     }),
-    fresh ? safeFreshSystemConfigMap() : safeSystemConfigMap(),
+    fresh ? getFreshSystemConfigMap() : getSystemConfigMap(),
   ]);
   const needsTelegramBotId =
     connections.some((c) => c.channel === "telegram") ||
     bindings.some((b) => b.channel === "telegram");
-  const activeTelegramBotId = needsTelegramBotId
-    ? fresh
-      ? await resolveFreshTelegramBotConfig().then((cfg) =>
-          cfg.status === "configured" ? cfg.botId : null
-        )
-      : await getActiveTelegramBotId()
-    : null;
-  const appriseConfigured = (await resolveAppriseConfig(map)).status === "configured";
+  const { activeTelegramBotId, appriseConfigured } = await resolveNotificationRuntimeConfig({
+    configMap: map,
+    includeTelegramBot: needsTelegramBotId,
+  });
   return {
     event,
     users,

@@ -276,7 +276,9 @@ async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<
   const context = createTransportContext();
   let outcome: AttemptOutcome = { status: "failed", reason: "unavailable" };
 
-  const throwUnavailable = () => {
+  const throwUnavailable = (): never => {
+    // Sign-in and welcome actions own their diagnostics. Template tests
+    // propagate the failure and have no delivery handler of their own.
     if (
       (category === "admin_test" || category === "host_test") &&
       outcome.reason === "unavailable"
@@ -405,16 +407,7 @@ async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<
     throw new EmailDeliveryError(outcome);
   }
 
-  if (config.provider === "console" && process.env.NODE_ENV !== "production") {
-    console.log("[email:dev]", { to: resolvedTo, subject: opts.subject, html: opts.html });
-    return { status: "skipped", reason: "unavailable" };
-  }
-  // Sign-in and welcome actions own their diagnostics. Template tests
-  // propagate the failure and have no delivery handler of their own.
-  if ((category === "admin_test" || category === "host_test") && outcome.reason === "unavailable") {
-    logger.warn("email.test_unavailable");
-  }
-  throw new EmailDeliveryError(outcome);
+  return throwUnavailable();
 }
 
 /**
@@ -620,11 +613,11 @@ async function renderBlastMail(opts: BlastEmailOptions) {
 export async function createEmailNotificationAdapter(
   options: { hostAlerts?: boolean } = {}
 ): Promise<NotificationAdapter> {
-  const config = await resolveEmailConfig();
+  const map = await getSystemConfigMap();
+  const config = emailConfig(map);
   const cloudflare = configuredCloudflareSender(config);
   const smtpReady = !!config.smtp.host;
-  const appriseReady =
-    config.provider === "apprise" && !!(await gatewayConfig("email", await getSystemConfigMap()));
+  const appriseReady = config.provider === "apprise" && !!(await gatewayConfig("email", map));
   const canAttemptProvider =
     config.provider === "apprise"
       ? appriseReady

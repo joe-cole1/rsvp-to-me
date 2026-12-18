@@ -369,7 +369,7 @@ docker compose logs app | grep -i email
 
 ## Themed Email Templates
 
-All event-related emails are rendered from the event's own theme, so an invite for a Halloween-themed party looks like that party and a Soft & Dreamy wedding shower looks like that shower. Emails are built with [React Email](https://react.email/) into table-based HTML that renders reliably across Gmail, Apple Mail, and Outlook.
+All event-related emails are rendered from the event's own theme, so an invite for a Halloween-themed party looks like that party and a Soft & Dreamy wedding shower looks like that shower. Emails are built with React components into table-based HTML that renders reliably across Gmail, Apple Mail, and Outlook.
 
 **How theming flows into email:**
 

@@ -12,13 +12,13 @@ import {
   type DeliveryDiagnosticCategory,
 } from "@/lib/delivery-diagnostics";
 import type { AttemptOutcome, TransportContext, DeliveryTarget } from "@/lib/notifications/types";
+import { E164_PHONE_PATTERN, validateGateway } from "@/lib/gateway-policy.cjs";
 import { unconfirmed } from "@/lib/notifications/transport";
 import { sendAppriseNotificationWithSignal } from "./client";
 import { resolveAppriseConfig, validateAppriseApiUrl } from "./config";
 import {
   buildWhatsAppTemplateUrl,
   isValidWhatsAppTemplateName,
-  WHATSAPP_GATEWAY_PATTERN,
   WHATSAPP_TEMPLATE_LANGUAGES,
   type WhatsAppTemplateLanguage,
 } from "./builders";
@@ -27,7 +27,6 @@ export const gateways = ["email", "sms", "signal", "whatsapp"] as const;
 export type Gateway = (typeof gateways)[number];
 type MapConfig = Record<string, string>;
 export const gatewayKey = (channel: Gateway) => `apprise_${channel}_url`;
-const phone = /^\+[1-9]\d{6,14}$/;
 const mail = z.email();
 function mailbox(raw: string) {
   const value = raw.match(/^[^<>\r\n,;]*<([^<>]+)>$/)?.[1] ?? raw;
@@ -37,29 +36,7 @@ function mailbox(raw: string) {
 export function smsProvider(map: MapConfig) {
   return resolveEffectiveSmsProvider(map, process.env).provider;
 }
-export function validateGateway(channel: Gateway, raw: string) {
-  if (!raw || raw.length > 2048 || /[\s,;#\x00-\x1f\\]/.test(raw)) return false;
-  if (channel === "sms")
-    return /^(?:twilio:\/\/AC[0-9a-fA-F]{32}:[a-zA-Z0-9]{32}@|msgbird:\/\/[a-zA-Z0-9]{25}\/)[+][1-9]\d{6,14}$/.test(
-      raw
-    );
-  if (channel === "whatsapp") return WHATSAPP_GATEWAY_PATTERN.test(raw);
-  const match = raw.match(
-    /^(mailtos|signals?):\/\/(?:((?:[\w.~-]|%[\da-fA-F]{2})+):((?:[\w.~-]|%[\da-fA-F]{2})+)@)?([a-zA-Z0-9.-]+(?::\d{1,5})?)(.*)$/
-  );
-  if (!match) return false;
-  const [, scheme, user, password, host, suffix] = match;
-  try {
-    if (user && /[\x00-\x1f\x7f]/.test(decodeURIComponent(user + password))) return false;
-  } catch {
-    return false;
-  }
-  if (!validateAppriseApiUrl(`${scheme === "signal" ? "http" : "https"}://${host}`).ok)
-    return false;
-  return channel === "signal"
-    ? scheme.startsWith("signal") && phone.test(suffix.slice(1)) && suffix.startsWith("/")
-    : scheme === "mailtos" && /^\?mode=(ssl|starttls)$/.test(suffix);
-}
+export { validateGateway };
 export function sealGateway(channel: Gateway, raw: string, server: string) {
   if (!validateGateway(channel, raw)) throw new Error("Invalid gateway");
   return encryptConfig(JSON.stringify({ server, channel, raw }));
@@ -125,7 +102,7 @@ export function gatewayRequest(
     );
     return { urls, body: html, title: mail.subject, format: "html" as const };
   }
-  if (!phone.test(to)) throw new Error("Invalid phone");
+  if (!E164_PHONE_PATTERN.test(to)) throw new Error("Invalid phone");
   if (channel === "whatsapp") {
     return {
       urls: buildWhatsAppTemplateUrl({
@@ -171,7 +148,7 @@ export async function sendGateway(input: {
     if (!cfg) return skip;
     if (authorize && !(await authorize())) return skip;
     if (signal.aborted) return unconfirmed();
-    if (channel !== "email" && !phone.test(to))
+    if (channel !== "email" && !E164_PHONE_PATTERN.test(to))
       return { status: "skipped", reason: "invalid_destination" };
     let request;
     try {

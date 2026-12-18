@@ -2116,7 +2116,6 @@
       "rsvps": "RSVPs",
       "pageOfMessage": "Page {value0} of {value1}",
       "goingMessage": "{value0, plural, one {# going} other {# going}}",
-      "older": "Older",
       "today": "Today",
       "yesterday": "Yesterday",
       "justNow": "just now",

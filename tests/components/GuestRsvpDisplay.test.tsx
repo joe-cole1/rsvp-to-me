@@ -71,16 +71,7 @@ function renderCard(
     rsvps: [...going, ...maybe, ...no],
   } as EventData;
   return render(
-    <GuestListSection
-      event={event}
-      isHost={isHost}
-      going={going}
-      maybe={maybe}
-      no={no}
-      totalGoing={2}
-      renderAvatar={() => null}
-      t={testTheme}
-    />
+    <GuestListSection event={event} isHost={isHost} renderAvatar={() => null} t={testTheme} />
   );
 }
 

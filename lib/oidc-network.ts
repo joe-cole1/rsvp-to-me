@@ -1,44 +1,21 @@
 import "server-only";
 import { lookup } from "node:dns/promises";
 import { request } from "node:https";
-import { BlockList, isIP } from "node:net";
+import { isIP } from "node:net";
 import { checkServerIdentity } from "node:tls";
 import type { CustomFetch } from "openid-client";
-import { isPublicAddress } from "./public-address";
-
-const privateRanges = new BlockList();
-privateRanges.addSubnet("10.0.0.0", 8);
-privateRanges.addSubnet("172.16.0.0", 12);
-privateRanges.addSubnet("192.168.0.0", 16);
-privateRanges.addSubnet("fc00::", 7, "ipv6");
+import { permittedOidcAddress, safeOidcEndpoint } from "./network-policy.cjs";
 
 function hostname(url: URL) {
   return url.hostname.replace(/^\[|\]$/g, "");
 }
 
-function privateOrigin(url: URL) {
-  const trusted = process.env.OIDC_PRIVATE_ORIGIN?.trim();
-  return trusted === url.origin || trusted === url.origin + "/";
-}
-
 export function permittedAddress(url: URL, address: string) {
-  const family = isIP(address);
-  if (!family) return false;
-  return (
-    isPublicAddress(address) ||
-    (privateOrigin(url) &&
-      privateRanges.check(address, family === 6 ? "ipv6" : "ipv4") &&
-      !address.toLowerCase().includes(":ffff:"))
-  );
+  return permittedOidcAddress(url, address, process.env);
 }
 
 export function safeEndpoint(url: URL) {
-  if (url.protocol !== "https:" || url.username || url.password || url.hash) return false;
-  if (url.port && !privateOrigin(url)) return false;
-  const host = hostname(url);
-  if (isIP(host)) return permittedAddress(url, host);
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".")) return false;
-  return privateOrigin(url) || (host.includes(".") && !host.endsWith(".local"));
+  return safeOidcEndpoint(url, process.env);
 }
 
 // Pin the checked address while verifying TLS against the configured host.

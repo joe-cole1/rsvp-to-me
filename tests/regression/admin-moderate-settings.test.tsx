@@ -82,6 +82,7 @@ import { resolveEventAccess } from "@/lib/eventAccess";
 import { eventPagePath, guestPreviewUrl } from "@/lib/admin-moderation";
 import { RsvpOptionsPanel } from "@/components/event/settings-page/RsvpOptionsPanel";
 import { resolveTheme } from "@/lib/theme";
+import { settingsForm } from "@/tests/components/helpers/settings";
 
 const OWNER = "owner-1";
 const COHOST = "cohost-1";
@@ -90,10 +91,13 @@ const settingsEvent = {
   id: "event-1",
   slug: "picnic",
   hostId: OWNER,
-  coHosts: [{ user: { id: COHOST, name: null, email: null } }],
+  coHosts: [{ userId: COHOST, user: { id: COHOST, name: null, email: null } }],
   theme: null,
   // The settings query always includes the event's questions (#953 reads their answer counts).
   rsvpFields: [],
+  questionnaireSubmissions: [],
+  rsvps: [],
+  _count: { rsvps: 0, invitations: 0 },
 };
 
 const guestsEvent = {
@@ -164,33 +168,11 @@ describe("admin moderation reaches event settings (79c90196)", () => {
 });
 
 describe("RSVP options for a moderating admin (79c90196)", () => {
-  const noop = () => {};
   const panel = (adminModerating: boolean) => (
     <RsvpOptionsPanel
-      plusOneAllowed={false}
-      setPlusOneAllowed={noop}
-      plusOneMax={0}
-      setPlusOneMax={noop}
-      plusOneNamesRequired={false}
-      setPlusOneNamesRequired={noop}
-      approvalRequired={false}
-      setApprovalRequired={noop}
-      maybeEnabled={true}
-      setMaybeEnabled={noop}
-      showTimestamps={true}
-      setShowTimestamps={noop}
-      capacity=""
-      setCapacity={noop}
-      rsvpDeadline=""
-      setRsvpDeadline={noop}
-      allowEditAfterDeadline={false}
-      setAllowEditAfterDeadline={noop}
-      hostAlertsEnabled={true}
-      setHostAlertsEnabled={noop}
-      channelConfig={{ email: true, sms: false }}
-      triggerSaveSettings={noop}
       eventId="event-1"
-      onNotificationStatus={noop}
+      form={settingsForm()}
+      onNotificationStatus={() => {}}
       adminModerating={adminModerating}
       t={resolveTheme("DARK", "#7c3aed", "#1e40af", "#a855f7")}
     />

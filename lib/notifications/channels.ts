@@ -12,7 +12,7 @@ export const NOTIFICATION_OPERATIONS = [
   "host_alerts",
 ] as const;
 
-export type NotificationOperation = (typeof NOTIFICATION_OPERATIONS)[number];
+type NotificationOperation = (typeof NOTIFICATION_OPERATIONS)[number];
 
 const PAYLOAD_FIELDS = [
   "event_title",

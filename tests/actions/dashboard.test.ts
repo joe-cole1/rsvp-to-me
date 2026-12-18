@@ -8,12 +8,14 @@ const {
   mockGetSession,
   mockUserFindUnique,
   mockRsvpFindMany,
+  mockRsvpGroupBy,
 } = vi.hoisted(() => ({
   mockEventFindMany: vi.fn(),
   mockActivityFindMany: vi.fn(),
   mockGetSession: vi.fn(),
   mockUserFindUnique: vi.fn(),
   mockRsvpFindMany: vi.fn(),
+  mockRsvpGroupBy: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -21,7 +23,7 @@ vi.mock("@/lib/db", () => ({
     event: { findMany: mockEventFindMany },
     activityEvent: { findMany: mockActivityFindMany },
     user: { findUnique: mockUserFindUnique },
-    rSVP: { findMany: mockRsvpFindMany },
+    rSVP: { findMany: mockRsvpFindMany, groupBy: mockRsvpGroupBy },
   },
 }));
 
@@ -46,7 +48,7 @@ function makeEvent(
     status: string;
     hostId: string;
     rsvps: { status: string; approved: boolean }[];
-    coHosts: { userId: string }[];
+    coHosts: ReturnType<typeof makeCoHost>[];
     theme: { accentColor: string } | null;
   }> = {}
 ) {
@@ -61,8 +63,33 @@ function makeEvent(
     rsvps: [],
     coHosts: [],
     theme: null,
+    _count: { comments: 0 },
     ...overrides,
   };
+}
+
+function makeCoHost(id: string, displayName: string | null = null, name: string | null = null) {
+  return { displayName, user: { id, name, email: `${id}@example.com`, avatarUrl: null } };
+}
+
+type EventFixture = ReturnType<typeof makeEvent>;
+
+/** PostgreSQL's RSVP counts for the fixtures: one row per event, status and approval. */
+function countRsvps(events: EventFixture[]) {
+  const groups = new Map<string, object & { _count: { _all: number } }>();
+  for (const { id, rsvps } of events)
+    for (const { status, approved } of rsvps) {
+      const key = `${id}:${status}:${approved}`;
+      const group = groups.get(key) ?? { eventId: id, status, approved, _count: { _all: 0 } };
+      group._count._all += 1;
+      groups.set(key, group);
+    }
+  mockRsvpGroupBy.mockResolvedValue([...groups.values()]);
+}
+
+function seedEvents(events: EventFixture[]) {
+  mockEventFindMany.mockResolvedValue(events);
+  countRsvps(events);
 }
 
 beforeEach(() => {
@@ -113,7 +140,7 @@ describe("getDashboardEvents", () => {
 
   it("computes going count from approved GOING rsvps", async () => {
     asUser();
-    mockEventFindMany.mockResolvedValue([
+    seedEvents([
       makeEvent({
         rsvps: [
           { status: "GOING", approved: true },
@@ -128,7 +155,7 @@ describe("getDashboardEvents", () => {
 
   it("computes maybe count from approved MAYBE rsvps", async () => {
     asUser();
-    mockEventFindMany.mockResolvedValue([
+    seedEvents([
       makeEvent({
         rsvps: [
           { status: "MAYBE", approved: true },
@@ -143,7 +170,7 @@ describe("getDashboardEvents", () => {
 
   it("computes pending count from unapproved rsvps regardless of status", async () => {
     asUser();
-    mockEventFindMany.mockResolvedValue([
+    seedEvents([
       makeEvent({
         rsvps: [
           { status: "GOING", approved: false },
@@ -158,17 +185,17 @@ describe("getDashboardEvents", () => {
 
   it("marks event as isCohost=false when user is the host", async () => {
     asUser();
-    mockEventFindMany.mockResolvedValue([makeEvent({ hostId: USER_ID })]);
+    seedEvents([makeEvent({ hostId: USER_ID })]);
     const [event] = await getDashboardEvents();
     expect(event.isCohost).toBe(false);
   });
 
   it("marks event as isCohost=true when user is a co-host", async () => {
     asUser();
-    mockEventFindMany.mockResolvedValue([
+    seedEvents([
       makeEvent({
         hostId: OTHER_HOST_ID,
-        coHosts: [{ userId: USER_ID }],
+        coHosts: [makeCoHost(USER_ID)],
       }),
     ]);
     const [event] = await getDashboardEvents();
@@ -178,7 +205,7 @@ describe("getDashboardEvents", () => {
   it("passes through theme and basic event fields", async () => {
     asUser();
     const startAt = new Date("2026-12-25T20:00:00Z");
-    mockEventFindMany.mockResolvedValue([
+    seedEvents([
       makeEvent({
         id: "ev-42",
         slug: "xmas-party",
@@ -199,7 +226,7 @@ describe("getDashboardEvents", () => {
 
   it("handles event with null theme", async () => {
     asUser();
-    mockEventFindMany.mockResolvedValue([makeEvent({ theme: null })]);
+    seedEvents([makeEvent({ theme: null })]);
     const [event] = await getDashboardEvents();
     expect(event.theme).toBeNull();
   });
@@ -208,7 +235,7 @@ describe("getDashboardEvents", () => {
     asUser();
     const d1 = new Date("2026-09-01");
     const d2 = new Date("2026-08-01");
-    mockEventFindMany.mockResolvedValue([
+    seedEvents([
       makeEvent({ id: "e1", slug: "e1", startAt: d1 }),
       makeEvent({ id: "e2", slug: "e2", startAt: d2 }),
     ]);
@@ -346,5 +373,38 @@ describe("getDashboardInvites", () => {
         }),
       })
     );
+  });
+
+  it("builds invite cards like event cards, with the caller's own RSVP", async () => {
+    asUser();
+    const event = makeEvent({
+      hostId: OTHER_HOST_ID,
+      rsvps: [
+        { status: "GOING", approved: true },
+        { status: "GOING", approved: true },
+        { status: "MAYBE", approved: true },
+        { status: "NO", approved: true },
+        { status: "INVITED", approved: true },
+        { status: "NO", approved: false },
+      ],
+      coHosts: [
+        makeCoHost("c1", "Shown Name", "Real Name"),
+        makeCoHost("c2", null, "Real Name"),
+        makeCoHost("c3"),
+      ],
+    });
+    mockRsvpFindMany.mockResolvedValue([{ status: "MAYBE", editToken: "mine", event }]);
+    countRsvps([event]);
+
+    const [invite] = await getDashboardInvites();
+    expect(invite).toMatchObject({
+      going: 2,
+      maybe: 1,
+      pending: 1,
+      isCohost: false,
+      userRsvpStatus: "MAYBE",
+      userRsvpEditToken: "mine",
+    });
+    expect(invite.coHosts?.map(({ name }) => name)).toEqual(["Shown Name", "Real Name", "c3"]);
   });
 });

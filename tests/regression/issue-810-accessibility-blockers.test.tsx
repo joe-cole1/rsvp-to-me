@@ -13,7 +13,6 @@
 // @vitest-environment jsdom
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import React from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@/tests/components/render";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { testTheme } from "@/tests/components/helpers/theme";
@@ -29,6 +28,9 @@ vi.mock("@/app/actions/event", () => ({
   deleteInvitationAsHost: vi.fn(),
   deleteRsvpAsHost: mocks.deleteRsvpAsHost,
   previewGuestInvitations: vi.fn(),
+  removeCoverImage: vi.fn(),
+  saveCoverImage: vi.fn(),
+  saveEventField: vi.fn(),
   sendGuestInvitations: vi.fn(),
   undoCheckIn: vi.fn(),
 }));
@@ -111,7 +113,6 @@ describe("#810 accessibility blockers", () => {
   });
 
   it("gives the hero's host controls names and keyboard access", () => {
-    const titleRef = React.createRef<HTMLSpanElement>();
     const event = {
       id: "event-1",
       slug: "party",
@@ -136,17 +137,8 @@ describe("#810 accessibility blockers", () => {
       <EventHero
         event={event}
         setEvent={vi.fn()}
-        detailsRef={React.createRef<HTMLSpanElement>()}
-        titleRef={titleRef}
-        fileInputRef={React.createRef<HTMLInputElement>()}
         renderAvatar={(name) => <span>{name[0]}</span>}
-        isUploading={false}
-        isPending={false}
         t={testTheme}
-        save={vi.fn()}
-        uploadStatus="idle"
-        handleCoverRemove={vi.fn()}
-        handleCoverUpload={vi.fn()}
         isHost
         coverUploadEnabled={false}
       />

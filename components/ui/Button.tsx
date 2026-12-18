@@ -51,7 +51,8 @@ const HEIGHT: Record<ButtonVariant, Record<ButtonSize, number>> = {
   toolbar: { md: 48, sm: 48 },
 };
 
-type StyleWithVars = CSSProperties & Record<`--${string}`, string>;
+/** Inline styles that also set CSS custom properties. */
+export type StyleWithVars = CSSProperties & Record<`--${string}`, string>;
 
 /**
  * The hover wash laid over a fill: light on dark fills, dark on light ones. Exported for

@@ -2,9 +2,9 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { lockAndRecheckAdmin } from "@/app/actions/admin/session";
 import { assertAdmin } from "@/lib/auth-guards";
 import { db } from "@/lib/db";
-import { lockLoginConfig } from "@/lib/login-controls";
 import { configDigest } from "@/lib/crypto";
 import { config } from "@/lib/login-methods";
 import { applyAuthChange, previewAuthChange } from "@/lib/method-policy";
@@ -78,20 +78,7 @@ export async function changeSignInSettings(raw: unknown, expected: string, confi
   try {
     const op = change.parse(raw);
     const result = await db.$transaction(async (tx) => {
-      await lockLoginConfig(tx);
-      if (
-        !admin.sessionId ||
-        !(await tx.session.findFirst({
-          where: {
-            id: admin.sessionId,
-            userId: admin.userId,
-            expiresAt: { gt: new Date() },
-            user: { role: "ADMIN", deletedAt: null, deletionScheduledAt: null },
-          },
-          select: { id: true },
-        }))
-      )
-        throw new Error("Session expired");
+      if (!(await lockAndRecheckAdmin(tx, admin))) throw new Error("Session expired");
       const before = await config(tx);
       if (version(before, op.id) !== expected) return { state: "stale" } as const;
       const patch =

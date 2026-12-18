@@ -5,22 +5,21 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@/tests/components/render";
 import { BackupsTab } from "@/app/(app)/admin/tabs/BackupsTab";
 
+vi.mock("@/app/actions/admin", () => ({}));
+
 afterEach(cleanup);
 describe("#851 migration backup visibility", () => {
   it("shows snapshot type, date and size without download/delete controls", () => {
     render(
       <BackupsTab
-        handleSaveBackupConfig={vi.fn()}
-        backupSchedule="disabled"
-        setBackupSchedule={vi.fn()}
-        backupKeepCount={7}
-        setBackupKeepCount={vi.fn()}
-        lastBackupTime=""
-        isSavingBackupConfig={false}
-        handleCreateBackup={vi.fn()}
-        isBackupRunning={false}
-        handleDeleteBackup={vi.fn()}
-        backups={[
+        initialConfig={{
+          backup_schedule: "disabled",
+          backup_keep_count: 7,
+          last_backup_time: "",
+        }}
+        confirm={vi.fn()}
+        setFeedback={vi.fn()}
+        initialBackups={[
           { filename: "backup_normal.sql", sizeBytes: 2048, createdAt: new Date("2026-01-01Z") },
           {
             filename: "pre-migration/schema.sql",

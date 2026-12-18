@@ -4,8 +4,8 @@ import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
 import { APP_SHELL, APP_SHELL_THEME } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
-import { NavItem } from "@/components/ui/NavItem";
-import type { AdminFeedback, TabId } from "./types";
+import { AdminNavItems } from "./AdminNavItems";
+import type { SetAdminFeedback, TabId } from "./types";
 
 export function AdminMobileDrawer({
   isDrawerOpen,
@@ -18,10 +18,9 @@ export function AdminMobileDrawer({
   setIsDrawerOpen: React.Dispatch<React.SetStateAction<boolean>>;
   activeTab: TabId;
   handleTabChange: (id: TabId) => void;
-  setFeedback: React.Dispatch<React.SetStateAction<AdminFeedback | null>>;
+  setFeedback: SetAdminFeedback;
 }) {
   const tr = useTranslations("Ui.Admin");
-  const signIn = useTranslations("Ui.ProviderSettings");
   const common = useTranslations("Ui.Common");
 
   return (
@@ -88,33 +87,14 @@ export function AdminMobileDrawer({
                 margin: "-4px",
               }}
             >
-              {(
-                [
-                  { id: "overview", label: tr("overview2") },
-                  { id: "users", label: tr("userManagement") },
-                  { id: "events", label: tr("eventModeration") },
-                  { id: "defaults", label: tr("defaults") },
-                  { id: "invites", label: tr("hostSettings") },
-                  { id: "signin", label: signIn("title") },
-                  { id: "notifications", label: tr("notificationsSettings") },
-                  { id: "themes", label: tr("themePresets2") },
-                  { id: "backups", label: tr("databaseBackups") },
-                  { id: "docs", label: tr("documentation") },
-                ] as const
-              ).map((tab) => (
-                <NavItem
-                  key={tab.id}
-                  theme={APP_SHELL_THEME}
-                  active={activeTab === tab.id}
-                  onClick={() => {
-                    handleTabChange(tab.id);
-                    setFeedback(null);
-                    setIsDrawerOpen(false);
-                  }}
-                >
-                  {tab.label}
-                </NavItem>
-              ))}
+              <AdminNavItems
+                activeTab={activeTab}
+                onSelect={(id) => {
+                  handleTabChange(id);
+                  setFeedback(null);
+                  setIsDrawerOpen(false);
+                }}
+              />
             </div>
           </div>
         </div>

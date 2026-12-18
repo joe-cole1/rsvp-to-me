@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getRequestLocale, getRequestTranslator } from "@/i18n/server";
+import { lockAndRecheckAdmin } from "@/app/actions/admin/session";
 import { assertAdmin } from "@/lib/auth-guards";
 import { getFreshSystemConfigMap } from "@/lib/config";
 import { db } from "@/lib/db";
@@ -247,19 +248,7 @@ export async function clearLegacyNotificationConfigAction(raw: unknown): Promise
 
   const outcome = await db.$transaction(
     async (tx) => {
-      await lockLoginConfig(tx);
-
-      const now = new Date();
-      const liveSession = await tx.session.findFirst({
-        where: {
-          id: admin.sessionId,
-          userId: admin.userId,
-          expiresAt: { gt: now },
-          user: { role: "ADMIN", deletedAt: null, deletionScheduledAt: null },
-        },
-        select: { id: true },
-      });
-      if (!liveSession) {
+      if (!(await lockAndRecheckAdmin(tx, admin))) {
         return { ok: false as const, error: tr("Ui.Admin.LegacyCleanup.sessionRequired") };
       }
 
@@ -269,7 +258,7 @@ export async function clearLegacyNotificationConfigAction(raw: unknown): Promise
           purpose,
           userId: admin.userId,
           sessionId: admin.sessionId,
-          expiresAt: { gt: now },
+          expiresAt: { gt: new Date() },
         },
       });
       if (!txRow) {

@@ -5,71 +5,166 @@ import { useTranslations } from "next-intl";
 import React, { useState } from "react";
 import { Plus, X } from "lucide-react";
 import type { ResolvedTheme } from "@/lib/theme";
-import type { PollEntry } from "./types";
+import {
+  addPollOption,
+  createPoll,
+  deletePoll,
+  deletePollOption,
+  updatePollSettings,
+} from "@/app/actions/event";
+import type { EventInput, PollEntry, RunSave } from "./types";
 import { Section } from "./ui";
 import { Button } from "@/components/ui/Button";
+import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { Check, Input, Label } from "@/components/ui/Field";
 import { Toggle } from "@/components/ui/Toggle";
 
+const EMPTY_POLL = {
+  question: "",
+  options: ["", ""],
+  multiChoice: false,
+  allowGuestsToAdd: true,
+  hideVoters: false,
+  requireRsvp: true,
+};
+
+/**
+ * The event's polls and what the host is typing. The page calls this, not the panel:
+ * the panel unmounts when the host opens another section, and these must not.
+ */
+export function usePollsEditor(event: EventInput, runSave: RunSave) {
+  const { runWithCaptcha } = useCaptcha();
+  const [polls, setPolls] = useState<PollEntry[]>(event.polls || []);
+  const [newPoll, setNewPoll] = useState(EMPTY_POLL);
+  const [optionDrafts, setOptionDrafts] = useState<Record<string, string>>({});
+  const editNewPoll = (patch: Partial<typeof EMPTY_POLL>) =>
+    setNewPoll((poll) => ({ ...poll, ...patch }));
+  const setOptionDraft = (pollId: string, text: string) =>
+    setOptionDrafts((drafts) => ({ ...drafts, [pollId]: text }));
+  const changePoll = (pollId: string, next: (poll: PollEntry) => PollEntry) =>
+    setPolls((prev) => prev.map((poll) => (poll.id === pollId ? next(poll) : poll)));
+
+  const handleAddPoll = () => {
+    const question = newPoll.question.trim();
+    const options = newPoll.options.map((o) => o.trim()).filter(Boolean);
+    if (!question || options.length < 2) return;
+    const { multiChoice, allowGuestsToAdd, hideVoters, requireRsvp } = newPoll;
+
+    runSave(async () => {
+      const result = await runWithCaptcha("poll_manage", (token) =>
+        createPoll(
+          event.id,
+          question,
+          options,
+          multiChoice,
+          allowGuestsToAdd,
+          hideVoters,
+          token,
+          requireRsvp
+        )
+      );
+      if (!result.success || !result.id) return false;
+      const created: PollEntry = {
+        id: result.id,
+        eventId: event.id,
+        question,
+        multiChoice,
+        allowGuestsToAdd,
+        locked: false,
+        hideVoters,
+        requireRsvp,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        options: options.map((text, idx) => ({
+          id: `${result.id}-opt-${idx}-${Date.now()}`,
+          pollId: result.id,
+          text,
+          creatorName: null,
+          createdAt: new Date(),
+          votes: [],
+        })),
+      };
+      setPolls((prev) => [...prev, created]);
+      setNewPoll(EMPTY_POLL);
+      return true;
+    });
+  };
+
+  const handleDeletePoll = (pollId: string) =>
+    runSave(async () => {
+      await deletePoll(pollId);
+      setPolls((prev) => prev.filter((p) => p.id !== pollId));
+      return true;
+    });
+
+  const handleUpdatePollSettings = (
+    pollId: string,
+    settings: Parameters<typeof updatePollSettings>[1]
+  ) =>
+    runSave(async () => {
+      await runWithCaptcha("poll_manage", (token) => updatePollSettings(pollId, settings, token));
+      changePoll(pollId, (poll) => ({ ...poll, ...settings }));
+      return true;
+    });
+
+  const handleAddPollOption = (pollId: string) => {
+    const text = optionDrafts[pollId]?.trim();
+    if (!text) return;
+
+    runSave(async () => {
+      const result = await runWithCaptcha("poll_option", (token) =>
+        addPollOption(pollId, text, "Host", undefined, token)
+      );
+      const { id } = result;
+      if (!result.success || !id) return false;
+      changePoll(pollId, (poll) => ({
+        ...poll,
+        options: [
+          ...poll.options,
+          { id, pollId, text, creatorName: null, createdAt: new Date(), votes: [] },
+        ],
+      }));
+      setOptionDraft(pollId, "");
+      return true;
+    });
+  };
+
+  const handleDeletePollOption = (pollId: string, optionId: string) =>
+    runSave(async () => {
+      await deletePollOption(pollId, optionId);
+      changePoll(pollId, (poll) => ({
+        ...poll,
+        options: poll.options.filter((o) => o.id !== optionId),
+      }));
+      return true;
+    });
+
+  return {
+    polls,
+    newPoll,
+    editNewPoll,
+    optionDrafts,
+    setOptionDraft,
+    handleAddPoll,
+    handleDeletePoll,
+    handleUpdatePollSettings,
+    handleAddPollOption,
+    handleDeletePollOption,
+  };
+}
+
 export function PollsPanel({
   rsvpEnabled = true,
-  polls,
-  newPollQuestion,
-  setNewPollQuestion,
-  newPollOptions,
-  setNewPollOptions,
-  newPollMultiChoice,
-  setNewPollMultiChoice,
-  newPollAllowGuestsToAdd,
-  setNewPollAllowGuestsToAdd,
-  newPollHideVoters,
-  setNewPollHideVoters,
-  newPollRequireRsvp = true,
-  setNewPollRequireRsvp,
-  newPollOptionTexts,
-  setNewPollOptionTexts,
-  handleAddPoll,
-  handleDeletePoll,
-  handleUpdatePollSettings,
-  handleAddPollOption,
-  handleDeletePollOption,
+  editor,
   isPending,
   t,
 }: {
   rsvpEnabled?: boolean;
-  polls: PollEntry[];
-  newPollQuestion: string;
-  setNewPollQuestion: React.Dispatch<React.SetStateAction<string>>;
-  newPollOptions: string[];
-  setNewPollOptions: React.Dispatch<React.SetStateAction<string[]>>;
-  newPollMultiChoice: boolean;
-  setNewPollMultiChoice: React.Dispatch<React.SetStateAction<boolean>>;
-  newPollAllowGuestsToAdd: boolean;
-  setNewPollAllowGuestsToAdd: React.Dispatch<React.SetStateAction<boolean>>;
-  newPollHideVoters: boolean;
-  setNewPollHideVoters: React.Dispatch<React.SetStateAction<boolean>>;
-  newPollRequireRsvp?: boolean;
-  setNewPollRequireRsvp?: React.Dispatch<React.SetStateAction<boolean>>;
-  newPollOptionTexts: Record<string, string>;
-  setNewPollOptionTexts: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  handleAddPoll: () => void;
-  handleDeletePoll: (pollId: string) => void;
-  handleUpdatePollSettings: (
-    pollId: string,
-    settings: {
-      question?: string;
-      multiChoice?: boolean;
-      allowGuestsToAdd?: boolean;
-      locked?: boolean;
-      hideVoters?: boolean;
-      requireRsvp?: boolean;
-    }
-  ) => void;
-  handleAddPollOption: (pollId: string) => void;
-  handleDeletePollOption: (pollId: string, optionId: string) => void;
+  editor: ReturnType<typeof usePollsEditor>;
   isPending: boolean;
   t: ResolvedTheme;
 }) {
+  const { polls, newPoll, editNewPoll, optionDrafts, setOptionDraft } = editor;
   const translate = useTranslations("Ui.Event.PollsPanel");
 
   const [addingPoll, setAddingPoll] = useState(false);
@@ -109,8 +204,8 @@ export function PollsPanel({
               theme={t}
               aria-label={translate("createNewPoll")}
               placeholder={translate("askQuestionEGWhatDay")}
-              value={newPollQuestion}
-              onChange={(e) => setNewPollQuestion(e.target.value)}
+              value={newPoll.question}
+              onChange={(e) => editNewPoll({ question: e.target.value })}
             />
           </div>
 
@@ -125,7 +220,7 @@ export function PollsPanel({
             <Label theme={t} style={{ marginBottom: 0 }}>
               {translate("options")}
             </Label>
-            {newPollOptions.map((opt, idx) => (
+            {newPoll.options.map((opt, idx) => (
               <div key={idx} style={{ display: "flex", gap: "6px", alignItems: "center" }}>
                 <Input
                   theme={t}
@@ -133,20 +228,20 @@ export function PollsPanel({
                   placeholder={translate("optionPlaceholder", { number: idx + 1 })}
                   value={opt}
                   onChange={(e) => {
-                    const updated = [...newPollOptions];
+                    const updated = [...newPoll.options];
                     updated[idx] = e.target.value;
-                    setNewPollOptions(updated);
+                    editNewPoll({ options: updated });
                   }}
                 />
-                {newPollOptions.length > 2 && (
+                {newPoll.options.length > 2 && (
                   <Button
                     theme={t}
                     variant="icon"
                     type="button"
                     aria-label={`${translate("delete")}: ${translate("optionPlaceholder", { number: idx + 1 })}`}
-                    onClick={() => {
-                      setNewPollOptions(newPollOptions.filter((_, i) => i !== idx));
-                    }}
+                    onClick={() =>
+                      editNewPoll({ options: newPoll.options.filter((_, i) => i !== idx) })
+                    }
                   >
                     <X size={16} aria-hidden="true" />
                   </Button>
@@ -158,7 +253,7 @@ export function PollsPanel({
               variant="add"
               size="sm"
               type="button"
-              onClick={() => setNewPollOptions([...newPollOptions, ""])}
+              onClick={() => editNewPoll({ options: [...newPoll.options, ""] })}
               style={{ alignSelf: "flex-start" }}
             >
               <Plus size={14} aria-hidden="true" /> {translate("addOption")}
@@ -176,24 +271,24 @@ export function PollsPanel({
             <label style={checkRow}>
               <Check
                 theme={t}
-                checked={newPollMultiChoice}
-                onChange={(e) => setNewPollMultiChoice(e.target.checked)}
+                checked={newPoll.multiChoice}
+                onChange={(e) => editNewPoll({ multiChoice: e.target.checked })}
               />
               <span>{translate("allowVotingMultipleOptions")}</span>
             </label>
             <label style={checkRow}>
               <Check
                 theme={t}
-                checked={newPollAllowGuestsToAdd}
-                onChange={(e) => setNewPollAllowGuestsToAdd(e.target.checked)}
+                checked={newPoll.allowGuestsToAdd}
+                onChange={(e) => editNewPoll({ allowGuestsToAdd: e.target.checked })}
               />
               <span>{translate("allowGuestsSuggestOptions")}</span>
             </label>
             <label style={checkRow}>
               <Check
                 theme={t}
-                checked={newPollHideVoters}
-                onChange={(e) => setNewPollHideVoters(e.target.checked)}
+                checked={newPoll.hideVoters}
+                onChange={(e) => editNewPoll({ hideVoters: e.target.checked })}
               />
               <span>{translate("hideVoterNamesOtherGuests")}</span>
             </label>
@@ -201,8 +296,8 @@ export function PollsPanel({
               <label style={checkRow}>
                 <Check
                   theme={t}
-                  checked={newPollRequireRsvp}
-                  onChange={(e) => setNewPollRequireRsvp?.(e.target.checked)}
+                  checked={newPoll.requireRsvp}
+                  onChange={(e) => editNewPoll({ requireRsvp: e.target.checked })}
                 />
                 <span>{translate("requireRsvpVote")}</span>
               </label>
@@ -215,12 +310,12 @@ export function PollsPanel({
               variant="primary"
               type="button"
               onClick={() => {
-                handleAddPoll();
+                editor.handleAddPoll();
                 setAddingPoll(false);
               }}
               disabled={
-                !newPollQuestion.trim() ||
-                newPollOptions.filter((o) => o.trim()).length < 2 ||
+                !newPoll.question.trim() ||
+                newPoll.options.filter((o) => o.trim()).length < 2 ||
                 isPending
               }
               style={{ flex: 1 }}
@@ -233,8 +328,7 @@ export function PollsPanel({
               type="button"
               onClick={() => {
                 setAddingPoll(false);
-                setNewPollQuestion("");
-                setNewPollOptions(["", ""]);
+                editNewPoll({ question: EMPTY_POLL.question, options: EMPTY_POLL.options });
               }}
               style={{ flex: 1 }}
             >
@@ -299,7 +393,7 @@ export function PollsPanel({
                     variant="destructive"
                     size="sm"
                     type="button"
-                    onClick={() => handleDeletePoll(poll.id)}
+                    onClick={() => editor.handleDeletePoll(poll.id)}
                   >
                     {translate("delete")}
                   </Button>
@@ -339,7 +433,7 @@ export function PollsPanel({
                           size="sm"
                           type="button"
                           aria-label={`${translate("delete")}: ${opt.text}`}
-                          onClick={() => handleDeletePollOption(poll.id, opt.id)}
+                          onClick={() => editor.handleDeletePollOption(poll.id, opt.id)}
                         >
                           <X size={14} aria-hidden="true" />
                         </Button>
@@ -353,22 +447,17 @@ export function PollsPanel({
                       theme={t}
                       aria-label={translate("addOption2")}
                       placeholder={translate("addOption2")}
-                      value={newPollOptionTexts[poll.id] ?? ""}
-                      onChange={(e) =>
-                        setNewPollOptionTexts({
-                          ...newPollOptionTexts,
-                          [poll.id]: e.target.value,
-                        })
-                      }
+                      value={optionDrafts[poll.id] ?? ""}
+                      onChange={(e) => setOptionDraft(poll.id, e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") handleAddPollOption(poll.id);
+                        if (e.key === "Enter") editor.handleAddPollOption(poll.id);
                       }}
                     />
                     <Button
                       theme={t}
                       variant="secondary"
                       type="button"
-                      onClick={() => handleAddPollOption(poll.id)}
+                      onClick={() => editor.handleAddPollOption(poll.id)}
                     >
                       {translate("add")}
                     </Button>
@@ -387,28 +476,34 @@ export function PollsPanel({
                   <Toggle
                     label={translate("lockedClosedVoting")}
                     value={poll.locked}
-                    onChange={(val) => handleUpdatePollSettings(poll.id, { locked: val })}
+                    onChange={(val) => editor.handleUpdatePollSettings(poll.id, { locked: val })}
                     theme={t}
                     style={{ marginBottom: 0 }}
                   />
                   <Toggle
                     label={translate("multiChoiceVoting")}
                     value={poll.multiChoice}
-                    onChange={(val) => handleUpdatePollSettings(poll.id, { multiChoice: val })}
+                    onChange={(val) =>
+                      editor.handleUpdatePollSettings(poll.id, { multiChoice: val })
+                    }
                     theme={t}
                     style={{ marginBottom: 0 }}
                   />
                   <Toggle
                     label={translate("allowGuestsAddOptions")}
                     value={poll.allowGuestsToAdd}
-                    onChange={(val) => handleUpdatePollSettings(poll.id, { allowGuestsToAdd: val })}
+                    onChange={(val) =>
+                      editor.handleUpdatePollSettings(poll.id, { allowGuestsToAdd: val })
+                    }
                     theme={t}
                     style={{ marginBottom: 0 }}
                   />
                   <Toggle
                     label={translate("hideVoterNames")}
                     value={poll.hideVoters}
-                    onChange={(val) => handleUpdatePollSettings(poll.id, { hideVoters: val })}
+                    onChange={(val) =>
+                      editor.handleUpdatePollSettings(poll.id, { hideVoters: val })
+                    }
                     theme={t}
                     style={{ marginBottom: 0 }}
                   />
@@ -416,7 +511,9 @@ export function PollsPanel({
                     <Toggle
                       label={translate("requireRsvpVote")}
                       value={poll.requireRsvp !== false}
-                      onChange={(val) => handleUpdatePollSettings(poll.id, { requireRsvp: val })}
+                      onChange={(val) =>
+                        editor.handleUpdatePollSettings(poll.id, { requireRsvp: val })
+                      }
                       theme={t}
                       style={{ marginBottom: 0 }}
                     />

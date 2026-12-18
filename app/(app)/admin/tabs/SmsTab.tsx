@@ -4,15 +4,45 @@ import { useTranslations } from "next-intl";
 import { APP_SHELL_THEME as T } from "@/lib/theme";
 import { appCardStyle } from "@/components/ui/AppPrimitives";
 import { Toggle } from "@/components/ui/Toggle";
+import type { SetAdminFeedback, SetSystemConfig, SystemConfig } from "./types";
+import type { useAdminAction } from "./useAdminAction";
+import type { useDeliveryChange } from "./useDeliveryChange";
 
 export function SmsTab({
   config,
-  handleToggleSmsEnabled,
+  setConfig,
+  saveDelivery,
+  action: [, run],
+  setFeedback,
 }: {
-  config: Record<string, string>;
-  handleToggleSmsEnabled: () => void;
+  config: SystemConfig;
+  setConfig: SetSystemConfig;
+  saveDelivery: ReturnType<typeof useDeliveryChange>;
+  action: ReturnType<typeof useAdminAction>;
+  setFeedback: SetAdminFeedback;
 }) {
   const tr = useTranslations("Ui.Admin");
+
+  const handleToggleSmsEnabled = () => {
+    const enabled = config.sms_enabled !== "true";
+    run(async () => {
+      if (
+        !(await saveDelivery(
+          { type: "enabled", service: "sms", enabled },
+          (message) => setFeedback({ type: "error", message }),
+          enabled ? undefined : { title: tr("smsNotifications"), confirmLabel: tr("disabled") }
+        ))
+      )
+        return;
+      setConfig((prev) => ({ ...prev, sms_enabled: String(enabled) }));
+      setFeedback({
+        type: "success",
+        message: tr("smsNotificationsValue0Message", {
+          value0: enabled ? tr("enabled") : tr("disabled"),
+        }),
+      });
+    }, tr("failedToUpdateConfiguration"));
+  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>

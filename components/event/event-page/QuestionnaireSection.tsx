@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { ClipboardList, Settings } from "lucide-react";
 import type { ResolvedTheme } from "@/lib/theme";
-import { validateQuestionnaireFieldsClient, type StructuredAddress } from "@/lib/rsvp-fields";
 import { QuestionnaireFieldInput } from "@/components/rsvp/QuestionnaireFieldInput";
+import { useQuestionnaireState } from "@/components/rsvp/useQuestionnaireState";
 import { submitQuestionnaireResponse } from "@/app/actions/event";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { Button, buttonProps } from "@/components/ui/Button";
@@ -41,24 +41,20 @@ export function QuestionnaireSection({
   const { runWithCaptcha } = useCaptcha();
   const [isPending, startTransition] = useTransition();
 
-  const [answers, setAnswers] = useState<Record<string, string>>(
-    () => initialSubmission?.answers ?? {}
-  );
+  const {
+    answers,
+    setAnswers,
+    fieldErrors,
+    formRef,
+    showErrors,
+    clearFieldError,
+    validate,
+    fieldProps,
+  } = useQuestionnaireState(() => initialSubmission?.answers ?? {});
   const [savedAt, setSavedAt] = useState<string | null>(initialSubmission?.updatedAt ?? null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [subFieldErrors, setSubFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
-  const focusInvalidRef = useRef(false);
-
-  useEffect(() => {
-    if (!focusInvalidRef.current) return;
-    focusInvalidRef.current = false;
-    const firstInvalid = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-    firstInvalid?.focus();
-  }, [fieldErrors, subFieldErrors]);
 
   useEffect(() => {
     if (formError) errorRef.current?.focus();
@@ -66,61 +62,18 @@ export function QuestionnaireSection({
 
   if (event.rsvpEnabled !== false || event.rsvpFields.length === 0) return null;
 
-  const setAnswerValue = (fieldId: string, value: string) => {
-    setAnswers((prev) => ({ ...prev, [fieldId]: value }));
-    setSavedNotice(false);
-    setFieldErrors((prev) => {
-      if (!prev[fieldId]) return prev;
-      const next = { ...prev };
-      delete next[fieldId];
-      return next;
-    });
-  };
-
-  const clearAddressSubFieldError = (fieldId: string, part: keyof StructuredAddress) => {
-    const key = `${fieldId}:${part}`;
-    setSubFieldErrors((prev) => {
-      if (!prev[key]) return prev;
-      const next = { ...prev };
-      delete next[key];
-      const prefix = `${fieldId}:`;
-      if (!Object.keys(next).some((k) => k.startsWith(prefix))) {
-        setFieldErrors((prevFields) => {
-          if (!prevFields[fieldId]) return prevFields;
-          const nextFields = { ...prevFields };
-          delete nextFields[fieldId];
-          return nextFields;
-        });
-      }
-      return next;
-    });
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
     setSavedNotice(false);
 
-    const validation = validateQuestionnaireFieldsClient(event.rsvpFields, answers, {
-      questionnaireFieldRequired: translate("requiredFieldError"),
-      questionnaireInvalidOption: translate("invalidOptionError"),
-      invalidPhone: translate("invalidPhoneError"),
-      addressIncomplete: translate("addressIncompleteError"),
-      termsRequired: translate("termsRequiredError"),
-    });
+    const validation = validate(event.rsvpFields, translate);
     const errors = { ...validation.fieldErrors };
     if (!hasSessionName && !voterNameDraft.trim()) {
       errors.respondentName = translate("nameRequiredError");
     }
-    if (Object.keys(errors).length > 0 || Object.keys(validation.subFieldErrors).length > 0) {
-      focusInvalidRef.current = true;
-      setFieldErrors(errors);
-      setSubFieldErrors(validation.subFieldErrors);
-      return;
-    }
+    if (!showErrors(errors, validation.subFieldErrors)) return;
 
-    setFieldErrors({});
-    setSubFieldErrors({});
     startTransition(async () => {
       try {
         const result = await runWithCaptcha("questionnaire_submit", (token) =>
@@ -134,10 +87,7 @@ export function QuestionnaireSection({
           )
         );
         if (!result.success) {
-          if ("fieldErrors" in result && result.fieldErrors) {
-            focusInvalidRef.current = true;
-            setFieldErrors(result.fieldErrors);
-          }
+          if ("fieldErrors" in result && result.fieldErrors) showErrors(result.fieldErrors);
           setFormError(result.error ?? translate("submitFailed"));
           return;
         }
@@ -235,12 +185,7 @@ export function QuestionnaireSection({
                 onChange={(e) => {
                   setVoterNameDraft(e.target.value);
                   setSavedNotice(false);
-                  setFieldErrors((prev) => {
-                    if (!prev.respondentName) return prev;
-                    const next = { ...prev };
-                    delete next.respondentName;
-                    return next;
-                  });
+                  clearFieldError("respondentName");
                 }}
                 placeholder={translate("yourNamePlaceholder")}
               />
@@ -248,20 +193,22 @@ export function QuestionnaireSection({
           )}
 
           <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            {event.rsvpFields.map((field) => (
-              <div key={field.id}>
-                <QuestionnaireFieldInput
-                  field={field}
-                  value={answers[field.id] ?? ""}
-                  onChange={(val) => setAnswerValue(field.id, val)}
-                  error={fieldErrors[field.id]}
-                  subFieldErrors={subFieldErrors}
-                  onClearSubFieldError={(part) => clearAddressSubFieldError(field.id, part)}
-                  theme={t}
-                  idPrefix="event-question"
-                />
-              </div>
-            ))}
+            {event.rsvpFields.map((field) => {
+              const props = fieldProps(field);
+              return (
+                <div key={field.id}>
+                  <QuestionnaireFieldInput
+                    {...props}
+                    onChange={(value) => {
+                      props.onChange(value);
+                      setSavedNotice(false);
+                    }}
+                    theme={t}
+                    idPrefix="event-question"
+                  />
+                </div>
+              );
+            })}
           </div>
 
           {Object.keys(fieldErrors).length > 0 && (

@@ -60,6 +60,9 @@ const baseEvent = {
   coHosts: [],
   theme: null,
   rsvpFields: [],
+  questionnaireSubmissions: [],
+  rsvps: [],
+  _count: { rsvps: 0, invitations: 0 },
 };
 
 const props = {

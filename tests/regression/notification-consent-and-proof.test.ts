@@ -42,6 +42,7 @@ const rsvp = {
 };
 vi.mock("@/lib/db", () => ({
   db: {
+    systemConfig: { findMany: async () => [] },
     user: { findUniqueOrThrow: async () => account, update: m.userUpdate },
     rSVP: { findFirst: async () => rsvp, findUnique: async () => rsvp },
     notificationSettings: {

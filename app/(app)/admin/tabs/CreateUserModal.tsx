@@ -1,45 +1,53 @@
 "use client";
+import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 
 import { X } from "lucide-react";
+import { createAdminUser } from "@/app/actions/admin";
 import { APP_SHELL, APP_SHELL_THEME as T } from "@/lib/theme";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
+import type { AdminUser, SetAdminFeedback } from "./types";
 
+const EMPTY_USER = { name: "", email: "", phone: "", role: "GUEST" as AdminUser["role"] };
+
+/** Stays mounted while closed, so a dismissed draft is still there when it reopens. */
 export function CreateUserModal({
-  createUserOpen,
-  setCreateUserOpen,
-  createUserName,
-  setCreateUserName,
-  createUserEmail,
-  setCreateUserEmail,
-  createUserPhone,
-  setCreateUserPhone,
-  createUserRole,
-  setCreateUserRole,
-  handleCreateUser,
-  isPending,
+  open,
+  onClose,
+  onCreated,
+  setFeedback,
 }: {
-  createUserOpen: boolean;
-  setCreateUserOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  createUserName: string;
-  setCreateUserName: React.Dispatch<React.SetStateAction<string>>;
-  createUserEmail: string;
-  setCreateUserEmail: React.Dispatch<React.SetStateAction<string>>;
-  createUserPhone: string;
-  setCreateUserPhone: React.Dispatch<React.SetStateAction<string>>;
-  createUserRole: "GUEST" | "HOST" | "ADMIN";
-  setCreateUserRole: React.Dispatch<React.SetStateAction<"GUEST" | "HOST" | "ADMIN">>;
-  handleCreateUser: () => void;
-  isPending: boolean;
+  open: boolean;
+  onClose: () => void;
+  onCreated: () => void;
+  setFeedback: SetAdminFeedback;
 }) {
   const tr = useTranslations("Ui.Admin");
+  const [draft, setDraft] = useState(EMPTY_USER);
+  const [isPending, startTransition] = useTransition();
+  const change = (patch: Partial<typeof draft>) => setDraft((prev) => ({ ...prev, ...patch }));
+
+  const handleCreateUser = () => {
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await createAdminUser(draft);
+      if (res.success) {
+        setFeedback({ type: "success", message: tr("userCreatedAndWelcomeEmailSent") });
+        onClose();
+        setDraft(EMPTY_USER);
+        onCreated();
+      } else {
+        setFeedback({ type: "error", message: res.error });
+      }
+    });
+  };
 
   return (
     <Dialog
-      open={createUserOpen}
-      onClose={() => setCreateUserOpen(false)}
+      open={open}
+      onClose={onClose}
       titleId="create-user-dialog-title"
       panelStyle={{
         maxWidth: "480px",
@@ -64,12 +72,7 @@ export function CreateUserModal({
         >
           {tr("createUser2")}
         </h3>
-        <Button
-          theme={T}
-          variant="icon"
-          onClick={() => setCreateUserOpen(false)}
-          aria-label={tr("closeCreateUserDialog")}
-        >
+        <Button theme={T} variant="icon" onClick={onClose} aria-label={tr("closeCreateUserDialog")}>
           <X size={20} aria-hidden="true" />
         </Button>
       </div>
@@ -84,8 +87,8 @@ export function CreateUserModal({
           <Input
             theme={T}
             type="text"
-            value={createUserName}
-            onChange={(e) => setCreateUserName(e.target.value)}
+            value={draft.name}
+            onChange={(e) => change({ name: e.target.value })}
             placeholder={tr("janeSmith")}
           />
         </Field>
@@ -94,8 +97,8 @@ export function CreateUserModal({
           <Input
             theme={T}
             type="email"
-            value={createUserEmail}
-            onChange={(e) => setCreateUserEmail(e.target.value)}
+            value={draft.email}
+            onChange={(e) => change({ email: e.target.value })}
             placeholder={tr("janeExampleCom")}
             required
           />
@@ -110,8 +113,8 @@ export function CreateUserModal({
           <Input
             theme={T}
             type="tel"
-            value={createUserPhone}
-            onChange={(e) => setCreateUserPhone(e.target.value)}
+            value={draft.phone}
+            onChange={(e) => change({ phone: e.target.value })}
             placeholder="+1 555 000 0000"
           />
         </Field>
@@ -119,8 +122,8 @@ export function CreateUserModal({
         <Field theme={T} label={tr("role")}>
           <Select
             theme={T}
-            value={createUserRole}
-            onChange={(e) => setCreateUserRole(e.target.value as "GUEST" | "HOST" | "ADMIN")}
+            value={draft.role}
+            onChange={(e) => change({ role: e.target.value as AdminUser["role"] })}
           >
             <option value="GUEST">{tr("guest2")}</option>
             <option value="HOST">{tr("host2")}</option>
@@ -133,7 +136,7 @@ export function CreateUserModal({
           variant="primary"
           fullWidth
           onClick={handleCreateUser}
-          disabled={isPending || !createUserEmail}
+          disabled={isPending || !draft.email}
           style={{ marginTop: "4px" }}
         >
           {isPending ? tr("creating") : tr("createUser2")}

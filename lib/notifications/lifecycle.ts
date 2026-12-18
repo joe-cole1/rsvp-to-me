@@ -38,21 +38,19 @@ const RETENTION_MS = 24 * 60 * 60 * 1000;
 
 /** Challenges hold private destinations; keep them only while they can matter. */
 export async function purgeNotificationChallenges(now = new Date()) {
+  // First, because it cascades to the connections' own challenges.
   await db.notificationConnection.deleteMany({
     where: { channel: "apprise", status: "PENDING", expiresAt: { lte: now } },
   });
   const cutoff = new Date(now.getTime() - RETENTION_MS);
-  await db.magicToken.deleteMany({
-    where: { OR: [{ expiresAt: { lt: cutoff } }, { usedAt: { lt: cutoff } }] },
-  });
-  await db.authFlow.deleteMany({ where: { expiresAt: { lt: cutoff } } });
-  await db.authTransaction.deleteMany({ where: { expiresAt: { lte: now } } });
-  await db.welcomeReference.deleteMany({ where: { expiresAt: { lt: now } } });
-  const { count } = await db.notificationChallenge.deleteMany({
-    where: { OR: [{ usedAt: { lt: cutoff } }, { expiresAt: { lt: cutoff } }] },
-  });
-  const rsvp = await db.rsvpContactChallenge.deleteMany({
-    where: { OR: [{ usedAt: { lt: cutoff } }, { expiresAt: { lt: cutoff } }] },
-  });
-  return count + rsvp.count;
+  const spent = { OR: [{ usedAt: { lt: cutoff } }, { expiresAt: { lt: cutoff } }] };
+  const [challenges, rsvpChallenges] = await Promise.all([
+    db.notificationChallenge.deleteMany({ where: spent }),
+    db.rsvpContactChallenge.deleteMany({ where: spent }),
+    db.magicToken.deleteMany({ where: spent }),
+    db.authFlow.deleteMany({ where: { expiresAt: { lt: cutoff } } }),
+    db.authTransaction.deleteMany({ where: { expiresAt: { lte: now } } }),
+    db.welcomeReference.deleteMany({ where: { expiresAt: { lt: now } } }),
+  ]);
+  return challenges.count + rsvpChallenges.count;
 }

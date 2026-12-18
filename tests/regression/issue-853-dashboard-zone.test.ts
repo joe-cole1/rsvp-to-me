@@ -3,7 +3,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({ events: vi.fn(), rsvps: vi.fn(), user: vi.fn() }));
 vi.mock("@/lib/db", () => ({
-  db: { event: { findMany: m.events }, rSVP: { findMany: m.rsvps }, user: { findUnique: m.user } },
+  db: {
+    event: { findMany: m.events },
+    rSVP: { findMany: m.rsvps, groupBy: async () => [] },
+    user: { findUnique: m.user },
+  },
 }));
 vi.mock("@/lib/session", () => ({
   getSession: async () => ({ userId: "host", email: "host@example.test", role: "HOST" }),
@@ -17,7 +21,6 @@ const event = {
   startAt: new Date("2030-01-02T00:09:00Z"),
   timezone: "Asia/Seoul",
   status: "PUBLISHED",
-  rsvps: [],
   coHosts: [],
   _count: { comments: 0 },
 };

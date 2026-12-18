@@ -6,31 +6,26 @@ import { Button } from "@/components/ui/Button";
 import NextImage from "next/image";
 import type { ResolvedTheme } from "@/lib/theme";
 import { Dialog } from "@/components/ui/Dialog";
+import { useQrCode } from "../useQrCode";
 
 export function ShareQrModal({
   t,
-  showShareQr,
-  setShowShareQr,
-  qrDataUrl,
-  setQrDataUrl,
+  eventSlug,
+  open,
+  onClose,
 }: {
   t: ResolvedTheme;
-  showShareQr: boolean;
-  setShowShareQr: React.Dispatch<React.SetStateAction<boolean>>;
-  qrDataUrl: string | null;
-  setQrDataUrl: React.Dispatch<React.SetStateAction<string | null>>;
+  eventSlug: string;
+  open: boolean;
+  onClose: () => void;
 }) {
   const translate = useTranslations("Ui.Event.ShareQrModal");
-
-  const close = () => {
-    setShowShareQr(false);
-    setQrDataUrl(null);
-  };
+  const qrDataUrl = useQrCode(open ? `${window.location.origin}/e/${eventSlug}` : null, 200);
 
   return (
     <Dialog
-      open={showShareQr}
-      onClose={close}
+      open={open}
+      onClose={onClose}
       titleId="event-qr-dialog-title"
       panelStyle={{
         background: t.cardBg,
@@ -90,7 +85,7 @@ export function ShareQrModal({
           </div>
         )}
       </div>
-      <Button theme={t} variant="primary" fullWidth onClick={close}>
+      <Button theme={t} variant="primary" fullWidth onClick={onClose}>
         {translate("close")}
       </Button>
     </Dialog>

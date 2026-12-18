@@ -1,0 +1,205 @@
+import "server-only";
+import { isEventTitlePublic } from "@/lib/event-social";
+import { logger } from "@/lib/logger";
+import { getTranslator } from "@/i18n/server";
+import type { Locale } from "@/i18n/config";
+import { assertSharedPayloadSafe, projectAppriseTierPayload, type RecipientTier } from "./channels";
+import type { NotificationMessage } from "./types";
+
+type LiveEventPrivacy = {
+  id: string;
+  title: string;
+  slug: string;
+  visibility: "PUBLIC" | "UNLISTED" | "PRIVATE";
+  passwordHash: string | null;
+  status: "DRAFT" | "PUBLISHED" | "CANCELLED" | "DELETED";
+  rsvpEnabled: boolean;
+  startAt: Date;
+  hostAlertsEnabled: boolean;
+};
+
+type Translate = Awaited<ReturnType<typeof getTranslator>>;
+type EventMessage = Exclude<NotificationMessage, { kind: "connection_verification" }>;
+
+/** Shared-tier copy per operation; `Title` names a public event, `Private` never does. */
+const SHARED_COPY = {
+  confirmation: "sharedConfirmation",
+  approval: "sharedApproval",
+  updates: "sharedUpdate",
+  reminders: "sharedReminder",
+} as const;
+
+/** What the message says about its guest and event. Only some of it may leave for a given tier. */
+function messageDetails(message: EventMessage, t: Translate) {
+  switch (message.kind) {
+    case "host_alert": {
+      const { guestName, status, plusOneCount, goingCount, maybeCount, noCount } = message.options;
+      const note = message.options.note?.trim() ?? "";
+      return {
+        operation: "host_alerts" as const,
+        guestName,
+        note,
+        shortNote: note.length > 60 ? `${note.slice(0, 60)}…` : note,
+        counts: t("Telegram.counts", {
+          status: t(`Telegram.status.${status}`),
+          plusStr: plusOneCount > 0 ? ` +${plusOneCount}` : "",
+          going: goingCount,
+          maybe: maybeCount,
+          no: noCount,
+        }),
+      };
+    }
+    case "confirmation":
+      return {
+        operation: "confirmation" as const,
+        guestName: message.options.guestName,
+        editToken: message.options.editToken,
+      };
+    case "approval":
+      return {
+        operation: "approval" as const,
+        guestName: message.options.guestName,
+        update: message.options.message ?? "",
+      };
+    case "event_update":
+      return {
+        operation:
+          message.operation === "reminders" ? ("reminders" as const) : ("updates" as const),
+        update: message.smsBody ?? message.body,
+        fullUpdate: message.body,
+      };
+  }
+}
+
+export async function renderPersonalAppriseBody(
+  message: NotificationMessage,
+  locale: Locale,
+  tier: RecipientTier,
+  liveEvent: LiveEventPrivacy
+): Promise<{ body: string } | null> {
+  if (message.kind === "connection_verification") return null;
+  const t = await getTranslator(locale);
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const dashboardUrl = `${appUrl}/dashboard`;
+  const eventUrl = `${appUrl}/e/${liveEvent.slug}`;
+  const isPublicTitle = liveEvent.passwordHash === null && isEventTitlePublic(liveEvent);
+  const details: {
+    operation: keyof typeof SHARED_COPY | "host_alerts";
+    guestName?: string;
+    note?: string;
+    shortNote?: string;
+    counts?: string;
+    editToken?: string;
+    update?: string;
+    fullUpdate?: string;
+  } = messageDetails(message, t);
+  const { operation, editToken } = details;
+
+  // The registry decides which of these fields the tier may see.
+  const fields = projectAppriseTierPayload(
+    tier,
+    operation,
+    {
+      event_title: liveEvent.title,
+      event_slug: liveEvent.slug,
+      guest_name: details.guestName,
+      guest_note: details.shortNote && ` "${details.shortNote}"`,
+      rsvp_status_counts: details.counts,
+      update_body: details.update,
+      private_rsvp_link: editToken && `${eventUrl}/rsvp?token=${editToken}`,
+      manage_notifications_link: editToken && `${eventUrl}/notifications?token=${editToken}`,
+      dashboard_link: dashboardUrl,
+    },
+    isPublicTitle
+  );
+  const title = fields.event_title ?? "";
+
+  if (tier === "private") {
+    const guestName = fields.guest_name ?? "";
+    switch (message.kind) {
+      case "host_alert":
+        return {
+          body:
+            t("Telegram.hostAlert", {
+              guestName,
+              eventTitle: title,
+              note: fields.guest_note ?? "",
+              counts: fields.rsvp_status_counts ?? "",
+              guestListUrl: fields.event_slug ? `${eventUrl}#guests` : "",
+            }) + (fields.dashboard_link ? `\n${fields.dashboard_link}` : ""),
+        };
+      case "confirmation":
+        return {
+          body:
+            t("Telegram.confirmation", {
+              guestName,
+              eventTitle: title,
+              editUrl: fields.private_rsvp_link ?? "",
+            }) +
+            (fields.manage_notifications_link
+              ? `\n${t("Ui.Notifications.manageEvent")}: ${fields.manage_notifications_link}`
+              : ""),
+        };
+      case "approval":
+        return {
+          body: t("Telegram.approval", {
+            eventTitle: title,
+            guestName,
+            decision: t(message.options.approved ? "Telegram.approved" : "Telegram.declined"),
+            message: fields.update_body
+              ? t("Telegram.hostMessage", { message: fields.update_body })
+              : "",
+          }),
+        };
+      case "event_update":
+        return {
+          body: t("Telegram.blast", {
+            eventTitle: title,
+            message: fields.update_body ?? "",
+            eventUrl: fields.event_slug ? eventUrl : "",
+          }),
+        };
+    }
+  }
+
+  let notice: string;
+  // Our own wording, which the check below must not mistake for a guest's name or note.
+  let allowedBoilerplate: string[] | undefined;
+  if (operation === "host_alerts") {
+    if (title && fields.rsvp_status_counts) {
+      notice = `${title}\n${fields.rsvp_status_counts}`;
+    } else {
+      notice = t("Ui.Notifications.privateAlert");
+      allowedBoilerplate = [notice];
+    }
+  } else if (title) {
+    const key = `Notifications.${SHARED_COPY[operation]}Title` as const;
+    notice = t(key, { eventTitle: title });
+    allowedBoilerplate = t(key, { eventTitle: "\u0000" }).split("\u0000");
+  } else {
+    notice = t(`Notifications.${SHARED_COPY[operation]}Private`);
+    allowedBoilerplate = [notice];
+  }
+  const body = `${notice}\n${fields.dashboard_link ?? dashboardUrl}`;
+  const safe = assertSharedPayloadSafe(body, {
+    isPublicTitle,
+    expectedDashboardUrl: dashboardUrl,
+    eventTitle: liveEvent.title,
+    eventSlug: liveEvent.slug,
+    guestName: details.guestName,
+    guestNote: details.note,
+    updateBody: details.update,
+    rsvpStatusCounts: details.counts,
+    editToken,
+    extraFragments: [
+      { violation: "guest_note", value: details.shortNote },
+      { violation: "update_body", value: details.fullUpdate },
+    ],
+    allowedBoilerplate,
+  });
+  if (!safe.ok) {
+    logger.warn("notifications.shared_privacy_blocked", { violation: safe.violation });
+    return null;
+  }
+  return { body };
+}

@@ -26,6 +26,21 @@ import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 import { getOrCreatePollVoterTokenHash, readPollVoterTokenHash } from "@/lib/poll-voter-token";
 import { isForeignKeyViolation } from "@/lib/prisma-errors";
 
+/**
+ * Log a host's change to a poll under their name. It runs after the change is saved, so
+ * callers catch its errors: a failed name lookup must not report the change as failed.
+ */
+async function logHostActivity(eventId: string, type: string, message: string) {
+  const session = await getSession();
+  const user =
+    session &&
+    (await db.user.findUnique({
+      where: { id: session.userId },
+      select: { name: true, email: true },
+    }));
+  await logActivity(eventId, type, message, user?.name ?? user?.email?.split("@")[0] ?? "Host");
+}
+
 type GuestPoll = {
   eventId: string;
   requireRsvp: boolean;
@@ -147,22 +162,9 @@ export async function createPoll(
     return p;
   });
 
-  const session = await getSession();
-  let hostName = "Host";
-  if (session?.userId) {
-    const user = await db.user.findUnique({
-      where: { id: session.userId },
-      select: { name: true, email: true },
-    });
-    hostName = user?.name ?? user?.email?.split("@")[0] ?? "Host";
-  }
-
-  await logActivity(
-    eventId,
-    "poll_create",
-    `created a new poll: "${question.trim()}"`,
-    hostName
-  ).catch(logSafe("createPoll"));
+  await logHostActivity(eventId, "poll_create", `created a new poll: "${question.trim()}"`).catch(
+    logSafe("createPoll")
+  );
 
   revalidatePath(`/e/${event.slug}`);
   return { success: true, id: poll.id };
@@ -481,16 +483,6 @@ export async function updatePollSettings(
 
   const event = await assertHostOrCohost(poll.eventId);
 
-  const session = await getSession();
-  let hostName = "Host";
-  if (session?.userId) {
-    const user = await db.user.findUnique({
-      where: { id: session.userId },
-      select: { name: true, email: true },
-    });
-    hostName = user?.name ?? user?.email?.split("@")[0] ?? "Host";
-  }
-
   await db.poll.update({
     where: { id: pollId },
     data: {
@@ -505,11 +497,10 @@ export async function updatePollSettings(
 
   // Log activity for significant updates (like lock/unlock)
   if (data.locked !== undefined) {
-    await logActivity(
+    await logHostActivity(
       poll.eventId,
       data.locked ? "poll_lock" : "poll_unlock",
-      `${data.locked ? "locked" : "unlocked"} the poll: "${poll.question}"`,
-      hostName
+      `${data.locked ? "locked" : "unlocked"} the poll: "${poll.question}"`
     ).catch(logSafe("updatePollSettings"));
   }
 
@@ -536,21 +527,10 @@ export async function deletePollOption(pollId: string, optionId: string) {
     where: { id: optionId, pollId },
   });
 
-  const session = await getSession();
-  let hostName = "Host";
-  if (session?.userId) {
-    const user = await db.user.findUnique({
-      where: { id: session.userId },
-      select: { name: true, email: true },
-    });
-    hostName = user?.name ?? user?.email?.split("@")[0] ?? "Host";
-  }
-
-  await logActivity(
+  await logHostActivity(
     poll.eventId,
     "poll_option_delete",
-    `deleted option "${option.text}" from the poll: "${poll.question}"`,
-    hostName
+    `deleted option "${option.text}" from the poll: "${poll.question}"`
   ).catch(logSafe("deletePollOption"));
 
   revalidatePath(`/e/${event.slug}`);

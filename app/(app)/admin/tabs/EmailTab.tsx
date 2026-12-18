@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { testEmailConfigAction, updateSystemConfig } from "@/app/actions/admin";
 import { APP_SHELL, APP_SHELL_THEME as T } from "@/lib/theme";
 import { appCardStyle } from "@/components/ui/AppPrimitives";
 import { Button } from "@/components/ui/Button";
@@ -11,6 +12,9 @@ import { InlineAlert } from "@/components/ui/Feedback";
 import { Toggle } from "@/components/ui/Toggle";
 import { EmailTemplatesSection } from "./EmailTemplatesSection";
 import { EmailDiagnostics, SmtpHandshake } from "./EmailDiagnostics";
+import type { SetAdminFeedback, SetSystemConfig, SystemConfig } from "./types";
+import type { useAdminAction } from "./useAdminAction";
+import type { useDeliveryChange } from "./useDeliveryChange";
 
 function CollapsibleSection({
   title,
@@ -69,56 +73,139 @@ function CollapsibleSection({
   );
 }
 
+const MASKED_SECRET = "••••••••";
+
+/**
+ * The email delivery form. AdminClient owns it rather than the tab: the Notifications tab
+ * unmounts when another tab opens, and an unsaved form must survive that.
+ */
+export function useEmailSettings({
+  config,
+  setConfig,
+  saveDelivery,
+  refreshLegacyStatus,
+  setFeedback,
+  action: [isPending, run],
+  testRecipient,
+}: {
+  config: SystemConfig;
+  setConfig: SetSystemConfig;
+  saveDelivery: ReturnType<typeof useDeliveryChange>;
+  refreshLegacyStatus: () => Promise<void>;
+  setFeedback: SetAdminFeedback;
+  /** Shared with the SMS switch: delivery changes run one at a time. */
+  action: ReturnType<typeof useAdminAction>;
+  testRecipient: string | null | undefined;
+}) {
+  const tr = useTranslations("Ui.Admin");
+  const [draft, setDraft] = useState({
+    provider: config.email_provider || "",
+    from: config.email_from || "",
+    smtpHost: config.smtp_host || "",
+    smtpPort: config.smtp_port || "587",
+    smtpSecure: config.smtp_secure === "true",
+    smtpUser: config.smtp_user || "",
+    smtpPass: config.smtp_pass || "",
+    cfAccountId: config.cloudflare_account_id || "",
+    cfApiToken: config.cloudflare_api_token || "",
+  });
+  const change = (patch: Partial<typeof draft>) => setDraft((prev) => ({ ...prev, ...patch }));
+  const [isTesting, setIsTesting] = useState(false);
+
+  const test = async () => {
+    setFeedback(null);
+    setIsTesting(true);
+    try {
+      const res = await testEmailConfigAction(draft);
+      if (res.success) {
+        setFeedback({
+          type: "success",
+          message: tr("testEmailSentSuccessfullyToValue0PleaseCheckYourMessage", {
+            value0: testRecipient ?? tr("yourEmail"),
+          }),
+        });
+      } else {
+        setFeedback({
+          type: "error",
+          message: tr("testConnectionFailedValue0Message", {
+            value0: res.error || tr("unknownError"),
+          }),
+        });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : tr("failedToTestConnection");
+      setFeedback({ type: "error", message });
+    } finally {
+      setIsTesting(false);
+    }
+  };
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      if (!draft.provider) {
+        setFeedback({ type: "error", message: tr("emailProviderRequired") });
+        return;
+      }
+      const values = {
+        email_provider: draft.provider,
+        email_from: draft.from.trim(),
+        smtp_host: draft.smtpHost.trim(),
+        smtp_port: draft.smtpPort.trim(),
+        smtp_secure: draft.smtpSecure ? "true" : "false",
+        smtp_user: draft.smtpUser.trim(),
+        smtp_pass: draft.smtpPass.trim(),
+        cloudflare_account_id: draft.cfAccountId.trim(),
+        cloudflare_api_token: draft.cfApiToken.trim(),
+      };
+      if (
+        !(await saveDelivery({ type: "email", values }, (message) =>
+          setFeedback({ type: "error", message })
+        ))
+      )
+        return;
+      if (values.smtp_pass) values.smtp_pass = MASKED_SECRET;
+      if (values.cloudflare_api_token) values.cloudflare_api_token = MASKED_SECRET;
+      change({ smtpPass: values.smtp_pass, cfApiToken: values.cloudflare_api_token });
+      setConfig((prev) => ({ ...prev, ...values }));
+      await refreshLegacyStatus();
+      setFeedback({
+        type: "success",
+        message: tr("emailDeliveryConfigurationSavedSuccessfully"),
+      });
+    }, tr("failedToSaveConfiguration"));
+  };
+
+  const toggleEnabled = () => {
+    const enabled = config.email_enabled === "false";
+    const show = (value: boolean) =>
+      setConfig((prev) => ({ ...prev, email_enabled: String(value) }));
+    show(enabled);
+    run(async () => {
+      try {
+        await updateSystemConfig("email_enabled", String(enabled));
+      } catch (err) {
+        show(!enabled);
+        throw err;
+      }
+      setFeedback({
+        type: "success",
+        message: tr("guestEmailNotificationsValue0Message", {
+          value0: enabled ? tr("enabled") : tr("disabled"),
+        }),
+      });
+    }, tr("failedToUpdateConfiguration"));
+  };
+
+  return { draft, change, isPending, isTesting, test, save, toggleEnabled };
+}
+
 export function EmailTab({
   config,
-  handleToggleEmailEnabled,
-  handleSaveEmailConfig,
-  emailProvider,
-  setEmailProvider,
-  emailFrom,
-  setEmailFrom,
-  smtpHost,
-  setSmtpHost,
-  smtpPort,
-  setSmtpPort,
-  smtpSecure,
-  setSmtpSecure,
-  smtpUser,
-  setSmtpUser,
-  smtpPass,
-  setSmtpPass,
-  cfAccountId,
-  setCfAccountId,
-  cfApiToken,
-  setCfApiToken,
-  isPending,
-  isTestingEmail,
-  handleTestEmailConfig,
+  email: { draft, change, isPending, isTesting, test, save, toggleEnabled },
 }: {
-  config: Record<string, string>;
-  handleToggleEmailEnabled: () => void;
-  handleSaveEmailConfig: (e: React.FormEvent) => void;
-  emailProvider: string;
-  setEmailProvider: React.Dispatch<React.SetStateAction<string>>;
-  emailFrom: string;
-  setEmailFrom: React.Dispatch<React.SetStateAction<string>>;
-  smtpHost: string;
-  setSmtpHost: React.Dispatch<React.SetStateAction<string>>;
-  smtpPort: string;
-  setSmtpPort: React.Dispatch<React.SetStateAction<string>>;
-  smtpSecure: boolean;
-  setSmtpSecure: React.Dispatch<React.SetStateAction<boolean>>;
-  smtpUser: string;
-  setSmtpUser: React.Dispatch<React.SetStateAction<string>>;
-  smtpPass: string;
-  setSmtpPass: React.Dispatch<React.SetStateAction<string>>;
-  cfAccountId: string;
-  setCfAccountId: React.Dispatch<React.SetStateAction<string>>;
-  cfApiToken: string;
-  setCfApiToken: React.Dispatch<React.SetStateAction<string>>;
-  isPending: boolean;
-  isTestingEmail: boolean;
-  handleTestEmailConfig: () => Promise<void>;
+  config: SystemConfig;
+  email: ReturnType<typeof useEmailSettings>;
 }) {
   const tr = useTranslations("Ui.Admin");
 
@@ -137,7 +224,7 @@ export function EmailTab({
             label={tr("guestEmailNotifications")}
             description={tr("whenOffNoEmailsAreSentToGuestsRsvp")}
             value={config.email_enabled !== "false"}
-            onChange={handleToggleEmailEnabled}
+            onChange={toggleEnabled}
             style={{ marginBottom: 0 }}
           />
         </div>
@@ -170,17 +257,14 @@ export function EmailTab({
 
           <div style={{ height: "1px", backgroundColor: APP_SHELL.navBorder }} />
 
-          <form
-            onSubmit={handleSaveEmailConfig}
-            style={{ display: "flex", flexDirection: "column" }}
-          >
+          <form onSubmit={save} style={{ display: "flex", flexDirection: "column" }}>
             <Field theme={T} label={tr("emailProvider")}>
               <Select
                 theme={T}
-                value={emailProvider}
-                onChange={(e) => setEmailProvider(e.target.value)}
+                value={draft.provider}
+                onChange={(e) => change({ provider: e.target.value })}
               >
-                {!emailProvider && (
+                {!draft.provider && (
                   <option value="" disabled>
                     {tr("selectEmailProvider")}
                   </option>
@@ -198,12 +282,12 @@ export function EmailTab({
                 type="text"
                 required
                 placeholder={tr("eGRsvpToMeNoreplyYourdomainCom")}
-                value={emailFrom}
-                onChange={(e) => setEmailFrom(e.target.value)}
+                value={draft.from}
+                onChange={(e) => change({ from: e.target.value })}
               />
             </Field>
 
-            {emailProvider === "smtp" && (
+            {draft.provider === "smtp" && (
               <div style={{ display: "flex", flexDirection: "column" }}>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 120px", gap: "16px" }}>
                   <Field theme={T} label={tr("smtpHost")}>
@@ -212,8 +296,8 @@ export function EmailTab({
                       type="text"
                       required
                       placeholder={tr("eGSmtpGmailCom")}
-                      value={smtpHost}
-                      onChange={(e) => setSmtpHost(e.target.value)}
+                      value={draft.smtpHost}
+                      onChange={(e) => change({ smtpHost: e.target.value })}
                     />
                   </Field>
                   <Field theme={T} label={tr("smtpPort")}>
@@ -222,8 +306,8 @@ export function EmailTab({
                       type="text"
                       required
                       placeholder="587"
-                      value={smtpPort}
-                      onChange={(e) => setSmtpPort(e.target.value)}
+                      value={draft.smtpPort}
+                      onChange={(e) => change({ smtpPort: e.target.value })}
                     />
                   </Field>
                 </div>
@@ -232,8 +316,8 @@ export function EmailTab({
                   theme={T}
                   label={tr("useSecureConnectionSslTls")}
                   description={tr("setTrueForPort465FalseFor587Starttls")}
-                  value={smtpSecure}
-                  onChange={setSmtpSecure}
+                  value={draft.smtpSecure}
+                  onChange={(smtpSecure) => change({ smtpSecure })}
                   style={{ marginBottom: "16px" }}
                 />
 
@@ -242,8 +326,8 @@ export function EmailTab({
                     theme={T}
                     type="text"
                     placeholder={tr("eGUserGmailCom")}
-                    value={smtpUser}
-                    onChange={(e) => setSmtpUser(e.target.value)}
+                    value={draft.smtpUser}
+                    onChange={(e) => change({ smtpUser: e.target.value })}
                   />
                 </Field>
 
@@ -252,14 +336,14 @@ export function EmailTab({
                     theme={T}
                     type="password"
                     placeholder={tr("password")}
-                    value={smtpPass}
-                    onChange={(e) => setSmtpPass(e.target.value)}
+                    value={draft.smtpPass}
+                    onChange={(e) => change({ smtpPass: e.target.value })}
                   />
                 </Field>
               </div>
             )}
 
-            {emailProvider === "cloudflare_api" && (
+            {draft.provider === "cloudflare_api" && (
               <div style={{ display: "flex", flexDirection: "column" }}>
                 <InlineAlert theme={T} tone="warning">
                   {tr.rich("oneWayOutboundOnlyDirectApiSendingDoesMessage", {
@@ -279,8 +363,8 @@ export function EmailTab({
                     type="text"
                     required
                     placeholder={tr("eG1a2b3c4d5e6f")}
-                    value={cfAccountId}
-                    onChange={(e) => setCfAccountId(e.target.value)}
+                    value={draft.cfAccountId}
+                    onChange={(e) => change({ cfAccountId: e.target.value })}
                   />
                 </Field>
 
@@ -297,8 +381,8 @@ export function EmailTab({
                     hideLabel={tr("hideToken")}
                     required
                     placeholder={tr("cloudflareApiToken")}
-                    value={cfApiToken}
-                    onChange={(e) => setCfApiToken(e.target.value)}
+                    value={draft.cfApiToken}
+                    onChange={(e) => change({ cfApiToken: e.target.value })}
                   />
                 </Field>
 
@@ -420,25 +504,20 @@ export function EmailTab({
                 theme={T}
                 variant="secondary"
                 type="button"
-                disabled={isPending || isTestingEmail}
-                onClick={handleTestEmailConfig}
+                disabled={isPending || isTesting}
+                onClick={test}
               >
-                {isTestingEmail ? tr("testing") : tr("EmailDiagnostics.sendTestEmail")}
+                {isTesting ? tr("testing") : tr("EmailDiagnostics.sendTestEmail")}
               </Button>
 
-              <Button
-                theme={T}
-                variant="primary"
-                type="submit"
-                disabled={isPending || isTestingEmail}
-              >
+              <Button theme={T} variant="primary" type="submit" disabled={isPending || isTesting}>
                 {tr("saveSettings")}
               </Button>
             </div>
           </form>
-          {emailProvider === "smtp" && (
+          {draft.provider === "smtp" && (
             <div style={{ marginTop: "16px" }}>
-              <SmtpHandshake disabled={isPending || isTestingEmail} />
+              <SmtpHandshake disabled={isPending || isTesting} />
             </div>
           )}
         </div>

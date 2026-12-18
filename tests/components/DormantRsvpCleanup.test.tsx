@@ -17,9 +17,9 @@ vi.mock("@/app/actions/notifications", () => ({
 }));
 
 import { RsvpOptionsPanel } from "@/components/event/settings-page/RsvpOptionsPanel";
+import { settingsForm } from "./helpers/settings";
 
 const theme = resolveTheme("DARK", "#7c3aed", "#1e40af", "#a855f7");
-const noop = vi.fn();
 
 function Providers({ children }: { children: ReactNode }) {
   return (
@@ -32,33 +32,10 @@ function Providers({ children }: { children: ReactNode }) {
 function renderPanel({ rsvpEnabled = false, count = 3 } = {}) {
   return render(
     <RsvpOptionsPanel
-      rsvpEnabled={rsvpEnabled}
-      setRsvpEnabled={noop}
+      eventId="evt-1"
+      form={settingsForm({ rsvpEnabled, hostAlertsEnabled: false })}
       existingRsvpCount={count}
       dormantRsvpCount={count}
-      plusOneAllowed={false}
-      setPlusOneAllowed={noop}
-      plusOneMax={0}
-      setPlusOneMax={noop}
-      plusOneNamesRequired={false}
-      setPlusOneNamesRequired={noop}
-      approvalRequired={false}
-      setApprovalRequired={noop}
-      maybeEnabled
-      setMaybeEnabled={noop}
-      showTimestamps={false}
-      setShowTimestamps={noop}
-      capacity=""
-      setCapacity={noop}
-      rsvpDeadline=""
-      setRsvpDeadline={noop}
-      allowEditAfterDeadline={false}
-      setAllowEditAfterDeadline={noop}
-      hostAlertsEnabled={false}
-      setHostAlertsEnabled={noop}
-      channelConfig={{ email: true, sms: false }}
-      triggerSaveSettings={noop}
-      eventId="evt-1"
       onNotificationStatus={() => {}}
       t={theme}
     />,

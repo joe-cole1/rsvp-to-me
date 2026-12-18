@@ -6,24 +6,30 @@ import { NextIntlClientProvider } from "next-intl";
 import english from "@/messages/en-US.json";
 import { resolveTheme } from "@/lib/theme";
 import { CaptchaProvider } from "@/components/ui/CaptchaProvider";
-import type { EventData } from "@/components/event/event-page/types";
+import type { EventData, GuestRsvp } from "@/components/event/event-page/types";
 import type { PollEntry } from "@/components/event/settings-page/types";
 
-const { mockAddRSVP, mockUpdateRSVP, mockUpdateRsvpAsHost } = vi.hoisted(() => ({
+const { mockAddRSVP, mockUpdateRSVP, mockUpdateRsvpAsHost, mockCastVote } = vi.hoisted(() => ({
   mockAddRSVP: vi.fn(),
   mockUpdateRSVP: vi.fn(),
   mockUpdateRsvpAsHost: vi.fn(),
+  mockCastVote: vi.fn(),
 }));
 
 vi.mock("@/app/actions/event", () => ({
   addRSVP: mockAddRSVP,
   updateRSVP: mockUpdateRSVP,
   updateRsvpAsHost: mockUpdateRsvpAsHost,
+  castVote: mockCastVote,
+  addPollOption: vi.fn(),
+  claimPotluckItem: vi.fn(),
+  unclaimPotluckItem: vi.fn(),
 }));
 
 import { PotluckSection } from "@/components/event/event-page/PotluckSection";
 import { PollsSection } from "@/components/event/event-page/PollsSection";
 import { PollsPanel } from "@/components/event/settings-page/PollsPanel";
+import { pollsEditor } from "./helpers/settings";
 import { RsvpFlow } from "@/components/rsvp/RsvpFlow";
 
 const theme = resolveTheme("DARK", "#7c3aed", "#1e40af", "#a855f7");
@@ -134,6 +140,16 @@ function makeEventData(overrides: Partial<EventData> = {}): EventData {
   };
 }
 
+const guest = (status: GuestRsvp["status"]): GuestRsvp => ({
+  id: "rsvp-1",
+  guestName: "Alice",
+  editToken: "tok-123",
+  status,
+  hasAnswers: false,
+  responded: true,
+  approved: true,
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -144,27 +160,14 @@ describe("PotluckSection — read-only pre-RSVP & Going requirement", () => {
   const basePotluckProps = {
     t: theme,
     isHost: false,
-    guestName: "Alice",
-    isPendingGuest: false,
-    pendingNoticeStyle: {},
-    claimingItemId: null,
-    setClaimingItemId: vi.fn(),
-    claimName: "",
-    setClaimName: vi.fn(),
-    claimQty: 1,
-    setClaimQty: vi.fn(),
-    claimItem: vi.fn(async () => {}),
-    unclaimItem: vi.fn(async () => {}),
+    setEvent: vi.fn(),
+    guestRsvp: null,
+    rsvpOpen: true,
   };
 
   it("pre-RSVP: renders #potluck, shows item label & remaining count with redacted claims omitted, hides 'I'll bring it', and links 'RSVP Going to claim'", () => {
     const { container } = renderWithProviders(
-      <PotluckSection
-        {...basePotluckProps}
-        event={makeEventData()}
-        rsvpStatus={null}
-        rsvpDone={false}
-      />
+      <PotluckSection {...basePotluckProps} event={makeEventData()} />
     );
 
     expect(container.querySelector("#potluck")).toBeTruthy();
@@ -179,13 +182,7 @@ describe("PotluckSection — read-only pre-RSVP & Going requirement", () => {
 
   it("MAYBE guest with guestEditToken: renders 'Change RSVP to Going to claim' with token link and omits 'I'll bring it'", () => {
     renderWithProviders(
-      <PotluckSection
-        {...basePotluckProps}
-        event={makeEventData()}
-        rsvpStatus="MAYBE"
-        rsvpDone={true}
-        guestEditToken="tok-123"
-      />
+      <PotluckSection {...basePotluckProps} event={makeEventData()} guestRsvp={guest("MAYBE")} />
     );
 
     expect(screen.queryByRole("button", { name: "I'll bring it" })).not.toBeInTheDocument();
@@ -195,13 +192,7 @@ describe("PotluckSection — read-only pre-RSVP & Going requirement", () => {
 
   it("rsvpOpen={false}: omits the RSVP CTA link while keeping the read-only list visible", () => {
     renderWithProviders(
-      <PotluckSection
-        {...basePotluckProps}
-        event={makeEventData()}
-        rsvpStatus={null}
-        rsvpDone={false}
-        rsvpOpen={false}
-      />
+      <PotluckSection {...basePotluckProps} event={makeEventData()} rsvpOpen={false} />
     );
 
     expect(screen.getByText("Pasta Salad")).toBeInTheDocument();
@@ -214,13 +205,7 @@ describe("PotluckSection — read-only pre-RSVP & Going requirement", () => {
 
   it("approved GOING guest: renders 'I'll bring it' button", () => {
     renderWithProviders(
-      <PotluckSection
-        {...basePotluckProps}
-        event={makeEventData()}
-        rsvpStatus="GOING"
-        rsvpDone={true}
-        guestEditToken="tok-123"
-      />
+      <PotluckSection {...basePotluckProps} event={makeEventData()} guestRsvp={guest("GOING")} />
     );
 
     expect(screen.getByRole("button", { name: "I'll bring it" })).toBeInTheDocument();
@@ -232,17 +217,14 @@ describe("PotluckSection — read-only pre-RSVP & Going requirement", () => {
 
 describe("PollsSection — requireRsvp gating vs open polls", () => {
   const basePollsProps = {
-    isPending: false,
     t: theme,
     isHost: false,
-    rsvpStatus: null as "GOING" | "MAYBE" | "NO" | "INVITED" | null,
-    rsvpDone: false,
-    isPendingGuest: false,
-    newPollOptionTexts: {},
-    setNewPollOptionTexts: vi.fn(),
-    pendingNoticeStyle: {},
-    handleVote: vi.fn(async () => {}),
-    handleAddPollOption: vi.fn(async () => {}),
+    setEvent: vi.fn(),
+    guestRsvp: null,
+    sessionName: null,
+    voterNameDraft: "",
+    setVoterNameDraft: vi.fn(),
+    rsvpOpen: true,
   };
 
   it("requireRsvp: true for pre-RSVP viewer disables option inputs and renders 'RSVP to vote' link", () => {
@@ -256,7 +238,7 @@ describe("PollsSection — requireRsvp gating vs open polls", () => {
     expect(rsvpLink).toHaveAttribute("href", "/e/slug/rsvp?status=MAYBE&return=polls");
   });
 
-  it("requireRsvp: false for pre-RSVP viewer shows open badge, name input & hint when empty, enables options once name is entered, and renders pollError in role=alert", () => {
+  it("requireRsvp: false for pre-RSVP viewer shows open badge, name input & hint when empty, enables options once name is entered, and renders pollError in role=alert", async () => {
     const openEvent = makeEventData({
       polls: [
         {
@@ -266,7 +248,7 @@ describe("PollsSection — requireRsvp gating vs open polls", () => {
       ],
     });
 
-    function OpenPollHarness({ pollError }: { pollError: string | null }) {
+    function OpenPollHarness() {
       const [voterNameDraft, setVoterNameDraft] = useState("");
       return (
         <PollsSection
@@ -274,16 +256,14 @@ describe("PollsSection — requireRsvp gating vs open polls", () => {
           event={openEvent}
           voterNameDraft={voterNameDraft}
           setVoterNameDraft={setVoterNameDraft}
-          pollError={pollError}
         />
       );
     }
 
-    renderWithProviders(<OpenPollHarness pollError="Enter your name to vote." />);
+    renderWithProviders(<OpenPollHarness />);
 
     expect(screen.getByText("Open without RSVP")).toBeInTheDocument();
     expect(screen.getByText("Enter your name above to vote in this poll.")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("Enter your name to vote.");
 
     const nameInput = screen.getByLabelText("Your name (required to vote)");
     expect(nameInput).toBeInTheDocument();
@@ -296,6 +276,11 @@ describe("PollsSection — requireRsvp gating vs open polls", () => {
     expect(
       screen.queryByText("Enter your name above to vote in this poll.")
     ).not.toBeInTheDocument();
+
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockCastVote.mockRejectedValueOnce(new Error("Enter your name to vote."));
+    fireEvent.click(screen.getAllByRole("radio")[0]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter your name to vote.");
   });
 });
 
@@ -337,26 +322,7 @@ describe("PollsPanel — requireRsvp host toggle", () => {
 
     renderWithProviders(
       <PollsPanel
-        polls={[activePoll]}
-        newPollQuestion=""
-        setNewPollQuestion={vi.fn()}
-        newPollOptions={["", ""]}
-        setNewPollOptions={vi.fn()}
-        newPollMultiChoice={false}
-        setNewPollMultiChoice={vi.fn()}
-        newPollAllowGuestsToAdd={false}
-        setNewPollAllowGuestsToAdd={vi.fn()}
-        newPollHideVoters={false}
-        setNewPollHideVoters={vi.fn()}
-        newPollRequireRsvp={true}
-        setNewPollRequireRsvp={vi.fn()}
-        newPollOptionTexts={{}}
-        setNewPollOptionTexts={vi.fn()}
-        handleAddPoll={vi.fn()}
-        handleDeletePoll={vi.fn()}
-        handleUpdatePollSettings={handleUpdatePollSettings}
-        handleAddPollOption={vi.fn()}
-        handleDeletePollOption={vi.fn()}
+        editor={pollsEditor([activePoll], { handleUpdatePollSettings })}
         isPending={false}
         t={theme}
       />

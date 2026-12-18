@@ -1,8 +1,12 @@
 "use client";
+import { useState } from "react";
+import { createThemePreset, saveThemePresetDefault, updateThemePreset } from "@/app/actions/admin";
 import {
   normalizePresetDefaults,
   presentationsEqual,
   presetPresentation,
+  themePresetFields,
+  type ThemePresetFields,
 } from "@/lib/theme-preset-presentation";
 import { PresetIcon } from "@/components/event/PresetIcon";
 import { PresetPresentationEditor } from "./PresetPresentationEditor";
@@ -19,40 +23,19 @@ import {
   MIN_CARD_OPACITY,
 } from "@/lib/theme";
 import { FONT_OPTIONS, getFontById } from "@/lib/fonts";
-import type { AdminThemePreset, ThemePresetFormState } from "./types";
+import type { AdminThemePreset, SetAdminFeedback, ThemePresetFormState } from "./types";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button, buttonProps, buttonStyle } from "@/components/ui/Button";
 import { ChoiceTile, CustomSwatch, Swatch } from "@/components/ui/Choice";
 import { ColorInput, Field, Input, Label, Range, Select } from "@/components/ui/Field";
 
-type ComparableThemePreset = Pick<
-  ThemePresetFormState,
-  | "name"
-  | "emoji"
-  | "base"
-  | "gradientFrom"
-  | "gradientTo"
-  | "accentColor"
-  | "seasonal"
-  | "month"
-  | "cardOpacity"
-  | "fontId"
-  | "presentation"
->;
-
-function themePresetDiffers(left: ComparableThemePreset, right: ComparableThemePreset) {
+function themePresetDiffers(left: ThemePresetFields, right: ThemePresetFields) {
+  // Presentations compare by value: PostgreSQL returns their JSON keys in its own order.
+  const rest = (p: ThemePresetFields) =>
+    JSON.stringify({ ...themePresetFields(p), presentation: null });
   return (
     !presentationsEqual(left.presentation, right.presentation, left.seasonal, right.seasonal) ||
-    left.name !== right.name ||
-    left.emoji !== right.emoji ||
-    left.base !== right.base ||
-    left.gradientFrom !== right.gradientFrom ||
-    left.gradientTo !== right.gradientTo ||
-    left.accentColor !== right.accentColor ||
-    left.seasonal !== right.seasonal ||
-    (left.month ?? null) !== (right.month ?? null) ||
-    (left.cardOpacity ?? null) !== (right.cardOpacity ?? null) ||
-    (left.fontId ?? null) !== (right.fontId ?? null)
+    rest(left) !== rest(right)
   );
 }
 
@@ -61,21 +44,71 @@ export function ThemePresetModal({
   setThemePresetForm,
   themePresetOriginal,
   themePresets,
-  isSavingPreset,
-  handleSaveThemePreset,
-  handleSaveThemePresetAsDefault,
+  setThemePresets,
+  setFeedback,
 }: {
   themePresetForm: ThemePresetFormState | null;
   setThemePresetForm: React.Dispatch<React.SetStateAction<ThemePresetFormState | null>>;
   themePresetOriginal: ThemePresetFormState | null;
   themePresets: AdminThemePreset[];
-  isSavingPreset: boolean;
-  handleSaveThemePreset: (e: React.FormEvent) => Promise<void>;
-  handleSaveThemePresetAsDefault: () => Promise<void>;
+  setThemePresets: React.Dispatch<React.SetStateAction<AdminThemePreset[]>>;
+  setFeedback: SetAdminFeedback;
 }) {
   const tr = useTranslations("Ui.Admin");
   const tEvent = useTranslations("Ui.Event");
   const common = useTranslations("Ui.Common");
+  const [isSavingPreset, setIsSavingPreset] = useState(false);
+
+  const updatePreset = (id: string, patch: Partial<AdminThemePreset>) =>
+    setThemePresets((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+
+  /** Save the form; returns the fields as saved, or null after reporting a failure. */
+  const savePreset = async (form: ThemePresetFormState) => {
+    const fields = {
+      ...themePresetFields(form),
+      presentation: presetPresentation(form.presentation, form.seasonal),
+    };
+    try {
+      if (form.id) {
+        await updateThemePreset(form.id, fields);
+        updatePreset(form.id, fields);
+        setFeedback({ type: "success", message: tr("presetUpdated") });
+      } else {
+        const created = await createThemePreset(fields);
+        setThemePresets((prev) => [...prev, created]);
+        setFeedback({ type: "success", message: tr("presetCreated") });
+      }
+      return fields;
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        message: err instanceof Error ? err.message : tr("failedToSavePreset"),
+      });
+      return null;
+    }
+  };
+
+  const handleSaveThemePreset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!themePresetForm) return;
+    setIsSavingPreset(true);
+    if (await savePreset(themePresetForm)) setThemePresetForm(null);
+    setIsSavingPreset(false);
+  };
+
+  const handleSaveThemePresetAsDefault = async () => {
+    if (!themePresetForm?.id) return;
+    const { id } = themePresetForm;
+    setIsSavingPreset(true);
+    const defaultSnapshot = await savePreset(themePresetForm);
+    if (defaultSnapshot) {
+      await saveThemePresetDefault(id);
+      updatePreset(id, { defaultSnapshot });
+      setFeedback({ type: "success", message: tr("presetSavedAndSetAsNewDefault") });
+      setThemePresetForm(null);
+    }
+    setIsSavingPreset(false);
+  };
 
   return (
     <Dialog
@@ -513,36 +546,17 @@ export function ThemePresetModal({
               </Button>
               {themePresetForm.id &&
                 themePresetOriginal &&
-                (() => {
-                  const isDirty =
-                    !presentationsEqual(
-                      themePresetForm.presentation,
-                      themePresetOriginal.presentation,
-                      themePresetForm.seasonal,
-                      themePresetOriginal.seasonal
-                    ) ||
-                    themePresetForm.name !== themePresetOriginal.name ||
-                    themePresetForm.emoji !== themePresetOriginal.emoji ||
-                    themePresetForm.base !== themePresetOriginal.base ||
-                    themePresetForm.gradientFrom !== themePresetOriginal.gradientFrom ||
-                    themePresetForm.gradientTo !== themePresetOriginal.gradientTo ||
-                    themePresetForm.accentColor !== themePresetOriginal.accentColor ||
-                    themePresetForm.seasonal !== themePresetOriginal.seasonal ||
-                    themePresetForm.month !== themePresetOriginal.month ||
-                    themePresetForm.cardOpacity !== themePresetOriginal.cardOpacity ||
-                    (themePresetForm.fontId ?? null) !== (themePresetOriginal.fontId ?? null);
-                  return isDirty ? (
-                    <Button
-                      theme={T}
-                      variant="secondary"
-                      type="button"
-                      onClick={() => setThemePresetForm(themePresetOriginal)}
-                      style={{ flex: 1 }}
-                    >
-                      {tr("reset")}
-                    </Button>
-                  ) : null;
-                })()}
+                themePresetDiffers(themePresetForm, themePresetOriginal) && (
+                  <Button
+                    theme={T}
+                    variant="secondary"
+                    type="button"
+                    onClick={() => setThemePresetForm(themePresetOriginal)}
+                    style={{ flex: 1 }}
+                  >
+                    {tr("reset")}
+                  </Button>
+                )}
               <Button
                 theme={T}
                 variant="primary"

@@ -111,6 +111,20 @@ describe("getSession", () => {
     });
   });
 
+  it("sees a revocation on the next read outside a render", async () => {
+    mocks.mockCookiesGet.mockReturnValue({ value: "sealed-value" });
+    mocks.mockUnsealData.mockResolvedValue({ userId: "user-1", role: "HOST", sessionId: "sess-1" });
+    mocks.mockSessionFindUnique.mockResolvedValueOnce({
+      id: "sess-1",
+      userId: "user-1",
+      expiresAt: new Date(Date.now() + 1000 * 600),
+      user: { role: "HOST" },
+    });
+    mocks.mockSessionFindUnique.mockResolvedValueOnce(null);
+    expect(await getSession()).not.toBeNull();
+    expect(await getSession()).toBeNull();
+  });
+
   it("syncs database role changes with the active session", async () => {
     mocks.mockCookiesGet.mockReturnValue({ value: "sealed-value" });
     mocks.mockUnsealData.mockResolvedValue({

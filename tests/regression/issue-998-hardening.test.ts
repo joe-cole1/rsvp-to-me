@@ -113,7 +113,7 @@ vi.mock("@/lib/apprise/whatsapp", async (original) => ({
 
 import { encryptConfig } from "@/lib/crypto";
 import { assertSharedPayloadSafe } from "@/lib/notifications/channels";
-import { renderPersonalAppriseBody } from "@/lib/notifications/push";
+import { renderPersonalAppriseBody } from "@/lib/notifications/personal-apprise-body";
 import { sanitizeWhatsAppParam } from "@/lib/apprise/builders";
 import { emailConfig } from "@/lib/delivery-config";
 import { maskPII } from "@/lib/logger";

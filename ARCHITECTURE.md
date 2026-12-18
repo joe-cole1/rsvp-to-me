@@ -39,7 +39,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 | `app/actions/`    | Primary mutation/query boundary for auth, profiles, administration, and event management.                                            |
 | `components/`     | Client and shared UI grouped by dashboard, event, RSVP, documentation, and common shell.                                             |
 | `lib/`            | Server-side domain services and cross-cutting helpers. Prefer these sources of truth over duplicating logic in routes/actions.       |
-| `emails/`         | React Email components, templates, registry, rendering, and template types.                                                          |
+| `emails/`         | React email components, templates, registry, rendering, and template types.                                                          |
 | `prisma/`         | PostgreSQL schema, migrations, and idempotent development/test seed data.                                                            |
 | `tests/`          | Unit, API, action, component, integration, E2E, helper, and regression coverage.                                                     |
 | `docs/admin/`     | Installation, configuration, operations, email/notifications, upgrading, and local-development documentation.                        |
@@ -166,6 +166,9 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   direction. `lib/remark-canonical-headings.ts` safely preserves explicit English
   heading IDs in translated Markdown without enabling raw HTML. The Dockerfile
   packages the complete documentation tree.
+- `components/docs/DocsPanel.tsx` renders the guides on the server, so the Markdown and
+  highlighting libraries never ship to the browser; `DocsBrowser.tsx` is the client
+  navigation and search. `/admin` sends the guides only while `?tab=docs` is open.
 - Documentation screenshots live in `public/docs/images/`. `components/docs/DocsPanel.tsx`
   maps repository-relative Markdown image paths to local `/docs/images/` URLs so
   GitHub and the in-app guides use the same assets without external image requests.
@@ -256,8 +259,20 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 
 ### Event and RSVP flow
 
-- Event reads begin in `app/e/[slug]/page.tsx` and render through
-  `components/event/EventPage.tsx` plus `components/event/event-page/`.
+- Event reads begin in `app/e/[slug]/page.tsx`; the colocated `event-page-data.ts`
+  reads the event and builds the client payload. Every `/e/[slug]` page must check
+  access against the same read that supplies the event and its content. Checking one
+  read and loading content with another lets an old permission release newer private
+  data. Only short lists (invited guests, pending requests and the visitor's own RSVP)
+  are read after the check.
+  The two CSV routes share `csv-export.ts`.
+- `components/event/EventPage.tsx` owns the optimistic event copy, the shared
+  visitor name and layout. Each file in `components/event/event-page/` owns its
+  section's drafts, dialogs and server calls. `GuestListFilter.tsx` coordinates the
+  dedicated guest list from `components/event/guest-list/`.
+- `components/event/SettingsPage.tsx` is the settings shell. Each panel file in
+  `components/event/settings-page/` exports the hook that owns its state, and the
+  shell calls it, because a panel unmounts when the host opens another section.
 - Event link metadata is built by `lib/event-social.ts`; `app/e/[slug]/layout.tsx`
   supplies the privacy-safe fallback used by not-found routes, while the
   colocated `opengraph-image.tsx` and `twitter-image.tsx` routes render
@@ -322,10 +337,12 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   activity feeds (`/e/[slug]` and `getDashboardActivity`) apply: for guests it
   drops vote/retraction rows whose poll hides voters or cannot be identified and
   clears write-in actors on them, and for everyone it strips `pollId`/`poll` (#980).
-- Info-only events (`Event.rsvpEnabled = false`, #843) operate as flyer pages without collecting RSVPs: `/e/[slug]/rsvp`, `/e/[slug]/guests`, `/e/[slug]/guests.csv`, RSVP mutations/contact proofs, RSVP token/account `PRIVATE` access bypasses in `lib/eventAccess.ts`, check-ins/walk-ins, invitations, blasts, reminders, and potluck are disabled/redirected while preserving any pre-existing RSVP rows if toggled off later. Hosts and co-hosts may still erase those dormant RSVPs, singly (`deleteRsvpAsHost`) or all at once from Settings (`deleteDormantRsvps`, #954; their RSVP-linked `PollVote` and `PotluckClaim` rows cascade, #982). `deleteDormantRsvps` locks the event row and re-checks `rsvpEnabled` in the deleting transaction, so turning RSVPs back on either waits for it or makes it refuse (#982). Comments (`Comment.voterTokenHash`) and custom questionnaires (`QuestionnaireSubmission` / `QuestionnaireAnswer` via `submitQuestionnaireResponse` and `/e/[slug]/questionnaire.csv`) open to viewers who pass `resolveEventAccess` (including password-unlocked `PRIVATE` events), Turnstile CAPTCHA, and rate limits; `/e/[slug]/page.tsx` strips `passwordHash` and `voterTokenHash` and ships only the viewer's own questionnaire submission.
+- Info-only events (`Event.rsvpEnabled = false`, #843) operate as flyer pages without collecting RSVPs: `/e/[slug]/rsvp`, `/e/[slug]/guests`, `/e/[slug]/guests.csv`, RSVP mutations/contact proofs, RSVP token/account `PRIVATE` access bypasses in `lib/eventAccess.ts`, check-ins/walk-ins, invitations, blasts, reminders, and potluck are disabled/redirected while preserving any pre-existing RSVP rows if toggled off later. Hosts and co-hosts may still erase those dormant RSVPs, singly (`deleteRsvpAsHost`) or all at once from Settings (`deleteDormantRsvps`, #954; their RSVP-linked `PollVote` and `PotluckClaim` rows cascade, #982). `deleteDormantRsvps` locks the event row and re-checks `rsvpEnabled` in the deleting transaction, so turning RSVPs back on either waits for it or makes it refuse (#982). Comments (`Comment.voterTokenHash`) and custom questionnaires (`QuestionnaireSubmission` / `QuestionnaireAnswer` via `submitQuestionnaireResponse` and `/e/[slug]/questionnaire.csv`) open to viewers who pass `resolveEventAccess` (including password-unlocked `PRIVATE` events), Turnstile CAPTCHA, and rate limits; `app/e/[slug]/event-page-data.ts#buildEventPayload` strips `passwordHash` and `voterTokenHash`, and the page ships only the viewer's own questionnaire submission.
 - Questionnaire fields (`RSVPField`, `lib/rsvp-fields.ts`, #786) support `PHONE`, structured international `ADDRESS`, and scrollable/linked `TERMS` alongside `TEXT`/`TEXTAREA`/`SELECT`/`CHECKBOX`, optional helper `description` blurbs, `goingOnly` RSVP filtering, and starter templates. Questionnaire `PHONE` answers stay strictly separate from `RSVP.guestPhone`, contact verification (`RsvpContactChallenge`), `User.phone`, and notification delivery (`lib/notifications/resolve.ts`). `guests.csv` and `questionnaire.csv` expand `ADDRESS` questions into six mail-merge columns with SEC-16 neutralization (`lib/csv.ts`).
 - Shared validation belongs in `lib/schemas.ts`; shared authorization belongs
-  in `lib/auth-guards.ts` or `lib/eventAccess.ts`.
+  in `lib/auth-guards.ts` or `lib/eventAccess.ts`. Rules a Client Component also
+  needs live in zod-free modules the schemas build on (`lib/event-slug.ts`,
+  `lib/http-url.ts`, `lib/terms-config.ts`), so zod never ships to the browser.
 - Client submissions request fresh Turnstile tokens through
   `components/ui/CaptchaProvider.tsx` and carry each token on that same server
   action or upload request; server actions and upload routes enforce them through
@@ -426,7 +443,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   dispatcher outcomes. Invitations and authentication retain separate delivery paths.
   See [ADR 0003](docs/engineering/decisions/0003-unified-notifications.md) and
   [ADR 0008](docs/engineering/decisions/0008-apprise-notifications-and-v3-channels.md).
-- `lib/theme.ts`, `lib/fonts.ts`, and `lib/effects.ts` define web theme options.
+- `lib/theme.ts`, `lib/fonts.ts`, and `lib/effects.ts` define web theme options; `lib/theme-presets.ts` holds the built-in preset and accent data.
   `resolveTheme()` derives every readable text color (card text, `accentText`,
   `status`, and hero text) from the event's own colors using the
   pure contrast helpers in `lib/theme-contrast.ts`;
@@ -460,7 +477,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   previews; `emails/templates/` contains the renderable templates.
 - `lib/email-settings.ts` merges saved template overrides.
 - `lib/email.ts` selects SMTP, Cloudflare, or development delivery, requires provider
-  acknowledgements (legacy callers receive safe delivery errors), and renders
+  acknowledgements (throwing callers receive safe delivery errors), and renders
   through `emails/render.ts`. Notification call sites resolve recipient locales
   explicitly; background work does not depend on request cookies. Default copy
   is localized before existing administrator overrides are applied. Host-written
@@ -468,7 +485,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 - `lib/delivery-diagnostics.ts` records bounded, best-effort provider outcomes
   in PostgreSQL (`DeliveryDiagnostic`, 24-hour / 200-row window, fire-and-forget
   `750ms`/`250ms` transaction timeouts, hourly pruning, `AT TIME ZONE 'UTC'`
-  projection on reads), covering email, SMS, Telegram, Signal, WhatsApp tests and personal push across legacy
+  projection on reads), covering email, SMS, Telegram, Signal, WhatsApp tests and personal push across direct
   sends, notification batches, and admin/host test sends.
   The admin Notifications tab reads only typed diagnostic metadata through
   admin actions. A separate admin action checks saved SMTP settings over TLS without
@@ -477,8 +494,9 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   side-effect-free CJS boundary governing effective email/SMS provider selection,
   explicit replacement precedence, retired transport blocking, secret validation,
   and admin continuity rules across both Next.js runtime code and standalone CLI
-  scripts (`scripts/check-v3-readiness.cjs`).
-- `lib/public-address.ts` enforces public unicast IP checks for outbound HTTPS
+  scripts (`scripts/check-v3-readiness.cjs`). It builds on `lib/gateway-policy.cjs`
+  (Apprise gateway validation) and `lib/network-policy.cjs`, which the runtime uses too.
+- `lib/network-policy.cjs` enforces public unicast IP checks for outbound HTTPS
   endpoints (`lib/oidc-network.ts`). Neither Cloudflare Email REST API sends nor
   OIDC fetches follow redirects to private addresses.
 - `lib/legacy-notification-config.ts` and `app/actions/legacy-cleanup.ts` manage
@@ -674,7 +692,7 @@ requests are stubbed in the browser; server-side Siteverify is never invoked.
 | Bot protection           | `lib/captcha.ts`, `lib/captcha-types.ts`   | `components/ui/CaptchaProvider.tsx`, protected action/route calls        |
 | Email templates/delivery | `emails/`, `lib/email.ts`                  | `lib/email-theme.ts`, `lib/email-settings.ts`, admin/host docs           |
 | SMS / notifications      | `lib/sms.ts`, `lib/apprise/`               | `lib/delivery-policy.cjs`, admin actions, `docs/admin/notifications.md`  |
-| Admin panel              | `app/(app)/admin/`                         | `app/actions/admin.ts`, config/backup/email services                     |
+| Admin panel              | `app/(app)/admin/`                         | `app/actions/admin/`, config/backup/email services                       |
 | Data model               | `prisma/schema.prisma`                     | migrations, seed, generated imports, full preflight                      |
 | Uploads/backups          | upload/backup route handlers               | `lib/backup.ts`, path-validation tests, operations docs                  |
 | Background jobs          | `lib/cron-scheduler.ts`                    | reminders, backups, account deletion, PG cron locks (`lib/cron-lock.ts`) |

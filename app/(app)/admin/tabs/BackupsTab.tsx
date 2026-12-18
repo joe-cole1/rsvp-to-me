@@ -1,40 +1,100 @@
 "use client";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
+import {
+  createBackupAction,
+  deleteBackupAction,
+  listBackupsAction,
+  updateBackupConfigAction,
+} from "@/app/actions/admin";
 import { APP_SHELL, APP_SHELL_THEME as T } from "@/lib/theme";
 import { appCardStyle } from "@/components/ui/AppPrimitives";
 import { Button, buttonProps } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
-import type { BackupFile } from "./types";
+import type { BackupConfig, BackupFile, Confirm, SetAdminFeedback } from "./types";
 
 export function BackupsTab({
-  handleSaveBackupConfig,
-  backupSchedule,
-  setBackupSchedule,
-  backupKeepCount,
-  setBackupKeepCount,
-  lastBackupTime,
-  isSavingBackupConfig,
-  handleCreateBackup,
-  isBackupRunning,
-  backups,
-  handleDeleteBackup,
+  initialConfig,
+  initialBackups,
+  confirm,
+  setFeedback,
 }: {
-  handleSaveBackupConfig: (e: React.FormEvent) => Promise<void>;
-  backupSchedule: string;
-  setBackupSchedule: React.Dispatch<React.SetStateAction<string>>;
-  backupKeepCount: number;
-  setBackupKeepCount: React.Dispatch<React.SetStateAction<number>>;
-  lastBackupTime: string;
-  isSavingBackupConfig: boolean;
-  handleCreateBackup: () => Promise<void>;
-  isBackupRunning: boolean;
-  backups: BackupFile[];
-  handleDeleteBackup: (filename: string) => Promise<void>;
+  initialConfig: BackupConfig;
+  initialBackups: BackupFile[];
+  confirm: Confirm;
+  setFeedback: SetAdminFeedback;
 }) {
   const tr = useTranslations("Ui.Admin");
   const locale = useLocale();
+  const [backups, setBackups] = useState(initialBackups);
+  const [backupSchedule, setBackupSchedule] = useState(initialConfig.backup_schedule);
+  const [backupKeepCount, setBackupKeepCount] = useState(initialConfig.backup_keep_count);
+  const [lastBackupTime, setLastBackupTime] = useState(initialConfig.last_backup_time);
+  const [isBackupRunning, setIsBackupRunning] = useState(false);
+  const [isSavingBackupConfig, setIsSavingBackupConfig] = useState(false);
+
+  const handleCreateBackup = async () => {
+    setIsBackupRunning(true);
+    setFeedback(null);
+    try {
+      const res = await createBackupAction();
+      if (res.success) {
+        setFeedback({
+          type: "success",
+          message: tr("backupCreatedValue0Message", { value0: res.filename }),
+        });
+        const updated = await listBackupsAction();
+        setBackups(updated);
+        setLastBackupTime(new Date().toISOString());
+      } else {
+        setFeedback({ type: "error", message: tr("failedToCreateBackup") });
+      }
+    } catch {
+      setFeedback({ type: "error", message: tr("failedToCreateBackup") });
+    } finally {
+      setIsBackupRunning(false);
+    }
+  };
+
+  const handleDeleteBackup = async (filename: string) => {
+    const ok = await confirm({
+      title: tr("deleteBackupTitle"),
+      message: tr("deleteBackupMessage", { filename }),
+      confirmLabel: tr("deleteAction"),
+    });
+    if (!ok) return;
+    setFeedback(null);
+    try {
+      const res = await deleteBackupAction(filename);
+      if (res.success) {
+        setFeedback({ type: "success", message: tr("backupDeletedSuccessfully") });
+        const updated = await listBackupsAction();
+        setBackups(updated);
+      } else {
+        setFeedback({ type: "error", message: tr("failedToDeleteBackup") });
+      }
+    } catch {
+      setFeedback({ type: "error", message: tr("failedToDeleteBackup") });
+    }
+  };
+
+  const handleSaveBackupConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingBackupConfig(true);
+    setFeedback(null);
+    try {
+      const res = await updateBackupConfigAction(backupSchedule, backupKeepCount);
+      if (res.success) {
+        setFeedback({ type: "success", message: tr("backupConfigurationUpdatedSuccessfully") });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : tr("failedToUpdateBackupConfiguration");
+      setFeedback({ type: "error", message: msg });
+    } finally {
+      setIsSavingBackupConfig(false);
+    }
+  };
   const BACKUP_PRESETS = [
     { label: tr("backupPreset0"), value: "disabled" },
     { label: tr("backupPreset1"), value: "0 * * * *" },

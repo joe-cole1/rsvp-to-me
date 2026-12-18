@@ -121,14 +121,17 @@ vi.mock("@/lib/db", () => ({
           .filter((rsvp) => matchesWhere(rsvp as unknown as Record<string, unknown>, where))
           .map((rsvp) => {
             const ev = store.events.find((e) => e.id === rsvp.eventId)!;
-            const siblingRsvps = store.rsvps
-              .filter((other) => other.eventId === ev.id)
-              .map((other) => ({ status: other.status, approved: other.approved }));
-            return {
-              ...rsvp,
-              event: { ...ev, rsvps: siblingRsvps },
-            };
+            return { ...rsvp, event: ev };
           }),
+      groupBy: async ({ where }: { where: Record<string, unknown> }) =>
+        store.rsvps
+          .filter((rsvp) => matchesWhere(rsvp as unknown as Record<string, unknown>, where))
+          .map(({ eventId, status, approved }) => ({
+            eventId,
+            status,
+            approved,
+            _count: { _all: 1 },
+          })),
     },
     event: {
       findMany: async () => [],

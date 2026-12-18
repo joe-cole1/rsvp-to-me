@@ -2116,7 +2116,6 @@
       "rsvps": "RSVPs",
       "pageOfMessage": "Pagina {value0} van {value1}",
       "goingMessage": "{value0, plural, one {# gast gaat} other {# gasten gaan}}",
-      "older": "Eerder",
       "today": "Vandaag",
       "yesterday": "Gisteren",
       "justNow": "zojuist",
