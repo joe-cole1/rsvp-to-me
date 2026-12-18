@@ -5,6 +5,7 @@ import { createEvent } from "@/app/actions/createEvent";
 import LocationSelector from "@/components/event/LocationSelector";
 import { APP_SHELL, APP_SHELL_THEME as T } from "@/lib/theme";
 import { getSessionUser } from "@/lib/session-user";
+import { EVENT_TIMEZONE_OPTIONS } from "@/lib/event-timezones";
 import { AppCard } from "@/components/ui/AppPrimitives";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
@@ -80,16 +81,11 @@ export default async function NewEventPage() {
           </div>
           <Field theme={T} label={tr("Ui.Dashboard.timezone")} style={{ marginBottom: "14px" }}>
             <Select theme={T} name="timezone">
-              <option value="America/New_York">{tr("Ui.Dashboard.easternEt")}</option>
-              <option value="America/Chicago">{tr("Ui.Dashboard.centralCt")}</option>
-              <option value="America/Denver">{tr("Ui.Dashboard.mountainMt")}</option>
-              <option value="America/Los_Angeles">{tr("Ui.Dashboard.pacificPt")}</option>
-              <option value="America/Anchorage">{tr("Ui.Dashboard.alaskaAkt")}</option>
-              <option value="Pacific/Honolulu">{tr("Ui.Dashboard.hawaiiHst")}</option>
-              <option value="Europe/London">{tr("Ui.Dashboard.londonGmtBst")}</option>
-              <option value="Europe/Paris">{tr("Ui.Dashboard.parisCet")}</option>
-              <option value="Asia/Tokyo">{tr("Ui.Dashboard.tokyoJst")}</option>
-              <option value="Australia/Sydney">{tr("Ui.Dashboard.sydneyAest")}</option>
+              {EVENT_TIMEZONE_OPTIONS.map(({ value, labelKey }) => (
+                <option key={value} value={value}>
+                  {tr(labelKey)}
+                </option>
+              ))}
             </Select>
           </Field>
         </Card>

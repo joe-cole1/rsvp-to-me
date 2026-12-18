@@ -22,6 +22,8 @@ Fill in the basics:
 - **End Date & Time** _(optional)_
 - **Language** — not on this form. New events start in your saved account language (or the site default if you have none); change it later in **Event Settings → Language**. See [Event Language](customizing-your-page.md#event-language).
 - **Timezone** — defaults to `America/New_York`. Guests always see the event in this timezone, so set it to where the event takes place. Landing-page cards, dashboard cards and event times include a zone label and use this same timezone, even when the viewer is elsewhere.
+  - For events in **British Columbia**, **Alberta** or **Manitoba**, choose that province. They stopped changing their clocks in 2026, so the US **Pacific**, **Mountain** and **Central** options are an hour off there in winter. **Alberta** also fits the Northwest Territories. Times in these zones may show a daylight-time label such as `PDT` all year; the time itself is correct.
+  - You can't change an event's timezone after creating it. An existing event that used a US option for one of these provinces is an hour off whenever the two disagree, so create it again with the right timezone if its date falls in that period.
 
 ---
 
