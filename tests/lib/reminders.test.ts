@@ -11,7 +11,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({
   db: {
     // #984: the site language lookup (i18n/installation.ts).
-    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+    systemConfig: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     notificationSchedule: { findUniqueOrThrow: mocks.schedules },
     $queryRaw: (sql: TemplateStringsArray, ...args: unknown[]) =>
       sql.join("").includes('INSERT INTO "CronLock"')

@@ -1,3 +1,6 @@
+import type { Dispatch, SetStateAction } from "react";
+import type { useConfirm } from "@/components/ui/ConfirmDialog";
+import type { ThemePresetFields } from "@/lib/theme-preset-presentation";
 // ── Shared types for the Admin panel tabs ──────────────────────────────────
 
 export interface AdminStats {
@@ -55,58 +58,25 @@ export interface BackupConfig {
   last_backup_time: string;
 }
 
-export type ThemeSnapObj = {
-  name: string;
-  emoji: string;
-  base: "DARK" | "SOFT" | "BOLD";
-  gradientFrom: string;
-  gradientTo: string;
-  accentColor: string;
-  seasonal: boolean;
-  month?: number | null;
-  cardOpacity?: number | null;
-  fontId?: string | null;
-  presentation?: unknown;
-};
-
-export interface AdminThemePreset {
+export interface AdminThemePreset extends ThemePresetFields {
   id: string;
-  name: string;
-  emoji: string;
-  base: "DARK" | "SOFT" | "BOLD";
-  gradientFrom: string;
-  gradientTo: string;
-  accentColor: string;
-  seasonal: boolean;
   active: boolean;
   sortOrder: number;
-  month?: number | null;
-  cardOpacity?: number | null;
-  fontId?: string | null;
-  presentation?: unknown;
   createdAt: Date;
   originalSnapshot: unknown;
   defaultSnapshot: unknown;
 }
 
-export type ThemePresetFormState = {
-  id?: string;
-  name: string;
-  emoji: string;
-  base: "DARK" | "SOFT" | "BOLD";
-  gradientFrom: string;
-  gradientTo: string;
-  accentColor: string;
-  seasonal: boolean;
-  month?: number | null;
-  cardOpacity?: number | null;
-  fontId?: string | null;
-  presentation?: unknown;
-};
+export type ThemePresetFormState = ThemePresetFields & { id?: string };
 
 export type AdminFeedback = { type: "success" | "error"; message: string };
+export type SetAdminFeedback = Dispatch<SetStateAction<AdminFeedback | null>>;
+export type Confirm = ReturnType<typeof useConfirm>["confirm"];
+export type SystemConfig = Record<string, string>;
+export type SetSystemConfig = Dispatch<SetStateAction<SystemConfig>>;
 
-export const VALID_TABS = [
+/** Every admin tab, in navigation order. */
+export const ADMIN_TABS = [
   "overview",
   "users",
   "events",
@@ -114,8 +84,8 @@ export const VALID_TABS = [
   "invites",
   "signin",
   "notifications",
-  "backups",
   "themes",
+  "backups",
   "docs",
 ] as const;
-export type TabId = (typeof VALID_TABS)[number];
+export type TabId = (typeof ADMIN_TABS)[number];

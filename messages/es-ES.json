@@ -2116,7 +2116,6 @@
       "rsvps": "Confirmaciones de asistencia",
       "pageOfMessage": "Página {value0} de {value1}",
       "goingMessage": "{value0, plural, one {# asistente} other {# asistentes}}",
-      "older": "Anteriores",
       "today": "Hoy",
       "yesterday": "Ayer",
       "justNow": "ahora mismo",

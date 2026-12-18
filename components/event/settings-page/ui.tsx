@@ -1,5 +1,3 @@
-"use client";
-
 import type { ResolvedTheme } from "@/lib/theme";
 import { EventCard } from "@/components/event/event-page/EventCard";
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Plus, X } from "lucide-react";
@@ -7,110 +8,224 @@ import type { ResolvedTheme } from "@/lib/theme";
 import {
   QUESTIONNAIRE_TEMPLATES,
   formatRsvpAnswerForDisplay,
+  parseTermsFieldConfig,
+  serializeTermsFieldConfig,
   type QuestionnaireTemplateId,
   type RsvpFieldTypeValue,
 } from "@/lib/rsvp-fields";
-import type { QuestionnaireResponseEntry, RsvpFieldEntry, SettingsOverrides } from "./types";
+import { normalizeTermsConfig } from "@/lib/terms-config";
+import { addRsvpField, deleteRsvpField, updateRsvpField } from "@/app/actions/event";
+import type { EventInput, QuestionnaireResponseEntry, RsvpFieldEntry, RunSave } from "./types";
+import { formatOptionsForTextarea, serializeOptionsForDb } from "./helpers";
 import { Section } from "./ui";
 import { Button, buttonProps } from "@/components/ui/Button";
+import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { Check, Field, Input, Label, Select, Textarea } from "@/components/ui/Field";
 
+/** A question's typed fields, which save when the host leaves them. */
+type FieldDraft = {
+  label: string;
+  description: string;
+  options: string;
+  termsText: string;
+  termsUrl: string;
+};
+
+type NewField = FieldDraft & {
+  fieldType: RsvpFieldTypeValue;
+  required: boolean;
+  goingOnly: boolean;
+};
+
+const EMPTY_FIELD: NewField = {
+  label: "",
+  description: "",
+  options: "",
+  termsText: "",
+  termsUrl: "",
+  fieldType: "TEXT",
+  required: false,
+  goingOnly: false,
+};
+
+function draftOf(field: RsvpFieldEntry): FieldDraft {
+  const terms = parseTermsFieldConfig(field.fieldType === "TERMS" ? field.options : null);
+  return {
+    label: field.label,
+    description: field.description ?? "",
+    options: formatOptionsForTextarea(field.options),
+    termsText: terms.text,
+    termsUrl: terms.url,
+  };
+}
+
+/**
+ * The event's questions and everything being typed. The page calls this, not the
+ * panel: the panel unmounts when the host opens another section, and these must not.
+ */
+export function useQuestionnaireEditor(event: EventInput, runSave: RunSave) {
+  const translate = useTranslations("Ui.Event.QuestionnairePanel");
+  const { runWithCaptcha } = useCaptcha();
+  const [fields, setFields] = useState<RsvpFieldEntry[]>(event.rsvpFields);
+  const [drafts, setDrafts] = useState<Record<string, FieldDraft>>(() =>
+    Object.fromEntries(event.rsvpFields.map((f) => [f.id, draftOf(f)]))
+  );
+  const [addingField, setAddingField] = useState(false);
+  const [newField, setNewField] = useState(EMPTY_FIELD);
+  /** Invalid terms links by question id, or `new` for the question being added. */
+  const [termsErrors, setTermsErrors] = useState<Record<string, string | null>>({});
+
+  const editDraft = (fieldId: string, patch: Partial<FieldDraft>) =>
+    setDrafts((prev) => ({ ...prev, [fieldId]: { ...prev[fieldId], ...patch } }));
+  const editNewField = (patch: Partial<NewField>) => setNewField((prev) => ({ ...prev, ...patch }));
+  const setTermsError = (key: string, message: string | null) =>
+    setTermsErrors((prev) => ({ ...prev, [key]: message }));
+
+  const checkTerms = (key: string, draft: FieldDraft) => {
+    const terms = normalizeTermsConfig({ text: draft.termsText, url: draft.termsUrl.trim() });
+    setTermsError(key, terms ? null : translate("invalidTermsUrl"));
+    return terms;
+  };
+
+  const handleSelectTemplate = (templateId: QuestionnaireTemplateId) => {
+    const spec = QUESTIONNAIRE_TEMPLATES.find((tpl) => tpl.id === templateId);
+    if (!spec) return;
+    setNewField({
+      ...EMPTY_FIELD,
+      fieldType: spec.fieldType,
+      label: translate(`templates.${templateId}.label`),
+      description: spec.hasDescription ? translate(`templates.${templateId}.description`) : "",
+      required: spec.required,
+      goingOnly: spec.goingOnly,
+      options: spec.hasOptionsList ? translate(`templates.${templateId}.options`) : "",
+    });
+    setTermsError("new", null);
+    setAddingField(true);
+  };
+
+  const handleAddField = () => {
+    const { fieldType, required, goingOnly } = newField;
+    const label = newField.label.trim();
+    if (!label) return;
+    let options: string | undefined;
+    if (fieldType === "SELECT" || fieldType === "CHECKBOX") {
+      options = serializeOptionsForDb(newField.options);
+    } else if (fieldType === "TERMS") {
+      const terms = checkTerms("new", newField);
+      if (!terms) return;
+      options = serializeTermsFieldConfig(terms) ?? undefined;
+    }
+    const description = newField.description.trim() || null;
+
+    runSave(async () => {
+      const result = await runWithCaptcha("rsvp_field", (token) =>
+        addRsvpField(
+          event.id,
+          { label, description, fieldType, required, goingOnly, options, order: fields.length },
+          token
+        )
+      );
+      if (!result.success) return false;
+      const added = {
+        id: result.id!,
+        label,
+        description,
+        fieldType,
+        required,
+        goingOnly,
+        options: options ?? null,
+      };
+      setFields((prev) => [...prev, { ...added, order: prev.length }]);
+      editDraft(added.id, draftOf({ ...added, order: fields.length }));
+      setNewField(EMPTY_FIELD);
+      setAddingField(false);
+      return true;
+    });
+  };
+
+  const saveField = (
+    fieldId: string,
+    patch: Parameters<typeof updateRsvpField>[1],
+    savedDraft?: Partial<FieldDraft>
+  ) =>
+    runSave(async () => {
+      await runWithCaptcha("rsvp_field", (token) => updateRsvpField(fieldId, patch, token));
+      setFields((prev) => prev.map((x) => (x.id === fieldId ? { ...x, ...patch } : x)));
+      if (savedDraft) editDraft(fieldId, savedDraft);
+      return true;
+    });
+
+  const handleUpdateFieldType = (fieldId: string, fieldType: RsvpFieldTypeValue) =>
+    runSave(async () => {
+      const result = await runWithCaptcha("rsvp_field", (token) =>
+        updateRsvpField(fieldId, { fieldType }, token)
+      );
+      // #953: the server re-derives options for the new type; show what it saved.
+      const options = result.options ?? null;
+      const terms = parseTermsFieldConfig(fieldType === "TERMS" ? options : null);
+      setFields((prev) => prev.map((x) => (x.id === fieldId ? { ...x, fieldType, options } : x)));
+      editDraft(fieldId, {
+        options: formatOptionsForTextarea(options),
+        termsText: terms.text,
+        termsUrl: terms.url,
+      });
+      return true;
+    });
+
+  const handleUpdateFieldLabel = (fieldId: string) => {
+    const label = drafts[fieldId].label.trim();
+    if (label) saveField(fieldId, { label });
+  };
+
+  const handleUpdateFieldTerms = (fieldId: string) => {
+    const terms = checkTerms(fieldId, drafts[fieldId]);
+    if (!terms) return;
+    saveField(fieldId, { options: serializeTermsFieldConfig(terms) }, { termsUrl: terms.url });
+  };
+
+  const handleDeleteField = (fieldId: string) =>
+    runSave(async () => {
+      await deleteRsvpField(fieldId);
+      setFields((prev) => prev.filter((x) => x.id !== fieldId));
+      return true;
+    });
+
+  return {
+    fields,
+    drafts,
+    editDraft,
+    addingField,
+    setAddingField,
+    newField,
+    editNewField,
+    termsErrors,
+    handleSelectTemplate,
+    handleAddField,
+    saveField,
+    handleUpdateFieldType,
+    handleUpdateFieldLabel,
+    handleUpdateFieldTerms,
+    handleDeleteField,
+  };
+}
+
 export function QuestionnairePanel({
-  rsvpEnabled = true,
+  rsvpEnabled,
   eventSlug,
-  responses = [],
-  fields,
-  addingField,
-  setAddingField,
-  newFieldLabel,
-  setNewFieldLabel,
-  newFieldDescription = "",
-  setNewFieldDescription,
-  newFieldType,
-  setNewFieldType,
-  newFieldRequired,
-  setNewFieldRequired,
-  newFieldGoingOnly = false,
-  setNewFieldGoingOnly,
-  newFieldOptions,
-  setNewFieldOptions,
-  newTermsText = "",
-  setNewTermsText,
-  newTermsUrl = "",
-  setNewTermsUrl,
-  labelDrafts,
-  setLabelDrafts,
-  descriptionDrafts = {},
-  setDescriptionDrafts,
-  optionsDrafts,
-  setOptionsDrafts,
-  termsTextDrafts = {},
-  setTermsTextDrafts,
-  termsUrlDrafts = {},
-  setTermsUrlDrafts,
-  fieldTermsErrors = {},
-  handleSelectTemplate,
-  handleAddField,
-  handleUpdateFieldType,
-  handleUpdateFieldRequired,
-  handleUpdateFieldGoingOnly,
-  handleUpdateFieldLabel,
-  handleUpdateFieldDescription,
-  handleUpdateFieldOptions,
-  handleUpdateFieldTerms,
-  handleDeleteField,
+  responses,
+  editor,
   isPending,
   t,
 }: {
-  rsvpEnabled?: boolean;
-  eventSlug?: string;
-  responses?: QuestionnaireResponseEntry[];
-  questionnaireEnabled: boolean;
-  setQuestionnaireEnabled: React.Dispatch<React.SetStateAction<boolean>>;
-  fields: RsvpFieldEntry[];
-  addingField: boolean;
-  setAddingField: React.Dispatch<React.SetStateAction<boolean>>;
-  newFieldLabel: string;
-  setNewFieldLabel: React.Dispatch<React.SetStateAction<string>>;
-  newFieldDescription?: string;
-  setNewFieldDescription?: React.Dispatch<React.SetStateAction<string>>;
-  newFieldType: RsvpFieldTypeValue;
-  setNewFieldType: React.Dispatch<React.SetStateAction<RsvpFieldTypeValue>>;
-  newFieldRequired: boolean;
-  setNewFieldRequired: React.Dispatch<React.SetStateAction<boolean>>;
-  newFieldGoingOnly?: boolean;
-  setNewFieldGoingOnly?: React.Dispatch<React.SetStateAction<boolean>>;
-  newFieldOptions: string;
-  setNewFieldOptions: React.Dispatch<React.SetStateAction<string>>;
-  newTermsText?: string;
-  setNewTermsText?: React.Dispatch<React.SetStateAction<string>>;
-  newTermsUrl?: string;
-  setNewTermsUrl?: React.Dispatch<React.SetStateAction<string>>;
-  labelDrafts: Record<string, string>;
-  setLabelDrafts: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  descriptionDrafts?: Record<string, string>;
-  setDescriptionDrafts?: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  optionsDrafts: Record<string, string>;
-  setOptionsDrafts: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  termsTextDrafts?: Record<string, string>;
-  setTermsTextDrafts?: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  termsUrlDrafts?: Record<string, string>;
-  setTermsUrlDrafts?: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  fieldTermsErrors?: Record<string, string>;
-  handleSelectTemplate?: (templateId: QuestionnaireTemplateId) => void;
-  handleAddField: () => void;
-  handleUpdateFieldType: (fieldId: string, fieldType: RsvpFieldEntry["fieldType"]) => void;
-  handleUpdateFieldRequired: (fieldId: string, required: boolean) => void;
-  handleUpdateFieldGoingOnly?: (fieldId: string, goingOnly: boolean) => void;
-  handleUpdateFieldLabel: (fieldId: string) => void;
-  handleUpdateFieldDescription?: (fieldId: string) => void;
-  handleUpdateFieldOptions: (fieldId: string) => void;
-  handleUpdateFieldTerms?: (fieldId: string) => void;
-  handleDeleteField: (fieldId: string) => void;
-  triggerSaveSettings: (overrides: SettingsOverrides) => void;
+  rsvpEnabled: boolean;
+  eventSlug: string;
+  responses: QuestionnaireResponseEntry[];
+  editor: ReturnType<typeof useQuestionnaireEditor>;
   isPending: boolean;
   t: ResolvedTheme;
 }) {
+  const { fields, drafts, editDraft, addingField, setAddingField, newField, editNewField } = editor;
+  const { termsErrors, saveField } = editor;
   const translate = useTranslations("Ui.Event.QuestionnairePanel");
   const common = useTranslations("Ui.Common");
   const block: React.CSSProperties = {
@@ -154,28 +269,26 @@ export function QuestionnairePanel({
           : translate("addCustomQuestionsInfoOnly")}
       </div>
 
-      {handleSelectTemplate && (
-        <div style={{ marginBottom: "16px" }}>
-          <Label theme={t} style={{ marginBottom: "8px" }}>
-            {translate("quickAddTemplates")}
-          </Label>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-            {QUESTIONNAIRE_TEMPLATES.map((tpl) => (
-              <Button
-                key={tpl.id}
-                theme={t}
-                variant="secondary"
-                size="sm"
-                type="button"
-                onClick={() => handleSelectTemplate(tpl.id)}
-              >
-                <Plus size={13} aria-hidden="true" />
-                {translate(`templates.${tpl.id}.button`)}
-              </Button>
-            ))}
-          </div>
+      <div style={{ marginBottom: "16px" }}>
+        <Label theme={t} style={{ marginBottom: "8px" }}>
+          {translate("quickAddTemplates")}
+        </Label>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+          {QUESTIONNAIRE_TEMPLATES.map((tpl) => (
+            <Button
+              key={tpl.id}
+              theme={t}
+              variant="secondary"
+              size="sm"
+              type="button"
+              onClick={() => editor.handleSelectTemplate(tpl.id)}
+            >
+              <Plus size={13} aria-hidden="true" />
+              {translate(`templates.${tpl.id}.button`)}
+            </Button>
+          ))}
         </div>
-      )}
+      </div>
 
       {fields.length > 0 && (
         <div style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -198,7 +311,7 @@ export function QuestionnairePanel({
                   disabled={f.hasAnswers}
                   aria-describedby={f.hasAnswers ? `field-type-locked-${f.id}` : undefined}
                   onChange={(e) =>
-                    handleUpdateFieldType(f.id, e.target.value as RsvpFieldEntry["fieldType"])
+                    editor.handleUpdateFieldType(f.id, e.target.value as RsvpFieldTypeValue)
                   }
                   style={{ flex: "1 1 160px", width: "auto" }}
                 >
@@ -208,16 +321,16 @@ export function QuestionnairePanel({
                   <Check
                     theme={t}
                     checked={f.required}
-                    onChange={(e) => handleUpdateFieldRequired(f.id, e.target.checked)}
+                    onChange={(e) => saveField(f.id, { required: e.target.checked })}
                   />
                   {translate("required")}
                 </label>
-                {rsvpEnabled && handleUpdateFieldGoingOnly && (
+                {rsvpEnabled && (
                   <label style={checkLabel}>
                     <Check
                       theme={t}
                       checked={Boolean(f.goingOnly)}
-                      onChange={(e) => handleUpdateFieldGoingOnly(f.id, e.target.checked)}
+                      onChange={(e) => saveField(f.id, { goingOnly: e.target.checked })}
                     />
                     {translate("goingOnly")}
                   </label>
@@ -226,7 +339,7 @@ export function QuestionnairePanel({
                   theme={t}
                   variant="icon"
                   aria-label={`${common("remove")}: ${f.label}`}
-                  onClick={() => handleDeleteField(f.id)}
+                  onClick={() => editor.handleDeleteField(f.id)}
                 >
                   <X size={16} aria-hidden="true" />
                 </Button>
@@ -244,9 +357,9 @@ export function QuestionnairePanel({
               <Input
                 theme={t}
                 aria-label={translate("questionText")}
-                value={labelDrafts[f.id] ?? f.label}
-                onChange={(e) => setLabelDrafts((prev) => ({ ...prev, [f.id]: e.target.value }))}
-                onBlur={() => handleUpdateFieldLabel(f.id)}
+                value={drafts[f.id].label}
+                onChange={(e) => editDraft(f.id, { label: e.target.value })}
+                onBlur={() => editor.handleUpdateFieldLabel(f.id)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") e.currentTarget.blur();
                 }}
@@ -254,55 +367,51 @@ export function QuestionnairePanel({
                 style={{ marginBottom: "8px" }}
               />
               {/* Optional helper blurb */}
-              {setDescriptionDrafts && handleUpdateFieldDescription && (
-                <Input
-                  theme={t}
-                  aria-label={translate("descriptionLabel")}
-                  maxLength={500}
-                  value={descriptionDrafts[f.id] ?? f.description ?? ""}
-                  onChange={(e) =>
-                    setDescriptionDrafts((prev) => ({ ...prev, [f.id]: e.target.value }))
-                  }
-                  onBlur={() => handleUpdateFieldDescription(f.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur();
-                  }}
-                  placeholder={translate("descriptionPlaceholder")}
-                  style={{
-                    marginBottom:
-                      f.fieldType === "SELECT" ||
-                      f.fieldType === "CHECKBOX" ||
-                      f.fieldType === "TERMS"
-                        ? "8px"
-                        : 0,
-                  }}
-                />
-              )}
+              <Input
+                theme={t}
+                aria-label={translate("descriptionLabel")}
+                maxLength={500}
+                value={drafts[f.id].description}
+                onChange={(e) => editDraft(f.id, { description: e.target.value })}
+                onBlur={() =>
+                  saveField(f.id, { description: drafts[f.id].description.trim() || null })
+                }
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.currentTarget.blur();
+                }}
+                placeholder={translate("descriptionPlaceholder")}
+                style={{
+                  marginBottom:
+                    f.fieldType === "SELECT" ||
+                    f.fieldType === "CHECKBOX" ||
+                    f.fieldType === "TERMS"
+                      ? "8px"
+                      : 0,
+                }}
+              />
               {/* Options textarea for SELECT/CHECKBOX */}
               {(f.fieldType === "SELECT" || f.fieldType === "CHECKBOX") && (
                 <Textarea
                   theme={t}
                   aria-label={translate("optionsOnePerLine")}
-                  value={optionsDrafts[f.id] ?? f.options ?? ""}
-                  onChange={(e) =>
-                    setOptionsDrafts((prev) => ({ ...prev, [f.id]: e.target.value }))
+                  value={drafts[f.id].options}
+                  onChange={(e) => editDraft(f.id, { options: e.target.value })}
+                  onBlur={() =>
+                    saveField(f.id, { options: serializeOptionsForDb(drafts[f.id].options) })
                   }
-                  onBlur={() => handleUpdateFieldOptions(f.id)}
                   placeholder={translate("optionsOnePerLine")}
                   rows={3}
                 />
               )}
               {/* Terms text + external link for TERMS */}
-              {f.fieldType === "TERMS" && setTermsTextDrafts && setTermsUrlDrafts && (
+              {f.fieldType === "TERMS" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                   <Field theme={t} label={translate("termsTextLabel")} style={{ marginBottom: 0 }}>
                     <Textarea
                       theme={t}
-                      value={termsTextDrafts[f.id] ?? ""}
-                      onChange={(e) =>
-                        setTermsTextDrafts((prev) => ({ ...prev, [f.id]: e.target.value }))
-                      }
-                      onBlur={() => handleUpdateFieldTerms?.(f.id)}
+                      value={drafts[f.id].termsText}
+                      onChange={(e) => editDraft(f.id, { termsText: e.target.value })}
+                      onBlur={() => editor.handleUpdateFieldTerms(f.id)}
                       placeholder={translate("termsTextPlaceholder")}
                       rows={6}
                       style={{
@@ -315,17 +424,15 @@ export function QuestionnairePanel({
                   <Field
                     theme={t}
                     label={translate("termsUrlLabel")}
-                    error={fieldTermsErrors[f.id]}
+                    error={termsErrors[f.id]}
                     style={{ marginBottom: 0 }}
                   >
                     <Input
                       theme={t}
                       type="url"
-                      value={termsUrlDrafts[f.id] ?? ""}
-                      onChange={(e) =>
-                        setTermsUrlDrafts((prev) => ({ ...prev, [f.id]: e.target.value }))
-                      }
-                      onBlur={() => handleUpdateFieldTerms?.(f.id)}
+                      value={drafts[f.id].termsUrl}
+                      onChange={(e) => editDraft(f.id, { termsUrl: e.target.value })}
+                      onBlur={() => editor.handleUpdateFieldTerms(f.id)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") e.currentTarget.blur();
                       }}
@@ -353,8 +460,8 @@ export function QuestionnairePanel({
             <Select
               theme={t}
               aria-label={translate("questionType")}
-              value={newFieldType}
-              onChange={(e) => setNewFieldType(e.target.value as typeof newFieldType)}
+              value={newField.fieldType}
+              onChange={(e) => editNewField({ fieldType: e.target.value as RsvpFieldTypeValue })}
               style={{ flex: "1 1 160px", width: "auto" }}
             >
               {typeOptions}
@@ -362,17 +469,17 @@ export function QuestionnairePanel({
             <label style={checkLabel}>
               <Check
                 theme={t}
-                checked={newFieldRequired}
-                onChange={(e) => setNewFieldRequired(e.target.checked)}
+                checked={newField.required}
+                onChange={(e) => editNewField({ required: e.target.checked })}
               />
               {translate("required")}
             </label>
-            {rsvpEnabled && setNewFieldGoingOnly && (
+            {rsvpEnabled && (
               <label style={checkLabel}>
                 <Check
                   theme={t}
-                  checked={newFieldGoingOnly}
-                  onChange={(e) => setNewFieldGoingOnly(e.target.checked)}
+                  checked={newField.goingOnly}
+                  onChange={(e) => editNewField({ goingOnly: e.target.checked })}
                 />
                 {translate("goingOnly")}
               </label>
@@ -381,37 +488,35 @@ export function QuestionnairePanel({
           <Input
             theme={t}
             aria-label={translate("questionText2")}
-            value={newFieldLabel}
-            onChange={(e) => setNewFieldLabel(e.target.value)}
+            value={newField.label}
+            onChange={(e) => editNewField({ label: e.target.value })}
             placeholder={translate("questionText2")}
           />
-          {setNewFieldDescription && (
-            <Input
-              theme={t}
-              aria-label={translate("descriptionLabel")}
-              maxLength={500}
-              value={newFieldDescription}
-              onChange={(e) => setNewFieldDescription(e.target.value)}
-              placeholder={translate("descriptionPlaceholder")}
-            />
-          )}
-          {(newFieldType === "SELECT" || newFieldType === "CHECKBOX") && (
+          <Input
+            theme={t}
+            aria-label={translate("descriptionLabel")}
+            maxLength={500}
+            value={newField.description}
+            onChange={(e) => editNewField({ description: e.target.value })}
+            placeholder={translate("descriptionPlaceholder")}
+          />
+          {(newField.fieldType === "SELECT" || newField.fieldType === "CHECKBOX") && (
             <Textarea
               theme={t}
               aria-label={translate("optionsOnePerLine")}
-              value={newFieldOptions}
-              onChange={(e) => setNewFieldOptions(e.target.value)}
+              value={newField.options}
+              onChange={(e) => editNewField({ options: e.target.value })}
               placeholder={translate("optionsOnePerLine")}
               rows={3}
             />
           )}
-          {newFieldType === "TERMS" && setNewTermsText && setNewTermsUrl && (
+          {newField.fieldType === "TERMS" && (
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
               <Field theme={t} label={translate("termsTextLabel")} style={{ marginBottom: 0 }}>
                 <Textarea
                   theme={t}
-                  value={newTermsText}
-                  onChange={(e) => setNewTermsText(e.target.value)}
+                  value={newField.termsText}
+                  onChange={(e) => editNewField({ termsText: e.target.value })}
                   placeholder={translate("termsTextPlaceholder")}
                   rows={6}
                   style={{
@@ -424,14 +529,14 @@ export function QuestionnairePanel({
               <Field
                 theme={t}
                 label={translate("termsUrlLabel")}
-                error={fieldTermsErrors.new}
+                error={termsErrors.new}
                 style={{ marginBottom: 0 }}
               >
                 <Input
                   theme={t}
                   type="url"
-                  value={newTermsUrl}
-                  onChange={(e) => setNewTermsUrl(e.target.value)}
+                  value={newField.termsUrl}
+                  onChange={(e) => editNewField({ termsUrl: e.target.value })}
                   placeholder={translate("termsUrlPlaceholder")}
                 />
               </Field>
@@ -441,8 +546,8 @@ export function QuestionnairePanel({
             <Button
               theme={t}
               variant="primary"
-              onClick={handleAddField}
-              disabled={!newFieldLabel.trim() || isPending}
+              onClick={editor.handleAddField}
+              disabled={!newField.label.trim() || isPending}
               style={{ flex: 1 }}
             >
               {translate("addQuestion")}
@@ -485,7 +590,7 @@ export function QuestionnairePanel({
             <h3 style={{ fontSize: "15px", fontWeight: 700, color: t.textPrimary, margin: 0 }}>
               {translate("responsesHeading", { count: responses.length })}
             </h3>
-            {eventSlug && responses.length > 0 && (
+            {responses.length > 0 && (
               <a
                 href={`/e/${eventSlug}/questionnaire.csv`}
                 {...buttonProps(t, { variant: "secondary", size: "sm" })}

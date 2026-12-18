@@ -2,100 +2,204 @@
 
 import { useTranslations } from "next-intl";
 
-import { presetPresentation } from "@/lib/theme-preset-presentation";
+import { presetCategory, presetPresentation } from "@/lib/theme-preset-presentation";
+import { sortBySeason } from "@/lib/seasonal-sort";
+import { saveEventTheme } from "@/app/actions/event";
+import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { PresetIcon } from "../PresetIcon";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import {
   ACCENT_PRESETS,
   BASE_THEMES,
   getDefaultCardOpacity,
+  resolveTheme,
   type BaseTheme,
   type ResolvedTheme,
   MIN_CARD_OPACITY,
 } from "@/lib/theme";
 import { FONT_OPTIONS } from "@/lib/fonts";
+import { resolveEffectConfig } from "@/lib/effects";
 import type { LibraryIconSummary } from "@/lib/effect-catalog-shared";
-import type { DbThemePreset, EventInput, ThemeExtrasOverrides } from "./types";
-import { effectStatesEqual, initialEffectState, type EffectEditorState } from "./effect-state";
+import type { DbThemePreset, EventInput, RunSave } from "./types";
+import {
+  effectStatesEqual,
+  effectStateToFields,
+  initialEffectState,
+  type EffectEditorState,
+} from "./effect-state";
 import { EffectsPanel } from "./EffectsPanel";
 import { Section } from "./ui";
 import { Button } from "@/components/ui/Button";
 import { Chip, ChoiceTile, CustomSwatch, Swatch } from "@/components/ui/Choice";
 import { ColorInput, Input, Label, Range } from "@/components/ui/Field";
 
+/** Everything a theme preset or a saved event theme decides. */
+type ThemeLook = {
+  base: BaseTheme;
+  gradientFrom: string;
+  gradientTo: string;
+  accent: string;
+  cardOpacity: number;
+  fontId: string | null;
+  effect: EffectEditorState;
+};
+
+export type ThemeDraft = ThemeLook & { presetId: string | null };
+
+const savedLook = (theme: EventInput["theme"]): ThemeLook => ({
+  base: theme?.baseTheme ?? "DARK",
+  gradientFrom: theme?.gradientFrom ?? "#7c3aed",
+  gradientTo: theme?.gradientTo ?? "#1e40af",
+  accent: theme?.accentColor ?? "#a855f7",
+  cardOpacity: theme?.cardOpacity ?? getDefaultCardOpacity(theme?.baseTheme),
+  fontId: theme?.fontId ?? null,
+  effect: initialEffectState(theme),
+});
+
+const presetLook = (p: DbThemePreset): ThemeLook => ({
+  base: p.base,
+  gradientFrom: p.gradientFrom,
+  gradientTo: p.gradientTo,
+  accent: p.accentColor,
+  cardOpacity: p.cardOpacity ?? getDefaultCardOpacity(p.base),
+  fontId: p.fontId ?? null,
+  effect: initialEffectState(presetPresentation(p.presentation).effect),
+});
+
+const looksEqual = (a: ThemeLook, b: ThemeLook) =>
+  a.base === b.base &&
+  a.gradientFrom === b.gradientFrom &&
+  a.gradientTo === b.gradientTo &&
+  a.accent === b.accent &&
+  a.cardOpacity === b.cardOpacity &&
+  a.fontId === b.fontId &&
+  effectStatesEqual(a.effect, b.effect);
+
+const THEME_FILTERS = ["all", "seasonal", "occasion", "general", "light", "dark"] as const;
+
+/**
+ * The event's theme, its autosave and the editor's search. The page calls this, not the
+ * panel: every section is drawn in this theme, and it outlives the panel.
+ */
+export function useThemeEditor(
+  event: EventInput,
+  initialLibraryIcons: LibraryIconSummary[],
+  runSave: RunSave,
+  setError: (message: string | null) => void
+) {
+  const translate = useTranslations("Ui.Event.SettingsPage");
+  const { runWithCaptcha } = useCaptcha();
+  // #825: one object for the whole theme, so each save sends all of it.
+  const [draft, setDraft] = useState<ThemeDraft>(() => ({
+    ...savedLook(event.theme),
+    presetId: event.theme?.appliedPresetId ?? null,
+  }));
+  // Summaries for library icons this editor knows: the stored mixture, plus
+  // anything picked from search results. Only these few labels reach the client.
+  const [libraryIcons, setLibraryIcons] = useState<Record<string, LibraryIconSummary>>(() =>
+    Object.fromEntries(initialLibraryIcons.map((icon) => [icon.id, icon]))
+  );
+  const rememberLibraryIcons = (icons: LibraryIconSummary[]) =>
+    setLibraryIcons((known) => ({
+      ...known,
+      ...Object.fromEntries(icons.map((icon) => [icon.id, icon])),
+    }));
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<(typeof THEME_FILTERS)[number]>("all");
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+
+  // Saves run one at a time, in order. Only the newest one reports its outcome, and
+  // only its failure puts back the last theme the server accepted.
+  const confirmed = useRef(draft);
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const saveVersion = useRef(0);
+  const save = (next: ThemeDraft) => {
+    const version = ++saveVersion.current;
+    setError(null);
+    runSave(() => {
+      const job = saveQueue.current.then(async () => {
+        try {
+          await runWithCaptcha("event_theme", (token) =>
+            saveEventTheme(
+              event.id,
+              next.base,
+              next.gradientFrom,
+              next.gradientTo,
+              next.accent,
+              next.presetId,
+              next.cardOpacity,
+              // Always the complete effect, so a color or font save can never
+              // drop a custom mixture or an explicit movement.
+              { fontId: next.fontId, ...effectStateToFields(next.effect) },
+              token
+            )
+          );
+          confirmed.current = next;
+          return version === saveVersion.current ? true : null;
+        } catch {
+          if (version !== saveVersion.current) return null;
+          setDraft(confirmed.current);
+          setError(translate("failedSaveThemeSettings"));
+          return false;
+        }
+      });
+      saveQueue.current = job;
+      return job;
+    });
+  };
+
+  /** Shows a change without saving it, while a slider moves. */
+  const preview = (patch: Partial<ThemeDraft>) => setDraft((prev) => ({ ...prev, ...patch }));
+  /** Shows a change and saves the whole theme. */
+  const change = (patch: Partial<ThemeDraft>) => {
+    preview(patch);
+    save({ ...draft, ...patch });
+  };
+
+  const { effect } = draft;
+  const activeEffect = useMemo(
+    () => resolveEffectConfig(effectStateToFields(effect), Object.values(libraryIcons)),
+    [effect, libraryIcons]
+  );
+
+  return {
+    draft,
+    preview,
+    change,
+    resolved: resolveTheme(
+      draft.base,
+      draft.gradientFrom,
+      draft.gradientTo,
+      draft.accent,
+      draft.cardOpacity,
+      draft.fontId
+    ),
+    activeEffect,
+    libraryIcons,
+    rememberLibraryIcons,
+    search,
+    setSearch,
+    filter,
+    setFilter,
+    customizeOpen,
+    setCustomizeOpen,
+  };
+}
+
 export function ThemePanel({
   event,
   themePresets,
-  visibleThemePresets,
-  themeSearch,
-  setThemeSearch,
-  themeFilter,
-  setThemeFilter,
-  themeCustomizeOpen,
-  setThemeCustomizeOpen,
-  base,
-  setBase,
-  gradientFrom,
-  setGradientFrom,
-  gradientTo,
-  setGradientTo,
-  accent,
-  setAccent,
-  cardOpacity,
-  setCardOpacity,
-  themePresetId,
-  setThemePresetId,
-  fontId,
-  setFontId,
-  effect,
-  setEffect,
-  libraryIcons,
-  rememberLibraryIcons,
-  triggerSaveTheme,
+  editor,
   t,
 }: {
   event: EventInput;
   themePresets: DbThemePreset[];
-  visibleThemePresets: DbThemePreset[];
-  themeSearch: string;
-  setThemeSearch: React.Dispatch<React.SetStateAction<string>>;
-  themeFilter: "all" | "seasonal" | "occasion" | "general" | "light" | "dark";
-  setThemeFilter: React.Dispatch<
-    React.SetStateAction<"all" | "seasonal" | "occasion" | "general" | "light" | "dark">
-  >;
-  themeCustomizeOpen: boolean;
-  setThemeCustomizeOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  base: BaseTheme;
-  setBase: React.Dispatch<React.SetStateAction<BaseTheme>>;
-  gradientFrom: string;
-  setGradientFrom: React.Dispatch<React.SetStateAction<string>>;
-  gradientTo: string;
-  setGradientTo: React.Dispatch<React.SetStateAction<string>>;
-  accent: string;
-  setAccent: React.Dispatch<React.SetStateAction<string>>;
-  cardOpacity: number;
-  setCardOpacity: React.Dispatch<React.SetStateAction<number>>;
-  themePresetId: string | null;
-  setThemePresetId: React.Dispatch<React.SetStateAction<string | null>>;
-  fontId: string | null;
-  setFontId: React.Dispatch<React.SetStateAction<string | null>>;
-  effect: EffectEditorState;
-  setEffect: React.Dispatch<React.SetStateAction<EffectEditorState>>;
-  libraryIcons: Record<string, LibraryIconSummary>;
-  rememberLibraryIcons: (icons: LibraryIconSummary[]) => void;
-  triggerSaveTheme: (
-    newBase: BaseTheme,
-    newFrom: string,
-    newTo: string,
-    newAccent: string,
-    presetId?: string | null,
-    newCardOpacity?: number,
-    extras?: ThemeExtrasOverrides
-  ) => void;
+  editor: Omit<ReturnType<typeof useThemeEditor>, "resolved" | "activeEffect">;
   t: ResolvedTheme;
 }) {
+  const { draft, preview, change, search, filter, customizeOpen } = editor;
   const shared = useTranslations("Ui.Event.shared");
   const translate = useTranslations("Ui.Event.ThemePanel");
 
@@ -106,21 +210,8 @@ export function ThemePanel({
   // tile, the customization check and Restore all use it, so a freshly applied
   // preset never counts as customized. The administrator's default/original
   // snapshots are admin-only reset points.
-  const appliedPreset = themePresetId
-    ? (themePresets.find((p) => p.id === themePresetId) ?? null)
-    : null;
-  const customized =
-    !!appliedPreset &&
-    (base !== appliedPreset.base ||
-      gradientFrom !== appliedPreset.gradientFrom ||
-      gradientTo !== appliedPreset.gradientTo ||
-      accent !== appliedPreset.accentColor ||
-      cardOpacity !== (appliedPreset.cardOpacity ?? getDefaultCardOpacity(appliedPreset.base)) ||
-      fontId !== (appliedPreset.fontId ?? null) ||
-      !effectStatesEqual(
-        effect,
-        initialEffectState(presetPresentation(appliedPreset.presentation).effect)
-      ));
+  const appliedPreset = themePresets.find((p) => p.id === draft.presetId) ?? null;
+  const customized = !!appliedPreset && !looksEqual(draft, presetLook(appliedPreset));
   const applyPreset = async (p: DbThemePreset, mode: "apply" | "restore" = "apply") => {
     const confirmed =
       !customized ||
@@ -137,23 +228,20 @@ export function ThemePanel({
             confirmLabel: translate("apply"),
             tone: "primary",
           }));
-    if (!confirmed) return;
-    const id = p.id;
-    const opacity = p.cardOpacity ?? getDefaultCardOpacity(p.base);
-    const nextEffect = initialEffectState(presetPresentation(p.presentation).effect);
-    setBase(p.base);
-    setGradientFrom(p.gradientFrom);
-    setGradientTo(p.gradientTo);
-    setAccent(p.accentColor);
-    setCardOpacity(opacity);
-    setFontId(p.fontId ?? null);
-    setThemePresetId(id);
-    setEffect(nextEffect);
-    triggerSaveTheme(p.base, p.gradientFrom, p.gradientTo, p.accentColor, id, opacity, {
-      fontId: p.fontId ?? null,
-      effect: nextEffect,
-    });
+    if (confirmed) change({ ...presetLook(p), presetId: p.id });
   };
+  const openingLook = savedLook(event.theme);
+
+  const sortedPresets = useMemo(() => sortBySeason(themePresets), [themePresets]);
+  const query = search.trim() && search.toLowerCase();
+  const visiblePresets = sortedPresets.filter(
+    (p) =>
+      (filter === "all" ||
+        (filter === "light" && (p.base === "SOFT" || p.base === "BOLD")) ||
+        (filter === "dark" && p.base === "DARK") ||
+        presetCategory(p) === filter) &&
+      (!query || p.name.toLowerCase().includes(query) || p.emoji.includes(query))
+  );
   const hint: React.CSSProperties = {
     fontSize: "13px",
     lineHeight: "19px",
@@ -192,119 +280,73 @@ export function ThemePanel({
               theme={t}
               type="text"
               aria-label={translate("searchThemes")}
-              value={themeSearch}
-              onChange={(e) => setThemeSearch(e.target.value)}
+              value={search}
+              onChange={(e) => editor.setSearch(e.target.value)}
               placeholder={translate("searchThemes")}
             />
           </div>
 
           {/* Filter pills + reset */}
-          {(() => {
-            const savedBase: BaseTheme = event.theme?.baseTheme ?? "DARK";
-            const savedFrom = event.theme?.gradientFrom ?? "#7c3aed";
-            const savedTo = event.theme?.gradientTo ?? "#1e40af";
-            const savedAccent = event.theme?.accentColor ?? "#a855f7";
-            const savedOpacity =
-              event.theme?.cardOpacity ?? getDefaultCardOpacity(event.theme?.baseTheme);
-            const savedFontId = event.theme?.fontId ?? null;
-            const savedEffect = initialEffectState(event.theme);
-            const hasChanged =
-              base !== savedBase ||
-              gradientFrom !== savedFrom ||
-              gradientTo !== savedTo ||
-              accent !== savedAccent ||
-              cardOpacity !== savedOpacity ||
-              fontId !== savedFontId ||
-              !effectStatesEqual(effect, savedEffect);
-            return (
-              <>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    marginBottom: "8px",
-                  }}
-                >
-                  {/* Scrolls sideways when it overflows; the padding keeps focus rings unclipped. */}
-                  <div
-                    style={{
-                      display: "flex",
-                      gap: "6px",
-                      flex: 1,
-                      minWidth: 0,
-                      overflowX: "auto",
-                      padding: "3px",
-                      margin: "-3px",
-                    }}
-                  >
-                    {(["all", "seasonal", "occasion", "general", "light", "dark"] as const).map(
-                      (f) => (
-                        <Chip
-                          key={f}
-                          theme={t}
-                          selected={themeFilter === f}
-                          onClick={() => setThemeFilter(f)}
-                        >
-                          {f === "occasion"
-                            ? translate("occasions")
-                            : f === "all"
-                              ? translate("all")
-                              : f === "seasonal"
-                                ? translate("seasonal")
-                                : f === "general"
-                                  ? translate("general")
-                                  : f === "light"
-                                    ? translate("light")
-                                    : translate("dark")}
-                        </Chip>
-                      )
-                    )}
-                  </div>
-                  {hasChanged && (
-                    <Button
-                      theme={t}
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setBase(savedBase);
-                        setGradientFrom(savedFrom);
-                        setGradientTo(savedTo);
-                        setAccent(savedAccent);
-                        setCardOpacity(savedOpacity);
-                        setFontId(savedFontId);
-                        setEffect(savedEffect);
-                        triggerSaveTheme(
-                          savedBase,
-                          savedFrom,
-                          savedTo,
-                          savedAccent,
-                          undefined,
-                          savedOpacity,
-                          { fontId: savedFontId, effect: savedEffect }
-                        );
-                      }}
-                      style={{ flexShrink: 0 }}
-                    >
-                      {translate("reset")}
-                    </Button>
-                  )}
-                </div>
-                {customized && appliedPreset && (
-                  <Button
-                    theme={t}
-                    variant="secondary"
-                    fullWidth
-                    type="button"
-                    onClick={() => void applyPreset(appliedPreset, "restore")}
-                    style={{ marginBottom: "8px" }}
-                  >
-                    {translate("restorePreset", { name: appliedPreset.name })}
-                  </Button>
-                )}
-              </>
-            );
-          })()}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
+              marginBottom: "8px",
+            }}
+          >
+            {/* Scrolls sideways when it overflows; the padding keeps focus rings unclipped. */}
+            <div
+              style={{
+                display: "flex",
+                gap: "6px",
+                flex: 1,
+                minWidth: 0,
+                overflowX: "auto",
+                padding: "3px",
+                margin: "-3px",
+              }}
+            >
+              {THEME_FILTERS.map((f) => (
+                <Chip key={f} theme={t} selected={filter === f} onClick={() => editor.setFilter(f)}>
+                  {f === "occasion"
+                    ? translate("occasions")
+                    : f === "all"
+                      ? translate("all")
+                      : f === "seasonal"
+                        ? translate("seasonal")
+                        : f === "general"
+                          ? translate("general")
+                          : f === "light"
+                            ? translate("light")
+                            : translate("dark")}
+                </Chip>
+              ))}
+            </div>
+            {!looksEqual(draft, openingLook) && (
+              <Button
+                theme={t}
+                variant="secondary"
+                size="sm"
+                onClick={() => change(openingLook)}
+                style={{ flexShrink: 0 }}
+              >
+                {translate("reset")}
+              </Button>
+            )}
+          </div>
+          {customized && appliedPreset && (
+            <Button
+              theme={t}
+              variant="secondary"
+              fullWidth
+              type="button"
+              onClick={() => void applyPreset(appliedPreset, "restore")}
+              style={{ marginBottom: "8px" }}
+            >
+              {translate("restorePreset", { name: appliedPreset.name })}
+            </Button>
+          )}
 
           {/* Preset grid: grows with the page, no scrolling box inside it */}
           <div
@@ -315,12 +357,12 @@ export function ThemePanel({
               marginBottom: "14px",
             }}
           >
-            {visibleThemePresets.map((p) => {
+            {visiblePresets.map((p) => {
               const isActive =
-                base === p.base &&
-                gradientFrom === p.gradientFrom &&
-                gradientTo === p.gradientTo &&
-                accent === p.accentColor;
+                draft.base === p.base &&
+                draft.gradientFrom === p.gradientFrom &&
+                draft.gradientTo === p.gradientTo &&
+                draft.accent === p.accentColor;
               return (
                 <ChoiceTile
                   key={p.id}
@@ -370,7 +412,7 @@ export function ThemePanel({
                 </ChoiceTile>
               );
             })}
-            {visibleThemePresets.length === 0 && (
+            {visiblePresets.length === 0 && (
               <div
                 style={{
                   gridColumn: "1 / -1",
@@ -396,8 +438,8 @@ export function ThemePanel({
           >
             <button
               type="button"
-              aria-expanded={themeCustomizeOpen}
-              onClick={() => setThemeCustomizeOpen((o) => !o)}
+              aria-expanded={customizeOpen}
+              onClick={() => editor.setCustomizeOpen((o) => !o)}
               className="rsvp-control rsvp-press"
               style={
                 {
@@ -425,13 +467,13 @@ export function ThemePanel({
                 aria-hidden="true"
                 style={{
                   color: t.textSecondary,
-                  transform: themeCustomizeOpen ? "rotate(180deg)" : "none",
+                  transform: customizeOpen ? "rotate(180deg)" : "none",
                   transition: "transform 0.2s",
                 }}
               />
             </button>
 
-            {themeCustomizeOpen && (
+            {customizeOpen && (
               <div style={{ padding: "14px", borderTop: `1px solid ${t.inputBorder}` }}>
                 {/* Style selector */}
                 <div style={{ marginBottom: "14px" }}>
@@ -441,17 +483,15 @@ export function ThemePanel({
                       <ChoiceTile
                         key={bt.id}
                         theme={t}
-                        selected={base === bt.id}
-                        onClick={() => {
-                          const newFrom = bt.defaultGradientFrom;
-                          const newTo = bt.defaultGradientTo;
-                          const newAccent = bt.defaultAccent;
-                          setBase(bt.id);
-                          setGradientFrom(newFrom);
-                          setGradientTo(newTo);
-                          setAccent(newAccent);
-                          triggerSaveTheme(bt.id, newFrom, newTo, newAccent);
-                        }}
+                        selected={draft.base === bt.id}
+                        onClick={() =>
+                          change({
+                            base: bt.id,
+                            gradientFrom: bt.defaultGradientFrom,
+                            gradientTo: bt.defaultGradientTo,
+                            accent: bt.defaultAccent,
+                          })
+                        }
                         style={{ flex: 1, padding: 0, gap: 0, overflow: "hidden" }}
                       >
                         <div
@@ -475,11 +515,8 @@ export function ThemePanel({
                       <ColorInput
                         theme={t}
                         label={`${translate("backgroundColors")}: ${translate("start")}`}
-                        value={gradientFrom}
-                        onChange={(value) => {
-                          setGradientFrom(value);
-                          triggerSaveTheme(base, value, gradientTo, accent);
-                        }}
+                        value={draft.gradientFrom}
+                        onChange={(value) => change({ gradientFrom: value })}
                       />
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -487,11 +524,8 @@ export function ThemePanel({
                       <ColorInput
                         theme={t}
                         label={`${translate("backgroundColors")}: ${translate("end")}`}
-                        value={gradientTo}
-                        onChange={(value) => {
-                          setGradientTo(value);
-                          triggerSaveTheme(base, gradientFrom, value, accent);
-                        }}
+                        value={draft.gradientTo}
+                        onChange={(value) => change({ gradientTo: value })}
                       />
                     </div>
                   </div>
@@ -506,22 +540,16 @@ export function ThemePanel({
                       theme={t}
                       color={p.value}
                       label={shared("accents." + p.name)}
-                      selected={accent === p.value}
-                      onClick={() => {
-                        setAccent(p.value);
-                        triggerSaveTheme(base, gradientFrom, gradientTo, p.value);
-                      }}
+                      selected={draft.accent === p.value}
+                      onClick={() => change({ accent: p.value })}
                     />
                   ))}
                   <CustomSwatch
                     theme={t}
                     label={translate("accentColor")}
-                    value={accent}
-                    selected={!ACCENT_PRESETS.some((p) => p.value === accent)}
-                    onChange={(value) => {
-                      setAccent(value);
-                      triggerSaveTheme(base, gradientFrom, gradientTo, value);
-                    }}
+                    value={draft.accent}
+                    selected={!ACCENT_PRESETS.some((p) => p.value === draft.accent)}
+                    onChange={(value) => change({ accent: value })}
                   />
                 </div>
 
@@ -537,19 +565,10 @@ export function ThemePanel({
                       min={MIN_CARD_OPACITY}
                       max={1}
                       step={0.05}
-                      value={cardOpacity}
-                      onChange={(e) => {
-                        const val = parseFloat(e.target.value);
-                        setCardOpacity(val);
-                      }}
-                      onMouseUp={(e) => {
-                        const val = parseFloat((e.target as HTMLInputElement).value);
-                        triggerSaveTheme(base, gradientFrom, gradientTo, accent, undefined, val);
-                      }}
-                      onTouchEnd={(e) => {
-                        const val = parseFloat((e.target as HTMLInputElement).value);
-                        triggerSaveTheme(base, gradientFrom, gradientTo, accent, undefined, val);
-                      }}
+                      value={draft.cardOpacity}
+                      onChange={(e) => preview({ cardOpacity: parseFloat(e.target.value) })}
+                      onMouseUp={(e) => change({ cardOpacity: parseFloat(e.currentTarget.value) })}
+                      onTouchEnd={(e) => change({ cardOpacity: parseFloat(e.currentTarget.value) })}
                     />
                     <span
                       style={{
@@ -560,13 +579,13 @@ export function ThemePanel({
                         textAlign: "right",
                       }}
                     >
-                      {Math.round(cardOpacity * 100)}%
+                      {Math.round(draft.cardOpacity * 100)}%
                     </span>
                   </div>
                   <div style={{ ...hint, margin: "4px 0 0" }}>
-                    {cardOpacity < 0.65
+                    {draft.cardOpacity < 0.65
                       ? translate("veryFrostedBoldGradientShowsThrough")
-                      : cardOpacity > 0.92
+                      : draft.cardOpacity > 0.92
                         ? translate("nearSolidCards")
                         : translate("balancedTransparency")}
                   </div>
@@ -582,15 +601,12 @@ export function ThemePanel({
         <EffectsPanel
           eventId={event.id}
           t={t}
-          effect={effect}
-          libraryIcons={libraryIcons}
-          onPreview={setEffect}
+          effect={draft.effect}
+          libraryIcons={editor.libraryIcons}
+          onPreview={(next) => preview({ effect: next })}
           onCommit={(next, icons) => {
-            if (icons?.length) rememberLibraryIcons(icons);
-            setEffect(next);
-            triggerSaveTheme(base, gradientFrom, gradientTo, accent, undefined, undefined, {
-              effect: next,
-            });
+            if (icons?.length) editor.rememberLibraryIcons(icons);
+            change({ effect: next });
           }}
         />
       )}
@@ -609,13 +625,8 @@ export function ThemePanel({
           >
             <ChoiceTile
               theme={t}
-              selected={fontId === null}
-              onClick={() => {
-                setFontId(null);
-                triggerSaveTheme(base, gradientFrom, gradientTo, accent, undefined, undefined, {
-                  fontId: null,
-                });
-              }}
+              selected={draft.fontId === null}
+              onClick={() => change({ fontId: null })}
             >
               {translate("themeDefault")}
             </ChoiceTile>
@@ -623,13 +634,8 @@ export function ThemePanel({
               <ChoiceTile
                 key={f.id}
                 theme={t}
-                selected={fontId === f.id}
-                onClick={() => {
-                  setFontId(f.id);
-                  triggerSaveTheme(base, gradientFrom, gradientTo, accent, undefined, undefined, {
-                    fontId: f.id,
-                  });
-                }}
+                selected={draft.fontId === f.id}
+                onClick={() => change({ fontId: f.id })}
                 title={f.label}
                 style={{ fontSize: "14px", fontFamily: `var(${f.cssVar}), ${f.fallback}` }}
               >

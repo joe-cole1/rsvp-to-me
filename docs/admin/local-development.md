@@ -39,7 +39,7 @@ for every package release. A release can wait until the next weekly check after
 its cooldown ends.
 
 Major upgrades stay separate from routine batches. The application's existing
-Next.js, Prisma, React, Vitest, and React Email package families stay
+Next.js, Prisma, React, and Vitest package families stay
 grouped for coordinated upgrades; other majors get individual PRs. Each family
 group explicitly allows only major updates, so its more-specific package
 patterns cannot take patch/minor updates out of the routine batch. Group order
@@ -221,9 +221,8 @@ Windows development-server path traversal described in
 Keep that constraint in place while any transitive dependency can otherwise
 resolve to a vulnerable version.
 
-Other security overrides keep React Email on the application's patched Next.js
-16 release, raise PostCSS to its patched release line, and constrain Prisma's
-development tooling to patched `find-my-way` and Valibot versions.
+Other security overrides raise PostCSS to its patched release line and constrain
+Prisma's development tooling to patched `find-my-way` and Valibot versions.
 
 Prisma's CLI and ESLint both allow the patched `cross-spawn` 7.x release.
 Keep the locked 7.x resolution at 7.1.0 or later for
@@ -246,8 +245,7 @@ ESLint 10 uses `minimatch` 11. Upstream `brace-expansion` now publishes patched
 
 ## Dependency updates
 
-Dependabot checks the application daily for security advisories. React Email's
-CLI and UI packages share an update group.
+Dependabot checks the application daily for security advisories.
 
 All dependency tests check application behavior, documented security minimums,
 or compatibility of resolved packages. A compatible update must not require
@@ -348,16 +346,15 @@ create/edit, questionnaire validation, URL restrictions, and email-template
 tests. Require CI and both production container checks before merging and again
 on `main` afterward.
 
-React updates also need the component suite and React Email template/preset
+React updates also need the component suite and email template/preset
 rendering tests: these use the declared runtime packages, while the App Router
 uses Next.js's bundled React build. Run the full browser suite and production
 build too, covering RSVP creation/editing, form submission, dialog focus, and
 host navigation. Check application and test types after updating both
 declaration packages.
 
-For patches to tools such as `tsx`, `@testing-library/user-event`,
-and the React Email CLI, run a clean install and the existing unit, component,
-and type checks. `tsx` is a runtime dependency for production seeding and must
+For patches to tools such as `tsx` and `@testing-library/user-event`, run a clean
+install and the existing unit, component, and type checks. `tsx` is a runtime dependency for production seeding and must
 resolve to a stable version at least 4.23.15; compatible patches need no exact
 version assertion. Keep the remaining security overrides in place; patched
 deepmerge-ts now comes from native upstream dependencies. Before merging, require CI
@@ -384,11 +381,9 @@ and screenshots. The shared check mounts the repository read-only. This
 image check runs without network access or a database; the full application
 flows run in the separate E2E step. Linux ARM64 uses Chrome for Testing starting in 1.63.
 
-Changes to `jsdom` or `tailwind-merge` also need the component and browser
-suites. Check form validation, dialog interactions, and guest-list behavior;
-the DOM simulation can change while application code stays the same. For
-class-merging updates, compare existing class combinations and custom
-`className` overrides.
+Changes to `jsdom` also need the component and browser suites. Check form
+validation, dialog interactions, and guest-list behavior; the DOM simulation can
+change while application code stays the same.
 
 Upgrade the Prisma CLI (`prisma`), `@prisma/client`, and `@prisma/adapter-pg`
 together. Prisma 7.10 continues to load the existing `prisma.config.ts`, including

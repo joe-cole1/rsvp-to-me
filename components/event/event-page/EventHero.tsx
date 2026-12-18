@@ -5,13 +5,17 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/Feedback";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { removeCoverImage, saveCoverImage, saveEventField } from "@/app/actions/event";
+import { useCaptcha } from "@/components/ui/CaptchaProvider";
+import { CAPTCHA_RESPONSE_FIELD } from "@/lib/captcha-types";
+import { compressImage } from "@/lib/client-image";
 import NextImage from "@/components/ui/UploadedImage";
 import { FileText, Pencil, Settings } from "lucide-react";
 import { InlineEdit } from "./InlineEdit";
 import { DateEdit } from "./DateEdit";
 import { LocationEdit } from "./LocationEdit";
-import type { EventData } from "./types";
+import type { EventData, RenderAvatar, SetEvent } from "./types";
 import type { ResolvedTheme } from "@/lib/theme";
 import { EventCard } from "./EventCard";
 import { heroTitleStyle } from "./EventTitleBlock";
@@ -19,43 +23,86 @@ import { heroTitleStyle } from "./EventTitleBlock";
 export function EventHero({
   event,
   setEvent,
-  detailsRef,
-  titleRef,
-  fileInputRef,
   renderAvatar,
-  isUploading,
-  isPending,
   t,
-  save,
-  uploadStatus,
-  uploadError = null,
-  handleCoverRemove,
-  handleCoverUpload,
   isHost,
   coverUploadEnabled,
 }: {
   event: EventData;
-  setEvent: React.Dispatch<React.SetStateAction<EventData>>;
-  detailsRef: React.RefObject<HTMLSpanElement | null>;
-  titleRef: React.RefObject<HTMLSpanElement | null>;
-  fileInputRef: React.RefObject<HTMLInputElement | null>;
-  renderAvatar: (
-    name: string,
-    rsvpId?: string | null,
-    customStyle?: React.CSSProperties
-  ) => React.ReactNode;
-  isUploading: boolean;
-  isPending: boolean;
+  setEvent: SetEvent;
+  renderAvatar: RenderAvatar;
   t: ResolvedTheme;
-  save: (field: string, value: string) => void;
-  uploadStatus: "idle" | "compressing" | "uploading";
-  uploadError?: string | null;
-  handleCoverRemove: () => Promise<void>;
-  handleCoverUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
   isHost: boolean;
   coverUploadEnabled: boolean;
 }) {
   const translate = useTranslations("Ui.Event.EventHero");
+  const pageText = useTranslations("Ui.Event.EventPage");
+  const { runWithCaptcha } = useCaptcha();
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const detailsRef = useRef<HTMLSpanElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isPending, startTransition] = useTransition();
+  const [uploadStatus, setUploadStatus] = useState<"idle" | "compressing" | "uploading">("idle");
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const save = (field: "title" | "description", value: string) => {
+    startTransition(async () => {
+      await runWithCaptcha("event_edit", (token) => saveEventField(event.id, field, value, token));
+      setEvent((e) => ({ ...e, [field]: value }));
+    });
+  };
+
+  const handleCoverRemove = () => {
+    startTransition(async () => {
+      await removeCoverImage(event.id);
+      setEvent((e) => ({ ...e, theme: e.theme && { ...e.theme, coverImageUrl: null } }));
+    });
+  };
+
+  const handleCoverUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadError(null);
+    try {
+      setUploadStatus("compressing");
+      const compressed = await compressImage(file, { maxWidth: 1600, maxHeight: 900 });
+      setUploadStatus("uploading");
+      const form = new FormData();
+      form.append("file", compressed);
+      const res = await runWithCaptcha("image_upload", (token) => {
+        if (token) form.set(CAPTCHA_RESPONSE_FIELD, token);
+        return fetch("/api/upload", { method: "POST", body: form });
+      });
+      const result = (await res.json()) as { url?: string; code?: string };
+      if (!res.ok) {
+        setUploadError(
+          pageText(
+            result.code === "UPLOAD_QUOTA_EXCEEDED" ? "uploadQuotaExceeded" : "coverUploadFailed"
+          )
+        );
+        return;
+      }
+      const url = result.url;
+      if (!url) throw new Error("Missing upload URL");
+      await runWithCaptcha("image_assign", (token) => saveCoverImage(event.id, url, token));
+      setEvent((e) => ({
+        ...e,
+        theme: {
+          ...(e.theme ?? {
+            baseTheme: "DARK",
+            gradientFrom: "#7c3aed",
+            gradientTo: "#1e40af",
+            accentColor: "#a855f7",
+          }),
+          coverImageUrl: url,
+        },
+      }));
+    } catch {
+      setUploadError(pageText("coverUploadFailed"));
+    } finally {
+      setUploadStatus("idle");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
 
   const [aspectRatio, setAspectRatio] = useState<number | null>(null);
   const [showHostsPopup, setShowHostsPopup] = useState(false);
@@ -78,10 +125,9 @@ export function EventHero({
 
   const coverImageUrl = safeUploadPath(event.theme?.coverImageUrl);
   useEffect(() => {
-    const imageUrl = coverImageUrl;
-    if (imageUrl) {
+    if (coverImageUrl) {
       const img = new Image();
-      img.src = imageUrl;
+      img.src = coverImageUrl;
       img.onload = () => {
         setAspectRatio(img.naturalWidth / img.naturalHeight);
       };
@@ -304,7 +350,7 @@ export function EventHero({
       </div>
 
       {/* ── Cover image ── */}
-      {(safeUploadPath(event.theme?.coverImageUrl) || isHost) && (
+      {(coverImageUrl || isHost) && (
         <div
           style={{
             background: coverImageUrl
@@ -332,7 +378,7 @@ export function EventHero({
         >
           {coverImageUrl && (
             <NextImage
-              src={coverImageUrl!}
+              src={coverImageUrl}
               alt={translate("coverAlt", { title: event.title })}
               fill
               priority
@@ -357,7 +403,7 @@ export function EventHero({
                 variant="overlay"
                 size="sm"
                 onClick={() => fileInputRef.current?.click()}
-                disabled={isUploading}
+                disabled={uploadStatus !== "idle"}
               >
                 {uploadStatus === "compressing"
                   ? translate("compressing")
@@ -383,7 +429,7 @@ export function EventHero({
             type="file"
             accept="image/*"
             style={{ display: "none" }}
-            onChange={handleCoverUpload}
+            onChange={(e) => handleCoverUpload(e.target.files?.[0])}
           />
         </div>
       )}

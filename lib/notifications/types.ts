@@ -1,7 +1,7 @@
 import type { Locale } from "@/i18n/config";
 import type { EmailThemeInput } from "@/lib/email-theme";
 
-export type DeliveryStatus = "accepted" | "skipped" | "failed" | "uncertain";
+type DeliveryStatus = "accepted" | "skipped" | "failed" | "uncertain";
 export type DeliverySummary = Record<DeliveryStatus, number>;
 export type NotificationFeedback =
   { status: "completed"; summary: DeliverySummary } | { status: "failed" } | null;
@@ -29,20 +29,67 @@ export type EventUpdateMessage = {
   theme?: EmailThemeInput | null;
 };
 
+export type EventEmailContext = {
+  theme?: EmailThemeInput | null;
+  eventId?: string;
+  endAt?: Date | null;
+  timezone?: string;
+  locationAddress?: string | null;
+  locationType?: "PHYSICAL" | "VIRTUAL" | "TBD";
+  virtualUrl?: string | null;
+};
+
+export type RsvpConfirmationOptions = {
+  locale: Locale;
+  guestName: string;
+  eventTitle: string;
+  eventSlug: string;
+  status: "GOING" | "MAYBE" | "NO";
+  editToken: string;
+  startAt: Date;
+  locationName?: string | null;
+  replyTo?: string;
+} & EventEmailContext;
+
+export type RsvpApprovalOptions = {
+  locale: Locale;
+  guestName: string;
+  eventTitle: string;
+  eventSlug: string;
+  approved: boolean;
+  message?: string;
+  replyTo?: string;
+  theme?: EmailThemeInput | null;
+};
+
+export type HostRsvpAlertOptions = {
+  locale: Locale;
+  guestName: string;
+  status: "GOING" | "MAYBE" | "NO";
+  plusOneCount: number;
+  note?: string | null;
+  eventTitle: string;
+  eventSlug: string;
+  goingCount: number;
+  maybeCount: number;
+  noCount: number;
+  theme?: EmailThemeInput | null;
+};
+
 export type ConfirmationMessage = {
   kind: "confirmation";
   id: string;
-  options: Omit<Parameters<typeof import("@/lib/email").sendRsvpConfirmationEmail>[1], "locale">;
+  options: Omit<RsvpConfirmationOptions, "locale">;
 };
 export type ApprovalMessage = {
   kind: "approval";
   id: string;
-  options: Omit<Parameters<typeof import("@/lib/email").sendApprovalEmail>[1], "locale">;
+  options: Omit<RsvpApprovalOptions, "locale">;
 };
 export type HostAlertMessage = {
   kind: "host_alert";
   id: string;
-  options: Omit<Parameters<typeof import("@/lib/email").sendHostRsvpAlertEmail>[1], "locale">;
+  options: Omit<HostRsvpAlertOptions, "locale">;
 };
 export type VerificationMessage = {
   kind: "connection_verification";

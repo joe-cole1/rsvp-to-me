@@ -13,14 +13,12 @@ import { db } from "@/lib/db";
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockRateLimit, mockGetClientIp, mockEventFindUnique, mockConfirmationEmail } = vi.hoisted(
-  () => ({
-    mockRateLimit: vi.fn(),
-    mockGetClientIp: vi.fn(),
-    mockEventFindUnique: vi.fn(),
-    mockConfirmationEmail: vi.fn(),
-  })
-);
+const { mockRateLimit, mockGetClientIp, mockEventFindUnique, mockNotifyRsvp } = vi.hoisted(() => ({
+  mockRateLimit: vi.fn(),
+  mockGetClientIp: vi.fn(),
+  mockEventFindUnique: vi.fn(),
+  mockNotifyRsvp: vi.fn(),
+}));
 
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: mockRateLimit }));
 vi.mock("@/lib/clientIp", () => ({
@@ -46,16 +44,14 @@ vi.mock("@/lib/capacityLock", () => ({
     fn(db)
   ),
 }));
+vi.mock("@/lib/notifications/service", () => ({
+  notifyRsvp: mockNotifyRsvp,
+  notifyHostAlert: vi.fn(),
+}));
 vi.mock("@/lib/email", () => ({
-  sendRsvpConfirmationEmail: mockConfirmationEmail,
-  sendBlastEmail: vi.fn(),
   sendEventInviteEmail: vi.fn(),
-  sendApprovalEmail: vi.fn(),
 }));
 vi.mock("@/lib/sms", () => ({
-  sendRsvpConfirmationSms: vi.fn(),
-  sendSmsBlast: vi.fn(),
-  sendApprovalSms: vi.fn(),
   sendEventInviteSms: vi.fn(),
 }));
 
@@ -74,7 +70,7 @@ describe("SEC-23: addRSVP rate limiting", () => {
     mockRateLimit.mockReset();
     mockGetClientIp.mockReset();
     mockEventFindUnique.mockReset();
-    mockConfirmationEmail.mockReset();
+    mockNotifyRsvp.mockReset();
     mockGetClientIp.mockResolvedValue("203.0.113.7");
   });
 
@@ -87,7 +83,7 @@ describe("SEC-23: addRSVP rate limiting", () => {
     expect(result.error).toMatch(/too many rsvps/i);
     // Must short-circuit before any DB lookup / User upsert / confirmation send.
     expect(mockEventFindUnique).not.toHaveBeenCalled();
-    expect(mockConfirmationEmail).not.toHaveBeenCalled();
+    expect(mockNotifyRsvp).not.toHaveBeenCalled();
     // First limiter is keyed per IP.
     expect(mockRateLimit).toHaveBeenCalledWith("rsvp:ip:203.0.113.7", 15, 600);
   });

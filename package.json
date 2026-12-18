@@ -44,7 +44,6 @@
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.0",
     "bcryptjs": "^3.0.3",
-    "clsx": "^2.1.1",
     "dotenv": "^18.0.10",
     "highlight.js": "^11.12.0",
     "html-to-text": "^10.0.1",
@@ -65,20 +64,16 @@
     "rehype-slug": "^6.0.0",
     "remark-gfm": "^4.0.1",
     "sharp": "0.35.6",
-    "tailwind-merge": "^3.7.3",
     "tsx": "^4.23.15",
     "zod": "^4.6.7"
   },
   "overrides": {
     "fast-uri": "^3.1.7",
-    "socket.io-parser": "^4.2.7",
     "postcss": "^8.5.18",
-    "next": "$next",
     "@prisma/dev": {
       "find-my-way": "9.7.0",
       "valibot": "1.4.2"
     },
-    "@hono/node-server": "1.19.14",
     "js-yaml": "$js-yaml",
     "esbuild": "0.28.1",
     "sharp": "$sharp",
@@ -95,7 +90,6 @@
   "devDependencies": {
     "@formatjs/icu-messageformat-parser": "^3.5.23",
     "@playwright/test": "^1.65.2",
-    "@react-email/ui": "^6.11.19",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
@@ -115,7 +109,6 @@
     "jsdom": "^31.0.1",
     "lint-staged": "^17",
     "prettier": "^3.10.2",
-    "react-email": "^6.11.19",
     "tailwindcss": "^4",
     "typescript": "^6",
     "vitest": "^5.1.0",

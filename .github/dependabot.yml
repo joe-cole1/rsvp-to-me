@@ -53,9 +53,6 @@ updates:
       vitest:
         patterns: ["vitest", "@vitest/*"]
         update-types: ["major"]
-      react-email:
-        patterns: ["react-email", "@react-email/*"]
-        update-types: ["major"]
       app-security:
         applies-to: security-updates
         patterns: ["*"]

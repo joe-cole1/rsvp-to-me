@@ -7,7 +7,7 @@ import { guestCountLabel, isGuestRowShown, type GuestStatusDisplay } from "@/lib
  * A row count as text. A capped "3+" also carries "3 or more" for screen
  * readers, so the plus sign is never read on its own.
  */
-export function GuestCountText({ label }: { label: string }) {
+function GuestCountText({ label }: { label: string }) {
   const shared = useTranslations("Ui.Event.shared");
   if (!label.endsWith("+")) return <>{label}</>;
   return (

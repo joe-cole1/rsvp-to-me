@@ -38,7 +38,6 @@ const props = {
   initialBackupConfig: { backup_schedule: "", backup_keep_count: 7, last_backup_time: "" },
   initialBackups: [],
   initialThemePresets: [],
-  initialDocs: [],
   sessionUser: null,
 };
 beforeEach(() => {

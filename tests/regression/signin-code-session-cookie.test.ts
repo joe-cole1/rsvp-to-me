@@ -5,7 +5,7 @@ const { set } = vi.hoisted(() => ({ set: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ set }) }));
 vi.mock("@/lib/db", () => ({ db: { session: { create: vi.fn() } } }));
 vi.mock("iron-session", () => ({ sealData: async () => "sealed" }));
-import { createSession } from "@/lib/session";
+import { createSession } from "@/tests/helpers/session";
 afterEach(() => {
   vi.unstubAllEnvs();
   set.mockClear();

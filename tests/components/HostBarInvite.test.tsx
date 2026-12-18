@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@/tests/components/render";
+import { act, fireEvent, render, screen } from "@/tests/components/render";
 import { testTheme } from "./helpers/theme";
 vi.mock("@/app/actions/event", () => ({
   sendBlast: vi.fn(),
@@ -9,6 +9,11 @@ vi.mock("@/app/actions/event", () => ({
   sendGuestInvitations: vi.fn(),
   getEventEmailPreview: vi.fn(),
 }));
+const qr = vi.hoisted(() => ({ loads: 0 }));
+vi.mock("qrcode", () => {
+  qr.loads += 1;
+  return { default: { toDataURL: async (url: string) => `data:image/png;base64,${btoa(url)}` } };
+});
 import { HostBar } from "@/components/event/HostBar";
 
 function renderHostBar(channelConfig = { email: true, sms: true }) {
@@ -24,6 +29,18 @@ function renderHostBar(channelConfig = { email: true, sms: true }) {
 }
 
 describe("HostBar invite dialog", () => {
+  it("loads the QR library only once the dialog opens, then offers the page's code", async () => {
+    renderHostBar({ email: false, sms: false });
+    await act(async () => {});
+    expect(qr.loads).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }));
+    expect(await screen.findByRole("link", { name: "↓ QR" })).toHaveAttribute(
+      "href",
+      `data:image/png;base64,${btoa(window.location.href)}`
+    );
+    expect(qr.loads).toBe(1);
+  });
+
   it("opens on Invite people with the first name field focused", () => {
     renderHostBar();
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));

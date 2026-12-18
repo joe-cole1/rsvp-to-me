@@ -9,9 +9,42 @@ import {
   isValidEffectMovement,
   type StoredEffectFields,
 } from "./effects";
+import type { BaseTheme } from "./theme";
 
-export const PRESET_CATEGORIES = ["general", "seasonal", "occasion"] as const;
-export type PresetCategory = (typeof PRESET_CATEGORIES)[number];
+/** The editable look of a theme preset, shared by forms, snapshots and actions. */
+export interface ThemePresetFields {
+  name: string;
+  emoji: string;
+  base: BaseTheme;
+  gradientFrom: string;
+  gradientTo: string;
+  accentColor: string;
+  seasonal: boolean;
+  month?: number | null;
+  cardOpacity?: number | null;
+  fontId?: string | null;
+  presentation?: unknown;
+}
+
+/** Only the editable fields of a preset form or row, with absent options as null. */
+export function themePresetFields<T extends ThemePresetFields>(preset: T) {
+  return {
+    name: preset.name,
+    emoji: preset.emoji,
+    base: preset.base,
+    gradientFrom: preset.gradientFrom,
+    gradientTo: preset.gradientTo,
+    accentColor: preset.accentColor,
+    seasonal: preset.seasonal,
+    month: preset.month ?? null,
+    cardOpacity: preset.cardOpacity ?? null,
+    fontId: preset.fontId ?? null,
+    presentation: preset.presentation as T["presentation"],
+  };
+}
+
+const PRESET_CATEGORIES = ["general", "seasonal", "occasion"] as const;
+type PresetCategory = (typeof PRESET_CATEGORIES)[number];
 
 export interface PresetPresentation {
   category: PresetCategory;
@@ -20,7 +53,7 @@ export interface PresetPresentation {
 }
 
 /** Shown until an administrator picks a tile icon. */
-export const FALLBACK_TILE_ICON_ID = "noto:artist-palette";
+const FALLBACK_TILE_ICON_ID = "noto:artist-palette";
 
 export const BUILTIN_PRESENTATIONS = data as Record<string, PresetPresentation>;
 

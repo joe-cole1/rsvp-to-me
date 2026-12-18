@@ -6,7 +6,8 @@ import { X, Pencil, CalendarPlus } from "lucide-react";
 import { useState, useRef, useEffect, useTransition } from "react";
 import { saveEventDates } from "@/app/actions/event";
 import type { ResolvedTheme } from "@/lib/theme";
-import { formatDate, formatTime, toDateTimeLocal, tzLocalToUtcClient } from "./helpers";
+import { tzLocalToUtc } from "@/lib/utils";
+import { formatDate, formatTime, toDateTimeLocal } from "./helpers";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { Button } from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Field";
@@ -146,10 +147,7 @@ export function DateEdit({
       await runWithCaptcha("event_edit", (token) =>
         saveEventDates(eventId, startVal, endVal || null, token)
       );
-      onSave(
-        tzLocalToUtcClient(startVal, timezone),
-        endVal ? tzLocalToUtcClient(endVal, timezone) : null
-      );
+      onSave(tzLocalToUtc(startVal, timezone), endVal ? tzLocalToUtc(endVal, timezone) : null);
       setOpen(false);
     });
   };

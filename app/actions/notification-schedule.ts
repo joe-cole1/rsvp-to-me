@@ -11,7 +11,7 @@ const PRESET_HOURS = [168, 24, 4, 2, 1];
 const NUDGE_HOURS = 72;
 
 /** pending: will send. done: consumed and never repeats. passed: its time is already over. */
-export type ScheduleStatus = "pending" | "done" | "passed";
+type ScheduleStatus = "pending" | "done" | "passed";
 
 function revision(rows: { id: string; enabled: boolean; recipientRouting: boolean }[]) {
   return hashToken(

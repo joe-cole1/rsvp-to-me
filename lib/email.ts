@@ -35,9 +35,13 @@ import { getChannelDescriptor } from "./notifications/channels";
 import { createTransportContext, httpFailure, unconfirmed } from "./notifications/transport";
 import type {
   AttemptOutcome,
+  DeliveryTarget,
+  EventEmailContext,
+  HostRsvpAlertOptions,
   NotificationAdapter,
   NotificationMessage,
-  DeliveryTarget,
+  RsvpApprovalOptions,
+  RsvpConfirmationOptions,
   TransportContext,
 } from "./notifications/types";
 
@@ -272,7 +276,9 @@ async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<
   const context = createTransportContext();
   let outcome: AttemptOutcome = { status: "failed", reason: "unavailable" };
 
-  const throwUnavailable = () => {
+  const throwUnavailable = (): never => {
+    // Sign-in and welcome actions own their diagnostics. Template tests
+    // propagate the failure and have no delivery handler of their own.
     if (
       (category === "admin_test" || category === "host_test") &&
       outcome.reason === "unavailable"
@@ -401,16 +407,7 @@ async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<
     throw new EmailDeliveryError(outcome);
   }
 
-  if (config.provider === "console" && process.env.NODE_ENV !== "production") {
-    console.log("[email:dev]", { to: resolvedTo, subject: opts.subject, html: opts.html });
-    return { status: "skipped", reason: "unavailable" };
-  }
-  // Sign-in and welcome actions own their diagnostics. Template tests
-  // propagate the failure and have no delivery handler of their own.
-  if ((category === "admin_test" || category === "host_test") && outcome.reason === "unavailable") {
-    logger.warn("email.test_unavailable");
-  }
-  throw new EmailDeliveryError(outcome);
+  return throwUnavailable();
 }
 
 /**
@@ -482,16 +479,6 @@ export async function sendCoHostInviteEmail(
   return send("invitation", { to, subject, html, text, replyTo: opts.replyTo });
 }
 
-export type EventEmailContext = {
-  theme?: EmailThemeInput | null;
-  eventId?: string;
-  endAt?: Date | null;
-  timezone?: string;
-  locationAddress?: string | null;
-  locationType?: "PHYSICAL" | "VIRTUAL" | "TBD";
-  virtualUrl?: string | null;
-};
-
 function eventDetails(
   opts: {
     eventTitle: string;
@@ -561,24 +548,7 @@ export async function sendEventInviteEmail(
   return send("invitation", { to, subject, html, text, replyTo: opts.replyTo });
 }
 
-export async function sendApprovalEmail(
-  to: string,
-  opts: {
-    locale: Locale;
-    guestName: string;
-    eventTitle: string;
-    eventSlug: string;
-    approved: boolean;
-    message?: string;
-    replyTo?: string;
-    theme?: EmailThemeInput | null;
-  }
-) {
-  if (!(await isChannelEnabled("email"))) return;
-  return send("event", { to, ...(await renderApprovalMail(opts)) });
-}
-
-async function renderApprovalMail(opts: Parameters<typeof sendApprovalEmail>[1]) {
+async function renderApprovalMail(opts: RsvpApprovalOptions) {
   const eventUrl = `${APP_URL}/e/${opts.eventSlug}`;
   const { subject, toggles } = await templateCopy(
     "approval",
@@ -639,20 +609,15 @@ async function renderBlastMail(opts: BlastEmailOptions) {
   return { subject, html, text, replyTo: opts.replyTo };
 }
 
-export async function sendBlastEmail(to: string[], opts: BlastEmailOptions) {
-  if (!(await isChannelEnabled("email"))) return;
-  return send("event", { to: "FROM", bcc: to, ...(await renderBlastMail(opts)) });
-}
-
 /** Result-bearing path for unified notifications; legacy send contracts stay intact. */
 export async function createEmailNotificationAdapter(
   options: { hostAlerts?: boolean } = {}
 ): Promise<NotificationAdapter> {
-  const config = await resolveEmailConfig();
+  const map = await getSystemConfigMap();
+  const config = emailConfig(map);
   const cloudflare = configuredCloudflareSender(config);
   const smtpReady = !!config.smtp.host;
-  const appriseReady =
-    config.provider === "apprise" && !!(await gatewayConfig("email", await getSystemConfigMap()));
+  const appriseReady = config.provider === "apprise" && !!(await gatewayConfig("email", map));
   const canAttemptProvider =
     config.provider === "apprise"
       ? appriseReady
@@ -850,25 +815,7 @@ export async function createEmailNotificationAdapter(
   return adapter;
 }
 
-export async function sendRsvpConfirmationEmail(
-  to: string,
-  opts: {
-    locale: Locale;
-    guestName: string;
-    eventTitle: string;
-    eventSlug: string;
-    status: "GOING" | "MAYBE" | "NO";
-    editToken: string;
-    startAt: Date;
-    locationName?: string | null;
-    replyTo?: string;
-  } & EventEmailContext
-) {
-  if (!(await isChannelEnabled("email"))) return;
-  return send("event", { to, ...(await renderConfirmationMail(opts)) });
-}
-
-async function renderConfirmationMail(opts: Parameters<typeof sendRsvpConfirmationEmail>[1]) {
+async function renderConfirmationMail(opts: RsvpConfirmationOptions) {
   const eventUrl = `${APP_URL}/e/${opts.eventSlug}`;
   const editUrl = `${APP_URL}/e/${opts.eventSlug}/rsvp?token=${opts.editToken}`;
   const t = await getTranslator(opts.locale);
@@ -901,26 +848,7 @@ async function renderConfirmationMail(opts: Parameters<typeof sendRsvpConfirmati
   return { subject, html, text, replyTo: opts.replyTo };
 }
 
-export async function sendHostRsvpAlertEmail(
-  to: string,
-  opts: {
-    locale: Locale;
-    guestName: string;
-    status: "GOING" | "MAYBE" | "NO";
-    plusOneCount: number;
-    note?: string | null;
-    eventTitle: string;
-    eventSlug: string;
-    goingCount: number;
-    maybeCount: number;
-    noCount: number;
-    theme?: EmailThemeInput | null;
-  }
-) {
-  return send("event", { to, ...(await renderHostAlertMail(opts)) });
-}
-
-async function renderHostAlertMail(opts: Parameters<typeof sendHostRsvpAlertEmail>[1]) {
+async function renderHostAlertMail(opts: HostRsvpAlertOptions) {
   const guestListUrl = `${APP_URL}/e/${opts.eventSlug}#guests`;
   const t = await getTranslator(opts.locale);
   const label = t(`Email.status.${opts.status}`);

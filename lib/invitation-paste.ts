@@ -12,7 +12,7 @@ export interface PastedRecipient {
   contact: string;
 }
 
-export interface InvitationPaste {
+interface InvitationPaste {
   rows: PastedRecipient[];
   tooLong: boolean;
 }

@@ -5,34 +5,84 @@ import { useTranslations } from "next-intl";
 import React, { useState } from "react";
 import { Plus } from "lucide-react";
 import type { ResolvedTheme } from "@/lib/theme";
-import type { PotluckItemEntry } from "./types";
+import { addPotluckItem, removePotluckItem, unclaimPotluckItem } from "@/app/actions/event";
+import type { EventInput, PotluckItemEntry, RunSave } from "./types";
 import { Section } from "./ui";
 import { Button } from "@/components/ui/Button";
+import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { Input } from "@/components/ui/Field";
 
+const EMPTY_ITEM: { label: string; quantity: number | "" } = { label: "", quantity: 1 };
+
+/**
+ * The potluck list and the item being typed. The page calls this, not the panel: the
+ * panel unmounts when the host opens another section, and these must not.
+ */
+export function usePotluckEditor(event: EventInput, runSave: RunSave) {
+  const { runWithCaptcha } = useCaptcha();
+  const [potluckItems, setPotluckItems] = useState<PotluckItemEntry[]>(event.potluckItems || []);
+  const [newItem, setNewItem] = useState(EMPTY_ITEM);
+  const editNewItem = (patch: Partial<typeof EMPTY_ITEM>) =>
+    setNewItem((item) => ({ ...item, ...patch }));
+
+  const handleAddPotluckItem = () => {
+    const label = newItem.label.trim();
+    const quantity = newItem.quantity === "" ? 1 : newItem.quantity;
+    if (!label) return;
+
+    runSave(async () => {
+      const result = await runWithCaptcha("potluck_manage", (token) =>
+        addPotluckItem(event.id, label, quantity, token)
+      );
+      if (!result?.id) return false;
+      setPotluckItems((prev) => [
+        ...prev,
+        { id: result.id, eventId: event.id, label, quantity, claims: [], createdAt: new Date() },
+      ]);
+      setNewItem(EMPTY_ITEM);
+      return true;
+    });
+  };
+
+  const handleRemovePotluckItem = (itemId: string) =>
+    runSave(async () => {
+      await removePotluckItem(itemId);
+      setPotluckItems((prev) => prev.filter((i) => i.id !== itemId));
+      return true;
+    });
+
+  const handleUnclaimItem = (itemId: string, claimId: string) =>
+    runSave(async () => {
+      const result = await unclaimPotluckItem(itemId, claimId);
+      if (!result.success) return false;
+      setPotluckItems((prev) =>
+        prev.map((i) =>
+          i.id === itemId ? { ...i, claims: i.claims.filter((c) => c.id !== claimId) } : i
+        )
+      );
+      return true;
+    });
+
+  return {
+    potluckItems,
+    newItem,
+    editNewItem,
+    handleAddPotluckItem,
+    handleRemovePotluckItem,
+    handleUnclaimItem,
+  };
+}
+
 export function PotluckPanel({
-  potluckItems,
-  newPotluckLabel,
-  setNewPotluckLabel,
-  newPotluckQty,
-  setNewPotluckQty,
-  handleAddPotluckItem,
-  handleRemovePotluckItem,
-  handleUnclaimItem,
+  editor,
   isPending,
   t,
 }: {
-  potluckItems: PotluckItemEntry[];
-  newPotluckLabel: string;
-  setNewPotluckLabel: React.Dispatch<React.SetStateAction<string>>;
-  newPotluckQty: number | "";
-  setNewPotluckQty: React.Dispatch<React.SetStateAction<number | "">>;
-  handleAddPotluckItem: () => void;
-  handleRemovePotluckItem: (itemId: string) => void;
-  handleUnclaimItem: (itemId: string, guestName: string) => void;
+  editor: ReturnType<typeof usePotluckEditor>;
   isPending: boolean;
   t: ResolvedTheme;
 }) {
+  const { potluckItems, newItem, editNewItem } = editor;
   const translate = useTranslations("Ui.Event.PotluckPanel");
 
   const [addingPotluck, setAddingPotluck] = useState(false);
@@ -65,10 +115,10 @@ export function PotluckPanel({
               aria-label={translate("itemNameEGRedWine")}
               style={{ flex: 1, width: "auto" }}
               placeholder={translate("itemNameEGRedWine")}
-              value={newPotluckLabel}
-              onChange={(e) => setNewPotluckLabel(e.target.value)}
+              value={newItem.label}
+              onChange={(e) => editNewItem({ label: e.target.value })}
               onKeyDown={(e) => {
-                if (e.key === "Enter") handleAddPotluckItem();
+                if (e.key === "Enter") editor.handleAddPotluckItem();
               }}
             />
             <Input
@@ -77,15 +127,10 @@ export function PotluckPanel({
               type="number"
               min="1"
               style={{ width: "72px", textAlign: "center", padding: "10px 6px" }}
-              value={newPotluckQty}
+              value={newItem.quantity}
               onChange={(e) => {
-                const val = e.target.value;
-                if (val === "") {
-                  setNewPotluckQty("");
-                } else {
-                  const num = parseInt(val);
-                  setNewPotluckQty(isNaN(num) ? "" : Math.max(1, num));
-                }
+                const num = parseInt(e.target.value);
+                editNewItem({ quantity: isNaN(num) ? "" : Math.max(1, num) });
               }}
               placeholder={translate("qty")}
             />
@@ -96,10 +141,10 @@ export function PotluckPanel({
               variant="primary"
               type="button"
               onClick={() => {
-                handleAddPotluckItem();
+                editor.handleAddPotluckItem();
                 setAddingPotluck(false);
               }}
-              disabled={!newPotluckLabel.trim() || isPending}
+              disabled={!newItem.label.trim() || isPending}
               style={{ flex: 1 }}
             >
               {translate("addItem")}
@@ -110,8 +155,7 @@ export function PotluckPanel({
               type="button"
               onClick={() => {
                 setAddingPotluck(false);
-                setNewPotluckLabel("");
-                setNewPotluckQty(1);
+                editNewItem(EMPTY_ITEM);
               }}
               style={{ flex: 1 }}
             >
@@ -190,7 +234,7 @@ export function PotluckPanel({
                       variant="destructive"
                       size="sm"
                       type="button"
-                      onClick={() => handleRemovePotluckItem(item.id)}
+                      onClick={() => editor.handleRemovePotluckItem(item.id)}
                     >
                       {translate("remove")}
                     </Button>
@@ -229,7 +273,7 @@ export function PotluckPanel({
                             variant="destructive"
                             size="sm"
                             type="button"
-                            onClick={() => handleUnclaimItem(item.id, claim.id)}
+                            onClick={() => editor.handleUnclaimItem(item.id, claim.id)}
                             title={translate("removeClaim")}
                           >
                             {translate("unclaim")}

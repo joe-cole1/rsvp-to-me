@@ -6,8 +6,8 @@ import {
   hex2hsl,
   MIN_CARD_OPACITY,
   THEME_PRESETS,
-  getSortedPresets,
 } from "@/lib/theme";
+import { sortBySeason } from "@/lib/seasonal-sort";
 import { colorsIn, minContrast } from "@/lib/theme-contrast";
 
 const preset = (id: string) => {
@@ -191,7 +191,7 @@ describe("Theme Resolution", () => {
     });
   });
 
-  describe("getSortedPresets", () => {
+  describe("sortBySeason", () => {
     const seasonal = (id: string, name: string, month: number) => ({
       id,
       name,
@@ -202,7 +202,7 @@ describe("Theme Resolution", () => {
 
     it("seasonal presets float before non-seasonal", () => {
       const presets = [general("g1", "Zebra"), seasonal("s1", "Alpha", 6)];
-      const result = getSortedPresets(presets, new Date("2026-01-01"));
+      const result = sortBySeason(presets, new Date("2026-01-01"));
       expect(result[0].id).toBe("s1");
       expect(result[1].id).toBe("g1");
     });
@@ -214,7 +214,7 @@ describe("Theme Resolution", () => {
         seasonal("halloween", "Halloween", 10),
         seasonal("valentines", "Valentine's Day", 2),
       ];
-      const result = getSortedPresets(presets, oct);
+      const result = sortBySeason(presets, oct);
       expect(result[0].id).toBe("halloween"); // distance 0
       expect(result[1].id).toBe("thanksgiving"); // distance 1
       expect(result[2].id).toBe("valentines"); // distance 4
@@ -226,7 +226,7 @@ describe("Theme Resolution", () => {
         seasonal("valentines", "Valentine's Day", 2),
         seasonal("winter-holidays", "Christmas", 12),
       ];
-      const result = getSortedPresets(presets, nov);
+      const result = sortBySeason(presets, nov);
       expect(result[0].id).toBe("winter-holidays"); // 1 month away
       expect(result[1].id).toBe("valentines"); // 3 months away
     });
@@ -238,13 +238,13 @@ describe("Theme Resolution", () => {
         seasonal("spring", "Spring", 3),
         seasonal("st-patricks", "St. Patrick's Day", 3),
       ];
-      const result = getSortedPresets(presets, jan);
+      const result = sortBySeason(presets, jan);
       expect(result.map((p) => p.id)).toEqual(["easter", "spring", "st-patricks"]);
     });
 
     it("non-seasonal presets sorted alphabetically among themselves", () => {
       const presets = [general("z", "Zebra"), general("a", "Apple"), general("m", "Mango")];
-      const result = getSortedPresets(presets);
+      const result = sortBySeason(presets);
       expect(result.map((p) => p.name)).toEqual(["Apple", "Mango", "Zebra"]);
     });
 
@@ -254,7 +254,7 @@ describe("Theme Resolution", () => {
         general("g1", "Zebra"),
         seasonal("s1", "Alpha", 6),
       ];
-      const result = getSortedPresets(presets, new Date("2026-01-01"));
+      const result = sortBySeason(presets, new Date("2026-01-01"));
       expect(result[0].id).toBe("s1");
       // "Autumn Fest" and "Zebra" are non-month-seasonal and general — both treated as non-month
       expect(result[1].name).toBe("Autumn Fest");
@@ -264,7 +264,7 @@ describe("Theme Resolution", () => {
     it("does not mutate the original array", () => {
       const presets = [seasonal("s1", "B", 6), seasonal("s2", "A", 6)];
       const original = [...presets];
-      getSortedPresets(presets);
+      sortBySeason(presets);
       expect(presets).toEqual(original);
     });
   });

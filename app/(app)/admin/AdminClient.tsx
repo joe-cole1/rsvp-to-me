@@ -1,62 +1,38 @@
 "use client";
-import { presetPresentation } from "@/lib/theme-preset-presentation";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import type { AdminPage } from "@/lib/admin-pagination";
-import { ListPagination } from "./tabs/ListPagination";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Menu } from "lucide-react";
-import DocsPanel, { type PanelDoc } from "@/components/docs/DocsPanel";
 import { APP_SHELL_THEME as T } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { InlineAlert, Toast } from "@/components/ui/Feedback";
+import { useAdminAction } from "./tabs/useAdminAction";
 import { useDeliveryChange } from "./tabs/useDeliveryChange";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { AppShell } from "@/components/ui/AppShell";
-import {
-  updateUserRole,
-  deleteUserAccount,
-  cancelAccountDeletion,
-  deleteUserAccountImmediately,
-  createAdminUser,
-  deleteEventAdmin,
-  createInviteCode,
-  revokeInviteCode,
-  updateSystemConfig,
-  getAdminUsers,
-  getAdminEvents,
-  testEmailConfigAction,
-  createBackupAction,
-  listBackupsAction,
-  deleteBackupAction,
-  updateBackupConfigAction,
-  createThemePreset,
-  updateThemePreset,
-  deleteThemePreset,
-  saveThemePresetDefault,
-} from "@/app/actions/admin";
 import { getLegacyNotificationStatusAction } from "@/app/actions/legacy-cleanup";
 import type { SafeLegacyNotificationStatus } from "@/lib/legacy-notification-config";
 import { LegacyTransportMigration } from "./tabs/LegacyTransportMigration";
 import { AdminMobileDrawer } from "./tabs/AdminMobileDrawer";
+import { useAdminTabMeta } from "./tabs/AdminNavItems";
 import { AdminSidebar } from "./tabs/AdminSidebar";
 import { BackupsTab } from "./tabs/BackupsTab";
-import { CreateUserModal } from "./tabs/CreateUserModal";
 import { DefaultsTab } from "./tabs/DefaultsTab";
 import { SignInSettingsTab } from "./tabs/SignInSettingsTab";
 import { GatewaySettings } from "./tabs/GatewaySettings";
-import { EmailTab } from "./tabs/EmailTab";
+import { EmailTab, useEmailSettings } from "./tabs/EmailTab";
 import { EventsTab } from "./tabs/EventsTab";
 import { InvitesTab } from "./tabs/InvitesTab";
+import { KeepAliveTab } from "./tabs/KeepAliveTab";
 import { OverviewTab } from "./tabs/OverviewTab";
 import { NotificationsTab } from "./tabs/NotificationsTab";
 import { SmsTab } from "./tabs/SmsTab";
-import { ThemePresetModal } from "./tabs/ThemePresetModal";
 import { ThemesTab } from "./tabs/ThemesTab";
 import { UsersTab } from "./tabs/UsersTab";
 import {
-  VALID_TABS,
+  ADMIN_TABS,
   type AdminEvent,
   type AdminFeedback,
   type AdminInviteCode,
@@ -66,8 +42,6 @@ import {
   type BackupConfig,
   type BackupFile,
   type TabId,
-  type ThemePresetFormState,
-  type ThemeSnapObj,
 } from "./tabs/types";
 
 interface AdminClientProps {
@@ -80,7 +54,8 @@ interface AdminClientProps {
   initialBackups: BackupFile[];
   initialThemePresets: AdminThemePreset[];
   initialLegacyStatus?: SafeLegacyNotificationStatus;
-  initialDocs: PanelDoc[];
+  /** The server-rendered guides, sent only while the URL names the documentation tab. */
+  documentation?: ReactNode;
   sessionUser: {
     id: string;
     name: string | null;
@@ -99,52 +74,12 @@ export default function AdminClient({
   initialBackupConfig,
   initialBackups,
   initialThemePresets,
-  initialLegacyStatus = {
-    email: {
-      channel: "email",
-      hasLegacyDb: false,
-      legacyDbKeys: [],
-      hasLegacyEnv: false,
-      legacyEnvVars: [],
-      retiredSelectorActive: false,
-      legacyImplicit: false,
-      effectiveProvider: "console",
-      providerSource: "default",
-      replacementReady: false,
-      state: "clean",
-      uiState: "clean",
-      keysToRemove: [],
-      survivingSummary: [],
-      unlock: null,
-    },
-    sms: {
-      channel: "sms",
-      hasLegacyDb: false,
-      legacyDbKeys: [],
-      hasLegacyEnv: false,
-      legacyEnvVars: [],
-      retiredSelectorActive: false,
-      legacyImplicit: false,
-      effectiveProvider: "none",
-      providerSource: "none",
-      replacementReady: false,
-      state: "clean",
-      uiState: "clean",
-      keysToRemove: [],
-      survivingSummary: [],
-      unlock: null,
-    },
-    hasAnyLegacyDb: false,
-    hasAnyLegacyEnv: false,
-    hasAnyNotice: false,
-  },
-  initialDocs,
+  initialLegacyStatus,
+  documentation,
   sessionUser,
 }: AdminClientProps) {
   const tr = useTranslations("Ui.Admin");
-  const signIn = useTranslations("Ui.ProviderSettings");
-
-  const locale = useLocale();
+  const tabMeta = useAdminTabMeta();
   const { confirm, dialog: confirmDialog } = useConfirm(T);
   const saveDelivery = useDeliveryChange(confirm);
 
@@ -152,9 +87,6 @@ export default function AdminClient({
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<TabId>("overview");
 
-  const [users, setUsers] = useState(initialUsers.items);
-  const [events, setEvents] = useState(initialEvents.items);
-  const [inviteCodes, setInviteCodes] = useState(initialInviteCodes);
   const [config, setConfig] = useState(initialConfig);
   const [legacyStatus, setLegacyStatus] = useState(initialLegacyStatus);
   const [legacyClearMessage, setLegacyClearMessage] = useState<string | null>(null);
@@ -167,107 +99,6 @@ export default function AdminClient({
     }
   };
 
-  // Backup state
-  const [backups, setBackups] = useState<BackupFile[]>(initialBackups);
-  const [backupSchedule, setBackupSchedule] = useState(initialBackupConfig.backup_schedule);
-  const [backupKeepCount, setBackupKeepCount] = useState<number>(
-    initialBackupConfig.backup_keep_count
-  );
-  const [lastBackupTime, setLastBackupTime] = useState(initialBackupConfig.last_backup_time);
-  const [isBackupRunning, setIsBackupRunning] = useState(false);
-  const [isSavingBackupConfig, setIsSavingBackupConfig] = useState(false);
-
-  // Theme presets state
-  const [themePresets, setThemePresets] = useState<AdminThemePreset[]>(initialThemePresets);
-  const [themePresetForm, setThemePresetForm] = useState<ThemePresetFormState | null>(null);
-  const [themePresetOriginal, setThemePresetOriginal] = useState<ThemePresetFormState | null>(null);
-  const [isSavingPreset, setIsSavingPreset] = useState(false);
-
-  const [userSearch, setUserSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"ALL" | "HOST" | "GUEST" | "ADMIN">("ALL");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING_DELETE" | "ACTIVE" | "DELETED">(
-    "ACTIVE"
-  );
-  const [eventSearch, setEventSearch] = useState("");
-  const [userPage, setUserPage] = useState(1);
-  const [eventPage, setEventPage] = useState(1);
-  const [usersHasMore, setUsersHasMore] = useState(initialUsers.hasMore);
-  const [eventsHasMore, setEventsHasMore] = useState(initialEvents.hasMore);
-  const [usersLoading, startUsersLoading] = useTransition();
-  const [eventsLoading, startEventsLoading] = useTransition();
-  const [usersError, setUsersError] = useState(false);
-  const [eventsError, setEventsError] = useState(false);
-  const [listRevision, setListRevision] = useState(0);
-
-  useEffect(() => {
-    if (activeTab !== "users") return;
-    let current = true;
-    startUsersLoading(async () => {
-      try {
-        const result = await getAdminUsers(userSearch, userPage, {
-          role: roleFilter,
-          status: statusFilter,
-        });
-        if (current) {
-          if (result.items.length === 0 && userPage > 1) {
-            setUserPage(userPage - 1);
-            return;
-          }
-          setUsers(result.items);
-          setUsersHasMore(result.hasMore);
-          setUsersError(false);
-        }
-      } catch {
-        if (current) {
-          setUsersError(true);
-          setUsers([]);
-        }
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [activeTab, userSearch, userPage, roleFilter, statusFilter, listRevision]);
-
-  useEffect(() => {
-    if (activeTab !== "events") return;
-    let current = true;
-    startEventsLoading(async () => {
-      try {
-        const result = await getAdminEvents(eventSearch, eventPage);
-        if (current) {
-          if (result.items.length === 0 && eventPage > 1) {
-            setEventPage(eventPage - 1);
-            return;
-          }
-          setEvents(result.items);
-          setEventsHasMore(result.hasMore);
-          setEventsError(false);
-        }
-      } catch {
-        if (current) {
-          setEventsError(true);
-          setEvents([]);
-        }
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [activeTab, eventSearch, eventPage, listRevision]);
-
-  const [createUserOpen, setCreateUserOpen] = useState(false);
-  const [createUserName, setCreateUserName] = useState("");
-  const [createUserEmail, setCreateUserEmail] = useState("");
-  const [createUserPhone, setCreateUserPhone] = useState("");
-  const [createUserRole, setCreateUserRole] = useState<"GUEST" | "HOST" | "ADMIN">("GUEST");
-
-  const [newCode, setNewCode] = useState("");
-  const [maxUses, setMaxUses] = useState<number | "">("");
-  const [expiresAt, setExpiresAt] = useState("");
-  const [note, setNote] = useState("");
-
-  const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<AdminFeedback | null>(null);
 
   useEffect(() => {
@@ -282,7 +113,7 @@ export default function AdminClient({
   useEffect(() => {
     const legacy = searchParams.get("tab");
     const tab = (legacy === "email" || legacy === "sms" ? "notifications" : legacy) as TabId | null;
-    if (tab && VALID_TABS.includes(tab)) {
+    if (tab && ADMIN_TABS.includes(tab)) {
       setActiveTab(tab);
     }
   }, [searchParams]);
@@ -293,631 +124,21 @@ export default function AdminClient({
     router.replace(`/admin?tab=${id}`, { scroll: false });
   }
 
-  const [emailProvider, setEmailProvider] = useState(config.email_provider || "");
-  const [emailFrom, setEmailFrom] = useState(config.email_from || "");
-  const [smtpHost, setSmtpHost] = useState(config.smtp_host || "");
-  const [smtpPort, setSmtpPort] = useState(config.smtp_port || "587");
-  const [smtpSecure, setSmtpSecure] = useState(config.smtp_secure === "true");
-  const [smtpUser, setSmtpUser] = useState(config.smtp_user || "");
-  const [smtpPass, setSmtpPass] = useState(config.smtp_pass || "");
-  const [cfAccountId, setCfAccountId] = useState(config.cloudflare_account_id || "");
-  const [cfApiToken, setCfApiToken] = useState(config.cloudflare_api_token || "");
-
-  const [isTestingEmail, setIsTestingEmail] = useState(false);
+  const deliveryAction = useAdminAction(setFeedback);
+  const email = useEmailSettings({
+    config,
+    setConfig,
+    saveDelivery,
+    refreshLegacyStatus,
+    setFeedback,
+    action: deliveryAction,
+    testRecipient: sessionUser?.email,
+  });
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
-  const handleCreateBackup = async () => {
-    setIsBackupRunning(true);
-    setFeedback(null);
-    try {
-      const res = await createBackupAction();
-      if (res.success) {
-        setFeedback({
-          type: "success",
-          message: tr("backupCreatedValue0Message", { value0: res.filename }),
-        });
-        const updated = await listBackupsAction();
-        setBackups(updated);
-        setLastBackupTime(new Date().toISOString());
-      } else {
-        setFeedback({ type: "error", message: tr("failedToCreateBackup") });
-      }
-    } catch {
-      setFeedback({ type: "error", message: tr("failedToCreateBackup") });
-    } finally {
-      setIsBackupRunning(false);
-    }
-  };
-
-  const handleDeleteBackup = async (filename: string) => {
-    const ok = await confirm({
-      title: tr("deleteBackupTitle"),
-      message: tr("deleteBackupMessage", { filename }),
-      confirmLabel: tr("deleteAction"),
-    });
-    if (!ok) return;
-    setFeedback(null);
-    try {
-      const res = await deleteBackupAction(filename);
-      if (res.success) {
-        setFeedback({ type: "success", message: tr("backupDeletedSuccessfully") });
-        const updated = await listBackupsAction();
-        setBackups(updated);
-      } else {
-        setFeedback({ type: "error", message: tr("failedToDeleteBackup") });
-      }
-    } catch {
-      setFeedback({ type: "error", message: tr("failedToDeleteBackup") });
-    }
-  };
-
-  const handleSaveBackupConfig = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSavingBackupConfig(true);
-    setFeedback(null);
-    try {
-      const res = await updateBackupConfigAction(backupSchedule, backupKeepCount);
-      if (res.success) {
-        setFeedback({ type: "success", message: tr("backupConfigurationUpdatedSuccessfully") });
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : tr("failedToUpdateBackupConfiguration");
-      setFeedback({ type: "error", message: msg });
-    } finally {
-      setIsSavingBackupConfig(false);
-    }
-  };
-
-  const handleTestEmailConfig = async () => {
-    setFeedback(null);
-    setIsTestingEmail(true);
-    try {
-      const res = await testEmailConfigAction({
-        provider: emailProvider,
-        from: emailFrom,
-        smtpHost,
-        smtpPort,
-        smtpSecure,
-        smtpUser,
-        smtpPass,
-        cfAccountId,
-        cfApiToken,
-      });
-
-      if (res.success) {
-        setFeedback({
-          type: "success",
-          message: tr("testEmailSentSuccessfullyToValue0PleaseCheckYourMessage", {
-            value0: sessionUser?.email ?? tr("yourEmail"),
-          }),
-        });
-      } else {
-        setFeedback({
-          type: "error",
-          message: tr("testConnectionFailedValue0Message", {
-            value0: res.error || tr("unknownError"),
-          }),
-        });
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : tr("failedToTestConnection");
-      setFeedback({ type: "error", message });
-    } finally {
-      setIsTestingEmail(false);
-    }
-  };
-
-  const handleSaveEmailConfig = (e: React.FormEvent) => {
-    e.preventDefault();
-    setFeedback(null);
-    startTransition(async () => {
-      try {
-        if (!emailProvider) {
-          setFeedback({ type: "error", message: tr("emailProviderRequired") });
-          return;
-        }
-        const values = {
-          email_provider: emailProvider,
-          email_from: emailFrom.trim(),
-          smtp_host: smtpHost.trim(),
-          smtp_port: smtpPort.trim(),
-          smtp_secure: smtpSecure ? "true" : "false",
-          smtp_user: smtpUser.trim(),
-          smtp_pass: smtpPass.trim(),
-          cloudflare_account_id: cfAccountId.trim(),
-          cloudflare_api_token: cfApiToken.trim(),
-        };
-        if (
-          !(await saveDelivery({ type: "email", values }, (message) =>
-            setFeedback({ type: "error", message })
-          ))
-        )
-          return;
-        if (values.smtp_pass) values.smtp_pass = "••••••••";
-        setSmtpPass(values.smtp_pass);
-        if (values.cloudflare_api_token) values.cloudflare_api_token = "••••••••";
-        setCfApiToken(values.cloudflare_api_token);
-        setConfig((prev) => ({ ...prev, ...values }));
-        await refreshLegacyStatus();
-        setFeedback({
-          type: "success",
-          message: tr("emailDeliveryConfigurationSavedSuccessfully"),
-        });
-      } catch (err) {
-        const message = err instanceof Error ? err.message : tr("failedToSaveConfiguration");
-        setFeedback({ type: "error", message });
-      }
-    });
-  };
-
-  // Query/filter changes always restart pagination; stale responses are ignored by the effects.
-  const handleUserSearch = async (val: string) => {
-    setUserSearch(val);
-    setUserPage(1);
-  };
-  const handleEventSearch = async (val: string) => {
-    setEventSearch(val);
-    setEventPage(1);
-  };
-
-  // Actions
-  const handleRoleChange = (userId: string, newRole: "GUEST" | "HOST" | "ADMIN") => {
-    setFeedback(null);
-    startTransition(async () => {
-      try {
-        const res = await updateUserRole(userId, newRole);
-        if (res.success) {
-          setListRevision((v) => v + 1);
-          setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role: newRole } : u)));
-          setFeedback({ type: "success", message: tr("userRoleUpdatedSuccessfully") });
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : tr("failedToUpdateRole");
-        setFeedback({ type: "error", message });
-      }
-    });
-  };
-
-  const handleUserDelete = async (userId: string, name: string) => {
-    const ok = await confirm({
-      title: tr("scheduleDeletionTitle", { name }),
-      message: tr("scheduleDeletionMessage"),
-      confirmLabel: tr("scheduleDeletionAction"),
-    });
-    if (!ok) return;
-    setFeedback(null);
-    startTransition(async () => {
-      try {
-        const res = await deleteUserAccount(userId);
-        if ("blocked" in res && res.blocked) {
-          const titles = res.events.map((e) => `"${e.title}"`).join(", ");
-          setFeedback({
-            type: "error",
-            message: tr("cannotScheduleDeletionValue0HasUpcomingPublishedEventsValue1Message", {
-              value0: name,
-              value1: titles,
-            }),
-          });
-          return;
-        }
-        if (res.success) {
-          setListRevision((v) => v + 1);
-          const scheduledAt = new Date(res.scheduledAt);
-          setUsers((prev) =>
-            prev.map((u) =>
-              u.id === userId
-                ? { ...u, deletionRequestedAt: new Date(), deletionScheduledAt: scheduledAt }
-                : u
-            )
-          );
-          setFeedback({
-            type: "success",
-            message: tr("value0SAccountScheduledForDeletionOnValue1Message", {
-              value0: name,
-              value1: scheduledAt.toLocaleDateString(locale),
-            }),
-          });
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : tr("failedToScheduleDeletion");
-        setFeedback({ type: "error", message });
-      }
-    });
-  };
-
-  const handleCancelDeletion = (userId: string, name: string) => {
-    setFeedback(null);
-    startTransition(async () => {
-      try {
-        const res = await cancelAccountDeletion(userId);
-        if (res.success) {
-          setListRevision((v) => v + 1);
-          setUsers((prev) =>
-            prev.map((u) =>
-              u.id === userId ? { ...u, deletionRequestedAt: null, deletionScheduledAt: null } : u
-            )
-          );
-          setFeedback({
-            type: "success",
-            message: tr("value0SAccountHasBeenRestoredMessage", { value0: name }),
-          });
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : tr("failedToCancelDeletion");
-        setFeedback({ type: "error", message });
-      }
-    });
-  };
-
-  const handleUserDeleteImmediately = async (userId: string, name: string) => {
-    const ok = await confirm({
-      title: tr("deleteNowTitle", { name }),
-      message: tr("deleteNowMessage"),
-      confirmLabel: tr("deleteNowAction"),
-    });
-    if (!ok) return;
-    setFeedback(null);
-    startTransition(async () => {
-      try {
-        const res = await deleteUserAccountImmediately(userId);
-        if (res.success) {
-          setListRevision((v) => v + 1);
-          setUsers((prev) =>
-            prev.map((u) =>
-              u.id === userId
-                ? {
-                    ...u,
-                    name: tr("deletedUser"),
-                    email: null,
-                    phone: null,
-                    role: "GUEST",
-                    deletionRequestedAt: null,
-                    deletionScheduledAt: null,
-                  }
-                : u
-            )
-          );
-          setFeedback({
-            type: "success",
-            message: tr("value0SAccountHasBeenPermanentlyDeletedAnonymizedMessage", {
-              value0: name,
-            }),
-          });
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : tr("failedToDeleteImmediately");
-        setFeedback({ type: "error", message });
-      }
-    });
-  };
-
-  const handleCreateUser = () => {
-    setFeedback(null);
-    startTransition(async () => {
-      const res = await createAdminUser({
-        name: createUserName,
-        email: createUserEmail,
-        phone: createUserPhone,
-        role: createUserRole,
-      });
-      if (res.success) {
-        setFeedback({ type: "success", message: tr("userCreatedAndWelcomeEmailSent") });
-        setCreateUserOpen(false);
-        setCreateUserName("");
-        setCreateUserEmail("");
-        setCreateUserPhone("");
-        setCreateUserRole("GUEST");
-        setUserPage(1);
-        setListRevision((v) => v + 1);
-      } else {
-        setFeedback({ type: "error", message: res.error });
-      }
-    });
-  };
-
-  const handleEventDelete = async (eventId: string, title: string) => {
-    const ok = await confirm({
-      title: tr("deleteEventTitle", { title }),
-      message: tr("deleteEventMessage"),
-      confirmLabel: tr("deleteEventAction"),
-    });
-    if (!ok) return;
-    setFeedback(null);
-    startTransition(async () => {
-      try {
-        const res = await deleteEventAdmin(eventId);
-        if (res.success) {
-          setEvents((prev) => prev.filter((e) => e.id !== eventId));
-          setListRevision((v) => v + 1);
-          setFeedback({ type: "success", message: tr("eventModeratedAndDeleted") });
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : tr("failedToDeleteEvent");
-        setFeedback({ type: "error", message });
-      }
-    });
-  };
-
-  const handleCreateCode = (e: React.FormEvent) => {
-    e.preventDefault();
-    setFeedback(null);
-    startTransition(async () => {
-      try {
-        const res = await createInviteCode({
-          code: newCode,
-          maxUses: maxUses === "" ? null : Number(maxUses),
-          expiresAt: expiresAt ? new Date(expiresAt) : null,
-          note: note.trim() || null,
-        });
-        if (res.success) {
-          setInviteCodes((prev) => [res.code, ...prev]);
-          setNewCode("");
-          setMaxUses("");
-          setExpiresAt("");
-          setNote("");
-          setFeedback({ type: "success", message: tr("inviteCodeCreatedSuccessfully") });
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : tr("failedToCreateCode");
-        setFeedback({ type: "error", message });
-      }
-    });
-  };
-
-  const handleRevokeCode = (id: string) => {
-    setFeedback(null);
-    startTransition(async () => {
-      try {
-        const res = await revokeInviteCode(id);
-        if (res.success) {
-          setInviteCodes((prev) => prev.filter((c) => c.id !== id));
-          setFeedback({ type: "success", message: tr("inviteCodeRevoked") });
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : tr("failedToRevokeCode");
-        setFeedback({ type: "error", message });
-      }
-    });
-  };
-
-  const handleToggleOpenReg = () => {
-    setFeedback(null);
-    const nextVal = config.open_registration === "true" ? "false" : "true";
-    setConfig((prev) => ({ ...prev, open_registration: nextVal }));
-    startTransition(async () => {
-      try {
-        await updateSystemConfig("open_registration", nextVal);
-        setFeedback({
-          type: "success",
-          message: tr("openRegistrationToggledToValue0Message", {
-            value0: nextVal === "true" ? tr("active") : tr("inactive"),
-          }),
-        });
-      } catch (err) {
-        setConfig((prev) => ({
-          ...prev,
-          open_registration: nextVal === "true" ? "false" : "true",
-        })); // Revert
-        const message = err instanceof Error ? err.message : tr("failedToUpdateConfiguration");
-        setFeedback({ type: "error", message });
-      }
-    });
-  };
-
-  const handleToggleEmailEnabled = () => {
-    setFeedback(null);
-    const nextVal = config.email_enabled === "false" ? "true" : "false";
-    setConfig((prev) => ({ ...prev, email_enabled: nextVal }));
-    startTransition(async () => {
-      try {
-        await updateSystemConfig("email_enabled", nextVal);
-        setFeedback({
-          type: "success",
-          message: tr("guestEmailNotificationsValue0Message", {
-            value0: nextVal === "true" ? tr("enabled") : tr("disabled"),
-          }),
-        });
-      } catch (err) {
-        setConfig((prev) => ({
-          ...prev,
-          email_enabled: nextVal === "true" ? "false" : "true",
-        }));
-        const message = err instanceof Error ? err.message : tr("failedToUpdateConfiguration");
-        setFeedback({ type: "error", message });
-      }
-    });
-  };
-
-  const handleToggleSmsEnabled = async () => {
-    setFeedback(null);
-    const nextVal = config.sms_enabled === "true" ? "false" : "true";
-    startTransition(async () => {
-      if (
-        !(await saveDelivery(
-          { type: "enabled", service: "sms", enabled: nextVal === "true" },
-          (message) => setFeedback({ type: "error", message }),
-          nextVal === "false"
-            ? { title: tr("smsNotifications"), confirmLabel: tr("disabled") }
-            : undefined
-        ))
-      )
-        return;
-      setConfig((prev) => ({ ...prev, sms_enabled: nextVal }));
-      setFeedback({
-        type: "success",
-        message: tr("smsNotificationsValue0Message", {
-          value0: nextVal === "true" ? tr("enabled") : tr("disabled"),
-        }),
-      });
-    });
-  };
-
-  const doSaveThemePreset = async (): Promise<boolean> => {
-    if (!themePresetForm) return false;
-    try {
-      if (themePresetForm.id) {
-        await updateThemePreset(themePresetForm.id, {
-          name: themePresetForm.name,
-          emoji: themePresetForm.emoji,
-          base: themePresetForm.base,
-          gradientFrom: themePresetForm.gradientFrom,
-          gradientTo: themePresetForm.gradientTo,
-          accentColor: themePresetForm.accentColor,
-          seasonal: themePresetForm.seasonal,
-          month: themePresetForm.month ?? null,
-          cardOpacity: themePresetForm.cardOpacity ?? null,
-          fontId: themePresetForm.fontId ?? null,
-          presentation: JSON.parse(
-            JSON.stringify(
-              presetPresentation(themePresetForm.presentation, themePresetForm.seasonal)
-            )
-          ) as import("@/app/generated/prisma/client").Prisma.InputJsonValue,
-        });
-        setThemePresets((prev) =>
-          prev.map((p) => (p.id === themePresetForm.id ? { ...p, ...themePresetForm } : p))
-        );
-        setFeedback({ type: "success", message: tr("presetUpdated") });
-      } else {
-        const created = await createThemePreset({
-          name: themePresetForm.name,
-          emoji: themePresetForm.emoji,
-          base: themePresetForm.base,
-          gradientFrom: themePresetForm.gradientFrom,
-          gradientTo: themePresetForm.gradientTo,
-          accentColor: themePresetForm.accentColor,
-          seasonal: themePresetForm.seasonal,
-          month: themePresetForm.month ?? null,
-          cardOpacity: themePresetForm.cardOpacity ?? null,
-          fontId: themePresetForm.fontId ?? null,
-          presentation: JSON.parse(
-            JSON.stringify(
-              presetPresentation(themePresetForm.presentation, themePresetForm.seasonal)
-            )
-          ) as import("@/app/generated/prisma/client").Prisma.InputJsonValue,
-        });
-        setThemePresets((prev) => [...prev, created as AdminThemePreset]);
-        setFeedback({ type: "success", message: tr("presetCreated") });
-      }
-      return true;
-    } catch (err) {
-      setFeedback({
-        type: "error",
-        message: err instanceof Error ? err.message : tr("failedToSavePreset"),
-      });
-      return false;
-    }
-  };
-
-  const handleSaveThemePreset = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSavingPreset(true);
-    const ok = await doSaveThemePreset();
-    if (ok) setThemePresetForm(null);
-    setIsSavingPreset(false);
-  };
-
-  const handleSaveThemePresetAsDefault = async () => {
-    if (!themePresetForm?.id) return;
-    setIsSavingPreset(true);
-    const ok = await doSaveThemePreset();
-    if (ok) {
-      await saveThemePresetDefault(themePresetForm.id);
-      const snap: ThemeSnapObj = {
-        name: themePresetForm.name,
-        emoji: themePresetForm.emoji,
-        base: themePresetForm.base,
-        gradientFrom: themePresetForm.gradientFrom,
-        gradientTo: themePresetForm.gradientTo,
-        accentColor: themePresetForm.accentColor,
-        seasonal: themePresetForm.seasonal,
-        month: themePresetForm.month ?? null,
-        cardOpacity: themePresetForm.cardOpacity ?? null,
-        fontId: themePresetForm.fontId ?? null,
-        presentation: JSON.parse(
-          JSON.stringify(presetPresentation(themePresetForm.presentation, themePresetForm.seasonal))
-        ) as import("@/app/generated/prisma/client").Prisma.InputJsonValue,
-      };
-      setThemePresets((prev) =>
-        prev.map((p) => (p.id === themePresetForm.id ? { ...p, defaultSnapshot: snap } : p))
-      );
-      setFeedback({ type: "success", message: tr("presetSavedAndSetAsNewDefault") });
-      setThemePresetForm(null);
-    }
-    setIsSavingPreset(false);
-  };
-
-  const handleDeleteThemePreset = async (id: string) => {
-    const ok = await confirm({
-      title: tr("deletePresetTitle"),
-      message: tr("deletePresetMessage"),
-      confirmLabel: tr("deleteAction"),
-    });
-    if (!ok) return;
-    try {
-      await deleteThemePreset(id);
-      setThemePresets((prev) => prev.filter((p) => p.id !== id));
-      setFeedback({ type: "success", message: tr("presetDeleted") });
-    } catch (err) {
-      setFeedback({
-        type: "error",
-        message: err instanceof Error ? err.message : tr("failedToDeletePreset"),
-      });
-    }
-  };
-
-  const handleTogglePresetActive = async (preset: AdminThemePreset) => {
-    try {
-      await updateThemePreset(preset.id, { active: !preset.active });
-      setThemePresets((prev) =>
-        prev.map((p) => (p.id === preset.id ? { ...p, active: !p.active } : p))
-      );
-    } catch (err) {
-      setFeedback({
-        type: "error",
-        message: err instanceof Error ? err.message : tr("failedToUpdatePreset"),
-      });
-    }
-  };
-
-  const TAB_META: Record<TabId, { title: string; description: string }> = {
-    overview: {
-      title: tr("overview2"),
-      description: tr("aSnapshotOfUsersEventsAndRsvpsAcrossYour"),
-    },
-    users: {
-      title: tr("userManagement"),
-      description: tr("viewSearchAndManageAllRegisteredUsersAdjustRoles"),
-    },
-    events: {
-      title: tr("eventModeration"),
-      description: tr("reviewAndModerateActiveEventsDeleteEventsThatViolate"),
-    },
-    defaults: {
-      title: tr("defaults"),
-      description: tr("defaultsDescription"),
-    },
-    invites: {
-      title: tr("hostSettings"),
-      description: tr("controlHowNewHostsAccessThePlatformViaInvite"),
-    },
-    signin: { title: signIn("title"), description: signIn("description") },
-    notifications: {
-      title: tr("notificationsSettings"),
-      description: tr("Notifications.appriseDescription"),
-    },
-    themes: {
-      title: tr("themePresets2"),
-      description: tr("manageThePresetThemesHostsCanPickFromIn"),
-    },
-    backups: {
-      title: tr("databaseBackups"),
-      description: tr("scheduleAutomatedBackupsAndManageYourDatabaseSnapshotHistory"),
-    },
-    docs: {
-      title: tr("documentation"),
-      description: tr("setupConfigurationAndOperationsGuidesForSelfHostingRsvp"),
-    },
-  };
+  // Other tabs' renders omit the guides; keep the last ones so only a first visit waits.
+  const [guides, setGuides] = useState(documentation);
+  if (documentation && documentation !== guides) setGuides(documentation);
 
   return (
     <AppShell>
@@ -954,29 +175,13 @@ export default function AdminClient({
           <div>
             {/* Plain text: gradient-clipped text turned emoji into blank boxes (#812). */}
             <h1 style={{ fontSize: "28px", fontWeight: 800, color: T.textPrimary }}>
-              {TAB_META[activeTab].title}
+              {tabMeta[activeTab].title}
             </h1>
             <p style={{ color: T.textSecondary, fontSize: "14px", marginTop: "4px" }}>
-              {TAB_META[activeTab].description}
+              {tabMeta[activeTab].description}
             </p>
           </div>
         </div>
-
-        {/* Create User Modal */}
-        <CreateUserModal
-          createUserOpen={createUserOpen}
-          setCreateUserOpen={setCreateUserOpen}
-          createUserName={createUserName}
-          setCreateUserName={setCreateUserName}
-          createUserEmail={createUserEmail}
-          setCreateUserEmail={setCreateUserEmail}
-          createUserPhone={createUserPhone}
-          setCreateUserPhone={setCreateUserPhone}
-          createUserRole={createUserRole}
-          setCreateUserRole={setCreateUserRole}
-          handleCreateUser={handleCreateUser}
-          isPending={isPending}
-        />
 
         {confirmDialog}
         <Toast
@@ -1007,61 +212,24 @@ export default function AdminClient({
             {activeTab === "signin" && <SignInSettingsTab />}
 
             {/* PANEL: USERS */}
-            {activeTab === "users" && (
-              <div aria-busy={usersLoading}>
-                <UsersTab
-                  userSearch={userSearch}
-                  handleUserSearch={handleUserSearch}
-                  roleFilter={roleFilter}
-                  setRoleFilter={(val) => {
-                    setRoleFilter(val);
-                    setUserPage(1);
-                  }}
-                  statusFilter={statusFilter}
-                  setStatusFilter={(val) => {
-                    setStatusFilter(val);
-                    setUserPage(1);
-                  }}
-                  setCreateUserOpen={setCreateUserOpen}
-                  filteredUsers={users}
-                  handleRoleChange={handleRoleChange}
-                  handleCancelDeletion={handleCancelDeletion}
-                  handleUserDeleteImmediately={handleUserDeleteImmediately}
-                  handleUserDelete={handleUserDelete}
-                  sessionUserId={sessionUser?.id}
-                />
-                <ListPagination
-                  page={userPage}
-                  hasMore={usersHasMore}
-                  loading={usersLoading}
-                  error={usersError}
-                  onPage={setUserPage}
-                  onRetry={() => setListRevision((v) => v + 1)}
-                />
-              </div>
-            )}
+            <KeepAliveTab active={activeTab === "users"}>
+              <UsersTab
+                initialUsers={initialUsers}
+                sessionUserId={sessionUser?.id}
+                confirm={confirm}
+                setFeedback={setFeedback}
+              />
+            </KeepAliveTab>
 
             {/* PANEL: EVENTS */}
-            {activeTab === "events" && (
-              <div aria-busy={eventsLoading}>
-                <EventsTab
-                  eventSearch={eventSearch}
-                  handleEventSearch={handleEventSearch}
-                  events={events}
-                  handleEventDelete={handleEventDelete}
-                />
-                <ListPagination
-                  page={eventPage}
-                  hasMore={eventsHasMore}
-                  loading={eventsLoading}
-                  error={eventsError}
-                  onPage={setEventPage}
-                  onRetry={() => setListRevision((v) => v + 1)}
-                />
-              </div>
-            )}
+            <KeepAliveTab active={activeTab === "events"}>
+              <EventsTab
+                initialEvents={initialEvents}
+                confirm={confirm}
+                setFeedback={setFeedback}
+              />
+            </KeepAliveTab>
 
-            {/* PANEL: HOST SETTINGS */}
             {activeTab === "defaults" && (
               <DefaultsTab
                 defaultLocale={config.default_locale}
@@ -1069,24 +237,15 @@ export default function AdminClient({
               />
             )}
 
-            {activeTab === "invites" && (
+            {/* PANEL: HOST SETTINGS */}
+            <KeepAliveTab active={activeTab === "invites"}>
               <InvitesTab
                 config={config}
-                handleToggleOpenReg={handleToggleOpenReg}
-                handleCreateCode={handleCreateCode}
-                newCode={newCode}
-                setNewCode={setNewCode}
-                maxUses={maxUses}
-                setMaxUses={setMaxUses}
-                expiresAt={expiresAt}
-                setExpiresAt={setExpiresAt}
-                note={note}
-                setNote={setNote}
-                isPending={isPending}
-                inviteCodes={inviteCodes}
-                handleRevokeCode={handleRevokeCode}
+                setConfig={setConfig}
+                initialInviteCodes={initialInviteCodes}
+                setFeedback={setFeedback}
               />
-            )}
+            </KeepAliveTab>
 
             {activeTab === "notifications" && (
               <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
@@ -1096,7 +255,7 @@ export default function AdminClient({
                   </InlineAlert>
                 )}
 
-                {legacyStatus.hasAnyNotice && (
+                {legacyStatus?.hasAnyNotice && (
                   <LegacyTransportMigration
                     legacyStatus={legacyStatus}
                     onStatusChange={setLegacyStatus}
@@ -1114,34 +273,15 @@ export default function AdminClient({
                   }}
                 />
 
-                <EmailTab
-                  config={config}
-                  handleToggleEmailEnabled={handleToggleEmailEnabled}
-                  handleSaveEmailConfig={handleSaveEmailConfig}
-                  emailProvider={emailProvider}
-                  setEmailProvider={setEmailProvider}
-                  emailFrom={emailFrom}
-                  setEmailFrom={setEmailFrom}
-                  smtpHost={smtpHost}
-                  setSmtpHost={setSmtpHost}
-                  smtpPort={smtpPort}
-                  setSmtpPort={setSmtpPort}
-                  smtpSecure={smtpSecure}
-                  setSmtpSecure={setSmtpSecure}
-                  smtpUser={smtpUser}
-                  setSmtpUser={setSmtpUser}
-                  smtpPass={smtpPass}
-                  setSmtpPass={setSmtpPass}
-                  cfAccountId={cfAccountId}
-                  setCfAccountId={setCfAccountId}
-                  cfApiToken={cfApiToken}
-                  setCfApiToken={setCfApiToken}
-                  isPending={isPending}
-                  isTestingEmail={isTestingEmail}
-                  handleTestEmailConfig={handleTestEmailConfig}
-                />
+                <EmailTab config={config} email={email} />
 
-                <SmsTab config={config} handleToggleSmsEnabled={handleToggleSmsEnabled} />
+                <SmsTab
+                  config={config}
+                  setConfig={setConfig}
+                  saveDelivery={saveDelivery}
+                  action={deliveryAction}
+                  setFeedback={setFeedback}
+                />
 
                 <NotificationsTab
                   config={config}
@@ -1154,46 +294,31 @@ export default function AdminClient({
             )}
 
             {/* PANEL: BACKUPS */}
-            {activeTab === "backups" && (
+            <KeepAliveTab active={activeTab === "backups"}>
               <BackupsTab
-                handleSaveBackupConfig={handleSaveBackupConfig}
-                backupSchedule={backupSchedule}
-                setBackupSchedule={setBackupSchedule}
-                backupKeepCount={backupKeepCount}
-                setBackupKeepCount={setBackupKeepCount}
-                lastBackupTime={lastBackupTime}
-                isSavingBackupConfig={isSavingBackupConfig}
-                handleCreateBackup={handleCreateBackup}
-                isBackupRunning={isBackupRunning}
-                backups={backups}
-                handleDeleteBackup={handleDeleteBackup}
+                initialConfig={initialBackupConfig}
+                initialBackups={initialBackups}
+                confirm={confirm}
+                setFeedback={setFeedback}
               />
-            )}
+            </KeepAliveTab>
 
             {/* PANEL: THEME PRESETS */}
-            {activeTab === "themes" && (
+            <KeepAliveTab active={activeTab === "themes"}>
               <ThemesTab
-                themePresets={themePresets}
-                setThemePresetForm={setThemePresetForm}
-                setThemePresetOriginal={setThemePresetOriginal}
-                handleTogglePresetActive={handleTogglePresetActive}
-                handleDeleteThemePreset={handleDeleteThemePreset}
+                initialThemePresets={initialThemePresets}
+                confirm={confirm}
+                setFeedback={setFeedback}
               />
-            )}
+            </KeepAliveTab>
 
-            {/* MODAL: Create / Edit Theme Preset */}
-            <ThemePresetModal
-              themePresetForm={themePresetForm}
-              setThemePresetForm={setThemePresetForm}
-              themePresetOriginal={themePresetOriginal}
-              themePresets={themePresets}
-              isSavingPreset={isSavingPreset}
-              handleSaveThemePreset={handleSaveThemePreset}
-              handleSaveThemePresetAsDefault={handleSaveThemePresetAsDefault}
-            />
-
-            {/* PANEL: DOCUMENTATION */}
-            {activeTab === "docs" && <DocsPanel docs={initialDocs} />}
+            {/* PANEL: DOCUMENTATION. Opening the tab changes the URL, which brings the guides. */}
+            {activeTab === "docs" &&
+              (guides ?? (
+                <p role="status" style={{ color: T.textSecondary, fontSize: "14px" }}>
+                  {tr("loadingList")}
+                </p>
+              ))}
           </div>
           {/* Sliding Drawer for Mobile/Tablet */}
           <AdminMobileDrawer

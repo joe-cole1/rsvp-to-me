@@ -1,18 +1,17 @@
 import { z } from "zod";
+import { EVENT_SLUG_MAX_LENGTH, EVENT_SLUG_PATTERN } from "@/lib/event-slug";
+
+export { retainsRandomCode } from "@/lib/event-slug";
 
 export const EventSlugSchema = z
   .string()
   .trim()
   .min(1)
-  .max(80)
-  .regex(/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/);
+  .max(EVENT_SLUG_MAX_LENGTH)
+  .regex(EVENT_SLUG_PATTERN);
 
-export const EventVisibilitySchema = z.enum(["PUBLIC", "UNLISTED", "PRIVATE"]);
+const EventVisibilitySchema = z.enum(["PUBLIC", "UNLISTED", "PRIVATE"]);
 export type EventVisibility = z.infer<typeof EventVisibilitySchema>;
-
-export function retainsRandomCode(slug: string, code: string | null | undefined): boolean {
-  return Boolean(code && (slug === code || slug.endsWith(`-${code}`)));
-}
 
 export const SaveEventUrlSchema = z.object({
   expectedSlug: EventSlugSchema,
@@ -24,7 +23,7 @@ export const SaveEventUrlSchema = z.object({
   confirmLinkChange: z.boolean().default(false),
 });
 export type SaveEventUrlInput = z.input<typeof SaveEventUrlSchema>;
-export type EventUrlFailure = "invalid" | "taken" | "stale" | "confirmChange" | "confirmGuessable";
+type EventUrlFailure = "invalid" | "taken" | "stale" | "confirmChange" | "confirmGuessable";
 
 export type SaveEventUrlResult =
   | { success: true; slug: string; visibility: EventVisibility; randomCode: string | null }

@@ -78,15 +78,9 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn().mockResolvedValue({ get: vi.fn(), set: vi.fn(), delete: vi.fn() }),
 }));
 vi.mock("@/lib/email", () => ({
-  sendRsvpConfirmationEmail: vi.fn(),
-  sendBlastEmail: vi.fn(),
   sendEventInviteEmail: mockInviteEmail,
-  sendApprovalEmail: vi.fn(),
 }));
 vi.mock("@/lib/sms", () => ({
-  sendRsvpConfirmationSms: vi.fn(),
-  sendSmsBlast: vi.fn(),
-  sendApprovalSms: vi.fn(),
   sendEventInviteSms: vi.fn(),
 }));
 vi.mock("@/lib/config", async (importOriginal) => ({

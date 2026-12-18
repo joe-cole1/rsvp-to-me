@@ -21,7 +21,7 @@ export type GateEvent = {
  * The logged-in user's own RSVP, when they are a plain guest (not a host).
  * Shape mirrors what the event page needs downstream for guest display.
  */
-export type LoggedInUserRsvp = {
+type LoggedInUserRsvp = {
   id: string;
   guestName: string;
   editToken: string;
@@ -31,9 +31,9 @@ export type LoggedInUserRsvp = {
   _count: { answers: number };
 };
 
-export type EventAccessDecision = "granted" | "password" | "private-blocked";
+type EventAccessDecision = "granted" | "password" | "private-blocked";
 
-export type EventAccess = {
+type EventAccess = {
   sessionUser: SessionUser | null;
   isHost: boolean;
   /** An ADMIN who neither owns nor co-hosts the event, granted the host view to moderate it. */
@@ -45,7 +45,7 @@ export type EventAccess = {
   decision: EventAccessDecision;
 };
 
-export type ResolveEventAccessOptions = {
+type ResolveEventAccessOptions = {
   /** RSVP editToken from the URL — lets INVITED guests through the private gate. */
   token?: string;
   /** `?preview=1` — host is intentionally viewing the guest experience. */

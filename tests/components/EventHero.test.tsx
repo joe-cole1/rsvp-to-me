@@ -2,8 +2,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, act } from "@/tests/components/render";
 import { testTheme } from "./helpers/theme";
+
+vi.mock("@/app/actions/event", () => ({
+  removeCoverImage: vi.fn(),
+  saveCoverImage: vi.fn(),
+  saveEventField: vi.fn(),
+}));
+
 import { EventHero } from "@/components/event/event-page/EventHero";
-import React from "react";
 import type { EventData } from "@/components/event/event-page/types";
 import { aspectRatio } from "@/tests/helpers/css";
 
@@ -69,9 +75,6 @@ const baseEvent = {
 } as unknown as EventData;
 
 const mockSetEvent = vi.fn();
-const mockSave = vi.fn();
-const mockHandleCoverRemove = vi.fn();
-const mockHandleCoverUpload = vi.fn();
 
 describe("EventHero", () => {
   beforeEach(() => {
@@ -80,25 +83,12 @@ describe("EventHero", () => {
   });
 
   it("renders with default height when there is no cover image", () => {
-    const detailsRef = React.createRef<HTMLSpanElement>();
-    const titleRef = React.createRef<HTMLSpanElement>();
-    const fileInputRef = React.createRef<HTMLInputElement>();
-
     render(
       <EventHero
         event={baseEvent}
         setEvent={mockSetEvent}
-        detailsRef={detailsRef}
-        titleRef={titleRef}
-        fileInputRef={fileInputRef}
         renderAvatar={(name) => <div>{name[0]}</div>}
-        isUploading={false}
-        isPending={false}
         t={testTheme}
-        save={mockSave}
-        uploadStatus="idle"
-        handleCoverRemove={mockHandleCoverRemove}
-        handleCoverUpload={mockHandleCoverUpload}
         isHost={true}
         coverUploadEnabled={true}
       />
@@ -126,25 +116,13 @@ describe("EventHero", () => {
         coverImageUrl: "/api/uploads/12345678-1234-4123-8123-123456789abc.jpg",
       },
     };
-    const detailsRef = React.createRef<HTMLSpanElement>();
-    const titleRef = React.createRef<HTMLSpanElement>();
-    const fileInputRef = React.createRef<HTMLInputElement>();
 
     render(
       <EventHero
         event={eventWithCover}
         setEvent={mockSetEvent}
-        detailsRef={detailsRef}
-        titleRef={titleRef}
-        fileInputRef={fileInputRef}
         renderAvatar={(name) => <div>{name[0]}</div>}
-        isUploading={false}
-        isPending={false}
         t={testTheme}
-        save={mockSave}
-        uploadStatus="idle"
-        handleCoverRemove={mockHandleCoverRemove}
-        handleCoverUpload={mockHandleCoverUpload}
         isHost={true}
         coverUploadEnabled={true}
       />
@@ -177,26 +155,14 @@ describe("EventHero", () => {
   });
 
   it("applies the theme font to the event title but not the Description section heading", () => {
-    const detailsRef = React.createRef<HTMLSpanElement>();
-    const titleRef = React.createRef<HTMLSpanElement>();
-    const fileInputRef = React.createRef<HTMLInputElement>();
     const customFontTheme = { ...testTheme, headingFont: "'Test Heading Font', serif" };
 
     render(
       <EventHero
         event={baseEvent}
         setEvent={mockSetEvent}
-        detailsRef={detailsRef}
-        titleRef={titleRef}
-        fileInputRef={fileInputRef}
         renderAvatar={(name) => <div>{name[0]}</div>}
-        isUploading={false}
-        isPending={false}
         t={customFontTheme}
-        save={mockSave}
-        uploadStatus="idle"
-        handleCoverRemove={mockHandleCoverRemove}
-        handleCoverUpload={mockHandleCoverUpload}
         isHost={false}
         coverUploadEnabled={false}
       />

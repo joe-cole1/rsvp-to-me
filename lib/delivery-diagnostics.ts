@@ -23,7 +23,7 @@ export const deliveryProviderSchema = z.enum([
   "apprise",
   "twilio",
 ]);
-export const deliveryCategorySchema = z.enum([
+const deliveryCategorySchema = z.enum([
   "account",
   "verification",
   "invitation",
@@ -31,8 +31,8 @@ export const deliveryCategorySchema = z.enum([
   "admin_test",
   "host_test",
 ]);
-export const deliveryOutcomeSchema = z.enum(["accepted", "failed", "uncertain", "partial"]);
-export const deliveryReasonSchema = z.enum([
+const deliveryOutcomeSchema = z.enum(["accepted", "failed", "uncertain", "partial"]);
+const deliveryReasonSchema = z.enum([
   "rejected",
   "unconfirmed",
   "authentication",
@@ -53,10 +53,9 @@ const entrySchema = z.object({
 });
 
 export type DeliveryDiagnosticChannel = z.infer<typeof deliveryChannelSchema>;
-export type DeliveryDiagnosticProvider = z.infer<typeof deliveryProviderSchema>;
+type DeliveryDiagnosticProvider = z.infer<typeof deliveryProviderSchema>;
 export type DeliveryDiagnosticCategory = z.infer<typeof deliveryCategorySchema>;
-export type DeliveryDiagnosticOutcome = z.infer<typeof deliveryOutcomeSchema>;
-export type DeliveryDiagnosticReason = z.infer<typeof deliveryReasonSchema>;
+type DeliveryDiagnosticReason = z.infer<typeof deliveryReasonSchema>;
 
 export type DeliveryDiagnostic = z.infer<typeof entrySchema>;
 export type DeliveryDiagnosticHistory =

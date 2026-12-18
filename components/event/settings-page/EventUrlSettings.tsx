@@ -4,12 +4,8 @@ import { useId, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { previewEventUrl, saveEventUrl } from "@/app/actions/event";
-import {
-  EventSlugSchema,
-  retainsRandomCode,
-  type EventVisibility,
-  type SaveEventUrlInput,
-} from "@/lib/event-url-shared";
+import { isEventSlug, retainsRandomCode } from "@/lib/event-slug";
+import type { EventVisibility, SaveEventUrlInput } from "@/lib/event-url-shared";
 import { APP_SHELL, chromeTheme, type ResolvedTheme } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { Check, Input, Label } from "@/components/ui/Field";
@@ -112,12 +108,12 @@ export function EventUrlSettings({
   }
 
   async function requestSave(request: Request) {
-    const parsed = EventSlugSchema.safeParse(request.slug);
-    if (!parsed.success) {
+    const slug = request.slug.trim();
+    if (!isEventSlug(slug)) {
       setError(tr("invalid"));
       return;
     }
-    request = { ...request, slug: parsed.data };
+    request = { ...request, slug };
     setError(null);
     setSaved(null);
     if (
@@ -267,7 +263,7 @@ export function EventUrlSettings({
             <Button
               theme={t}
               type="button"
-              disabled={busy || !EventSlugSchema.safeParse(draft.trim()).success}
+              disabled={busy || !isEventSlug(draft.trim())}
               variant="secondary"
               onClick={() => generate(draft.trim())}
             >

@@ -10,7 +10,6 @@ const m = vi.hoisted(() => ({ mail: vi.fn(), session: vi.fn() }));
 vi.mock("@/lib/login-delivery", () => ({ enqueueProof: m.mail }));
 vi.mock("@/lib/session", () => ({
   writeSessionCookie: m.session,
-  revokeUserSessions: vi.fn(),
   sealSession: vi.fn(),
   COOKIE_NAME: "rsvp-session",
   SESSION_TTL: 604800,

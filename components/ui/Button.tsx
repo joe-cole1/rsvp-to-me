@@ -22,9 +22,9 @@ import { PHOTO_OVERLAY, isDarkTheme, type ResolvedTheme } from "@/lib/theme";
  */
 export type ButtonVariant =
   "primary" | "secondary" | "destructive" | "add" | "link" | "icon" | "overlay" | "toolbar";
-export type ButtonSize = "md" | "sm";
+type ButtonSize = "md" | "sm";
 
-export interface ButtonLook {
+interface ButtonLook {
   variant?: ButtonVariant;
   size?: ButtonSize;
   disabled?: boolean;
@@ -51,7 +51,8 @@ const HEIGHT: Record<ButtonVariant, Record<ButtonSize, number>> = {
   toolbar: { md: 48, sm: 48 },
 };
 
-type StyleWithVars = CSSProperties & Record<`--${string}`, string>;
+/** Inline styles that also set CSS custom properties. */
+export type StyleWithVars = CSSProperties & Record<`--${string}`, string>;
 
 /**
  * The hover wash laid over a fill: light on dark fills, dark on light ones. Exported for
@@ -205,7 +206,7 @@ export function buttonProps(
 
 type NativeButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "disabled">;
 
-export type ButtonProps = NativeButtonProps & {
+type ButtonProps = NativeButtonProps & {
   theme: ResolvedTheme;
   size?: ButtonSize;
   disabled?: boolean;

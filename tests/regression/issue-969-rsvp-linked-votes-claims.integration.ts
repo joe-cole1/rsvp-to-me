@@ -21,7 +21,7 @@ import {
 } from "../integration/helpers/migrations";
 
 const m = vi.hoisted(() => ({ session: vi.fn() }));
-vi.mock("@/lib/session", () => ({ getSession: m.session, revokeUserSessions: vi.fn() }));
+vi.mock("@/lib/session", () => ({ getSession: m.session }));
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: vi.fn() }));
 vi.mock("@/lib/notifications/service", () => ({
   notifyRsvp: vi.fn().mockResolvedValue(undefined),

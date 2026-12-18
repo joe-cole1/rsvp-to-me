@@ -8,7 +8,7 @@
  * (settings, guest list) admit admins by role, so only links back to the event page
  * need to carry the flag.
  */
-export const ADMIN_MODERATION_PARAM = "admin";
+const ADMIN_MODERATION_PARAM = "admin";
 
 /** The event page, in its host view when an admin is moderating it. */
 export function eventPagePath(slug: string, adminModerating = false): string {

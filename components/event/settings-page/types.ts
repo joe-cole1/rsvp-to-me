@@ -1,9 +1,10 @@
 // ── Types ──────────────────────────────────────────────────────────────────────
 
+import type { saveEventSettings } from "@/app/actions/event/settings";
+import type { ThemePresetFields } from "@/lib/theme-preset-presentation";
 import type { GuestRsvpDisplayFields } from "@/lib/guestRsvpDisplay";
 import type { StoredEffectFields } from "@/lib/effects";
 import type { RsvpFieldTypeValue } from "@/lib/rsvp-fields";
-import type { EffectEditorState } from "./effect-state";
 
 export type SessionUser = {
   id: string;
@@ -32,7 +33,7 @@ export type RsvpFieldEntry = {
   hasAnswers?: boolean;
 };
 
-export type PollOptionEntry = {
+type PollOptionEntry = {
   id: string;
   pollId: string;
   text: string;
@@ -55,7 +56,7 @@ export type PollEntry = {
   options: PollOptionEntry[];
 };
 
-export type PotluckClaimEntry = {
+type PotluckClaimEntry = {
   id: string;
   potluckItemId: string;
   guestName: string;
@@ -105,7 +106,7 @@ export type EventInput = Partial<GuestRsvpDisplayFields> & {
   maybeEnabled: boolean;
   questionnaireEnabled: boolean;
   showTimestamps: boolean;
-  passwordHash: string | null;
+  hasPassword?: boolean;
   hostDisplayName: string | null;
   hostAlertsEnabled: boolean;
   theme:
@@ -131,29 +132,8 @@ export type EventInput = Partial<GuestRsvpDisplayFields> & {
   questionnaireResponses?: QuestionnaireResponseEntry[];
 };
 
-export interface SettingsOverrides extends Partial<GuestRsvpDisplayFields> {
-  rsvpEnabled?: boolean;
-  commentsEnabled?: boolean;
-  plusOneAllowed?: boolean;
-  plusOneMax?: number;
-  plusOneNamesRequired?: boolean;
-  approvalRequired?: boolean;
-  rsvpDeadline?: string | null;
-  allowEditAfterDeadline?: boolean;
-  capacity?: number | null;
-  guestListVis?: "ALL" | "GUESTS_ONLY" | "HOST_ONLY";
-  visibility?: "PUBLIC" | "UNLISTED" | "PRIVATE";
-  maybeEnabled?: boolean;
-  questionnaireEnabled?: boolean;
-  showTimestamps?: boolean;
-  password?: string | null;
-  guestSharingEnabled?: boolean;
-  guestsCanInvite?: boolean;
-  hostDisplayName?: string | null;
-  hostAlertsEnabled?: boolean;
-  /** A supported language, or null to follow the site default. */
-  uiLocale?: string | null;
-}
+/** A partial settings save: exactly what the action accepts. */
+export type SettingsOverrides = Parameters<typeof saveEventSettings>[1];
 
 /**
  * How an immediately saved control learns the outcome: `onSaved` once the server
@@ -164,45 +144,18 @@ export type SaveOutcome = { onSaved?: () => void; onFailed?: (message: string) =
 
 export type TriggerSaveSettings = (overrides: SettingsOverrides, outcome?: SaveOutcome) => void;
 
-export type ThemeSnapObj = {
-  name: string;
-  emoji: string;
-  base: "DARK" | "SOFT" | "BOLD";
-  gradientFrom: string;
-  gradientTo: string;
-  accentColor: string;
-  seasonal: boolean;
-  month?: number | null;
-  cardOpacity?: number | null;
-  fontId?: string | null;
-  presentation?: unknown;
-};
+/**
+ * Runs one save under the page's save indicator and shared pending state. Resolve
+ * `true` when it saved, `false` when it failed (a rejection counts as a failure),
+ * or `null` to leave the indicator to a newer save.
+ */
+export type RunSave = (operation: () => Promise<boolean | null>) => void;
 
-export type DbThemePreset = {
+export type DbThemePreset = Omit<ThemePresetFields, "seasonal"> & {
   id: string;
-  name: string;
-  emoji: string;
-  base: "DARK" | "SOFT" | "BOLD";
-  gradientFrom: string;
-  gradientTo: string;
-  accentColor: string;
   seasonal?: boolean | null;
-  month?: number | null;
-  cardOpacity?: number | null;
-  fontId?: string | null;
-  presentation?: unknown;
   defaultSnapshot?: unknown;
 };
-
-/**
- * Explicit values for one theme autosave. Omitted fields save their current
- * state; `effect` is always a complete snapshot of the effect editor.
- */
-export interface ThemeExtrasOverrides {
-  fontId?: string | null;
-  presentation?: unknown;
-  effect?: EffectEditorState;
-}
 
 export type SettingsSection =
   | "theme"

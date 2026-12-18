@@ -180,7 +180,7 @@ async function buildIndex(): Promise<SearchIndex> {
   return { manifest, entries, byId: new Map(entries.map((e) => [e.icon.id, e])) };
 }
 
-export function loadEffectSearchIndex(): Promise<SearchIndex> {
+function loadEffectSearchIndex(): Promise<SearchIndex> {
   indexPromise ??= buildIndex().catch((error) => {
     indexPromise = null;
     throw error;
@@ -246,7 +246,7 @@ export async function resolveEventEffect(
 
 // ── Search ────────────────────────────────────────────────────────────────────
 
-export interface EffectSearchInput {
+interface EffectSearchInput {
   query: string;
   locale: string;
   offset: number;

@@ -29,31 +29,10 @@ export type DashboardEvent = {
   hostDisplayName: string | null;
 };
 
-export type DashboardInvite = {
-  id: string;
-  slug: string;
-  title: string;
-  startAt: Date;
-  timezone: string;
-  status: string;
-  rsvpEnabled?: boolean;
-  theme: {
-    gradientFrom: string;
-    gradientTo: string;
-    accentColor: string;
-    coverImageUrl: string | null;
-  } | null;
-  going: number;
-  maybe: number;
-  pending: number;
-  isCohost: boolean;
-  host: { name: string | null; email: string | null; avatarUrl: string | null } | null;
-  coHosts?: { id: string; name: string | null; email: string | null; avatarUrl: string | null }[];
-  commentCount: number;
+/** An event the user is invited to, with their own RSVP. */
+export type DashboardInvite = DashboardEvent & {
   userRsvpStatus: string;
   userRsvpEditToken: string;
-  rsvpDeadline: Date | null;
-  hostDisplayName: string | null;
 };
 
 /**

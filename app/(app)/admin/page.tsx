@@ -14,15 +14,23 @@ import { getLegacyNotificationStatusAction } from "@/app/actions/legacy-cleanup"
 import AdminClient from "./AdminClient";
 import { getSessionUser } from "@/lib/session-user";
 import { loadDocs } from "@/lib/docs";
+import DocsPanel from "@/components/docs/DocsPanel";
 
 export async function generateMetadata() {
   const tr = await getRequestTranslator();
   return { title: tr("Ui.Admin.metadataTitle"), description: tr("Ui.Admin.metadataDescription") };
 }
 
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string | string[] }>;
+}) {
   const sessionUser = await getSessionUser();
   if (!sessionUser || sessionUser.role !== "ADMIN") redirect("/dashboard");
+  // The guides are large: render them only while their tab is open. Every tab change
+  // updates ?tab= and so re-runs this page, with the administrator check above.
+  const docsOpen = [(await searchParams).tab].flat()[0] === "docs";
 
   const [
     stats,
@@ -45,7 +53,7 @@ export default async function AdminPage() {
     listBackupsAction(),
     getThemePresets(),
     getLegacyNotificationStatusAction(),
-    loadDocs("admin", await getRequestLocale()),
+    docsOpen ? loadDocs("admin", await getRequestLocale()) : null,
   ]);
 
   return (
@@ -59,7 +67,7 @@ export default async function AdminPage() {
       initialBackups={backupsList}
       initialThemePresets={themePresets}
       initialLegacyStatus={legacyStatus}
-      initialDocs={docs}
+      documentation={docs && <DocsPanel docs={docs} />}
       sessionUser={{
         id: sessionUser.id,
         name: sessionUser.name,

@@ -246,6 +246,7 @@ export async function saveEventSettings(
     guestsCanInvite?: boolean;
     hostDisplayName?: string | null;
     hostAlertsEnabled?: boolean;
+    /** A supported language, or null to follow the site default. */
     uiLocale?: string | null;
   },
   captchaToken?: string | null

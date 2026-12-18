@@ -6,7 +6,7 @@ import type { ResolvedTheme } from "@/lib/theme";
 import { Chip } from "@/components/ui/Choice";
 import { Field, Input, Label } from "@/components/ui/Field";
 
-export type EditableLocationType = "PHYSICAL" | "VIRTUAL" | "TBD";
+type EditableLocationType = "PHYSICAL" | "VIRTUAL" | "TBD";
 
 export type LocationValue = {
   type: EditableLocationType;

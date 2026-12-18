@@ -84,15 +84,9 @@ vi.mock("@/lib/activity", () => ({
   iconLabel: vi.fn(),
 }));
 vi.mock("@/lib/email", () => ({
-  sendRsvpConfirmationEmail: vi.fn(),
-  sendBlastEmail: vi.fn(),
   sendEventInviteEmail: mockSendEventInviteEmail,
-  sendApprovalEmail: vi.fn(),
 }));
 vi.mock("@/lib/sms", () => ({
-  sendRsvpConfirmationSms: vi.fn(),
-  sendSmsBlast: vi.fn(),
-  sendApprovalSms: vi.fn(),
   sendEventInviteSms: mockSendEventInviteSms,
 }));
 

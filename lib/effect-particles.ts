@@ -20,7 +20,7 @@ import {
   type EffectPresentation,
 } from "./effects";
 
-export type ParticleEdge = "top" | "right" | "bottom" | "left";
+type ParticleEdge = "top" | "right" | "bottom" | "left";
 
 export interface Particle {
   sprite: string;

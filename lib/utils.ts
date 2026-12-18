@@ -1,10 +1,3 @@
-import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
-
 export function tzLocalToUtc(localStr: string, tz: string): Date {
   // localStr: "YYYY-MM-DDTHH:MM" treated as a wall-clock time in timezone tz
   // Converts to the corresponding UTC Date using the 2x trick.

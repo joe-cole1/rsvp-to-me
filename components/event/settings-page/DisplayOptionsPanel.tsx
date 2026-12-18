@@ -3,72 +3,43 @@
 import { useTranslations } from "next-intl";
 
 import type { ResolvedTheme } from "@/lib/theme";
-import type { EventInput, TriggerSaveSettings } from "./types";
+import type { SettingsForm } from "./settings-form";
 import { Section } from "./ui";
 import { GuestRsvpDisplaySettings } from "./GuestRsvpDisplaySettings";
-import type { GuestRsvpDisplayFields } from "@/lib/guestRsvpDisplay";
 import { Button } from "@/components/ui/Button";
 import { Check, Label, SecretInput } from "@/components/ui/Field";
 import { InlineAlert, StatusChip } from "@/components/ui/Feedback";
-import { Toggle } from "@/components/ui/Toggle";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { EventUrlSettings } from "./EventUrlSettings";
-import { SettingSaveError, useSettingSave } from "./useSettingSave";
+import { SettingSaveError, SettingToggle, useSettingSave } from "./useSettingSave";
 
 export function DisplayOptionsPanel({
-  rsvpEnabled = true,
   eventId,
   slug,
   slugRandomCode,
-  commentsEnabled,
-  setCommentsEnabled,
-  guestSharingEnabled,
-  setGuestSharingEnabled,
-  guestListVis,
-  setGuestListVis,
-  guestRsvpDisplay,
-  setGuestRsvpDisplay,
-  visibility,
-  setVisibility,
-  guestsCanInvite,
-  setGuestsCanInvite,
-  password,
-  setPassword,
-  passwordDirty,
-  setPasswordDirty,
-  hasPassword,
+  form,
   isPending,
-  triggerSaveSettings,
   t,
 }: {
-  rsvpEnabled?: boolean;
   eventId: string;
   slug: string;
   slugRandomCode?: string | null;
-  commentsEnabled: boolean;
-  setCommentsEnabled: React.Dispatch<React.SetStateAction<boolean>>;
-  guestSharingEnabled: boolean;
-  setGuestSharingEnabled: React.Dispatch<React.SetStateAction<boolean>>;
-  guestListVis: EventInput["guestListVis"];
-  setGuestListVis: React.Dispatch<React.SetStateAction<EventInput["guestListVis"]>>;
-  guestRsvpDisplay: GuestRsvpDisplayFields;
-  setGuestRsvpDisplay: React.Dispatch<React.SetStateAction<GuestRsvpDisplayFields>>;
-  visibility: EventInput["visibility"];
-  setVisibility: React.Dispatch<React.SetStateAction<EventInput["visibility"]>>;
-  guestsCanInvite: boolean;
-  setGuestsCanInvite: React.Dispatch<React.SetStateAction<boolean>>;
-  password: string;
-  setPassword: React.Dispatch<React.SetStateAction<string>>;
-  passwordDirty: boolean;
-  setPasswordDirty: React.Dispatch<React.SetStateAction<boolean>>;
-  hasPassword: boolean;
+  form: SettingsForm;
   isPending: boolean;
-  triggerSaveSettings: TriggerSaveSettings;
   t: ResolvedTheme;
 }) {
+  const { settings, patchSettings, triggerSaveSettings } = form;
+  const { rsvpEnabled, guestListVis, visibility, password, hasPassword } = settings;
   const translate = useTranslations("Ui.Event.DisplayOptionsPanel");
   const { confirm, dialog } = useConfirm(t);
-  const { save, failureFor } = useSettingSave(triggerSaveSettings);
+  const saver = useSettingSave(form);
+  const { change, failureFor } = saver;
+  // Keep the confirmed password state until the server accepts the change.
+  const savePassword = (next: string | null) =>
+    triggerSaveSettings(
+      { password: next },
+      { onSaved: () => patchSettings({ hasPassword: Boolean(next), password: "" }) }
+    );
   const hint = { fontSize: "13px", lineHeight: "19px", color: t.textSecondary, marginTop: "6px" };
 
   return (
@@ -79,26 +50,17 @@ export function DisplayOptionsPanel({
         initialSlug={slug}
         initialRandomCode={slugRandomCode}
         visibility={visibility}
-        onVisibilitySaved={setVisibility}
+        onVisibilitySaved={(next) => patchSettings({ visibility: next })}
         disabled={isPending}
         theme={t}
       />
       {rsvpEnabled && visibility === "PRIVATE" && (
-        <Toggle
+        <SettingToggle
+          name="guestsCanInvite"
           label={translate("allowGuestsInviteFriends")}
-          value={guestsCanInvite}
-          onChange={(val) =>
-            save(
-              "guestsCanInvite",
-              { guestsCanInvite: val },
-              { apply: () => setGuestsCanInvite(val), revert: () => setGuestsCanInvite(!val) }
-            )
-          }
-          theme={t}
+          saver={saver}
+          t={t}
         />
-      )}
-      {rsvpEnabled && visibility === "PRIVATE" && (
-        <SettingSaveError message={failureFor("guestsCanInvite")} t={t} />
       )}
       {(visibility === "PRIVATE" || hasPassword) && (
         <div style={{ marginBottom: "24px" }}>
@@ -126,15 +88,12 @@ export function DisplayOptionsPanel({
             placeholder={hasPassword ? "••••••••" : translate("leaveBlankNoPassword")}
             value={password}
             disabled={isPending}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              setPasswordDirty(true);
-            }}
+            onChange={(e) => patchSettings({ password: e.target.value })}
             onBlur={() => {
               // Only auto-save when there is no existing password (first-time set).
               // When overwriting/clearing an existing password, the host must confirm.
-              if (passwordDirty && !hasPassword && password.trim() && !isPending) {
-                triggerSaveSettings({ password: password.trim() });
+              if (!hasPassword && password.trim() && !isPending) {
+                savePassword(password.trim());
               }
             }}
             onKeyDown={(e) => {
@@ -146,7 +105,7 @@ export function DisplayOptionsPanel({
             autoComplete="off"
           />
 
-          {hasPassword && passwordDirty && password.trim() && (
+          {hasPassword && password.trim() && (
             <InlineAlert theme={t} tone="warning" style={{ marginTop: "8px", marginBottom: 0 }}>
               <div style={{ fontWeight: 600, marginBottom: "8px" }}>
                 {translate("replaceCurrentPassword")}
@@ -157,9 +116,7 @@ export function DisplayOptionsPanel({
                   variant="primary"
                   type="button"
                   disabled={isPending}
-                  onClick={() => {
-                    triggerSaveSettings({ password: password.trim() });
-                  }}
+                  onClick={() => savePassword(password.trim())}
                   style={{ flex: 1 }}
                 >
                   {translate("saveNewPassword")}
@@ -169,10 +126,7 @@ export function DisplayOptionsPanel({
                   variant="secondary"
                   type="button"
                   disabled={isPending}
-                  onClick={() => {
-                    setPassword("");
-                    setPasswordDirty(false);
-                  }}
+                  onClick={() => patchSettings({ password: "" })}
                   style={{ flex: 1 }}
                 >
                   {translate("cancel")}
@@ -205,7 +159,7 @@ export function DisplayOptionsPanel({
                       confirmLabel: translate("removePassword"),
                     })
                   ) {
-                    triggerSaveSettings({ password: null });
+                    savePassword(null);
                   }
                 }}
               >
@@ -216,36 +170,18 @@ export function DisplayOptionsPanel({
         </div>
       )}
 
-      <Toggle
+      <SettingToggle
+        name="commentsEnabled"
         label={translate("allowGuestComments")}
-        value={commentsEnabled}
-        onChange={(val) =>
-          save(
-            "commentsEnabled",
-            { commentsEnabled: val },
-            { apply: () => setCommentsEnabled(val), revert: () => setCommentsEnabled(!val) }
-          )
-        }
-        theme={t}
+        saver={saver}
+        t={t}
       />
-      <SettingSaveError message={failureFor("commentsEnabled")} t={t} />
-
-      <Toggle
+      <SettingToggle
+        name="guestSharingEnabled"
         label={translate("allowGuestSharingCopyLinkQr")}
-        value={guestSharingEnabled}
-        onChange={(val) =>
-          save(
-            "guestSharingEnabled",
-            { guestSharingEnabled: val },
-            {
-              apply: () => setGuestSharingEnabled(val),
-              revert: () => setGuestSharingEnabled(!val),
-            }
-          )
-        }
-        theme={t}
+        saver={saver}
+        t={t}
       />
-      <SettingSaveError message={failureFor("guestSharingEnabled")} t={t} />
 
       {rsvpEnabled && (
         <>
@@ -274,17 +210,7 @@ export function DisplayOptionsPanel({
                     theme={t}
                     type="radio"
                     checked={guestListVis === val}
-                    onChange={() => {
-                      const previous = guestListVis;
-                      save(
-                        "guestListVis",
-                        { guestListVis: val },
-                        {
-                          apply: () => setGuestListVis(val),
-                          revert: () => setGuestListVis(previous),
-                        }
-                      );
-                    }}
+                    onChange={() => change("guestListVis", { guestListVis: val })}
                   />
                   <span style={{ fontSize: "14px", color: t.textSecondary }}>{label}</span>
                 </label>
@@ -297,15 +223,10 @@ export function DisplayOptionsPanel({
             />
           </div>
           <GuestRsvpDisplaySettings
-            value={guestRsvpDisplay}
-            onChange={(update) => {
-              const keys = Object.keys(update) as (keyof GuestRsvpDisplayFields)[];
-              const previous = Object.fromEntries(keys.map((key) => [key, guestRsvpDisplay[key]]));
-              save(`guestRsvpDisplay:${keys.join(",")}`, update, {
-                apply: () => setGuestRsvpDisplay((current) => ({ ...current, ...update })),
-                revert: () => setGuestRsvpDisplay((current) => ({ ...current, ...previous })),
-              });
-            }}
+            value={settings}
+            onChange={(update) =>
+              change(`guestRsvpDisplay:${Object.keys(update).join(",")}`, update)
+            }
             guestListVis={guestListVis}
             t={t}
           />

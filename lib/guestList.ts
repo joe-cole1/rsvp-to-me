@@ -24,7 +24,7 @@ export type GuestListRsvpInput = {
   checkIn?: { checkedInAt: Date; checkedInBy: string | null } | null;
 };
 
-export type SerializedGuestRsvp = {
+type SerializedGuestRsvp = {
   id: string;
   guestName: string;
   guestEmail: string | null;
@@ -95,7 +95,7 @@ type StrippableEvent = {
 };
 
 /** The only fields an Invited guest ever exposes to other guests. */
-export type InvitedGuestName = { id: string; guestName: string };
+type InvitedGuestName = { id: string; guestName: string };
 
 /**
  * #811: Invited guests (host-added, no reply yet) cross the client boundary
@@ -148,7 +148,7 @@ export function canViewActivity(
 }
 
 /** An activity row as both feeds read it, with its poll's current anonymity. */
-export type ActivityForProjection = {
+type ActivityForProjection = {
   id: string;
   type: string;
   actorName: string | null;
@@ -194,7 +194,7 @@ export function projectActivityForViewer(
 }
 
 /** `stripHostOnlyEventData`'s result: `E`, with activity rows projected. */
-export type StrippedEvent<E extends StrippableEvent> = E extends {
+type StrippedEvent<E extends StrippableEvent> = E extends {
   activityEvents: ActivityForProjection[];
 }
   ? Omit<E, "activityEvents"> & { activityEvents: PublicActivity[] }

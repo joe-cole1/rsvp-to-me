@@ -193,7 +193,6 @@ vi.mock("@/lib/db", () => {
 
 vi.mock("@/lib/session", () => ({
   getSession: mockGetSession,
-  revokeUserSessions: vi.fn(),
 }));
 vi.mock("@/i18n/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/i18n/server")>();
@@ -249,7 +248,7 @@ import {
 } from "@/app/actions/admin";
 import { resolveEmailTheme } from "@/lib/email-theme";
 
-describe("app/actions/admin.ts", () => {
+describe("app/actions/admin", () => {
   const ADMIN_ID = "admin-1";
 
   beforeEach(() => {

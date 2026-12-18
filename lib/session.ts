@@ -1,7 +1,7 @@
 import { sealData, unsealData } from "iron-session";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { db } from "@/lib/db";
-import { randomUUID } from "crypto";
 import { logSafe } from "./logger";
 
 export interface SessionData {
@@ -23,7 +23,13 @@ function getPassword(): string {
   return secret;
 }
 
-export async function getSession(): Promise<SessionData | null> {
+/**
+ * The signed-in session, checked against the database. `cache()` shares one check
+ * between the components of a single render. Server Actions and Route Handlers are
+ * not part of a render, so there every call checks again and a session revoked by
+ * the action is seen as revoked (tests/lib/session-cache.test.ts).
+ */
+export const getSession = cache(async (): Promise<SessionData | null> => {
   const cookieStore = await cookies();
   const sealed = cookieStore.get(COOKIE_NAME)?.value;
   if (!sealed) return null;
@@ -55,27 +61,10 @@ export async function getSession(): Promise<SessionData | null> {
   } catch {
     return null;
   }
-}
+});
 
 export async function sealSession(data: SessionData): Promise<string> {
   return sealData(data, { password: getPassword(), ttl: TTL });
-}
-
-export async function createSession(data: Omit<SessionData, "sessionId">): Promise<void> {
-  const sessionId = randomUUID();
-  const expiresAt = new Date(Date.now() + SESSION_TTL * 1000);
-
-  // Store the session in the database
-  await db.session.create({
-    data: {
-      id: sessionId,
-      token: sessionId,
-      userId: data.userId,
-      expiresAt,
-    },
-  });
-
-  await writeSessionCookie({ ...data, sessionId });
 }
 
 export async function writeSessionCookie(data: SessionData) {
@@ -108,9 +97,4 @@ export async function destroySession(): Promise<void> {
     } catch {}
   }
   cookieStore.delete(COOKIE_NAME);
-}
-
-/** Revoke all PostgreSQL sessions for a user. */
-export async function revokeUserSessions(userId: string): Promise<void> {
-  await db.session.deleteMany({ where: { userId } });
 }

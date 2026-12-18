@@ -101,11 +101,9 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("@/lib/email", () => ({
   sendEventInviteEmail: mocks.email,
   sendRenderedEmail: mocks.rendered,
-  sendRsvpConfirmationEmail: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/sms", () => ({
   sendEventInviteSms: mocks.sms,
-  sendRsvpConfirmationSms: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/email-settings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/email-settings")>()),

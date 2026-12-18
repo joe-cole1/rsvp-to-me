@@ -5,15 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { db, truncateAll } from "@/tests/integration/helpers/db";
 import { startAdminSetupAction } from "@/app/actions/auth";
-import { requestLogin, verifyMagicToken, verifySignInCode } from "@/lib/auth";
-import { promoteInitialAdmin } from "@/lib/admin-promotion";
+import { requestLogin, verifySignInCode } from "@/lib/auth";
+import { verifyMagicToken } from "@/tests/helpers/auth";
 import { performImmediateUserDeletion } from "@/lib/account-deletion";
 import { GET, POST } from "@/app/auth/verify/route";
 const m = vi.hoisted(() => ({ mail: vi.fn(), session: vi.fn(), seal: vi.fn() }));
 vi.mock("@/lib/login-delivery", () => ({ enqueueProof: m.mail }));
 vi.mock("@/lib/session", () => ({
   writeSessionCookie: m.session,
-  revokeUserSessions: vi.fn(),
   sealSession: m.seal,
   COOKIE_NAME: "rsvp-session",
   SESSION_TTL: 604800,
@@ -119,11 +118,19 @@ describe("#877 seed-free administrator setup", () => {
   });
   it("retains the old verified-login bootstrap for an existing host", async () => {
     await db.user.create({ data: { id: "system", role: "ADMIN" } });
-    const host = await db.user.create({ data: { email, role: "HOST" } });
-    expect(await promoteInitialAdmin(host.id, email)).toBe(true);
+    const host = await db.user.create({ data: { email, role: "HOST", name: "Existing Host" } });
+    const first = (await requestLogin(email)).challenge!;
+    expect(await verifySignInCode(email, first.code, first.record.flowId!)).toBe(true);
+    expect(await db.user.findUniqueOrThrow({ where: { id: host.id } })).toMatchObject({
+      role: "ADMIN",
+      name: "Existing Host",
+    });
+
     await db.user.update({ where: { id: host.id }, data: { role: "HOST" } });
     await db.user.create({ data: { email: "other@example.test", role: "ADMIN" } });
-    expect(await promoteInitialAdmin(host.id, email)).toBe(false);
+    const second = (await requestLogin(email)).challenge!;
+    expect(await verifySignInCode(email, second.code, second.record.flowId!)).toBe(true);
+    expect((await db.user.findUniqueOrThrow({ where: { id: host.id } })).role).toBe("HOST");
   });
   it("creates SYSTEM on demand before reassigning events during deletion", async () => {
     const user = await db.user.create({ data: { email, role: "HOST" } });

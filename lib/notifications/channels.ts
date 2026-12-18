@@ -12,9 +12,9 @@ export const NOTIFICATION_OPERATIONS = [
   "host_alerts",
 ] as const;
 
-export type NotificationOperation = (typeof NOTIFICATION_OPERATIONS)[number];
+type NotificationOperation = (typeof NOTIFICATION_OPERATIONS)[number];
 
-export const PAYLOAD_FIELDS = [
+const PAYLOAD_FIELDS = [
   "event_title",
   "event_slug",
   "event_details",
@@ -30,9 +30,9 @@ export const PAYLOAD_FIELDS = [
   "next_step_hint",
 ] as const;
 
-export type PayloadField = (typeof PAYLOAD_FIELDS)[number];
+type PayloadField = (typeof PAYLOAD_FIELDS)[number];
 
-export type ChannelDescriptor<Id extends string = string> = {
+type ChannelDescriptor<Id extends string = string> = {
   readonly id: Id;
   readonly loginCredential: "code" | "link+code";
   readonly selfStarting: boolean;
@@ -437,7 +437,7 @@ export function projectAppriseTierPayload<T extends Partial<Record<PayloadField,
   return projected;
 }
 
-export type SharedPrivacyViolation =
+type SharedPrivacyViolation =
   | "empty_body"
   | "encoded_payload"
   | "private_url_or_token"
@@ -451,7 +451,7 @@ export type SharedPrivacyViolation =
   | "guest_note"
   | "update_body";
 
-export type SharedPrivacyCheckInput = {
+type SharedPrivacyCheckInput = {
   isPublicTitle: boolean;
   expectedDashboardUrl?: string | null;
   eventTitle?: string | null;

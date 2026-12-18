@@ -1,17 +1,18 @@
-"use client";
+// Server Component: Markdown parsing and syntax highlighting stay out of the browser.
+// DocsBrowser (client) receives each article already rendered.
+import "server-only";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
-import remarkCanonicalHeadings from "@/lib/remark-canonical-headings";
-import { Search, FileText } from "lucide-react";
-import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
-import remarkGfm from "remark-gfm";
-import rehypeSlug from "rehype-slug";
+import bash from "highlight.js/lib/languages/bash";
+import json from "highlight.js/lib/languages/json";
+import plaintext from "highlight.js/lib/languages/plaintext";
+import sql from "highlight.js/lib/languages/sql";
+import yaml from "highlight.js/lib/languages/yaml";
+import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
-import type { Components } from "react-markdown";
-import { APP_SHELL_THEME } from "@/lib/theme";
-import { Input } from "@/components/ui/Field";
-import { NavItem } from "@/components/ui/NavItem";
+import rehypeSlug from "rehype-slug";
+import remarkGfm from "remark-gfm";
+import remarkCanonicalHeadings from "@/lib/remark-canonical-headings";
+import { DocLink, DocsBrowser } from "./DocsBrowser";
 import "highlight.js/styles/github-dark.css";
 import "./DocsPanel.css";
 
@@ -20,230 +21,51 @@ export interface PanelDoc {
   title: string;
   description: string;
   category: string;
+  /** Markdown source: rendered here, and searched in the browser. */
   content: string;
   locale?: string;
   dir?: "ltr" | "rtl";
 }
 
-export default function DocsPanel({ docs }: { docs: PanelDoc[] }) {
-  const t = useTranslations("Ui.Docs");
-  const [activeSlug, setActiveSlug] = useState(docs[0]?.slug ?? "");
-  const [query, setQuery] = useState("");
+/** The languages our guides use; tests/lib/docs-highlighting.test.tsx fails when one is missing. */
+const languages = { bash, json, plaintext, sql, yaml };
 
-  const slugSet = useMemo(() => new Set(docs.map((d) => d.slug)), [docs]);
-  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (scrollTimerRef.current !== null) {
-        clearTimeout(scrollTimerRef.current);
-        scrollTimerRef.current = null;
-      }
-    };
-  }, []);
-
-  function selectDoc(slug: string, hash = "") {
-    if (!slugSet.has(slug)) return;
-
-    // A new selection supersedes any scroll scheduled for the previous article.
-    if (scrollTimerRef.current !== null) {
-      clearTimeout(scrollTimerRef.current);
-      scrollTimerRef.current = null;
-    }
-
-    setActiveSlug(slug);
-    if (hash) {
-      scrollTimerRef.current = setTimeout(() => {
-        scrollTimerRef.current = null;
-        document.getElementById(hash)?.scrollIntoView({ behavior: "smooth" });
-      }, 50);
-    }
-  }
-
-  const activeDoc = docs.find((d) => d.slug === activeSlug) ?? docs[0];
-
-  // Search across titles + content (case-insensitive). Empty query = no filter.
-  const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return null;
-    return docs.filter(
-      (d) => d.title.toLowerCase().includes(q) || d.content.toLowerCase().includes(q)
-    );
-  }, [query, docs]);
-
-  // Group by category, preserving the order categories first appear in the sorted list.
-  const grouped = useMemo(() => {
-    const list = matches ?? docs;
-    const order: string[] = [];
-    for (const d of list) if (!order.includes(d.category)) order.push(d.category);
-    return order.map((category) => ({
-      category,
-      items: list.filter((d) => d.category === category),
-    }));
-  }, [matches, docs]);
-
-  const markdownComponents: Components = {
+function articleComponents(slugs: Set<string>): Components {
+  return {
     // The page (Help, or the admin tab) owns the one h1; an article's own title is an h2
     // styled as the article title.
     h1({ node: _node, className, ...rest }) {
       void _node;
       return <h2 {...rest} className={["md-title", className].filter(Boolean).join(" ")} />;
     },
-    a({ href, children, ...rest }) {
+    a({ node: _node, href, ...rest }) {
+      void _node;
       const target = href ?? "";
       const isExternal = /^(https?:)?\/\//i.test(target) || target.startsWith("mailto:");
-      if (isExternal) {
-        return (
-          <a href={target} target="_blank" rel="noopener noreferrer" {...rest}>
-            {children}
-          </a>
-        );
-      }
-      if (target.startsWith("#")) {
-        return (
-          <a href={target} {...rest}>
-            {children}
-          </a>
-        );
-      }
+      if (isExternal)
+        return <a href={target} target="_blank" rel="noopener noreferrer" {...rest} />;
+      if (target.startsWith("#")) return <a href={target} {...rest} />;
       // Resolve a relative markdown link (e.g. "email.md", "../admin/email.md")
       // to a doc in this panel by its basename slug.
       const [pathPart, hash = ""] = target.split("#");
       const base = pathPart.split("/").pop()?.replace(/\.md$/, "").toLowerCase();
-      if (base && slugSet.has(base)) {
-        return (
-          <a
-            href={`#${base}`}
-            onClick={(e) => {
-              e.preventDefault();
-              selectDoc(base, hash);
-            }}
-            {...rest}
-          >
-            {children}
-          </a>
-        );
-      }
-      return <span {...rest}>{children}</span>;
+      if (base && slugs.has(base)) return <DocLink slug={base} hash={hash} {...rest} />;
+      return <span {...rest} />;
     },
   };
+}
 
-  if (docs.length === 0) {
-    return (
-      <div style={{ color: APP_SHELL_THEME.textSecondary, fontSize: "14px" }}>
-        {t("unavailable")}
-      </div>
-    );
-  }
-
+export default function DocsPanel({ docs }: { docs: PanelDoc[] }) {
+  const components = articleComponents(new Set(docs.map((doc) => doc.slug)));
   return (
-    <div className="docs-panel">
-      <aside className="docs-panel-sidebar">
-        <div style={{ position: "relative", marginBottom: "16px" }}>
-          <Search
-            size={16}
-            style={{
-              position: "absolute",
-              insetInlineStart: "12px",
-              top: "50%",
-              transform: "translateY(-50%)",
-              color: APP_SHELL_THEME.textSecondary,
-              pointerEvents: "none",
-            }}
-            aria-hidden="true"
-          />
-          <Input
-            theme={APP_SHELL_THEME}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("search")}
-            aria-label={t("search")}
-            style={{ paddingInlineStart: "36px" }}
-          />
-        </div>
-
-        <nav
-          aria-label={t("navigation")}
-          style={{ display: "flex", flexDirection: "column", gap: "16px" }}
-        >
-          {grouped.length === 0 && (
-            <div
-              style={{ color: APP_SHELL_THEME.textSecondary, fontSize: "13px", padding: "8px 4px" }}
-            >
-              {t("noMatches")}
-            </div>
-          )}
-          {grouped.map((group) => (
-            <div key={group.category}>
-              <div
-                style={{
-                  fontSize: "12px",
-                  fontWeight: 700,
-                  color: APP_SHELL_THEME.textSecondary,
-                  padding: "0 8px 8px",
-                }}
-              >
-                <span lang={group.items[0]?.locale ?? "en-US"} dir={group.items[0]?.dir ?? "ltr"}>
-                  {group.category}
-                </span>
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                {group.items.map((d) => {
-                  const active = d.slug === activeSlug;
-                  return (
-                    <NavItem
-                      key={d.slug}
-                      theme={APP_SHELL_THEME}
-                      active={active}
-                      onClick={() => selectDoc(d.slug)}
-                    >
-                      <span lang={d.locale ?? "en-US"} dir={d.dir ?? "ltr"}>
-                        {d.title}
-                      </span>
-                    </NavItem>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </nav>
-      </aside>
-
-      <main
-        className="docs-panel-main"
-        lang={activeDoc.locale ?? "en-US"}
-        dir={activeDoc.dir ?? "ltr"}
-      >
-        <div style={{ marginBottom: "20px" }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              color: APP_SHELL_THEME.textSecondary,
-              fontSize: "12px",
-              fontWeight: 700,
-              marginBottom: "6px",
-            }}
-          >
-            <FileText size={13} aria-hidden="true" /> {activeDoc.category}
-          </div>
-          <div style={{ color: APP_SHELL_THEME.textSecondary, fontSize: "14px" }}>
-            <span lang={activeDoc.locale ?? "en-US"} dir={activeDoc.dir ?? "ltr"}>
-              {activeDoc.description}
-            </span>
-          </div>
-        </div>
-
-        <article
-          className="md-body"
-          lang={activeDoc.locale ?? "en-US"}
-          dir={activeDoc.dir ?? "ltr"}
-        >
+    <DocsBrowser
+      docs={docs.map((doc) => ({
+        ...doc,
+        article: (
           <ReactMarkdown
             remarkPlugins={[remarkGfm, remarkCanonicalHeadings]}
-            rehypePlugins={[rehypeSlug, rehypeHighlight]}
-            components={markdownComponents}
+            rehypePlugins={[rehypeSlug, [rehypeHighlight, { languages }]]}
+            components={components}
             urlTransform={(url, key, node) => {
               const safeUrl = defaultUrlTransform(url);
               // Keep repository-relative images on GitHub and serve them locally in the app.
@@ -252,10 +74,10 @@ export default function DocsPanel({ docs }: { docs: PanelDoc[] }) {
                 : safeUrl;
             }}
           >
-            {activeDoc.content}
+            {doc.content}
           </ReactMarkdown>
-        </article>
-      </main>
-    </div>
+        ),
+      }))}
+    />
   );
 }

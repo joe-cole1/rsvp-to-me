@@ -27,7 +27,7 @@ const chromeNavStyle: React.CSSProperties = {
   color: APP_SHELL.textPrimary,
 };
 
-export function AppNavLogo({
+function AppNavLogo({
   href = "/",
   leading,
   trailing,
@@ -96,19 +96,5 @@ export function AppTopNav({
       }
       style={variantStyle}
     />
-  );
-}
-
-export function AppNavBack({ href, title }: { href: string; title: string }) {
-  return (
-    <nav style={{ ...navBase, gap: "12px" }}>
-      <a
-        href={href}
-        style={{ color: APP_SHELL.textSecondary, textDecoration: "none", fontSize: "22px" }}
-      >
-        ←
-      </a>
-      <h1 style={{ fontSize: "17px", fontWeight: 700 }}>{title}</h1>
-    </nav>
   );
 }

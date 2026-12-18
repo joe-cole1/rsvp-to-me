@@ -4,11 +4,11 @@ import { describe, it, expect, beforeEach } from "vitest";
 import {
   createLoginChallenge,
   isSafeRedirect,
-  verifyMagicToken,
   verifySignInCode,
   isOpenRegistrationActive,
   registerHost,
 } from "@/lib/auth";
+import { verifyMagicToken } from "@/tests/helpers/auth";
 import { hashToken } from "@/lib/hash";
 import { digest, normalizeSource } from "@/lib/login-methods";
 beforeEach(() => resetProof());

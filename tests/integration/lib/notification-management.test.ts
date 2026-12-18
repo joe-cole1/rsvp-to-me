@@ -4,6 +4,7 @@ import { db, truncateAll } from "../helpers/db";
 const m = vi.hoisted(() => ({ user: vi.fn(), deliver: vi.fn() }));
 vi.mock("@/lib/session-user", () => ({ getSessionUser: m.user }));
 vi.mock("@/lib/config", () => ({
+  getSystemConfigMap: async () => ({}),
   getFreshSystemConfigMap: async () => ({}),
   getChannelConfig: async () => ({ email: true, sms: true }),
 }));

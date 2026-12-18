@@ -1,46 +1,82 @@
 "use client";
+import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
+import { createInviteCode, revokeInviteCode, updateSystemConfig } from "@/app/actions/admin";
 import { APP_SHELL, APP_SHELL_THEME as T } from "@/lib/theme";
 import { appCardStyle } from "@/components/ui/AppPrimitives";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { Toggle } from "@/components/ui/Toggle";
-import type { AdminInviteCode } from "./types";
+import type { AdminInviteCode, SetAdminFeedback, SetSystemConfig, SystemConfig } from "./types";
+import { useAdminAction } from "./useAdminAction";
+
+const EMPTY_CODE = { code: "", maxUses: "" as number | "", expiresAt: "", note: "" };
 
 export function InvitesTab({
   config,
-  handleToggleOpenReg,
-  handleCreateCode,
-  newCode,
-  setNewCode,
-  maxUses,
-  setMaxUses,
-  expiresAt,
-  setExpiresAt,
-  note,
-  setNote,
-  isPending,
-  inviteCodes,
-  handleRevokeCode,
+  setConfig,
+  initialInviteCodes,
+  setFeedback,
 }: {
-  config: Record<string, string>;
-  handleToggleOpenReg: () => void;
-  handleCreateCode: (e: React.FormEvent) => void;
-  newCode: string;
-  setNewCode: React.Dispatch<React.SetStateAction<string>>;
-  maxUses: number | "";
-  setMaxUses: React.Dispatch<React.SetStateAction<number | "">>;
-  expiresAt: string;
-  setExpiresAt: React.Dispatch<React.SetStateAction<string>>;
-  note: string;
-  setNote: React.Dispatch<React.SetStateAction<string>>;
-  isPending: boolean;
-  inviteCodes: AdminInviteCode[];
-  handleRevokeCode: (id: string) => void;
+  config: SystemConfig;
+  setConfig: SetSystemConfig;
+  initialInviteCodes: AdminInviteCode[];
+  setFeedback: SetAdminFeedback;
 }) {
   const tr = useTranslations("Ui.Admin");
   const locale = useLocale();
+  const [inviteCodes, setInviteCodes] = useState(initialInviteCodes);
+  const [draft, setDraft] = useState(EMPTY_CODE);
+  const change = (patch: Partial<typeof draft>) => setDraft((prev) => ({ ...prev, ...patch }));
+  const [isPending, run] = useAdminAction(setFeedback);
+
+  const handleCreateCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      const res = await createInviteCode({
+        code: draft.code,
+        maxUses: draft.maxUses === "" ? null : Number(draft.maxUses),
+        expiresAt: draft.expiresAt ? new Date(draft.expiresAt) : null,
+        note: draft.note.trim() || null,
+      });
+      if (res.success) {
+        setInviteCodes((prev) => [res.code, ...prev]);
+        setDraft(EMPTY_CODE);
+        setFeedback({ type: "success", message: tr("inviteCodeCreatedSuccessfully") });
+      }
+    }, tr("failedToCreateCode"));
+  };
+
+  const handleRevokeCode = (id: string) =>
+    run(async () => {
+      const res = await revokeInviteCode(id);
+      if (res.success) {
+        setInviteCodes((prev) => prev.filter((c) => c.id !== id));
+        setFeedback({ type: "success", message: tr("inviteCodeRevoked") });
+      }
+    }, tr("failedToRevokeCode"));
+
+  const handleToggleOpenReg = () => {
+    const open = config.open_registration !== "true";
+    const show = (value: boolean) =>
+      setConfig((prev) => ({ ...prev, open_registration: String(value) }));
+    show(open);
+    run(async () => {
+      try {
+        await updateSystemConfig("open_registration", String(open));
+      } catch (err) {
+        show(!open);
+        throw err;
+      }
+      setFeedback({
+        type: "success",
+        message: tr("openRegistrationToggledToValue0Message", {
+          value0: open ? tr("active") : tr("inactive"),
+        }),
+      });
+    }, tr("failedToUpdateConfiguration"));
+  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "32px" }}>
@@ -114,8 +150,8 @@ export function InvitesTab({
                 type="text"
                 required
                 placeholder={tr("eGViphost2026")}
-                value={newCode}
-                onChange={(e) => setNewCode(e.target.value)}
+                value={draft.code}
+                onChange={(e) => change({ code: e.target.value })}
               />
             </Field>
 
@@ -124,8 +160,10 @@ export function InvitesTab({
                 theme={T}
                 type="number"
                 placeholder={tr("unlimitedIfEmpty")}
-                value={maxUses}
-                onChange={(e) => setMaxUses(e.target.value === "" ? "" : Number(e.target.value))}
+                value={draft.maxUses}
+                onChange={(e) =>
+                  change({ maxUses: e.target.value === "" ? "" : Number(e.target.value) })
+                }
               />
             </Field>
 
@@ -133,8 +171,8 @@ export function InvitesTab({
               <Input
                 theme={T}
                 type="datetime-local"
-                value={expiresAt}
-                onChange={(e) => setExpiresAt(e.target.value)}
+                value={draft.expiresAt}
+                onChange={(e) => change({ expiresAt: e.target.value })}
               />
             </Field>
 
@@ -143,8 +181,8 @@ export function InvitesTab({
                 theme={T}
                 type="text"
                 placeholder={tr("eGInviteCodeForVipSponsors")}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
+                value={draft.note}
+                onChange={(e) => change({ note: e.target.value })}
               />
             </Field>
 

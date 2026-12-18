@@ -1,9 +1,13 @@
 "use client";
 
+import { useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import { useTranslations } from "next-intl";
 
 import { BarChart3, Settings } from "lucide-react";
-import type { EventData } from "./types";
+import { addPollOption, castVote } from "@/app/actions/event";
+import { useCaptcha } from "@/components/ui/CaptchaProvider";
+import { pendingNoticeStyle } from "./styles";
+import type { EventData, GuestRsvp, SetEvent } from "./types";
 import type { ResolvedTheme } from "@/lib/theme";
 import { EventCard } from "./EventCard";
 import { Button, buttonProps } from "@/components/ui/Button";
@@ -12,60 +16,154 @@ import { InlineAlert } from "@/components/ui/Feedback";
 
 export function PollsSection({
   event,
-  isPending,
+  setEvent,
   t,
   isHost,
-  rsvpStatus,
-  rsvpDone,
-  isPendingGuest,
-  guestEditToken = null,
-  voterNameDraft = "",
+  guestRsvp,
+  sessionName,
+  voterNameDraft,
   setVoterNameDraft,
-  hasSessionOrRsvp = false,
-  rsvpOpen = true,
-  pollError = null,
-  newPollOptionTexts,
-  setNewPollOptionTexts,
-  pendingNoticeStyle,
-  handleVote,
-  handleAddPollOption,
+  rsvpOpen,
 }: {
   event: EventData;
-  isPending: boolean;
+  setEvent: SetEvent;
   t: ResolvedTheme;
   isHost: boolean;
-  rsvpStatus: "GOING" | "MAYBE" | "NO" | "INVITED" | null;
-  rsvpDone: boolean;
-  isPendingGuest: boolean;
-  guestEditToken?: string | null;
-  voterNameDraft?: string;
-  setVoterNameDraft?: React.Dispatch<React.SetStateAction<string>>;
-  hasSessionOrRsvp?: boolean;
-  rsvpOpen?: boolean;
-  pollError?: string | null;
-  newPollOptionTexts: Record<string, string>;
-  setNewPollOptionTexts: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  pendingNoticeStyle: React.CSSProperties;
-  handleVote: (pollId: string, pollOptionId: string, isVoted: boolean) => Promise<void>;
-  handleAddPollOption: (pollId: string) => Promise<void>;
+  guestRsvp: GuestRsvp | null;
+  sessionName: string | null | undefined;
+  /** The name an anonymous visitor types once and uses in every section. */
+  voterNameDraft: string;
+  setVoterNameDraft: Dispatch<SetStateAction<string>>;
+  rsvpOpen: boolean;
 }) {
   const translate = useTranslations("Ui.Event.PollsSection");
+  const pageText = useTranslations("Ui.Event.EventPage");
+  const { runWithCaptcha } = useCaptcha();
+  const [isPending, startTransition] = useTransition();
+  const [pollError, setPollError] = useState<string | null>(null);
+  const [newOptionTexts, setNewOptionTexts] = useState<Record<string, string>>({});
+
   const eventCollectsRsvps = event.rsvpEnabled !== false;
-  const hasUnlockedOpenPoll = Boolean(
-    event.polls?.some((p) => (!eventCollectsRsvps || p.requireRsvp === false) && !p.locked)
+  const rsvpDone = guestRsvp?.responded ?? false;
+  // SEC-17, mirroring the server rules: polls and potluck need an APPROVED RSVP
+  // (host/co-host/admin excepted).
+  const isPendingGuest = !!guestRsvp && !guestRsvp.approved;
+  const isRsvpEligible =
+    isHost ||
+    (rsvpDone &&
+      !isPendingGuest &&
+      (guestRsvp?.status === "GOING" || guestRsvp?.status === "MAYBE"));
+  const hasKnownName = isHost || rsvpDone || Boolean(sessionName?.trim());
+  const hasUnlockedOpenPoll = event.polls.some(
+    (p) => (!eventCollectsRsvps || p.requireRsvp === false) && !p.locked
   );
-  const showVoterNameInput =
-    hasUnlockedOpenPoll &&
-    !isHost &&
-    !rsvpDone &&
-    !hasSessionOrRsvp &&
-    !isPendingGuest &&
-    Boolean(setVoterNameDraft);
+  const showVoterNameInput = hasUnlockedOpenPoll && !hasKnownName && !isPendingGuest;
+  const guestVoterName = rsvpDone
+    ? (guestRsvp?.guestName ?? "")
+    : sessionName?.trim() || voterNameDraft.trim();
+
+  const handleVote = async (pollId: string, pollOptionId: string, isVoted: boolean) => {
+    const targetPoll = event.polls.find((p) => p.id === pollId);
+    const voter = isHost ? sessionName || "Host" : guestVoterName;
+    if (isVoted && !voter) {
+      setPollError(pageText("failedCastVote"));
+      return;
+    }
+    if (!isVoted && !voter && targetPoll?.requireRsvp !== false) return;
+
+    setPollError(null);
+    const previousPolls = event.polls;
+    const optimisticVoterName = voter || "Guest";
+
+    // Optimistic Update
+    setEvent((e) => ({
+      ...e,
+      polls: e.polls.map((p) => {
+        if (p.id !== pollId) return p;
+        return {
+          ...p,
+          options: p.options.map((opt) => {
+            const isTarget = opt.id === pollOptionId;
+            if (isTarget && isVoted) {
+              if (opt.votes.some((v) => v.isMine)) return opt;
+              const vote = {
+                id: `temp-vote-${Date.now()}`,
+                voterName: optimisticVoterName,
+                isMine: true,
+                createdAt: new Date(),
+              };
+              return { ...opt, votes: [...opt.votes, vote] };
+            }
+            // Withdrawing a vote clears it; so does voting elsewhere in a single-choice poll.
+            return isTarget || (isVoted && !p.multiChoice)
+              ? { ...opt, votes: opt.votes.filter((v) => !v.isMine) }
+              : opt;
+          }),
+        };
+      }),
+    }));
+
+    try {
+      const isOpenPoll = !eventCollectsRsvps || targetPoll?.requireRsvp === false;
+      if (isOpenPoll && !isHost && !rsvpDone) {
+        await runWithCaptcha("poll_vote", (captchaToken) =>
+          castVote(
+            pollId,
+            pollOptionId,
+            optimisticVoterName,
+            isVoted,
+            guestRsvp?.editToken,
+            captchaToken
+          )
+        );
+      } else {
+        await castVote(pollId, pollOptionId, voter, isVoted, guestRsvp?.editToken);
+      }
+    } catch (err) {
+      console.error(pageText("failedCastVote"), err);
+      setEvent((e) => ({ ...e, polls: previousPolls }));
+      setPollError(err instanceof Error ? err.message : pageText("failedCastVote"));
+    }
+  };
+
+  const handleAddPollOption = (pollId: string) => {
+    const text = newOptionTexts[pollId]?.trim();
+    const voter = isHost ? "Host" : guestVoterName;
+    if (!text || !voter) return;
+
+    setPollError(null);
+
+    startTransition(async () => {
+      try {
+        const result = await runWithCaptcha("poll_option", (token) =>
+          addPollOption(pollId, text, voter, guestRsvp?.editToken, token)
+        );
+        if (!result.success) return;
+        const option = {
+          id: result.id!,
+          text,
+          creatorName: isHost ? null : voter,
+          createdAt: new Date(),
+          votes: [],
+        };
+        setEvent((e) => ({
+          ...e,
+          polls: e.polls.map((p) =>
+            p.id === pollId ? { ...p, options: [...p.options, option] } : p
+          ),
+        }));
+        setNewOptionTexts((prev) => ({ ...prev, [pollId]: "" }));
+      } catch (err) {
+        console.error(pageText("failedAddOption"), err);
+        setPollError(err instanceof Error ? err.message : pageText("failedAddOption"));
+      }
+    });
+  };
 
   return (
     <>
       {/* ── Polls Section ── */}
-      {event.polls && event.polls.length > 0 && (
+      {event.polls.length > 0 && (
         <EventCard id="polls" theme={t}>
           <div
             style={{
@@ -90,10 +188,12 @@ export function PollsSection({
           </div>
 
           {isPendingGuest && (
-            <div style={pendingNoticeStyle}>{translate("mustApprovedGuestVoteRsvpAwaiting")}</div>
+            <div style={pendingNoticeStyle(t)}>
+              {translate("mustApprovedGuestVoteRsvpAwaiting")}
+            </div>
           )}
 
-          {showVoterNameInput && setVoterNameDraft && (
+          {showVoterNameInput && (
             <Field theme={t} label={translate("yourNameToVote")} style={{ marginBottom: "14px" }}>
               <Input
                 theme={t}
@@ -114,20 +214,12 @@ export function PollsSection({
 
           {/* Polls List */}
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            {event.polls?.map((poll) => {
+            {event.polls.map((poll) => {
               const totalVotes = poll.options.reduce((sum, o) => sum + o.votes.length, 0);
               const requiresRsvp = eventCollectsRsvps && poll.requireRsvp !== false;
-              const isRsvpEligible =
-                isHost ||
-                (rsvpDone && !isPendingGuest && (rsvpStatus === "GOING" || rsvpStatus === "MAYBE"));
-              const hasOpenIdentity =
-                isHost ||
-                (rsvpDone && !isPendingGuest) ||
-                Boolean(hasSessionOrRsvp) ||
-                Boolean(voterNameDraft?.trim());
               const isEligibleToVote = requiresRsvp
                 ? isRsvpEligible
-                : !isPendingGuest && hasOpenIdentity;
+                : !isPendingGuest && (hasKnownName || Boolean(voterNameDraft.trim()));
               const canVote = isEligibleToVote && !poll.locked && !isPending;
               const shouldShowVoters = !poll.hideVoters || isHost;
 
@@ -355,9 +447,9 @@ export function PollsSection({
                         theme={t}
                         aria-label={translate("suggestAnotherOption")}
                         placeholder={translate("suggestAnotherOption")}
-                        value={newPollOptionTexts[poll.id] ?? ""}
+                        value={newOptionTexts[poll.id] ?? ""}
                         onChange={(e) => {
-                          setNewPollOptionTexts((prev) => ({
+                          setNewOptionTexts((prev) => ({
                             ...prev,
                             [poll.id]: e.target.value,
                           }));
@@ -370,7 +462,7 @@ export function PollsSection({
                         theme={t}
                         variant="secondary"
                         onClick={() => handleAddPollOption(poll.id)}
-                        disabled={!newPollOptionTexts[poll.id]?.trim() || isPending}
+                        disabled={!newOptionTexts[poll.id]?.trim() || isPending}
                         style={{ whiteSpace: "nowrap" }}
                       >
                         {translate("suggest")}
@@ -392,9 +484,9 @@ export function PollsSection({
                       }}
                     >
                       <span>{translate("rsvpGoingOrMaybeVoteSuggest")}</span>
-                      {rsvpOpen !== false && (
+                      {rsvpOpen && (
                         <a
-                          href={`/e/${event.slug}/rsvp?${guestEditToken ? `token=${encodeURIComponent(guestEditToken)}&` : ""}status=${event.maybeEnabled ? "MAYBE" : "GOING"}&return=polls`}
+                          href={`/e/${event.slug}/rsvp?${guestRsvp?.editToken ? `token=${encodeURIComponent(guestRsvp.editToken)}&` : ""}status=${event.maybeEnabled ? "MAYBE" : "GOING"}&return=polls`}
                           {...buttonProps(t, { variant: "link" })}
                         >
                           {translate("rsvpToVoteAction")}

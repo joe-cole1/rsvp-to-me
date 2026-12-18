@@ -54,7 +54,7 @@ const mockEvent: EventInput = {
   maybeEnabled: true,
   questionnaireEnabled: false,
   showTimestamps: true,
-  passwordHash: null,
+  hasPassword: false,
   hostDisplayName: null,
   hostAlertsEnabled: true,
   theme: {

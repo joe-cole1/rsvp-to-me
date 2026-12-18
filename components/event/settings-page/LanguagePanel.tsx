@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { ResolvedTheme } from "@/lib/theme";
 import { isLocale, locales, type Locale } from "@/i18n/config";
@@ -7,9 +8,46 @@ import { Field, Select } from "@/components/ui/Field";
 import { LocaleOptions } from "@/components/ui/LocaleOptions";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { Section } from "./ui";
+import type { TriggerSaveSettings } from "./types";
 
 // The select's value for "follow the site default" (stored as null).
 const SITE_DEFAULT = "";
+
+/** The event language shown and, after a failed save, the one still in effect. */
+export function useEventLanguage(
+  saved: string | null,
+  triggerSaveSettings: TriggerSaveSettings
+): Pick<Parameters<typeof LanguagePanel>[0], "uiLocale" | "failure" | "onChange"> {
+  const [uiLocale, setUiLocale] = useState(saved);
+  // The last event language the server accepted; a failed save restores it.
+  const confirmed = useRef(saved);
+  // Set after a failed save: the language still in effect (null = site default).
+  const [failure, setFailure] = useState<{ confirmed: string | null } | null>(null);
+
+  return {
+    uiLocale,
+    failure,
+    onChange: (next) => {
+      const previous = confirmed.current;
+      setUiLocale(next);
+      setFailure(null);
+      triggerSaveSettings(
+        { uiLocale: next },
+        {
+          onSaved: () => {
+            confirmed.current = next;
+          },
+          // Show what is still in effect, so the picker never claims an
+          // unsaved language and choosing it again retries the save.
+          onFailed: () => {
+            setUiLocale(previous);
+            setFailure({ confirmed: previous });
+          },
+        }
+      );
+    },
+  };
+}
 
 /**
  * #962: the event's language, for guests who haven't chosen their own. It

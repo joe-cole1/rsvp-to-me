@@ -20,7 +20,7 @@ export interface InvitationDraftRow {
   bulk?: true;
 }
 
-export type InvitationChannel = "EMAIL" | "SMS" | "WHATSAPP";
+type InvitationChannel = "EMAIL" | "SMS" | "WHATSAPP";
 
 export type InvitationRowStatus =
   | { kind: "empty" }

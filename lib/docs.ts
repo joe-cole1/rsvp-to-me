@@ -24,9 +24,9 @@ import { DEFAULT_LOCALE, locales, resolveLocale, type Locale } from "@/i18n/conf
  * server actions.
  */
 
-export type DocAudience = "admin" | "host";
+type DocAudience = "admin" | "host";
 
-export interface LoadedDoc {
+interface LoadedDoc {
   slug: string;
   title: string;
   description: string;

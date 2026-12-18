@@ -49,7 +49,8 @@ vi.mock("@/lib/activity", () => ({
 import { changeMethod } from "@/app/actions/login-methods";
 const delivery = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/login-delivery", () => ({ enqueueProof: delivery, enqueue: vi.fn() }));
-import { createLoginChallenge, verifyMagicToken } from "@/lib/auth";
+import { createLoginChallenge } from "@/lib/auth";
+import { verifyMagicToken } from "@/tests/helpers/auth";
 import { getDashboardInvites } from "@/app/actions/event/dashboard";
 import { resolveEventAccess } from "@/lib/eventAccess";
 import { createGuestRsvp } from "@/lib/rsvp-service";

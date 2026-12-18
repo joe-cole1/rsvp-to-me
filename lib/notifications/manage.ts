@@ -41,7 +41,7 @@ import {
   type Settings,
 } from "./preferences";
 
-export const ScopeInput = z.discriminatedUnion("kind", [
+const ScopeInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("profile") }).strict(),
   z
     .object({
@@ -136,7 +136,7 @@ export async function authorizeManagement(raw: unknown) {
   };
 }
 
-export type ContactState = "verified" | "on_file" | "paused" | "missing" | "unverified";
+type ContactState = "verified" | "on_file" | "paused" | "missing" | "unverified";
 
 /** The message types each scope controls. */
 function scopeCategories(kind: ManagementScope["kind"]): readonly Category[] {

@@ -56,7 +56,7 @@ const event = {
   maybeEnabled: true,
   questionnaireEnabled: false,
   showTimestamps: true,
-  passwordHash: null,
+  hasPassword: false,
   hostDisplayName: null,
   hostAlertsEnabled: true,
   theme: null,

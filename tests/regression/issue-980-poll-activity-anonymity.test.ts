@@ -187,6 +187,7 @@ vi.mock("@/lib/db", () => {
           event: { title: EVENT.title, slug: EVENT.slug },
         })),
     },
+    systemConfig: { findMany: async () => [] },
   };
   return { db: { ...client, $transaction: async (cb: (tx: unknown) => unknown) => cb(client) } };
 });
@@ -218,7 +219,8 @@ vi.mock("@/lib/clientIp", () => ({
   getClientIp: async () => "127.0.0.1",
 }));
 vi.mock("@/lib/effect-catalog", () => ({ resolveEventEffect: async () => null }));
-vi.mock("@/lib/config", () => ({
+vi.mock("@/lib/config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/config")>()),
   getChannelConfig: async () => ({ email: false, sms: false }),
 }));
 vi.mock("@/components/event/EventPage", () => ({ EventPage: () => null }));

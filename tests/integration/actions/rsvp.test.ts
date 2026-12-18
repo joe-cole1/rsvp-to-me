@@ -24,20 +24,12 @@ vi.mock("@/lib/notifications/service", () => ({
   notifyRsvp: vi.fn().mockResolvedValue(undefined),
   notifyHostAlert: vi.fn().mockResolvedValue(undefined),
 }));
-// Email/SMS are fire-and-forget (.catch(() => {})), but mock to avoid SMTP/Twilio errors
+// Email/SMS are fire-and-forget (.catch(() => {})), but mock to avoid SMTP/Apprise calls
 vi.mock("@/lib/email", () => ({
-  sendRsvpConfirmationEmail: vi.fn().mockResolvedValue(undefined),
-  sendApprovalEmail: vi.fn().mockResolvedValue(undefined),
-  sendBlastEmail: vi.fn().mockResolvedValue(undefined),
   sendEventInviteEmail: vi.fn().mockResolvedValue(undefined),
-  sendHostRsvpAlertEmail: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/sms", () => ({
-  sendRsvpConfirmationSms: vi.fn().mockResolvedValue(undefined),
-  sendApprovalSms: vi.fn().mockResolvedValue(undefined),
-  sendSmsBlast: vi.fn().mockResolvedValue(undefined),
   sendEventInviteSms: vi.fn().mockResolvedValue(undefined),
-  sendHostRsvpAlertSms: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/activity", () => ({
   logActivity: vi.fn().mockResolvedValue(undefined),

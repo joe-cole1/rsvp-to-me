@@ -1,10 +1,11 @@
 import "server-only";
 import type { Locale } from "@/i18n/config";
 import { getTranslator } from "@/i18n/server";
-import * as configModule from "@/lib/config";
+import { getFreshSystemConfigMap, getSystemConfigMap } from "@/lib/config";
 import { configDigest, decryptConfigStrict, encryptConfig } from "@/lib/crypto";
 import { startDeliveryDiagnostic } from "@/lib/delivery-diagnostics";
 import { db } from "@/lib/db";
+import { TELEGRAM_BOT_ID_PATTERN } from "@/lib/gateway-policy.cjs";
 import { logger, safeErrorFields } from "@/lib/logger";
 import { createTransportContext } from "@/lib/notifications/transport";
 import type { TransportContext } from "@/lib/notifications/types";
@@ -16,9 +17,8 @@ import {
 import { sendAppriseNotification } from "./client";
 import { resolveAppriseConfig, validateAppriseApiUrl } from "./config";
 
-export const TELEGRAM_API_BASE_URL = "https://api.telegram.org";
+const TELEGRAM_API_BASE_URL = "https://api.telegram.org";
 const TELEGRAM_MAX_RESPONSE_BYTES = 64 * 1024;
-const TELEGRAM_BOT_ID_PATTERN = /^[1-9]\d{0,19}$/;
 
 export type ResolvedTelegramBotConfig =
   | { status: "unconfigured" }
@@ -26,18 +26,18 @@ export type ResolvedTelegramBotConfig =
   | { status: "invalid"; reason: "invalid_token" | "missing_bot_identity" }
   | { status: "configured"; botToken: string; botId: string; botUsername: string };
 
-export type TelegramBotIdentityResult =
+type TelegramBotIdentityResult =
   | { ok: true; botId: string; botUsername: string }
   | { ok: false; error: "invalid_token" | "auth_rejected" | "invalid_response" | "unreachable" };
 
-export type TelegramPrivateChatCheckResult =
+type TelegramPrivateChatCheckResult =
   | { ok: true; chatId: string }
   | {
       ok: false;
       reason: "not_private" | "chat_not_started" | "auth_rejected" | "unreachable";
     };
 
-export type TelegramBotSaveErrorCode =
+type TelegramBotSaveErrorCode =
   "invalid_token" | "auth_rejected" | "unreachable" | "replace_confirmation_required";
 
 export class TelegramBotSaveError extends Error {
@@ -58,7 +58,7 @@ export class TelegramBotSaveError extends Error {
   }
 }
 
-export type SaveTelegramBotResult =
+type SaveTelegramBotResult =
   | {
       status: "cleared";
       botId: null;
@@ -74,7 +74,7 @@ export type SaveTelegramBotResult =
       revokedBindings: number;
     };
 
-export type TelegramTestResult =
+type TelegramTestResult =
   | { success: true }
   | {
       success: false;
@@ -190,39 +190,6 @@ export function resolveTelegramBotCredentials(
   return { status: "configured", botToken, botId, botUsername };
 }
 
-function isMissingMockExport(err: unknown, exportName: string): boolean {
-  return err instanceof Error && err.message.includes(`No "${exportName}" export`);
-}
-
-async function safeGetSystemConfigMap(
-  configMap?: Record<string, string>
-): Promise<Record<string, string>> {
-  if (configMap) return configMap;
-  try {
-    return await configModule.getSystemConfigMap();
-  } catch (err) {
-    // Allow partial unit/integration test mocks of `@/lib/config` that only stub `getChannelConfig`.
-    if (isMissingMockExport(err, "getSystemConfigMap")) {
-      return {};
-    }
-    throw err;
-  }
-}
-
-async function safeGetFreshSystemConfigMap(
-  configMap?: Record<string, string>
-): Promise<Record<string, string>> {
-  if (configMap) return configMap;
-  try {
-    return await configModule.getFreshSystemConfigMap();
-  } catch (err) {
-    if (isMissingMockExport(err, "getFreshSystemConfigMap")) {
-      return safeGetSystemConfigMap();
-    }
-    throw err;
-  }
-}
-
 /**
  * Resolve Telegram bot token and immutable bot identity from `SystemConfig`.
  * Fails closed when credentials are corrupt or bot identity does not match.
@@ -230,7 +197,7 @@ async function safeGetFreshSystemConfigMap(
 export async function resolveTelegramBotConfig(
   configMap?: Record<string, string>
 ): Promise<ResolvedTelegramBotConfig> {
-  const map = await safeGetSystemConfigMap(configMap);
+  const map = configMap ?? (await getSystemConfigMap());
   return resolveTelegramBotCredentials(map, true);
 }
 
@@ -238,13 +205,13 @@ export async function resolveTelegramBotConfig(
 export async function resolveFreshTelegramBotConfig(
   configMap?: Record<string, string>
 ): Promise<ResolvedTelegramBotConfig> {
-  const map = await safeGetFreshSystemConfigMap(configMap);
+  const map = configMap ?? (await getFreshSystemConfigMap());
   return resolveTelegramBotCredentials(map, true);
 }
 
 /** Uncached combined Apprise + Telegram config read for per-attempt dispatch. */
 export async function resolveFreshTelegramAndAppriseConfig(configMap?: Record<string, string>) {
-  const map = await safeGetFreshSystemConfigMap(configMap);
+  const map = configMap ?? (await getFreshSystemConfigMap());
   const [appriseConfig, telegramConfig] = await Promise.all([
     resolveAppriseConfig(map),
     Promise.resolve(resolveTelegramBotCredentials(map, true)),
@@ -259,15 +226,8 @@ export async function getActiveTelegramBotId(
   return resolved.status === "configured" ? resolved.botId : null;
 }
 
-export async function getActiveTelegramBotUsername(
-  configMap?: Record<string, string>
-): Promise<string | null> {
-  const resolved = await resolveTelegramBotConfig(configMap);
-  return resolved.status === "configured" ? resolved.botUsername : null;
-}
-
 export async function isTelegramOffered(): Promise<boolean> {
-  const map = await safeGetSystemConfigMap();
+  const map = await getSystemConfigMap();
   const [apprise, bot] = await Promise.all([
     resolveAppriseConfig(map),
     resolveTelegramBotConfig(map),
@@ -676,7 +636,7 @@ export async function sendTelegramAdminTest(
     return { success: false, errorCode: "invalid_chat_id" };
   }
 
-  const map = await safeGetFreshSystemConfigMap();
+  const map = await getFreshSystemConfigMap();
   const appriseConfig = await resolveAppriseConfig(map);
   if (appriseConfig.status !== "configured") {
     return { success: false, errorCode: "apprise_unconfigured" };

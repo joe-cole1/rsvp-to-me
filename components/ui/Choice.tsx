@@ -1,7 +1,7 @@
 import { forwardRef, type ButtonHTMLAttributes, type CSSProperties } from "react";
 import { Palette } from "lucide-react";
 import { isDarkTheme, type ResolvedTheme } from "@/lib/theme";
-import { DISABLED_OPACITY } from "./Button";
+import { DISABLED_OPACITY, type StyleWithVars } from "./Button";
 
 /**
  * Pressable choices (docs/engineering/design-language.md, Components → Choices).
@@ -20,8 +20,6 @@ type ChoiceProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-pressed">
   theme: ResolvedTheme;
   selected: boolean;
 };
-
-type StyleWithVars = CSSProperties & Record<`--${string}`, string>;
 
 function pressable(t: ResolvedTheme, disabled: boolean | undefined): StyleWithVars {
   return {

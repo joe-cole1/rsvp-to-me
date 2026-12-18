@@ -15,20 +15,10 @@ import { ThemePanel } from "@/components/event/settings-page/ThemePanel";
 import english from "@/messages/en-US.json";
 import dutch from "@/messages/nl-NL.json";
 import { testTheme } from "@/tests/components/helpers/theme";
+import { themeEditor } from "@/tests/components/helpers/settings";
 import type { EventInput } from "@/components/event/settings-page/types";
 
-import type { EffectEditorState } from "@/components/event/settings-page/effect-state";
-
-const noop = vi.fn();
-
-const CONFETTI: EffectEditorState = {
-  effectId: "confetti",
-  effectIconIds: [],
-  effectDensity: "medium",
-  effectSpeed: "medium",
-  effectSize: 3,
-  effectMovement: null,
-};
+vi.mock("@/app/actions/event", () => ({ saveEventTheme: vi.fn() }));
 
 function renderPanel(
   overrides: Partial<React.ComponentProps<typeof ThemePanel>> = {},
@@ -49,32 +39,7 @@ function renderPanel(
     <ThemePanel
       event={event}
       themePresets={[]}
-      visibleThemePresets={[]}
-      themeSearch=""
-      setThemeSearch={noop}
-      themeFilter="all"
-      setThemeFilter={noop}
-      themeCustomizeOpen={false}
-      setThemeCustomizeOpen={noop}
-      base="DARK"
-      setBase={noop}
-      gradientFrom="#7c3aed"
-      setGradientFrom={noop}
-      gradientTo="#1e40af"
-      setGradientTo={noop}
-      accent="#a855f7"
-      setAccent={noop}
-      cardOpacity={0.85}
-      setCardOpacity={noop}
-      themePresetId={null}
-      setThemePresetId={noop}
-      fontId="playfair"
-      setFontId={noop}
-      effect={CONFETTI}
-      setEffect={noop}
-      libraryIcons={{}}
-      rememberLibraryIcons={noop}
-      triggerSaveTheme={noop}
+      editor={themeEditor()}
       t={testTheme}
       {...overrides}
     />,
@@ -96,17 +61,18 @@ describe("preset defaults regression", () => {
     }
   });
   it("selects a complete editable St Patrick mixture", async () => {
-    const setEffect = vi.fn(),
-      triggerSaveTheme = vi.fn();
+    const change = vi.fn();
     const ui = renderPanel({
       themePresets: [patricks],
-      visibleThemePresets: [patricks],
-      setEffect,
-      triggerSaveTheme,
+      editor: themeEditor({}, { change }),
     });
     fireEvent.click(ui.getByRole("button", { name: "St. Patrick's Day" }));
-    await waitFor(() => expect(setEffect).toHaveBeenCalledWith(patricks.presentation.effect));
-    expect(triggerSaveTheme.mock.calls[0][6].effect.effectIconIds).toEqual([
+    await waitFor(() =>
+      expect(change).toHaveBeenCalledWith(
+        expect.objectContaining({ effect: patricks.presentation.effect })
+      )
+    );
+    expect(change.mock.calls[0][0].effect.effectIconIds).toEqual([
       "noto:shamrock",
       "noto:four-leaf-clover",
     ]);
@@ -115,9 +81,7 @@ describe("preset defaults regression", () => {
     const save = vi.fn();
     const ui = renderPanel({
       themePresets: [patricks],
-      visibleThemePresets: [patricks],
-      themePresetId: patricks.id,
-      triggerSaveTheme: save,
+      editor: themeEditor({ presetId: patricks.id }, { change: save }),
     });
     fireEvent.click(ui.getByRole("button", { name: "St. Patrick's Day" }));
     await waitFor(() => expect(ui.getByRole("dialog")).toBeTruthy());
@@ -183,36 +147,37 @@ describe("live preset baseline", () => {
     },
     defaultSnapshot: { ...patricks, presentation: patricks.presentation },
   };
-  const applied = (overrides: Partial<React.ComponentProps<typeof ThemePanel>> = {}) =>
+  const applied = (change: () => void, accent = edited.accentColor) =>
     renderPanel({
       themePresets: [edited],
-      visibleThemePresets: [edited],
-      themePresetId: edited.id,
-      base: edited.base,
-      gradientFrom: edited.gradientFrom,
-      gradientTo: edited.gradientTo,
-      accent: edited.accentColor,
-      cardOpacity: getDefaultCardOpacity(edited.base),
-      fontId: null,
-      effect: initialEffectState(edited.presentation.effect),
-      ...overrides,
+      editor: themeEditor(
+        {
+          presetId: edited.id,
+          base: edited.base,
+          gradientFrom: edited.gradientFrom,
+          gradientTo: edited.gradientTo,
+          accent,
+          cardOpacity: getDefaultCardOpacity(edited.base),
+          fontId: null,
+          effect: initialEffectState(edited.presentation.effect),
+        },
+        { change }
+      ),
     });
 
   it("shows no Restore or warning right after applying an admin-edited preset", async () => {
     const save = vi.fn();
-    const ui = applied({ triggerSaveTheme: save });
+    const ui = applied(save);
     expect(ui.queryByRole("button", { name: /Restore to/ })).toBeNull();
     fireEvent.click(ui.getByRole("button", { name: "St. Patrick's Day" }));
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect(ui.queryByRole("dialog")).toBeNull();
-    expect(save.mock.calls[0][6].effect.effectIconIds).toEqual(["noto:four-leaf-clover"]);
+    expect(save.mock.calls[0][0].effect.effectIconIds).toEqual(["noto:four-leaf-clover"]);
   });
 
   it("restores the live preset after a Restore confirmation", async () => {
-    const save = vi.fn(),
-      setEffect = vi.fn(),
-      setAccent = vi.fn();
-    const ui = applied({ accent: "#000000", triggerSaveTheme: save, setEffect, setAccent });
+    const save = vi.fn();
+    const ui = applied(save, "#000000");
     fireEvent.click(ui.getByRole("button", { name: /Restore to/ }));
     const dialog = await ui.findByRole("dialog", { name: "Restore “St. Patrick's Day” defaults?" });
     expect(
@@ -223,13 +188,13 @@ describe("live preset baseline", () => {
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBe(document.activeElement);
     fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
-    expect(setAccent).toHaveBeenCalledWith(edited.accentColor);
-    expect(save.mock.calls[0][6].effect.effectIconIds).toEqual(["noto:four-leaf-clover"]);
+    expect(save.mock.calls[0][0].accent).toBe(edited.accentColor);
+    expect(save.mock.calls[0][0].effect.effectIconIds).toEqual(["noto:four-leaf-clover"]);
   });
 
   it("keeps the customized settings when Restore is cancelled", async () => {
     const save = vi.fn();
-    const ui = applied({ accent: "#000000", triggerSaveTheme: save });
+    const ui = applied(save, "#000000");
     fireEvent.click(ui.getByRole("button", { name: /Restore to/ }));
     const dialog = await ui.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -253,16 +218,19 @@ describe("legacy preset snapshots", () => {
       const save = vi.fn();
       const ui = renderPanel({
         themePresets: [preset],
-        visibleThemePresets: [preset],
-        themePresetId: id,
-        base: preset.base,
-        gradientFrom: preset.gradientFrom,
-        gradientTo: preset.gradientTo,
-        accent: preset.accentColor,
-        cardOpacity: getDefaultCardOpacity(preset.base),
-        fontId: preset.fontId ?? null,
-        effect: initialEffectState(preset.presentation.effect),
-        triggerSaveTheme: save,
+        editor: themeEditor(
+          {
+            presetId: id,
+            base: preset.base,
+            gradientFrom: preset.gradientFrom,
+            gradientTo: preset.gradientTo,
+            accent: preset.accentColor,
+            cardOpacity: getDefaultCardOpacity(preset.base),
+            fontId: preset.fontId ?? null,
+            effect: initialEffectState(preset.presentation.effect),
+          },
+          { change: save }
+        ),
       });
       expect(ui.queryByRole("button", { name: /Restore to/ })).toBeNull();
       fireEvent.click(ui.getByRole("button", { name: preset.name }));

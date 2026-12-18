@@ -11,33 +11,30 @@ vi.mock("@/app/(app)/admin/tabs/EmailTemplatesSection", () => ({
   EmailTemplatesSection: () => null,
 }));
 
-function props(emailProvider: string): ComponentProps<typeof EmailTab> {
-  const setter = vi.fn();
+vi.mock("@/app/actions/admin", () => ({}));
+
+function props(provider: string): ComponentProps<typeof EmailTab> {
   return {
     config: {},
-    handleToggleEmailEnabled: setter,
-    handleSaveEmailConfig: setter,
-    emailProvider,
-    setEmailProvider: setter,
-    emailFrom: "RSVP <rsvp@example.com>",
-    setEmailFrom: setter,
-    smtpHost: "",
-    setSmtpHost: setter,
-    smtpPort: "587",
-    setSmtpPort: setter,
-    smtpSecure: false,
-    setSmtpSecure: setter,
-    smtpUser: "",
-    setSmtpUser: setter,
-    smtpPass: "",
-    setSmtpPass: setter,
-    cfAccountId: "",
-    setCfAccountId: setter,
-    cfApiToken: "",
-    setCfApiToken: setter,
-    isPending: false,
-    isTestingEmail: false,
-    handleTestEmailConfig: vi.fn(async () => {}),
+    email: {
+      draft: {
+        provider,
+        from: "RSVP <rsvp@example.com>",
+        smtpHost: "",
+        smtpPort: "587",
+        smtpSecure: false,
+        smtpUser: "",
+        smtpPass: "",
+        cfAccountId: "",
+        cfApiToken: "",
+      },
+      change: vi.fn(),
+      isPending: false,
+      isTesting: false,
+      test: vi.fn(async () => {}),
+      save: vi.fn(),
+      toggleEnabled: vi.fn(),
+    },
   };
 }
 

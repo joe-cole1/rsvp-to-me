@@ -1,10 +1,10 @@
+import "server-only";
 import { sendGateway, gatewayConfig } from "@/lib/apprise/gateways";
 import {
   hasConfiguredWhatsAppTemplates,
   renderNotificationMessageForWhatsApp,
   sendWhatsAppTemplate,
 } from "@/lib/apprise/whatsapp";
-import "server-only";
 import type { Locale } from "@/i18n/config";
 import { getTranslator } from "@/i18n/server";
 import { getSystemConfigMap } from "@/lib/config";
@@ -18,13 +18,12 @@ import {
   TELEGRAM_PRIVATE_CHAT_ID_PATTERN,
 } from "@/lib/apprise/builders";
 import { sendAppriseNotificationWithSignal } from "@/lib/apprise/client";
-import { resolveAppriseConfig } from "@/lib/apprise/config";
 import {
   resolveFreshTelegramAndAppriseConfig,
-  resolveTelegramBotConfig,
   verifyTelegramPrivateChatWithSignal,
 } from "@/lib/apprise/telegram";
 import { getChannelDescriptor, projectPayloadFields } from "./channels";
+import { resolveNotificationRuntimeConfig } from "./runtime";
 import { unconfirmed } from "./transport";
 import type { NotificationAdapter, NotificationMessage } from "./types";
 
@@ -162,27 +161,17 @@ export async function renderTelegramMessage(
  * diagnostics logging.
  */
 export async function createTelegramNotificationAdapter(): Promise<NotificationAdapter> {
-  let map: Record<string, string>;
-  try {
-    map = await getSystemConfigMap();
-  } catch (err) {
-    // Allow partial unit-test mocks of `@/lib/config` that only stub `getChannelConfig`.
-    if (err instanceof Error && err.message.includes('No "getSystemConfigMap" export')) {
-      map = {};
-    } else {
-      throw err;
-    }
-  }
-  const appriseConfig = await resolveAppriseConfig(map);
-  const telegramConfig = await resolveTelegramBotConfig(map);
-  const available = appriseConfig.status === "configured" && telegramConfig.status === "configured";
+  const { appriseConfigured, telegramConfig } = await resolveNotificationRuntimeConfig({
+    includeTelegramBot: true,
+  });
+  const available = appriseConfigured && telegramConfig?.status === "configured";
 
   return {
     channel: "telegram",
     kinds: getChannelDescriptor("telegram").adapterKinds,
     available,
     async deliver(message, targets, context) {
-      if (!available || telegramConfig.status !== "configured") {
+      if (!available) {
         return targets.map(() => ({ status: "skipped" as const, reason: "unavailable" as const }));
       }
 
@@ -302,16 +291,7 @@ export async function createSignalNotificationAdapter(): Promise<NotificationAda
 export async function createWhatsAppNotificationAdapter(
   options: { hostAlerts?: boolean; includeHostAlerts?: boolean } = {}
 ): Promise<NotificationAdapter> {
-  let map: Record<string, string>;
-  try {
-    map = await getSystemConfigMap();
-  } catch (err) {
-    if (err instanceof Error && err.message.includes('No "getSystemConfigMap" export')) {
-      map = {};
-    } else {
-      throw err;
-    }
-  }
+  const map = await getSystemConfigMap();
   const available =
     map.whatsapp_enabled !== "false" &&
     !!map.apprise_whatsapp_url &&

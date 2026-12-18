@@ -8,7 +8,6 @@ import { resolveTheme } from "@/lib/theme";
 import { CaptchaProvider } from "@/components/ui/CaptchaProvider";
 import type { EventData } from "@/components/event/event-page/types";
 import type { PollEntry } from "@/components/event/settings-page/types";
-import { guestRsvpDisplayFields } from "@/lib/guestRsvpDisplay";
 
 const { mockSubmitQuestionnaire, mockCastVote, mockAddComment, mockSaveEventSettings } = vi.hoisted(
   () => ({
@@ -60,6 +59,7 @@ import { RsvpOptionsPanel } from "@/components/event/settings-page/RsvpOptionsPa
 import { SettingsMenu } from "@/components/event/settings-page/SettingsMenu";
 import { PollsPanel } from "@/components/event/settings-page/PollsPanel";
 import { DisplayOptionsPanel } from "@/components/event/settings-page/DisplayOptionsPanel";
+import { pollsEditor, settingsForm, settingsValues } from "./helpers/settings";
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
 
 const theme = resolveTheme("DARK", "#7c3aed", "#1e40af", "#a855f7");
@@ -227,45 +227,16 @@ describe("Issue #843: Info-only events UI", () => {
   it("prompts for confirmation in RsvpOptionsPanel only when responses exist", async () => {
     const triggerSaveSettings = vi.fn();
     function Wrapper({ count }: { count: number }) {
-      const [rsvpEnabled, setRsvpEnabled] = useState(true);
-      const [plusOneAllowed, setPlusOneAllowed] = useState(false);
-      const [plusOneMax, setPlusOneMax] = useState(1);
-      const [plusOneNamesRequired, setPlusOneNamesRequired] = useState(false);
-      const [approvalRequired, setApprovalRequired] = useState(false);
-      const [maybeEnabled, setMaybeEnabled] = useState(true);
-      const [showTimestamps, setShowTimestamps] = useState(true);
-      const [capacity, setCapacity] = useState("");
-      const [rsvpDeadline, setRsvpDeadline] = useState("");
-      const [allowEditAfterDeadline, setAllowEditAfterDeadline] = useState(false);
-      const [hostAlertsEnabled, setHostAlertsEnabled] = useState(true);
+      const [settings, setSettings] = useState(settingsValues);
       return (
         <RsvpOptionsPanel
-          rsvpEnabled={rsvpEnabled}
-          setRsvpEnabled={setRsvpEnabled}
-          existingRsvpCount={count}
-          plusOneAllowed={plusOneAllowed}
-          setPlusOneAllowed={setPlusOneAllowed}
-          plusOneMax={plusOneMax}
-          setPlusOneMax={setPlusOneMax}
-          plusOneNamesRequired={plusOneNamesRequired}
-          setPlusOneNamesRequired={setPlusOneNamesRequired}
-          approvalRequired={approvalRequired}
-          setApprovalRequired={setApprovalRequired}
-          maybeEnabled={maybeEnabled}
-          setMaybeEnabled={setMaybeEnabled}
-          showTimestamps={showTimestamps}
-          setShowTimestamps={setShowTimestamps}
-          capacity={capacity}
-          setCapacity={setCapacity}
-          rsvpDeadline={rsvpDeadline}
-          setRsvpDeadline={setRsvpDeadline}
-          allowEditAfterDeadline={allowEditAfterDeadline}
-          setAllowEditAfterDeadline={setAllowEditAfterDeadline}
-          hostAlertsEnabled={hostAlertsEnabled}
-          setHostAlertsEnabled={setHostAlertsEnabled}
-          channelConfig={{ email: true, sms: false }}
-          triggerSaveSettings={triggerSaveSettings}
           eventId="evt-1"
+          form={{
+            settings,
+            patchSettings: (patch) => setSettings((prev) => ({ ...prev, ...patch })),
+            triggerSaveSettings,
+          }}
+          existingRsvpCount={count}
           onNotificationStatus={() => {}}
           t={theme}
         />
@@ -313,50 +284,15 @@ describe("Issue #843: Info-only events UI", () => {
         <SettingsMenu isOwner={true} openSection={() => {}} t={theme} rsvpEnabled={false} />
         <PollsPanel
           rsvpEnabled={false}
-          polls={[samplePoll]}
-          newPollQuestion=""
-          setNewPollQuestion={() => {}}
-          newPollOptions={["", ""]}
-          setNewPollOptions={() => {}}
-          newPollMultiChoice={false}
-          setNewPollMultiChoice={() => {}}
-          newPollAllowGuestsToAdd={false}
-          setNewPollAllowGuestsToAdd={() => {}}
-          newPollHideVoters={false}
-          setNewPollHideVoters={() => {}}
-          newPollOptionTexts={{}}
-          setNewPollOptionTexts={() => {}}
-          handleAddPoll={() => {}}
-          handleDeletePoll={() => {}}
-          handleUpdatePollSettings={() => {}}
-          handleAddPollOption={() => {}}
-          handleDeletePollOption={() => {}}
+          editor={pollsEditor([samplePoll])}
           isPending={false}
           t={theme}
         />
         <DisplayOptionsPanel
-          rsvpEnabled={false}
           eventId="e1"
           slug="flyer"
-          commentsEnabled={true}
-          setCommentsEnabled={() => {}}
-          guestSharingEnabled={true}
-          setGuestSharingEnabled={() => {}}
-          guestListVis="ALL"
-          setGuestListVis={() => {}}
-          guestRsvpDisplay={guestRsvpDisplayFields()}
-          setGuestRsvpDisplay={() => {}}
-          visibility="PRIVATE"
-          setVisibility={() => {}}
-          guestsCanInvite={false}
-          setGuestsCanInvite={() => {}}
-          password=""
-          setPassword={() => {}}
-          passwordDirty={false}
-          setPasswordDirty={() => {}}
-          hasPassword={false}
+          form={settingsForm({ rsvpEnabled: false })}
           isPending={false}
-          triggerSaveSettings={() => {}}
           t={theme}
         />
       </>

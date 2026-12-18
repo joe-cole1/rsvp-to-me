@@ -17,7 +17,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({
   db: {
     // #984: the site language lookup (i18n/installation.ts).
-    systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
+    systemConfig: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     notificationSettings: { findMany: mocks.settings },
     notificationConnection: { findMany: async () => [] },
     notificationBinding: { findMany: async () => [] },
@@ -30,7 +33,6 @@ vi.mock("@/app/actions/event/shared", () => ({ assertHostOrCohost: mocks.guard }
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: mocks.captcha }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/email", () => ({
-  sendBlastEmail: mocks.email,
   createEmailNotificationAdapter: async () => ({
     channel: "email",
     available: true,
@@ -42,7 +44,6 @@ vi.mock("@/lib/email", () => ({
   }),
 }));
 vi.mock("@/lib/sms", () => ({
-  sendSmsBlast: mocks.sms,
   createSmsNotificationAdapter: async () => ({
     channel: "sms",
     available: true,

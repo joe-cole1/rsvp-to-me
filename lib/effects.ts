@@ -20,11 +20,13 @@
 // and degrade to NOTHING in email — see resolveEmailTheme() in
 // lib/email-theme.ts.
 
-export type EffectMode = "fall" | "float";
+import { sortBySeason } from "./seasonal-sort";
+
+type EffectMode = "fall" | "float";
 export type EffectDensity = "sparse" | "medium" | "dense";
 export type EffectSpeed = "gentle" | "medium" | "lively";
 
-export interface EffectSet {
+interface EffectSet {
   id: string;
   name: string;
   /** Emoji used on the picker chip (sprites are SVGs, this is just UI) */
@@ -494,9 +496,6 @@ export interface StoredEffectFields {
   effectMovement?: string | null;
 }
 
-/** @deprecated use StoredEffectFields */
-export type StoredEffectConfig = StoredEffectFields;
-
 /**
  * Resolve persisted theme fields into the shared web effect configuration.
  *
@@ -594,17 +593,5 @@ export function getEffectPresentation(config: EffectConfig | null): EffectPresen
  * Suggestion only — nothing is ever auto-applied.
  */
 export function getSortedEffectSets(now = new Date()): EffectSet[] {
-  const currentMonth = now.getMonth() + 1;
-  return [...EFFECT_SETS].sort((a, b) => {
-    const aSeasonal = !!(a.seasonal && a.month != null);
-    const bSeasonal = !!(b.seasonal && b.month != null);
-    if (aSeasonal && !bSeasonal) return -1;
-    if (!aSeasonal && bSeasonal) return 1;
-    if (aSeasonal && bSeasonal) {
-      const aDist = (a.month! - currentMonth + 12) % 12;
-      const bDist = (b.month! - currentMonth + 12) % 12;
-      if (aDist !== bDist) return aDist - bDist;
-    }
-    return a.name.localeCompare(b.name);
-  });
+  return sortBySeason(EFFECT_SETS, now);
 }

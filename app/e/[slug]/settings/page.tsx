@@ -10,30 +10,22 @@ import { getActiveThemePresets } from "@/app/actions/event";
 import { getChannelConfig } from "@/lib/config";
 import { CUSTOM_EFFECT_ID } from "@/lib/effects";
 
-export async function generateMetadata(props: PageProps<"/e/[slug]/settings">): Promise<Metadata> {
-  const { slug } = await props.params;
-  const event = await db.event.findUnique({ where: { slug }, select: { title: true } });
-  if (!event) return {};
-  const translate = await getRequestTranslator();
-  return { title: translate("Ui.Event.SettingsRoute.metadata", { title: event.title }) };
-}
-
-export default async function EventSettingsRoute(props: PageProps<"/e/[slug]/settings">) {
-  const { slug } = await props.params;
-
-  const sessionUser = await getSessionUser();
-  if (!sessionUser) redirect(`/auth/sign-in?next=/e/${slug}/settings`);
-
-  const event = await db.event.findUnique({
+/**
+ * The event, the organizers who may edit it, and everything the editor shows. Keep
+ * this one read, so a co-host removed meanwhile never receives newer answers.
+ */
+function getSettingsEvent(slug: string) {
+  return db.event.findUnique({
     where: { slug },
     include: {
-      host: { select: { id: true, name: true, email: true } },
       theme: true,
+      host: { select: { id: true, name: true, email: true } },
       coHosts: {
         include: { user: { select: { id: true, name: true, email: true } } },
         orderBy: { id: "asc" },
       },
       coHostInvitations: {
+        select: { id: true, email: true, expiresAt: true },
         orderBy: { createdAt: "asc" },
       },
       rsvpFields: {
@@ -82,6 +74,23 @@ export default async function EventSettingsRoute(props: PageProps<"/e/[slug]/set
       },
     },
   });
+}
+
+export async function generateMetadata(props: PageProps<"/e/[slug]/settings">): Promise<Metadata> {
+  const { slug } = await props.params;
+  const event = await db.event.findUnique({ where: { slug }, select: { title: true } });
+  if (!event) return {};
+  const translate = await getRequestTranslator();
+  return { title: translate("Ui.Event.SettingsRoute.metadata", { title: event.title }) };
+}
+
+export default async function EventSettingsRoute(props: PageProps<"/e/[slug]/settings">) {
+  const { slug } = await props.params;
+
+  const sessionUser = await getSessionUser();
+  if (!sessionUser) redirect(`/auth/sign-in?next=/e/${slug}/settings`);
+
+  const event = await getSettingsEvent(slug);
 
   if (!event) notFound();
 
@@ -89,7 +98,7 @@ export default async function EventSettingsRoute(props: PageProps<"/e/[slug]/set
   // matching the settings actions' assertHost/assertHostOrCohost guards. Admins get the
   // co-host view: owner-only controls (danger zone, co-host management) stay hidden.
   const isOwner = event.hostId === sessionUser.id;
-  const isCohost = event.coHosts.some((ch) => ch.user.id === sessionUser.id);
+  const isCohost = event.coHosts.some((ch) => ch.userId === sessionUser.id);
   const isAdminModerating = sessionUser.role === "ADMIN" && !isOwner && !isCohost;
   if (!isOwner && !isCohost && !isAdminModerating) redirect(`/e/${slug}`);
 
@@ -105,15 +114,23 @@ export default async function EventSettingsRoute(props: PageProps<"/e/[slug]/set
   // Preset default mixtures load into the editor, so their labels are seeded too.
   const initialLibraryIcons = await getEditorIconSummaries(storedIconIds, themePresets);
 
+  const {
+    passwordHash,
+    _count: counts,
+    rsvps,
+    questionnaireSubmissions,
+    rsvpFields,
+    ...eventForEditor
+  } = event;
   const questionnaireResponses = [
-    ...(event.questionnaireSubmissions ?? []).map((sub) => ({
+    ...questionnaireSubmissions.map((sub) => ({
       id: `sub:${sub.id}`,
       respondentName: sub.respondentName,
       submittedAt: sub.updatedAt.toISOString(),
       source: "standalone" as const,
       answers: Object.fromEntries(sub.answers.map((a) => [a.rsvpFieldId, a.value])),
     })),
-    ...(event.rsvps ?? []).map((r) => ({
+    ...rsvps.map((r) => ({
       id: `rsvp:${r.id}`,
       respondentName: r.guestName,
       submittedAt: r.updatedAt.toISOString(),
@@ -123,16 +140,17 @@ export default async function EventSettingsRoute(props: PageProps<"/e/[slug]/set
   ];
 
   const settingsEvent = {
-    ...event,
+    ...eventForEditor,
+    hasPassword: Boolean(passwordHash),
     // #953: a question's type is locked once anyone has answered it.
-    rsvpFields: event.rsvpFields.map(({ _count, ...field }) => ({
+    rsvpFields: rsvpFields.map(({ _count, ...field }) => ({
       ...field,
       hasAnswers: _count.answers + _count.questionnaireAnswers > 0,
     })),
-    existingRsvpCount: (event._count?.rsvps ?? 0) + (event._count?.invitations ?? 0),
+    existingRsvpCount: counts.rsvps + counts.invitations,
     // #954: the event's RSVPs, dormant while Collect RSVPs is off; the panel
     // offers to erase them only then (the switch may change on this page).
-    dormantRsvpCount: event._count?.rsvps ?? 0,
+    dormantRsvpCount: counts.rsvps,
     questionnaireResponses,
   };
 

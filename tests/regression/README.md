@@ -742,3 +742,11 @@ conditional recovery guidance, transient retries, and database URL privacy.
 - `issue-851-migration-backups.test.ts` checks the nine-minute timeout, decoded PostgreSQL arguments and regular-file restrictions.
 - `issue-1017-oidc.integration.ts` and the OIDC suites cover localhost continuation, HTTPS host-only cookies and rejection of unprefixed state.
 - `v3-legacy-actions.test.ts` checks that the cleanup module exports only administrator-guarded actions.
+
+## Codebase simplification & audit fixes (d2b41b29)
+
+- `settings-password-hash-strip.test.tsx`: `/e/[slug]/settings` strips `passwordHash` before passing event props to `SettingsPage` and sends `hasPassword` instead.
+- `event-page-stale-guest-identity.test.tsx`: after `router.refresh()` the event page uses the new RSVP's guest name and edit token. `EventPage` used to copy both into state on first render and never updated them.
+- `event-access-read-race.integration.ts` (loaded by `tests/integration/actions/event-access-read-race.test.ts`): the event, guest-list, RSVP and settings pages never send content added after the viewer lost access mid-request. They used to check access on one read and load the content with another.
+- `poll-activity-actor-failure.test.ts`: locking or creating a poll, or deleting an option, reports success when only the activity log's name lookup fails.
+- `sms-config-read-failure.test.ts`: one failed settings read makes SMS unavailable for that message instead of stopping the email and other channels sent with it.

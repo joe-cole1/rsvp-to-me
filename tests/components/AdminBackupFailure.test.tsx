@@ -27,7 +27,6 @@ function openBackups() {
       initialEvents={page}
       initialConfig={{}}
       initialInviteCodes={[]}
-      initialDocs={[]}
       sessionUser={null}
       initialThemePresets={[]}
       initialBackupConfig={{

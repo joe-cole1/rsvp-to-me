@@ -115,7 +115,7 @@ export function minContrast(fg: string, surfaces: Rgba[]): number {
   return Math.min(...surfaces.map((s) => contrastRatio(color, s)));
 }
 
-export function toHex({ r, g, b }: { r: number; g: number; b: number }): string {
+function toHex({ r, g, b }: { r: number; g: number; b: number }): string {
   const ch = (v: number) =>
     Math.round(Math.max(0, Math.min(255, v)))
       .toString(16)

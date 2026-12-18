@@ -2,6 +2,7 @@ import { BUILTIN_PRESENTATIONS } from "../lib/theme-preset-presentation";
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { db } from "../lib/db";
+import type { Prisma } from "../app/generated/prisma/client";
 import { UserModel, EventModel, RSVPFieldModel, RSVPModel } from "../app/generated/prisma/models";
 import { THEME_PRESETS } from "../lib/theme";
 import {
@@ -148,53 +149,28 @@ async function main() {
   // Production defaults belong to migrations; preserve every existing preset.
   for (let i = 0; i < THEME_PRESETS.length; i++) {
     const p = THEME_PRESETS[i];
+    const preset = {
+      name: p.name,
+      emoji: p.emoji,
+      presentation: BUILTIN_PRESENTATIONS[p.id] as unknown as Prisma.InputJsonValue,
+      base: p.base,
+      gradientFrom: p.gradientFrom,
+      gradientTo: p.gradientTo,
+      accentColor: p.accentColor,
+      seasonal: p.seasonal ?? false,
+      month: p.month ?? null,
+      fontId: p.fontId ?? null,
+    };
     await db.themePreset.upsert({
       where: { id: p.id },
       update: {},
       create: {
         id: p.id,
-        name: p.name,
-        emoji: p.emoji,
-        presentation: BUILTIN_PRESENTATIONS[
-          p.id
-        ] as unknown as import("../app/generated/prisma/client").Prisma.InputJsonValue,
-        base: p.base,
-        gradientFrom: p.gradientFrom,
-        gradientTo: p.gradientTo,
-        accentColor: p.accentColor,
-        seasonal: p.seasonal ?? false,
-        month: p.month ?? null,
-        fontId: p.fontId ?? null,
+        ...preset,
         active: true,
         sortOrder: i,
-        originalSnapshot: {
-          name: p.name,
-          emoji: p.emoji,
-          presentation: BUILTIN_PRESENTATIONS[
-            p.id
-          ] as unknown as import("../app/generated/prisma/client").Prisma.InputJsonValue,
-          base: p.base,
-          gradientFrom: p.gradientFrom,
-          gradientTo: p.gradientTo,
-          accentColor: p.accentColor,
-          seasonal: p.seasonal ?? false,
-          month: p.month ?? null,
-          fontId: p.fontId ?? null,
-        },
-        defaultSnapshot: {
-          name: p.name,
-          emoji: p.emoji,
-          presentation: BUILTIN_PRESENTATIONS[
-            p.id
-          ] as unknown as import("../app/generated/prisma/client").Prisma.InputJsonValue,
-          base: p.base,
-          gradientFrom: p.gradientFrom,
-          gradientTo: p.gradientTo,
-          accentColor: p.accentColor,
-          seasonal: p.seasonal ?? false,
-          month: p.month ?? null,
-          fontId: p.fontId ?? null,
-        },
+        originalSnapshot: preset,
+        defaultSnapshot: preset,
       },
     });
   }

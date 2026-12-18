@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  formatInvitationRecipient,
   invitationContactKey,
   normalizeInvitationContact,
   parseInvitationDraft,
@@ -36,13 +35,13 @@ describe("invitation draft syntax", () => {
     expect(result.entries.map((entry) => entry.name)).toEqual(["Doe, Jane", 'A "B" \\ C', 'A "C"']);
   });
 
-  it("round-trips the canonical formatter without changing Unicode names", () => {
-    const recipient = { name: '  Zoë 👩🏽‍💻, "Guest" <team> \\  ', contact: "ZOE@EXAMPLE.COM" };
-    const canonical = formatInvitationRecipient(recipient);
+  it("round-trips quoted Unicode names with escaping", () => {
+    const name = 'Zoë 👩🏽‍💻, "Guest" <team> \\';
+    const canonical = `"${name.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}" <ZOE@EXAMPLE.COM>`;
     const result = parseInvitationDraft(canonical);
     expect(result.issues).toEqual([]);
     expect(result.entries[0]).toEqual({
-      name: recipient.name.trim(),
+      name,
       contact: "zoe@example.com",
       start: 0,
       end: canonical.length,
@@ -142,10 +141,5 @@ describe("invitation draft syntax", () => {
         end: text.length,
       },
     ]);
-  });
-
-  it("rejects invalid formatter input", () => {
-    expect(() => formatInvitationRecipient({ contact: "bad" })).toThrow();
-    expect(() => formatInvitationRecipient({ contact: "a@example.com", name: " " })).toThrow();
   });
 });

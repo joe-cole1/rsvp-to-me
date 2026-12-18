@@ -19,7 +19,7 @@ export const CONFIG_SECRET_KEYS = [
   "telegram_bot_token",
 ] as const;
 export const CONFIG_ENCRYPTION_MARKER = "config_encryption_version";
-export type MigrationMode = "migrate" | "check" | "rollback";
+type MigrationMode = "migrate" | "check" | "rollback";
 
 export class ConfigSecretMigrationError extends Error {
   constructor(message: string) {

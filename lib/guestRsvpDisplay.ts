@@ -4,7 +4,7 @@
 export type GuestListDisplay = "EXPANDED" | "COLLAPSED" | "HIDDEN";
 export type GuestCountDisplay = "EXACT" | "CAPPED" | "HIDDEN";
 /** Statuses a guest can reply with. */
-export type GuestRsvpStatus = "GOING" | "MAYBE" | "NO";
+type GuestRsvpStatus = "GOING" | "MAYBE" | "NO";
 /** Reply statuses plus Invited: host-added guests who have not replied yet. */
 export type GuestDisplayStatus = GuestRsvpStatus | "INVITED";
 
@@ -20,7 +20,7 @@ export type GuestRsvpDisplayFields = {
 };
 
 export type GuestStatusDisplay = { list: GuestListDisplay; count: GuestCountDisplay };
-export type GuestRsvpDisplay = Record<GuestDisplayStatus, GuestStatusDisplay>;
+type GuestRsvpDisplay = Record<GuestDisplayStatus, GuestStatusDisplay>;
 
 /** Counts above this read as "3+" when a row's count is capped. */
 export const GUEST_COUNT_CAP = 3;

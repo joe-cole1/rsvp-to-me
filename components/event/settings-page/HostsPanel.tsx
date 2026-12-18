@@ -5,65 +5,130 @@ import { useTranslations } from "next-intl";
 
 import { X } from "lucide-react";
 import type { ResolvedTheme } from "@/lib/theme";
-import type {
-  CoHostEntry,
-  EventInput,
-  SaveOutcome,
-  SessionUser,
-  TriggerSaveSettings,
-} from "./types";
-import type { SettingsPageStyles } from "./styles";
+import {
+  addCoHost,
+  cancelCoHostInvitation,
+  removeCoHost,
+  updateCoHostDisplayName,
+} from "@/app/actions/event";
+import { useCaptcha } from "@/components/ui/CaptchaProvider";
+import type { CoHostEntry, EventInput, RunSave, SaveOutcome, SessionUser } from "./types";
+import type { SettingsForm } from "./settings-form";
+import { buildStyles } from "./styles";
 import { Section } from "./ui";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { useSettingSave } from "./useSettingSave";
 
+/**
+ * Co-hosts, invitations and the invitation being typed. The page calls this, not the
+ * panel: the panel unmounts when the host opens another section, and these must not.
+ */
+export function useHostsEditor(event: EventInput, runSave: RunSave) {
+  const translate = useTranslations("Ui.Event.SettingsPage");
+  const { runWithCaptcha } = useCaptcha();
+  const [coHosts, setCoHosts] = useState<CoHostEntry[]>(event.coHosts);
+  const [pendingInvitations, setPendingInvitations] = useState<{ id: string; email: string }[]>(
+    event.coHostInvitations || []
+  );
+  const [cohostEmail, setCohostEmail] = useState("");
+  const [cohostError, setCohostError] = useState<string | null>(null);
+
+  const handleAddCohost = () => {
+    setCohostError(null);
+    runSave(async () => {
+      try {
+        const result = await runWithCaptcha("cohost_manage", (token) =>
+          addCoHost(event.id, cohostEmail.trim(), token)
+        );
+        if (!result.success) {
+          setCohostError(result.error ?? translate("errorAddingCoHost"));
+          return false;
+        }
+        setPendingInvitations((prev) => [
+          ...prev,
+          { id: result.invitationId!, email: result.email! },
+        ]);
+        setCohostEmail("");
+        return true;
+      } catch {
+        setCohostError(translate("unexpectedErrorOccurred"));
+        return false;
+      }
+    });
+  };
+
+  const handleCancelInvitation = (invitationId: string) =>
+    runSave(async () => {
+      await cancelCoHostInvitation(invitationId);
+      setPendingInvitations((prev) => prev.filter((i) => i.id !== invitationId));
+      return true;
+    });
+
+  const handleRemoveCohost = (cohostRecordId: string) =>
+    runSave(async () => {
+      await removeCoHost(cohostRecordId);
+      setCoHosts((prev) => prev.filter((c) => c.id !== cohostRecordId));
+      return true;
+    });
+
+  const handleUpdateCohostDisplayName = (
+    cohostRecordId: string,
+    displayName: string | null,
+    outcome: SaveOutcome
+  ) =>
+    runSave(async () => {
+      try {
+        await runWithCaptcha("cohost_manage", (token) =>
+          updateCoHostDisplayName(cohostRecordId, displayName, token)
+        );
+        setCoHosts((prev) =>
+          prev.map((c) => (c.id === cohostRecordId ? { ...c, displayName } : c))
+        );
+        outcome.onSaved?.();
+        return true;
+      } catch {
+        outcome.onFailed?.(translate("failedSaveSettings"));
+        return false;
+      }
+    });
+
+  return {
+    coHosts,
+    pendingInvitations,
+    cohostEmail,
+    setCohostEmail,
+    cohostError,
+    handleAddCohost,
+    handleCancelInvitation,
+    handleRemoveCohost,
+    handleUpdateCohostDisplayName,
+  };
+}
+
 export function HostsPanel({
   event,
-  coHosts,
-  cohostEmail,
-  setCohostEmail,
-  cohostError,
-  handleAddCohost,
-  handleRemoveCohost,
-  hostDisplayName,
-  setHostDisplayName,
-  triggerSaveSettings,
-  handleUpdateCohostDisplayName,
+  editor,
+  form,
   isPending,
   t,
-  S,
-  pendingInvitations = [],
-  handleCancelInvitation,
   isOwner,
   sessionUser,
 }: {
   event: EventInput;
-  coHosts: CoHostEntry[];
-  cohostEmail: string;
-  setCohostEmail: React.Dispatch<React.SetStateAction<string>>;
-  cohostError: string | null;
-  handleAddCohost: () => void;
-  handleRemoveCohost: (cohostRecordId: string) => void;
-  hostDisplayName: string;
-  setHostDisplayName: React.Dispatch<React.SetStateAction<string>>;
-  triggerSaveSettings: TriggerSaveSettings;
-  handleUpdateCohostDisplayName: (
-    cohostRecordId: string,
-    displayName: string | null,
-    outcome?: SaveOutcome
-  ) => void;
+  editor: ReturnType<typeof useHostsEditor>;
+  form: SettingsForm;
   isPending: boolean;
   t: ResolvedTheme;
-  S: SettingsPageStyles;
-  pendingInvitations?: { id: string; email: string }[];
-  handleCancelInvitation: (invitationId: string) => void;
   isOwner: boolean;
   sessionUser: SessionUser | null;
 }) {
+  const { coHosts, pendingInvitations, cohostEmail, setCohostEmail, cohostError } = editor;
+  const { hostDisplayName } = form.settings;
+  const { av } = buildStyles(t);
   const translate = useTranslations("Ui.Event.HostsPanel");
-  const { save, edit, failureFor } = useSettingSave(triggerSaveSettings);
+  const { save, edit, failureFor } = useSettingSave(form);
   // Display names save when the field is left (#964), not on every keystroke; a
   // failed save restores the saved name. Co-host names are drafts until saved.
   const openedHostName = useRef(hostDisplayName);
@@ -84,18 +149,19 @@ export function HostsPanel({
       "hostDisplayName",
       { hostDisplayName: value || null },
       {
-        apply: () => setHostDisplayName(value),
-        revert: () => setHostDisplayName(openedHostName.current),
+        apply: () => form.patchSettings({ hostDisplayName: value }),
+        revert: () => form.patchSettings({ hostDisplayName: openedHostName.current }),
       }
     );
   };
   const saveCohostName = (id: string) => {
     const value = cohostDrafts[id];
     if (value === undefined) return;
-    save(`cohost:${id}`, (outcome) => handleUpdateCohostDisplayName(id, value || null, outcome), {
-      apply: () => setCohostDraft(id, value),
-      revert: () => setCohostDraft(id, undefined),
-    });
+    save(
+      `cohost:${id}`,
+      (outcome) => editor.handleUpdateCohostDisplayName(id, value || null, outcome),
+      { apply: () => setCohostDraft(id, value), revert: () => setCohostDraft(id, undefined) }
+    );
   };
 
   return (
@@ -112,7 +178,7 @@ export function HostsPanel({
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <div style={S.av}>
+            <div style={av}>
               {(event.hostDisplayName ||
                 event.host.name ||
                 event.host.email ||
@@ -147,7 +213,7 @@ export function HostsPanel({
                 onChange={(e) => {
                   hostNameDirty.current = true;
                   edit("hostDisplayName");
-                  setHostDisplayName(e.target.value);
+                  form.patchSettings({ hostDisplayName: e.target.value });
                 }}
                 onBlur={saveHostName}
                 onKeyDown={(e) => {
@@ -171,7 +237,7 @@ export function HostsPanel({
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <div style={S.av}>
+              <div style={av}>
                 {(ch.displayName || ch.user.name || ch.user.email)[0].toUpperCase()}
               </div>
               <div style={{ flex: 1 }}>
@@ -188,7 +254,7 @@ export function HostsPanel({
                 <Button
                   theme={t}
                   variant="icon"
-                  onClick={() => handleRemoveCohost(ch.id)}
+                  onClick={() => editor.handleRemoveCohost(ch.id)}
                   aria-label={
                     ch.user.id === sessionUser?.id
                       ? translate("removeYourself")
@@ -240,7 +306,7 @@ export function HostsPanel({
         ))}
 
         {/* Pending Invitations Section */}
-        {isOwner && pendingInvitations && pendingInvitations.length > 0 && (
+        {isOwner && pendingInvitations.length > 0 && (
           <div style={{ marginTop: "16px" }}>
             <h4
               style={{
@@ -267,7 +333,7 @@ export function HostsPanel({
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                   <div
                     style={{
-                      ...S.av,
+                      ...av,
                       backgroundColor: "rgba(255, 255, 255, 0.05)",
                       color: t.textMuted,
                       display: "flex",
@@ -289,7 +355,7 @@ export function HostsPanel({
                 <Button
                   theme={t}
                   variant="icon"
-                  onClick={() => handleCancelInvitation(invite.id)}
+                  onClick={() => editor.handleCancelInvitation(invite.id)}
                   aria-label={translate("cancelInvitation")}
                   title={translate("cancelInvitation")}
                 >
@@ -309,7 +375,7 @@ export function HostsPanel({
             value={cohostEmail}
             onChange={(e) => setCohostEmail(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") handleAddCohost();
+              if (e.key === "Enter") editor.handleAddCohost();
             }}
             placeholder={translate("cohostEmailCom")}
             style={{ flex: 1, width: "auto" }}
@@ -317,7 +383,7 @@ export function HostsPanel({
           <Button
             theme={t}
             variant="secondary"
-            onClick={handleAddCohost}
+            onClick={editor.handleAddCohost}
             disabled={isPending || !cohostEmail.trim()}
             style={{ whiteSpace: "nowrap" }}
           >

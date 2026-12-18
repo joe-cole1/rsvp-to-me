@@ -2,10 +2,10 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { lockAndRecheckAdmin } from "@/app/actions/admin/session";
 import { assertAdmin } from "@/lib/auth-guards";
 import { db } from "@/lib/db";
 import { config, services, starts, type Tx } from "@/lib/login-methods";
-import { lockLoginConfig } from "@/lib/login-controls";
 import { applyAuthChange, previewAuthChange } from "@/lib/method-policy";
 import {
   encodeAppriseBasicAuth,
@@ -168,20 +168,7 @@ async function proposed(before: Settings, op: Change) {
 // Read and revalidate the administrator and mutable state after obtaining the
 // same exclusive configuration lock that proof and enrollment flows share.
 async function plan(tx: Tx, admin: Admin, op: Change) {
-  await lockLoginConfig(tx);
-  if (
-    !admin.sessionId ||
-    !(await tx.session.findFirst({
-      where: {
-        id: admin.sessionId,
-        userId: admin.userId,
-        expiresAt: { gt: new Date() },
-        user: { role: "ADMIN", deletedAt: null, deletionScheduledAt: null },
-      },
-      select: { id: true },
-    }))
-  )
-    throw new Error("Administrator session required");
+  if (!(await lockAndRecheckAdmin(tx, admin))) throw new Error("Administrator session required");
   const before = await config(tx);
   const after = await proposed(before, op);
   return { before, after };

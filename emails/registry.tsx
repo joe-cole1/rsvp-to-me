@@ -204,7 +204,7 @@ export function sampleEventDetails() {
   };
 }
 
-export const SAMPLE_VARS: Record<TemplateId, Record<string, string>> = {
+const SAMPLE_VARS: Record<TemplateId, Record<string, string>> = {
   invite: {
     guestName: "Alex Sample",
     hostName: "Joe",

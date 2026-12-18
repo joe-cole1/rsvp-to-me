@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, truncateAll } from "../helpers/db";
-import { createLoginChallenge, verifyMagicToken, verifySignInCode } from "@/lib/auth";
+import { createLoginChallenge, verifySignInCode } from "@/lib/auth";
+import { verifyMagicToken } from "@/tests/helpers/auth";
 const { session } = vi.hoisted(() => ({ session: vi.fn() }));
 vi.mock("@/lib/session", () => ({ writeSessionCookie: session, SESSION_TTL: 604800 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: vi.fn(), set: vi.fn() }) }));

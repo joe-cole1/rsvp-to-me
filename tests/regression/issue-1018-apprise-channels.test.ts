@@ -4,7 +4,7 @@ import "@/tests/helpers/english-request-locale";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { encryptConfig } from "@/lib/crypto";
 import { allowedProviders } from "@/lib/apprise/personal-providers";
-import { renderPersonalAppriseBody } from "@/lib/notifications/push";
+import { renderPersonalAppriseBody } from "@/lib/notifications/personal-apprise-body";
 import {
   LOGIN_SERVICES,
   VERIFIABLE_CHANNELS,

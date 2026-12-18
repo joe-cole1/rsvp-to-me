@@ -5,12 +5,11 @@ import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { buttonProps } from "@/components/ui/Button";
 import { EventTitleBlock } from "@/components/event/event-page/EventTitleBlock";
-import { SITE_NAME, isEventTitlePublic } from "@/lib/event-social";
 import { db } from "@/lib/db";
 import { resolveEventAccess } from "@/lib/eventAccess";
 import { eventPagePath } from "@/lib/admin-moderation";
 import { serializeGuestRsvp, canViewGuestListPage, invitedGuestsForViewer } from "@/lib/guestList";
-import { resolveTheme } from "@/lib/theme";
+import { resolveEventTheme } from "@/lib/theme";
 import { GuestListFilter } from "@/components/event/GuestListFilter";
 import { EventAtmosphere } from "@/components/event/EventAtmosphere";
 import { getChannelConfig } from "@/lib/config";
@@ -21,37 +20,25 @@ import {
   resolveGuestRsvpDisplay,
   showGuestResponseTotal,
 } from "@/lib/guestRsvpDisplay";
+import { eventSubpageMetadata } from "../event-metadata";
 
-// "Guest list · Event | RSVP to Me". The event's title only appears where its link preview
-// would show it too (published, not private, no password); otherwise "Guest list | RSVP to Me".
-// Absolute, because the event layout's own title stops the root title template from
-// reaching this child route.
 export async function generateMetadata(props: PageProps<"/e/[slug]/guests">): Promise<Metadata> {
   const { slug } = await props.params;
-  const [event, translate] = await Promise.all([
-    db.event.findUnique({
-      where: { slug },
-      select: { title: true, status: true, visibility: true, passwordHash: true },
-    }),
-    getRequestTranslator(),
-  ]);
-  const page = translate("Ui.Event.GuestsRoute.title");
-  const title = event && isEventTitlePublic(event) ? `${page} · ${event.title}` : page;
-  return { title: { absolute: `${title} | ${SITE_NAME}` } };
+  const translate = await getRequestTranslator();
+  return eventSubpageMetadata(slug, translate("Ui.Event.GuestsRoute.title"));
 }
 
 export default async function GuestListPage(props: PageProps<"/e/[slug]/guests">) {
   const translate = await getRequestTranslator();
   const { slug } = await props.params;
-  const token =
-    typeof (await props.searchParams).token === "string"
-      ? ((await props.searchParams).token as string)
-      : undefined;
+  const { token: tokenParam } = await props.searchParams;
+  const token = typeof tokenParam === "string" ? tokenParam : undefined;
 
+  // One read, so the access gate and the guest-list setting judge the same rows the
+  // page shows. A second read could pair an old permission with newer guests.
   const event = await db.event.findUnique({
     where: { slug },
     include: {
-      host: { select: { id: true, name: true } },
       theme: true,
       coHosts: { select: { userId: true } },
       rsvps: {
@@ -62,7 +49,7 @@ export default async function GuestListPage(props: PageProps<"/e/[slug]/guests">
             select: { channel: true, destination: true },
           },
           answers: {
-            include: { rsvpField: { select: { id: true, label: true, fieldType: true } } },
+            select: { value: true, rsvpField: { select: { label: true, fieldType: true } } },
           },
           plusOneGuests: { orderBy: { order: "asc" } },
           user: { select: { avatarUrl: true } },
@@ -91,25 +78,20 @@ export default async function GuestListPage(props: PageProps<"/e/[slug]/guests">
     redirect(`/e/${slug}`);
   }
 
-  // Fetch invitations that haven't turned into RSVPs yet (host-only data)
-  const pendingInvitations = isHost
-    ? await db.invitation.findMany({
-        where: { eventId: event.id, rsvpId: null, channel: { in: ["EMAIL", "SMS"] } },
-        select: { id: true, sentTo: true, channel: true, sentAt: true },
-        orderBy: { sentAt: "desc" },
-      })
-    : [];
-  const channelConfig = isHost ? await getChannelConfig() : { email: false, sms: false };
+  const [pendingInvitations, channelConfig, effect] = await Promise.all([
+    // Invitations that haven't turned into RSVPs yet (host-only data)
+    isHost
+      ? db.invitation.findMany({
+          where: { eventId: event.id, rsvpId: null, channel: { in: ["EMAIL", "SMS"] } },
+          select: { id: true, sentTo: true, channel: true, sentAt: true },
+          orderBy: { sentAt: "desc" },
+        })
+      : [],
+    isHost ? getChannelConfig() : { email: false, sms: false },
+    resolveEventEffect(event.theme),
+  ]);
 
-  const t = resolveTheme(
-    event.theme?.baseTheme ?? "DARK",
-    event.theme?.gradientFrom ?? "#7c3aed",
-    event.theme?.gradientTo ?? "#1e40af",
-    event.theme?.accentColor ?? "#a855f7",
-    event.theme?.cardOpacity,
-    event.theme?.fontId
-  );
-  const effect = await resolveEventEffect(event.theme);
+  const t = resolveEventTheme(event.theme);
 
   const rows = event.rsvps.map(projectEventContacts);
   const approvedRsvps = rows.filter((r) => r.approved && r.status !== "INVITED");
@@ -200,7 +182,7 @@ export default async function GuestListPage(props: PageProps<"/e/[slug]/guests">
           />
         </div>
 
-        {event.rsvps.length === 0 && pendingInvitations.length === 0 ? (
+        {rows.length === 0 && pendingInvitations.length === 0 ? (
           <div style={{ textAlign: "center", padding: "60px 20px", color: t.heroTextSecondary }}>
             {translate("Ui.Event.GuestsRoute.empty")}
           </div>

@@ -1,3 +1,11 @@
+import {
+  E164_PHONE_PATTERN as WHATSAPP_PHONE_PATTERN,
+  TELEGRAM_BOT_TOKEN_PATTERN,
+  TELEGRAM_PRIVATE_CHAT_ID_PATTERN,
+  WHATSAPP_GATEWAY_PATTERN,
+} from "@/lib/gateway-policy.cjs";
+import { WHATSAPP_TEMPLATE_LANGUAGES, type WhatsAppTemplateLanguage } from "./personal-providers";
+
 export class AppriseBuilderError extends Error {
   constructor(message: string) {
     super(message);
@@ -27,15 +35,14 @@ export const REVIEWED_PERSONAL_PROVIDERS = [
   "telegram",
 ] as const;
 
-export type ReviewedPersonalProvider = (typeof REVIEWED_PERSONAL_PROVIDERS)[number];
-
-export const TELEGRAM_BOT_TOKEN_PATTERN = /^\d{5,16}:[A-Za-z0-9_-]{20,128}$/;
-export const TELEGRAM_PRIVATE_CHAT_ID_PATTERN = /^[1-9]\d{4,19}$/;
-export const WHATSAPP_GATEWAY_PATTERN = /^whatsapp:\/\/[a-zA-Z0-9]{20,1024}@[1-9]\d{4,24}$/;
-export const WHATSAPP_PHONE_PATTERN = /^\+[1-9]\d{6,14}$/;
+export {
+  TELEGRAM_BOT_TOKEN_PATTERN,
+  TELEGRAM_PRIVATE_CHAT_ID_PATTERN,
+  WHATSAPP_GATEWAY_PATTERN,
+  WHATSAPP_PHONE_PATTERN,
+};
 export const WHATSAPP_TEMPLATE_NAME_PATTERN = /^[a-z0-9_]{1,512}$/;
-export const WHATSAPP_TEMPLATE_LANGUAGES = ["en_US", "de_DE", "es_ES", "nl_NL"] as const;
-export type WhatsAppTemplateLanguage = (typeof WHATSAPP_TEMPLATE_LANGUAGES)[number];
+export { WHATSAPP_TEMPLATE_LANGUAGES, type WhatsAppTemplateLanguage };
 
 const DISCORD_WEBHOOK_ID_PATTERN = /^\d{15,25}$/;
 const DISCORD_WEBHOOK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{30,128}$/;

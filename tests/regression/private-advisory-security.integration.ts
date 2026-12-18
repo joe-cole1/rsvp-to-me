@@ -20,9 +20,11 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: vi.fn() }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: async () => ({ success: true }) }));
-import { createSession, getSession, revokeUserSessions, COOKIE_NAME } from "@/lib/session";
+import { getSession, COOKIE_NAME } from "@/lib/session";
+import { createSession, revokeUserSessions } from "@/tests/helpers/session";
 import { performImmediateUserDeletion, scheduleUserDeletion } from "@/lib/account-deletion";
-import { registerHost, verifyMagicToken, verifySignInCode, createLoginChallenge } from "@/lib/auth";
+import { registerHost, verifySignInCode, createLoginChallenge } from "@/lib/auth";
+import { verifyMagicToken } from "@/tests/helpers/auth";
 import { castVote, deletePollOption } from "@/app/actions/event/polls";
 import { claimPotluckItem, unclaimPotluckItem } from "@/app/actions/event/potluck";
 import { acceptCoHost } from "@/app/auth/accept-cohost/actions";
