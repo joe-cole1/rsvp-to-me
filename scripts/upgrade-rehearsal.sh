@@ -565,8 +565,8 @@ else
   record "R3b restore-startup-snapshot" fail blocking "Automatic pre-migration snapshot exists"
 fi
 
-if [[ $'\n'"$expected"$'\n' == *$'\n'20261215120000_phase_7_legacy_drop$'\n'* ]]; then
-  echo "== P7: Phase 7 failed-invariant rollback"
+if [[ $'\n'"$expected"$'\n' == *$'\n'20261206120001_v3_0_0_upgrade$'\n'* ]]; then
+  echo "== P7: v3 upgrade failed-invariant rollback"
   pg_sql -c "CREATE DATABASE probe_p7_fail"
   pg_sql -d probe_p7_fail -f /operator/pre-upgrade.sql >/dev/null
   # Run the migration runner on a populated copy with read-only snapshot storage.
@@ -578,9 +578,9 @@ if [[ $'\n'"$expected"$'\n' == *$'\n'20261215120000_phase_7_legacy_drop$'\n'* ]]
     -v "$backups:/app/data/backups:ro" "$to_image" scripts/migrate-db.js 2>&1) || p7_backup_status=$?
   p7_after=$(pg_sql -d probe_p7_fail -tA -c 'SELECT count(*) FROM _prisma_migrations')
   if [ "$p7_backup_status" = 1 ] && [[ "$p7_backup_logs" == *"requires a successful pre-migration backup"* ]] && [ "$p7_before" = "$p7_after" ]; then
-    record "P7 backup" ok blocking "Read-only snapshot storage prevents Phase 7 deployment"
+    record "P7 backup" ok blocking "Read-only snapshot storage prevents v3 upgrade deployment"
   else
-    record "P7 backup" fail blocking "Read-only snapshot storage prevents Phase 7 deployment" "exit $p7_backup_status"
+    record "P7 backup" fail blocking "Read-only snapshot storage prevents v3 upgrade deployment" "exit $p7_backup_status"
   fi
   p7_updated=$(pg_sql -d probe_p7_fail -tA -c 'WITH upd AS (UPDATE "EventReminderSettings" SET "emailHoursBefore" = 9999 WHERE id = (SELECT id FROM "EventReminderSettings" LIMIT 1) RETURNING id) SELECT count(*) FROM upd;')
   if [ "${p7_updated:-0}" -lt 1 ]; then
@@ -600,20 +600,20 @@ if [[ $'\n'"$expected"$'\n' == *$'\n'20261215120000_phase_7_legacy_drop$'\n'* ]]
   containers+=("$p7_fail_app")
   p7_exit1=$(timeout 120 docker wait "$p7_fail_app" || echo 124)
   p7_logs1=$(docker logs "$p7_fail_app" 2>&1 || true)
-  if [ "$p7_exit1" -ne 0 ] && [ "$p7_exit1" -ne 124 ] && [[ "$p7_logs1" == *"Phase 7 invariant failed"* ]]; then
-    record "P7 invariant-rollback" ok blocking "Candidate halts on Phase 7 invariant violation" "exit $p7_exit1"
+  if [ "$p7_exit1" -ne 0 ] && [ "$p7_exit1" -ne 124 ] && [[ "$p7_logs1" == *"v3 upgrade invariant failed"* ]]; then
+    record "P7 invariant-rollback" ok blocking "Candidate halts on v3 upgrade invariant violation" "exit $p7_exit1"
   else
     printf '%s\n' "$p7_logs1" | tail -n 30 >&2
-    record "P7 invariant-rollback" fail blocking "Candidate halts on Phase 7 invariant violation" "exit $p7_exit1"
+    record "P7 invariant-rollback" fail blocking "Candidate halts on v3 upgrade invariant violation" "exit $p7_exit1"
   fi
   p7_new_col=$(pg_sql -d probe_p7_fail -tA -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Event' AND column_name='hostAlertsEnabled';")
   p7_old_col=$(pg_sql -d probe_p7_fail -tA -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='Event' AND column_name='hostAlertEmail';")
   p7_old_tbl=$(pg_sql -d probe_p7_fail -tA -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('EventReminderSettings','SentReminder');")
-  p7_failed_row=$(pg_sql -d probe_p7_fail -tA -c "SELECT count(*) FROM _prisma_migrations WHERE migration_name='20261215120000_phase_7_legacy_drop' AND finished_at IS NULL AND rolled_back_at IS NULL;")
+  p7_failed_row=$(pg_sql -d probe_p7_fail -tA -c "SELECT count(*) FROM _prisma_migrations WHERE migration_name='20261206120001_v3_0_0_upgrade' AND finished_at IS NULL AND rolled_back_at IS NULL;")
   if [ "$p7_new_col" = "0" ] && [ "$p7_old_col" = "1" ] && [ "$p7_old_tbl" = "2" ] && [ "$p7_failed_row" = "1" ]; then
-    record "P7 invariant-rollback" ok blocking "Failed Phase 7 transaction rolled back cleanly without dropping legacy schema"
+    record "P7 invariant-rollback" ok blocking "Failed v3 upgrade transaction rolled back cleanly without dropping legacy schema"
   else
-    record "P7 invariant-rollback" fail blocking "Failed Phase 7 transaction rolled back cleanly without dropping legacy schema" "new=$p7_new_col old_col=$p7_old_col old_tbl=$p7_old_tbl failed=$p7_failed_row"
+    record "P7 invariant-rollback" fail blocking "Failed v3 upgrade transaction rolled back cleanly without dropping legacy schema" "new=$p7_new_col old_col=$p7_old_col old_tbl=$p7_old_tbl failed=$p7_failed_row"
   fi
   p7_fail_app2=$(docker run -d --name "$prefix-p7-fail-retry" --network "$network" \
     -e DATABASE_URL="postgresql://postgres:$pg_password@postgres:5432/probe_p7_fail" \
@@ -629,10 +629,10 @@ if [[ $'\n'"$expected"$'\n' == *$'\n'20261215120000_phase_7_legacy_drop$'\n'* ]]
   p7_exit2=$(timeout 60 docker wait "$p7_fail_app2" || echo 124)
   p7_logs2=$(docker logs "$p7_fail_app2" 2>&1 || true)
   if [ "$p7_exit2" -ne 0 ] && [ "$p7_exit2" -ne 124 ] && [[ "$p7_logs2" == *"unresolved failed or interrupted migration"* ]] && [[ "$p7_logs2" != *"Ready in "* ]]; then
-    record "P7 invariant-rollback" ok blocking "Restart fails closed at Outcome 2 while Phase 7 migration is unresolved"
+    record "P7 invariant-rollback" ok blocking "Restart fails closed at Outcome 2 while v3 upgrade migration is unresolved"
   else
     printf '%s\n' "$p7_logs2" | tail -n 30 >&2
-    record "P7 invariant-rollback" fail blocking "Restart fails closed at Outcome 2 while Phase 7 migration is unresolved" "exit $p7_exit2"
+    record "P7 invariant-rollback" fail blocking "Restart fails closed at Outcome 2 while v3 upgrade migration is unresolved" "exit $p7_exit2"
   fi
 fi
 

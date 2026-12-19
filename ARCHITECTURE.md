@@ -530,9 +530,10 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 - `lib/apprise/gateways.ts` validates server-bound Signal, SMS, WhatsApp, and email gateway configuration and builds single-recipient requests. `lib/apprise/whatsapp.ts` and `lib/apprise/builders.ts` construct validated single-recipient Meta utility-template URLs (`whatsapp://{template}:{token}@{from_phone_id}/{to}?lang=...&:1=...`) with recipient-locale/fallback language resolution and sanitized parameters. `app/actions/gateways.ts` and `GatewaySettings.tsx` expose admin-only configuration, WhatsApp template settings, and tests on the unified Notifications tab. `lib/notifications/push.ts` owns all-role reviewed personal provider enrollment (including exact HTTPS origins checked by the provider registry under [ADR 0012](docs/engineering/decisions/0012-admin-approved-notification-origins.md)), verification, Profile/RSVP/organizer selection, revocation, post-queue authorization, tier payload projection, and fail-closed `assertSharedPayloadSafe()` enforcement across notification categories. `PersonalPush.tsx` receives only display metadata, tier classification, and opaque IDs. `scripts/check-migration-parity.sh` verifies the migration chain against Prisma in preflight and CI.
 - `lib/sms.ts` owns Apprise SMS delivery (`SMS_PROVIDER=apprise`); direct Twilio
   REST delivery and inbound SMS reply webhooks are retired.
-- `scripts/check-v3-readiness.cjs` runs before `migrate-db.js` / `prisma migrate deploy`
+- `scripts/v3-migrations.cjs` owns the v2.2.1 floor, immutable v3 upgrade name and rejected development histories. Docker and npm use the same migration runner. It requires a schema snapshot for an existing database awaiting this upgrade. Secret conversion retains its own snapshot.
+- `scripts/check-v3-readiness.cjs` runs before `migrate-db.js`
   in a read-only PostgreSQL transaction to verify migration floor boundaries,
-  Phase 5 identity integrity, encrypted secret readability, and surviving
+  legacy identity integrity, encrypted secret readability, and surviving
   administrator sign-in continuity (`RSVP_V3_ACCEPT_NO_ADMIN_ROUTE=1` overrides
   only the missing-admin-route gate).
 

@@ -1,6 +1,6 @@
 // Root cause: case-sensitive mirrors could collide during backfill. A legacy
 // notification proof must not authorize a dashboard, even for an exact match.
-import { readFileSync } from "node:fs";
+import { upgradeSection } from "@/tests/integration/helpers/v3-upgrade";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
@@ -37,11 +37,8 @@ it("rejects case collisions before DDL, then migrates proof and deletion boundar
     expect(await checkLoginIdentities(client)).toEqual([{ id: "bad", reason: "malformed_email" }]);
     await client.query(`DELETE FROM "User" WHERE id='bad'`);
     expect(await checkLoginIdentities(client)).toEqual([]);
-    const sql = readFileSync(
-      "prisma/postgres-migrations/20261212131000_account_sign_in_methods/migration.sql",
-      "utf8"
-    );
-    await client.query(sql.replace(/^BEGIN;/, "").replace(/COMMIT;\s*$/, ""));
+    const sql = upgradeSection("Account sign-in methods", "Passkeys, federation and WhatsApp");
+    await client.query(sql);
     expect(await checkLoginIdentities(client)).toEqual([]);
     expect(
       (await client.query('SELECT id FROM "User" WHERE "deletedAt" IS NOT NULL')).rows

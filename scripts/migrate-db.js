@@ -173,18 +173,22 @@ async function runMigrations() {
   }
 }
 
-async function phase7Pending(connectionString) {
+const { V3_UPGRADE } = require("./v3-migrations.cjs");
+async function upgradePending(connectionString) {
   const { Client } = require("pg");
   const client = new Client({ connectionString, connectionTimeoutMillis: 10000 });
   try {
     await client.connect();
     const table = await client.query("SELECT to_regclass('_prisma_migrations') AS history");
     if (!table.rows[0].history) return false;
-    const result = await client.query(`
+    const result = await client.query(
+      `
       SELECT EXISTS (SELECT FROM _prisma_migrations)
         AND NOT EXISTS (SELECT FROM _prisma_migrations
-          WHERE migration_name = '20261215120000_phase_7_legacy_drop'
-            AND finished_at IS NOT NULL AND rolled_back_at IS NULL) AS pending`);
+          WHERE migration_name = $1
+            AND finished_at IS NOT NULL AND rolled_back_at IS NULL) AS pending`,
+      [V3_UPGRADE]
+    );
     return result.rows[0].pending;
   } finally {
     await client.end();
@@ -197,17 +201,17 @@ async function main() {
 
   let required;
   try {
-    required = await phase7Pending(rawUrl);
+    required = await upgradePending(rawUrl);
   } catch {
     console.error(
-      "[migrate-db] Cannot verify Phase 7 migration history. Check database connectivity and credentials before retrying."
+      "[migrate-db] Cannot verify v3 upgrade migration history. Check database connectivity and credentials before retrying."
     );
     process.exitCode = 1;
     return;
   }
-  if (!runPreMigrationBackup(rawUrl) && required) {
+  if (required && !runPreMigrationBackup(rawUrl)) {
     console.error(
-      "[migrate-db] Phase 7 permanently drops legacy tables and columns and requires a successful pre-migration backup. Check pg_dump, database credentials, backup directory permissions and disk space."
+      "[migrate-db] v3 upgrade permanently drops legacy tables and columns and requires a successful pre-migration backup. Check pg_dump, database credentials, backup directory permissions and disk space."
     );
     process.exitCode = 1;
     return;
@@ -221,5 +225,5 @@ async function main() {
   }
 }
 
-module.exports = { runPreMigrationBackup };
+module.exports = { upgradePending, runPreMigrationBackup };
 if (require.main === module) main();

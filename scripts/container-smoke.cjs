@@ -97,13 +97,16 @@ async function main() {
     await fs.unlink(probe);
   }
   const backupDir = "/app/data/backups/pre-migration";
-  const backups = (await fs.readdir(backupDir)).filter((file) => file.endsWith(".sql")).sort();
-  assert.ok(backups.length >= 2, "Both startups must create a pre-migration backup");
-  for (const backup of backups) {
-    const stat = await fs.stat(path.join(backupDir, backup));
-    assert.ok(stat.size > 0);
-    assert.equal(stat.mode & 0o077, 0, "Credential snapshots must be private");
-  }
+  // Fresh installation and ordinary restart have no pending schema upgrade.
+  // Only the intervening legacy credential conversion needs a snapshot.
+  const backups = (await fs.readdir(backupDir)).filter((file) => file.endsWith(".sql"));
+  assert.equal(backups.length, 1, "Expected only the pre-conversion credential snapshot");
+  const [snapshot] = backups;
+  assert.match(snapshot, /^pre-migration-secrets_/);
+  const snapshotPath = path.join(backupDir, snapshot);
+  const stat = await fs.stat(snapshotPath);
+  assert.ok(stat.size > 0);
+  assert.equal(stat.mode & 0o077, 0, "Credential snapshots must be private");
 
   const db = new Client({
     connectionString: process.env.DATABASE_URL,
@@ -175,7 +178,7 @@ async function main() {
         "--dbname",
         restoreUrl.toString(),
         "--file",
-        path.join(backupDir, backups.at(-1)),
+        snapshotPath,
       ],
       { stdio: ["ignore", "ignore", "pipe"], timeout: 60000 }
     );
@@ -185,6 +188,13 @@ async function main() {
     });
     await restored.connect();
     try {
+      const beforeConversion = await restored.query(
+        `SELECT EXISTS (SELECT FROM "SystemConfig" WHERE key = 'cloudflare_api_token' AND value = $1)
+           AND NOT EXISTS (SELECT FROM "SystemConfig" WHERE key = 'config_encryption_version')
+           AS original`,
+        ["qc-cf-api-plaintext"]
+      );
+      assert.equal(beforeConversion.rows[0].original, true, "Snapshot must precede conversion");
       const restoredSeed = await restored.query(
         'SELECT code FROM "HostInviteCode" WHERE code = $1',
         ["qc-existing-code"]
