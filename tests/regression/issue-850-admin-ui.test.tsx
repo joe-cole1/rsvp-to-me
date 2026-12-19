@@ -102,3 +102,25 @@ describe("#850 admin pagination UI", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 });
+
+// BUG-03: below lg the sidebar disappeared without any way to switch tabs.
+describe("BUG-03 admin navigation", () => {
+  it("opens and closes the mobile navigation from its labelled controls", async () => {
+    render(<AdminClient {...props} />);
+    const navigation = () => screen.queryByRole("heading", { name: "Admin navigation" });
+    expect(navigation()).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open admin navigation" }));
+    expect(navigation()).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(navigation()).not.toBeInTheDocument();
+    await screen.findByText("First");
+  });
+  it("shows the trigger below the desktop sidebar breakpoint", async () => {
+    render(<AdminClient {...props} />);
+    const trigger = screen.getByRole("button", { name: "Open admin navigation" });
+    expect(trigger.closest(".lg\\:hidden")).not.toBeNull();
+    const events = screen.getByRole("button", { name: "Event moderation" });
+    expect(events.closest(".hidden.lg\\:flex")).not.toBeNull();
+    await screen.findByText("First");
+  });
+});

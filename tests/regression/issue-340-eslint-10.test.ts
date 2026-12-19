@@ -109,3 +109,19 @@ describe("#340 ESLint 10 with the Next.js presets", () => {
     ).toEqual([]);
   });
 });
+
+// #566 follow-up (November 2026): the original unused font import was already
+// removed, but an unused poll prop, raw flag image and document navigation still
+// left warnings. Exercise the effective lint rules without disabling them.
+describe("#566 warning-free components", () => {
+  it("passes the repository lint rules with no warnings or errors", async () => {
+    const results = await eslint.lintFiles([
+      "components/event/settings-page/ThemePanel.tsx",
+      "components/event/event-page/PollsSection.tsx",
+      "components/event/settings-page/DangerZonePanel.tsx",
+      "components/ui/LanguageSelector.tsx",
+    ]);
+    expect(results).toHaveLength(4);
+    expect(results.flatMap(({ messages }) => messages)).toEqual([]);
+  });
+});
