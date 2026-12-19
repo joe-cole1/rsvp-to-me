@@ -26,6 +26,8 @@ export type Grant = {
   sends: number;
   proposal?: Proposal;
   proof?: string;
+  // The administrator whose saved code opened this wizard. Unset for a server code.
+  issuer?: string;
 };
 export function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
@@ -104,13 +106,20 @@ function store(grant: Grant, token: string) {
   }
   return token;
 }
-export function issueOperatorCode() {
+function issue(start: Pick<Grant, "stage" | "upgrade" | "issuer">, token: string) {
   const generation = randomBytes(16).toString("hex");
   writeFileSync(file(directory(), "generation"), generation, { mode: 0o600 });
   return store(
-    { generation, stage: "operator", tries: 0, sends: 0, expires: Date.now() + lifetime * 1000 },
-    randomBytes(18).toString("base64url")
+    { ...start, generation, tries: 0, sends: 0, expires: Date.now() + lifetime * 1000 },
+    token
   );
+}
+export function issueOperatorCode() {
+  return issue({ stage: "operator" }, randomBytes(18).toString("base64url"));
+}
+// A saved code was already spent in the database. This is the browser's cookie.
+export function issueSavedSession(issuer: string) {
+  return issue({ stage: "choose", upgrade: false, issuer }, randomBytes(32).toString("base64url"));
 }
 export function readGrant(token: string, consume = false): Grant | null {
   if (!/^[\w-]{24,64}$/.test(token)) return null;

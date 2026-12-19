@@ -6,7 +6,7 @@ import { getConfigEncryptionSecret } from "./crypto";
 // operation. Registration and initial setup deliberately share their quota.
 export function authRateKey(
   kind: "id" | "ip",
-  purpose: "magic-link" | "signin-code" | "register",
+  purpose: "magic-link" | "signin-code" | "register" | "recovery-code",
   value: string
 ): string {
   const digest = createHmac("sha256", getConfigEncryptionSecret())

@@ -76,11 +76,15 @@
       "expired": "Code ongeldig of verlopen. Genereer een nieuwe servercode.",
       "storage": "De server kan herstelcodes niet controleren. Bekijk de logs van de app en probeer het opnieuw.",
       "incorrect": "Verkeerde e-mailcode. Probeer opnieuw.",
-      "stale": "Opslaan mislukt. Controleer de instellingen en begin opnieuw met een nieuwe servercode.",
+      "stale": "Opslaan mislukt. Controleer de instellingen en begin opnieuw met een nieuwe code.",
       "limited": "Te veel pogingen. Wacht een minuut.",
       "cancelled": "Herstel geannuleerd.",
       "site": "De providerwijziging geldt voor alle e-mail van de site.",
-      "sidecar": "Apprise vereist een ingestelde sidecar."
+      "sidecar": "Apprise vereist een ingestelde sidecar.",
+      "instructionsSaved": "Vul een herstelcode in die je eerder hebt bewaard. Heb je die niet? Vraag dan een eenmalige servercode op om te bevestigen dat je deze server beheert en vul die binnen 15 minuten in.",
+      "anyCode": "Herstelcode of servercode",
+      "expiredSaved": "Code ongeldig of verlopen. Vul een andere bewaarde code in of genereer een nieuwe servercode.",
+      "blocked": "Te veel pogingen. Wacht 15 minuten."
     },
     "SignInOptions": {
       "recovery": "Beheerderstoegang herstellen",
@@ -141,7 +145,9 @@
       "apps": "Persoonlijke meldingsapps",
       "impact": "Accounts zonder andere aanmeldmethode: {count}",
       "unavailable": "Wijzigen is mislukt. Controleer de methode en probeer het opnieuw.",
-      "invite": "Een code sturen naar {address}"
+      "invite": "Een code sturen naar {address}",
+      "recoveryCreated": "Er zijn nieuwe herstelcodes voor beheerders gemaakt voor je account. Was jij dit niet? Meld je aan, maak nieuwe codes en controleer je aanmeldmethoden.",
+      "recoveryUsed": "Er is een herstelcode voor beheerders gebruikt op je site. Verwachtte geen enkele beheerder dit? Meld je nu aan, controleer de gebruikers in het beheer en maak nieuwe herstelcodes."
     },
     "Common": {
       "save": "Opslaan",
@@ -2105,6 +2111,15 @@
       "RecoveryNotice": {
         "title": "Herstel van beheerderstoegang staat aan",
         "body": "ADMIN_RECOVERY is ingesteld, dus de app schrijft bij elke start een eenmalige herstelcode naar de logs. Verwijder de instelling zodra je die niet meer nodig hebt en maak de app opnieuw aan of rol hem opnieuw uit."
+      },
+      "RecoveryCodes": {
+        "title": "Herstelcodes",
+        "none": "Je hebt geen herstelcodes. Maak codes om weer binnen te komen zonder toegang tot de server.",
+        "remaining": "Je hebt nog {remaining} van {total} herstelcodes.",
+        "covered": "Beheerders met herstelcodes: {covered} van {admins}.",
+        "manage": "Herstelcodes beheren",
+        "usedTitle": "Er is een herstelcode gebruikt",
+        "used": "Op {date} is een herstelcode voor beheerders gebruikt. Verwachtte geen enkele beheerder dit? Controleer de beheerders en maak nieuwe codes."
       }
     },
     "Dashboard": {
@@ -2469,6 +2484,29 @@
         "test": "Testsjabloon zonder parameters (standaard hello_world indien leeg)"
       },
       "selectSmsProvider": "Selecteer een sms-provider…"
+    },
+    "RecoveryCodes": {
+      "title": "Herstelcodes",
+      "hint": "Met een herstelcode krijg je weer toegang als je je niet kunt aanmelden en niet bij de server kunt. Elke code werkt één keer.",
+      "protect": "Iedereen met een van deze codes kan deze site overnemen. Bewaar ze offline of in een wachtwoordmanager.",
+      "none": "Je hebt geen herstelcodes.",
+      "remaining": "Nog {remaining} van {total} codes over, gemaakt op {date}.",
+      "create": "Herstelcodes maken",
+      "replace": "Nieuwe codes maken",
+      "keep": "Je huidige codes blijven werken totdat je de nieuwe bevestigt.",
+      "once": "Bewaar deze codes nu. We kunnen ze niet nog een keer tonen.",
+      "list": "Je nieuwe herstelcodes",
+      "copy": "Kopiëren",
+      "copied": "Codes gekopieerd.",
+      "copyFailed": "We konden de codes niet kopiëren. Download ze of schrijf ze op.",
+      "download": "Downloaden",
+      "saved": "Ik heb deze codes bewaard",
+      "confirm": "Deze codes gebruiken",
+      "done": "Je nieuwe herstelcodes zijn klaar. Eerdere codes werken niet meer.",
+      "failed": "We konden geen herstelcodes maken. Wacht een paar minuten en probeer het opnieuw.",
+      "confirmFailed": "We konden deze codes niet inschakelen, dus ze werken niet. Maak nieuwe codes.",
+      "fileTitle": "Herstelcodes voor beheerders van {site}",
+      "fileUse": "Open {url} en vul een code in. Elke code werkt één keer."
     }
   },
   "Email": {

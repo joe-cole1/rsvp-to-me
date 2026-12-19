@@ -27,6 +27,7 @@ import { EventsTab } from "./tabs/EventsTab";
 import { InvitesTab } from "./tabs/InvitesTab";
 import { KeepAliveTab } from "./tabs/KeepAliveTab";
 import { OverviewTab } from "./tabs/OverviewTab";
+import type { SavedCodeStatus } from "@/lib/recovery/saved-codes";
 import { NotificationsTab } from "./tabs/NotificationsTab";
 import { SmsTab } from "./tabs/SmsTab";
 import { ThemesTab } from "./tabs/ThemesTab";
@@ -56,6 +57,7 @@ interface AdminClientProps {
   initialLegacyStatus?: SafeLegacyNotificationStatus;
   /** ADMIN_RECOVERY is on: the app writes a recovery code to its logs at every start. */
   recoveryArmed?: boolean;
+  recoveryCodes?: SavedCodeStatus;
   /** The server-rendered guides, sent only while the URL names the documentation tab. */
   documentation?: ReactNode;
   sessionUser: {
@@ -78,6 +80,7 @@ export default function AdminClient({
   initialThemePresets,
   initialLegacyStatus,
   recoveryArmed,
+  recoveryCodes,
   documentation,
   sessionUser,
 }: AdminClientProps) {
@@ -210,6 +213,7 @@ export default function AdminClient({
                 initialStats={initialStats}
                 legacyStatus={legacyStatus}
                 recoveryArmed={recoveryArmed}
+                recoveryCodes={recoveryCodes}
                 onOpenNotifications={() => handleTabChange("notifications")}
               />
             )}

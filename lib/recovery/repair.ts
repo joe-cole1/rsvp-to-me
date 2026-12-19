@@ -155,7 +155,12 @@ export async function preview(
   return { proposal, details, modern, transactions, method, before };
 }
 
-export async function commitRepair(p: Proposal, expires: number, generation: string) {
+export async function commitRepair(
+  p: Proposal,
+  expires: number,
+  generation: string,
+  issuer?: string
+) {
   await db.$transaction(
     async (tx) => {
       await lockLoginConfig(tx);
@@ -173,6 +178,16 @@ export async function commitRepair(p: Proposal, expires: number, generation: str
         expires <= Date.now() ||
         proposal.revision !== p.revision ||
         !currentGeneration(generation)
+      )
+        throw Error("stale");
+      // A saved code carries its owner's authority, which can end mid-recovery.
+      // Role changes and deletion wait for the configuration lock held here.
+      if (
+        issuer &&
+        !(await tx.user.findFirst({
+          where: { id: issuer, role: "ADMIN", deletedAt: null, deletionScheduledAt: null },
+          select: { id: true },
+        }))
       )
         throw Error("stale");
       const now = new Date();
@@ -215,6 +230,10 @@ export async function commitRepair(p: Proposal, expires: number, generation: str
           .digest("hex");
         await tx.authFailure.updateMany({ where: { key }, data: { consecutive: 0 } });
       }
+      // A repaired account starts clean. The table is missing before migrations.
+      const [{ codes }] = await tx.$queryRaw<{ codes: boolean }[]>`
+        SELECT to_regclass('"AdminRecoveryCode"') IS NOT NULL AS codes`;
+      if (codes) await tx.adminRecoveryCode.deleteMany({ where: { userId: p.id, usedAt: null } });
       await tx.session.deleteMany({ where: { userId: p.id } });
       await tx.magicToken.deleteMany({ where: { userId: p.id } });
       await tx.user.updateMany({ where: { id: p.id }, data: { email: p.email } });
@@ -228,5 +247,6 @@ export async function commitRepair(p: Proposal, expires: number, generation: str
     addressChanged: p.previous !== p.email,
     provider: p.provider,
     upgrade: p.upgrade,
+    proof: issuer ? "saved" : "server",
   });
 }

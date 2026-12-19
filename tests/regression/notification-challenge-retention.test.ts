@@ -15,6 +15,7 @@ vi.mock("@/lib/db", () => ({
     authTransaction: { deleteMany: m.transactions },
     magicToken: { deleteMany: vi.fn() },
     welcomeReference: { deleteMany: vi.fn() },
+    adminRecoveryCode: { deleteMany: vi.fn() },
     notificationChallenge: { deleteMany: m.deleteMany },
     notificationConnection: { deleteMany: vi.fn() },
     rsvpContactChallenge: { deleteMany: m.rsvpDeleteMany },

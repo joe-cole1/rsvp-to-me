@@ -76,11 +76,15 @@
       "expired": "Code ungültig oder abgelaufen. Neuen Servercode erzeugen.",
       "storage": "Der Server kann Wiederherstellungscodes nicht prüfen. Protokolle der App prüfen und erneut versuchen.",
       "incorrect": "Falscher E-Mail-Code. Erneut versuchen.",
-      "stale": "Speichern fehlgeschlagen. Konfiguration prüfen und mit neuem Servercode beginnen.",
+      "stale": "Speichern fehlgeschlagen. Konfiguration prüfen und mit neuem Code beginnen.",
       "limited": "Zu viele Versuche. Eine Minute warten.",
       "cancelled": "Wiederherstellung abgebrochen.",
       "site": "Der Anbieterwechsel betrifft alle E-Mails der Website.",
-      "sidecar": "Apprise benötigt einen konfigurierten Sidecar."
+      "sidecar": "Apprise benötigt einen konfigurierten Sidecar.",
+      "instructionsSaved": "Einen zuvor gespeicherten Wiederherstellungscode eingeben. Ohne einen solchen Code einen einmaligen Servercode abrufen, um den Betrieb dieses Servers zu bestätigen, und innerhalb von 15 Minuten eingeben.",
+      "anyCode": "Wiederherstellungscode oder Servercode",
+      "expiredSaved": "Code ungültig oder abgelaufen. Einen anderen gespeicherten Code eingeben oder einen neuen Servercode erzeugen.",
+      "blocked": "Zu viele Versuche. 15 Minuten warten."
     },
     "SignInOptions": {
       "recovery": "Administratorzugang wiederherstellen",
@@ -141,7 +145,9 @@
       "apps": "Persönliche Benachrichtigungs-Apps",
       "impact": "Konten ohne alternative Anmeldemethode: {count}",
       "unavailable": "Änderung fehlgeschlagen. Prüfe die Methode und versuche es erneut.",
-      "invite": "Code an {address} senden"
+      "invite": "Code an {address} senden",
+      "recoveryCreated": "Für dein Konto wurden neue Wiederherstellungscodes für Administratoren erstellt. Wenn du das nicht warst, melde dich an, erstelle neue Codes und prüfe deine Anmeldemethoden.",
+      "recoveryUsed": "Auf deiner Website wurde ein Wiederherstellungscode für Administratoren verwendet. Wenn das niemand erwartet hat, melde dich jetzt an, prüfe die Benutzer im Adminbereich und erstelle neue Wiederherstellungscodes."
     },
     "Common": {
       "save": "Speichern",
@@ -2105,6 +2111,15 @@
       "RecoveryNotice": {
         "title": "Wiederherstellung des Administratorzugangs ist aktiv",
         "body": "ADMIN_RECOVERY ist gesetzt. Die App schreibt bei jedem Start einen einmaligen Wiederherstellungscode in ihre Protokolle. Entferne die Einstellung, sobald du sie nicht mehr brauchst, und erstelle die App neu oder stelle sie neu bereit."
+      },
+      "RecoveryCodes": {
+        "title": "Wiederherstellungscodes",
+        "none": "Du hast keine Wiederherstellungscodes. Erstelle Codes, um auch ohne Zugriff auf den Server wieder hineinzukommen.",
+        "remaining": "Du hast noch {remaining} von {total} Wiederherstellungscodes.",
+        "covered": "Administratoren mit Wiederherstellungscodes: {covered} von {admins}.",
+        "manage": "Wiederherstellungscodes verwalten",
+        "usedTitle": "Ein Wiederherstellungscode wurde verwendet",
+        "used": "Am {date} wurde ein Wiederherstellungscode für Administratoren verwendet. Wenn das niemand erwartet hat, prüfe die Administratoren und erstelle neue Codes."
       }
     },
     "Dashboard": {
@@ -2469,6 +2484,29 @@
         "test": "Testvorlage ohne Parameter (Standard: hello_world, wenn leer)"
       },
       "selectSmsProvider": "SMS-Anbieter auswählen…"
+    },
+    "RecoveryCodes": {
+      "title": "Wiederherstellungscodes",
+      "hint": "Mit einem Wiederherstellungscode erhältst du wieder Zugang, wenn du dich nicht anmelden kannst und den Server nicht erreichst. Jeder Code funktioniert einmal.",
+      "protect": "Wer einen dieser Codes hat, kann diese Website übernehmen. Bewahre sie offline oder in einem Passwortmanager auf.",
+      "none": "Du hast keine Wiederherstellungscodes.",
+      "remaining": "Noch {remaining} von {total} Codes übrig, erstellt am {date}.",
+      "create": "Wiederherstellungscodes erstellen",
+      "replace": "Neue Codes erstellen",
+      "keep": "Deine bisherigen Codes funktionieren, bis du die neuen bestätigst.",
+      "once": "Speichere diese Codes jetzt. Wir können sie nicht noch einmal anzeigen.",
+      "list": "Deine neuen Wiederherstellungscodes",
+      "copy": "Kopieren",
+      "copied": "Codes kopiert.",
+      "copyFailed": "Wir konnten die Codes nicht kopieren. Lade sie herunter oder schreibe sie auf.",
+      "download": "Herunterladen",
+      "saved": "Ich habe diese Codes gespeichert",
+      "confirm": "Diese Codes verwenden",
+      "done": "Deine neuen Wiederherstellungscodes sind bereit. Frühere Codes funktionieren nicht mehr.",
+      "failed": "Wir konnten keine Wiederherstellungscodes erstellen. Warte einige Minuten und versuche es erneut.",
+      "confirmFailed": "Wir konnten diese Codes nicht aktivieren, sie funktionieren also nicht. Erstelle neue Codes.",
+      "fileTitle": "Wiederherstellungscodes für Administratoren von {site}",
+      "fileUse": "Öffne {url} und gib einen Code ein. Jeder Code funktioniert einmal."
     }
   },
   "Email": {

@@ -15,6 +15,7 @@ import AdminClient from "./AdminClient";
 import { getSessionUser } from "@/lib/session-user";
 import { loadDocs } from "@/lib/docs";
 import { recoveryArmed } from "@/lib/recovery/operator";
+import { savedCodeStatus } from "@/lib/recovery/saved-codes";
 import DocsPanel from "@/components/docs/DocsPanel";
 
 export async function generateMetadata() {
@@ -44,6 +45,7 @@ export default async function AdminPage({
     themePresets,
     legacyStatus,
     docs,
+    recoveryCodes,
   ] = await Promise.all([
     getAdminStats(),
     getAdminUsers("", 1, { status: "ACTIVE" }),
@@ -55,6 +57,7 @@ export default async function AdminPage({
     getThemePresets(),
     getLegacyNotificationStatusAction(),
     docsOpen ? loadDocs("admin", await getRequestLocale()) : null,
+    savedCodeStatus(sessionUser.id),
   ]);
 
   return (
@@ -69,6 +72,7 @@ export default async function AdminPage({
       initialThemePresets={themePresets}
       initialLegacyStatus={legacyStatus}
       recoveryArmed={recoveryArmed()}
+      recoveryCodes={recoveryCodes}
       documentation={docs && <DocsPanel docs={docs} />}
       sessionUser={{
         id: sessionUser.id,

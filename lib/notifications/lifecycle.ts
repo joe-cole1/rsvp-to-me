@@ -51,6 +51,15 @@ export async function purgeNotificationChallenges(now = new Date()) {
     db.authFlow.deleteMany({ where: { expiresAt: { lt: cutoff } } }),
     db.authTransaction.deleteMany({ where: { expiresAt: { lte: now } } }),
     db.welcomeReference.deleteMany({ where: { expiresAt: { lt: now } } }),
+    // Unconfirmed recovery codes, and the record of used ones after 90 days.
+    db.adminRecoveryCode.deleteMany({
+      where: {
+        OR: [
+          { confirmedAt: null, createdAt: { lt: cutoff } },
+          { usedAt: { lt: new Date(now.getTime() - 90 * RETENTION_MS) } },
+        ],
+      },
+    }),
   ]);
   return challenges.count + rsvpChallenges.count;
 }

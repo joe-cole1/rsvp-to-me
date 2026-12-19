@@ -76,11 +76,15 @@
       "expired": "Code invalid or expired. Generate a new server code.",
       "storage": "The server can’t check recovery codes. Check the app’s logs, then try again.",
       "incorrect": "Incorrect email code. Try again.",
-      "stale": "Could not save safely. Check the configuration and start again with a new server code.",
+      "stale": "Could not save safely. Check the configuration and start again with a new code.",
       "limited": "Too many attempts. Wait one minute.",
       "cancelled": "Recovery cancelled.",
       "site": "Changing the provider affects email for the whole site.",
-      "sidecar": "Apprise requires a configured sidecar."
+      "sidecar": "Apprise requires a configured sidecar.",
+      "instructionsSaved": "Enter a recovery code you saved earlier. Without one, get a one-time server code to confirm that you run this server and enter it within 15 minutes.",
+      "anyCode": "Recovery code or server code",
+      "expiredSaved": "Code invalid or expired. Enter another saved code or generate a new server code.",
+      "blocked": "Too many attempts. Wait 15 minutes."
     },
     "SignInOptions": {
       "recovery": "Administrator recovery",
@@ -141,7 +145,9 @@
       "apps": "Personal notification apps",
       "impact": "Accounts with no other sign-in method: {count}",
       "unavailable": "This change couldn’t be completed. Check the method and try again.",
-      "invite": "Send a code to {address}"
+      "invite": "Send a code to {address}",
+      "recoveryCreated": "New administrator recovery codes were created for your account. If this wasn’t you, sign in, create a new set and review your sign-in methods.",
+      "recoveryUsed": "An administrator recovery code was used on your site. If no administrator expected this, sign in now, review Admin → Users and create new recovery codes."
     },
     "Common": {
       "save": "Save",
@@ -2105,6 +2111,15 @@
       "RecoveryNotice": {
         "title": "Administrator recovery is on",
         "body": "ADMIN_RECOVERY is set, so the app writes a one-time recovery code to its logs each time it starts. When you no longer need it, remove the setting and recreate or redeploy the app."
+      },
+      "RecoveryCodes": {
+        "title": "Recovery codes",
+        "none": "You have no recovery codes. Create a set to get back in without access to the server.",
+        "remaining": "You have {remaining} of {total} recovery codes left.",
+        "covered": "Administrators with recovery codes: {covered} of {admins}.",
+        "manage": "Manage recovery codes",
+        "usedTitle": "A recovery code was used",
+        "used": "An administrator recovery code was used on {date}. If no administrator expected this, review the administrators and create new codes."
       }
     },
     "Dashboard": {
@@ -2469,6 +2484,29 @@
         "test": "0-parameter test template (defaults to hello_world when blank)"
       },
       "selectSmsProvider": "Select an SMS provider…"
+    },
+    "RecoveryCodes": {
+      "title": "Recovery codes",
+      "hint": "Use a recovery code to get back in when you can’t sign in or reach the server. Each code works once.",
+      "protect": "Anyone with one of these codes can take over this site. Keep them offline or in a password manager.",
+      "none": "You have no recovery codes.",
+      "remaining": "{remaining} of {total} codes left, created {date}.",
+      "create": "Create recovery codes",
+      "replace": "Create new codes",
+      "keep": "Your current codes keep working until you confirm the new ones.",
+      "once": "Save these codes now. We can’t show them again.",
+      "list": "Your new recovery codes",
+      "copy": "Copy",
+      "copied": "Codes copied.",
+      "copyFailed": "We couldn’t copy the codes. Download them or write them down.",
+      "download": "Download",
+      "saved": "I saved these codes",
+      "confirm": "Use these codes",
+      "done": "Your new recovery codes are ready. Earlier codes no longer work.",
+      "failed": "We couldn’t create recovery codes. Wait a few minutes and try again.",
+      "confirmFailed": "We couldn’t turn on these codes, so they don’t work. Create a new set.",
+      "fileTitle": "Administrator recovery codes for {site}",
+      "fileUse": "Open {url} and enter one code. Each code works once."
     }
   },
   "Email": {

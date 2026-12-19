@@ -4,6 +4,8 @@ import { administrators, settings, commitRepair, preview, replacement } from "./
 import { resolveEffectiveDeliveryDetails } from "../delivery-policy.cjs";
 import {
   digest,
+  issueSavedSession,
+  prepareStorage,
   readGrant,
   rotate,
   cookieName,
@@ -58,25 +60,47 @@ export async function view(token: string, upgrade: boolean) {
   };
 }
 export type View = Awaited<ReturnType<typeof view>>;
+// Codes saved in advance need the current schema and Next.js. Only the normal
+// route passes them, so the paused upgrade listener cannot accept one.
+export type SavedCodes = {
+  parse: (text: string) => string | null;
+  allowed: () => Promise<boolean>;
+  redeem: (code: string) => Promise<string | null>;
+  completed: () => Promise<void>;
+};
 let windowEnd = 0,
   attempts = 0;
-export async function advance(form: URLSearchParams, cookie: string, upgrade: boolean) {
+export async function advance(
+  form: URLSearchParams,
+  cookie: string,
+  upgrade: boolean,
+  saved?: SavedCodes
+) {
   try {
-    return await step(form, cookie, upgrade);
+    return await step(form, cookie, upgrade, saved);
   } catch (err) {
     unavailable(err);
     return { status: "storage", token: "" };
   }
 }
-async function step(form: URLSearchParams, cookie: string, upgrade: boolean) {
+async function step(form: URLSearchParams, cookie: string, upgrade: boolean, saved?: SavedCodes) {
   const result = (status: string, grant?: Grant) => ({ status, token: grant ? rotate(grant) : "" });
   const operator = form.get("operator")?.trim();
   if (operator) {
+    const code = upgrade ? null : saved?.parse(operator);
+    // Before the shared limit, so one client cannot use it up with saved codes.
+    if (code && !(await saved!.allowed())) return result("blocked");
     if (Date.now() >= windowEnd) {
       windowEnd = Date.now() + 60000;
       attempts = 0;
     }
     if (++attempts > 30) return result("limited");
+    if (code) {
+      // Unusable storage must not spend the code.
+      prepareStorage();
+      const issuer = await saved!.redeem(code);
+      return issuer ? { status: "", token: issueSavedSession(issuer) } : result("expired");
+    }
     const grant = readGrant(operator, true);
     if (!grant || grant.stage !== "operator") return result("expired");
     return result("", { ...grant, stage: "choose", upgrade });
@@ -92,11 +116,13 @@ async function step(form: URLSearchParams, cookie: string, upgrade: boolean) {
       return ++grant.tries >= 5 ? result("expired") : result("incorrect", grant);
     }
     try {
-      await commitRepair(grant.proposal, grant.expires, grant.generation);
-      return result("done");
+      await commitRepair(grant.proposal, grant.expires, grant.generation, grant.issuer);
     } catch {
       return result("stale");
     }
+    // Delivery works again after a repair, so repeat the notice about a saved code.
+    if (grant.issuer) await saved?.completed();
+    return result("done");
   }
   if (grant.stage !== "choose" || ++grant.sends > 5) return result("expired");
   try {

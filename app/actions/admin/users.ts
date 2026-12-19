@@ -23,6 +23,7 @@ import { deliveryErrorFields } from "@/lib/delivery-error";
 import { sendWelcomeEmail } from "@/lib/email";
 import { hashToken } from "@/lib/hash";
 import { logger } from "@/lib/logger";
+import { lockAccount } from "@/lib/login-methods";
 
 export async function getAdminUsers(
   query: string = "",
@@ -92,9 +93,12 @@ export async function updateUserRole(userId: string, role: "GUEST" | "HOST" | "A
     throw new Error(tr("Ui.Errors.Admin.youCannotChangeTheRoleOfTheSystemUser"));
   }
 
-  await db.user.update({
-    where: { id: userId },
-    data: { role },
+  await db.$transaction(async (tx) => {
+    await lockAccount(tx, userId);
+    await tx.user.update({ where: { id: userId }, data: { role } });
+    // Saved recovery codes end with the role and stay dead if it returns.
+    if (role !== "ADMIN")
+      await tx.adminRecoveryCode.deleteMany({ where: { userId, usedAt: null } });
   });
 
   revalidatePath("/admin");

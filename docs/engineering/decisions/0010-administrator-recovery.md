@@ -1,6 +1,6 @@
 # 0010. Administrator recovery
 
-Extends ADRs 0008 and 0009. An installation operator with access to the application account can already change the database and deployment. Accept that authority explicitly for recovery of an existing administrator when normal proofs are lost. Possession of an email address alone never grants recovery.
+Extends ADRs 0008 and 0009. [ADR 0011](0011-saved-administrator-recovery-codes.md) adds codes saved in advance as a second way to start. An installation operator with access to the application account can already change the database and deployment. Accept that authority explicitly for recovery of an existing administrator when normal proofs are lost. Possession of an email address alone never grants recovery.
 
 A server code provisions a short-lived, installation-local capability. Exchange it once for an HttpOnly, same-site recovery cookie. Rotate on each submission, cap guesses and sends, and keep proposed settings encrypted on the server. Use a single application replica during recovery. No recovery action issues a normal session, creates an account or changes roles.
 

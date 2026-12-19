@@ -1,6 +1,7 @@
 import { type NextRequest } from "next/server";
 import { advance, origin, sessionCookie, readForm } from "@/lib/recovery/flow";
 import { cookieName, recoveryPath } from "@/lib/recovery/grant";
+import { savedCodes } from "@/lib/recovery/saved-codes";
 
 export async function POST(request: NextRequest) {
   if (
@@ -14,7 +15,8 @@ export async function POST(request: NextRequest) {
     const { status, token } = await advance(
       form,
       request.cookies.get(cookieName)?.value || "",
-      false
+      false,
+      savedCodes
     );
     return new Response(null, {
       status: 303,

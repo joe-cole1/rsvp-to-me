@@ -205,7 +205,7 @@ If your administrator changes the site's provider, your old connection may appea
 
 ### What if I lose access?
 
-**Administrator recovery** on the sign-in page requires server access and works only for existing administrators. If you see an upgrade pause, try again after the site administrator restores access. Hosts without a working sign-in method should contact the site administrator.
+**Administrator recovery** on the sign-in page works only for existing administrators. It needs a recovery code saved in advance or access to the server. If you see an upgrade pause, try again after the site administrator restores access. Hosts without a working sign-in method should contact the site administrator.
 
 Keep a second way to sign in that you can use without the first device. A private app that receives codes only after you enter another identifier cannot serve as your only method.
 
