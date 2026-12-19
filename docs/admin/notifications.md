@@ -108,3 +108,7 @@ Personal destination tests use the enrollment owner, IP and recipient budgets an
 ### What recipients see
 
 Personal pushes carry localized plain-text titles and a severity. Confirmations and approvals use success, declines use warning, and routine alerts use info. Slack can color attachments. Discord and Telegram combine titles with messages. Shared destinations receive a public event name or the site name. Discord and Slack mentions are neutralized.
+
+### Destination health
+
+A confirmed acceptance resets the failure count. HTTP 424 counts as a sidecar-reported failure, including provider timeouts that the sidecar cannot distinguish. Application timeouts, throttling and invalid acknowledgements appear separately and leave the counter alone. Only the fifth failure in each streak triggers a best-effort email to a verified owner address. Destinations stay active. Health updates and notices do not change delivery fallback.

@@ -742,3 +742,5 @@ while explicit values, including null, survive.
 
 Shared Dialog renders through a document-body portal, escaping backdrop-filter containing
 blocks in event cards.
+
+Personal notification health is recorded by `lib/notifications/endpoint-health.ts`. Generation-guarded updates return the new failure count to claim a single owner notice per streak. Only closed diagnostic reasons cross the transport boundary.

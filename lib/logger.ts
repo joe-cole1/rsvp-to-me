@@ -310,6 +310,7 @@ const events = {
   "apprise.telegram.invalid_token": failure,
   "notifications.action_failed": failure,
   "notifications.blast_failed": empty,
+  "notifications.health_update_failed": empty,
   "notifications.update_failed": empty,
   "notifications.shared_privacy_blocked": z.object({
     violation: z.enum([

@@ -3,7 +3,7 @@ import { Plus, Minus } from "lucide-react";
 import { parseDestination } from "@/lib/apprise/paste-parse";
 import { registry } from "@/lib/apprise/personal-providers";
 import { useState, useTransition } from "react";
-import { useTranslations } from "next-intl";
+import { useNow, useFormatter, useTranslations } from "next-intl";
 import type { ManagementData, ManagementScope } from "@/lib/notifications/manage";
 import { providerFields, providerNames, type ProviderKey } from "@/lib/apprise/personal-providers";
 import { getRecipientTier } from "@/lib/notifications/channels";
@@ -30,6 +30,8 @@ export function PersonalPush({
   theme: ResolvedTheme;
   onSaved: (next: ManagementData) => void;
 }) {
+  const format = useFormatter();
+  const now = useNow({ updateInterval: 60000 });
   const login = useTranslations("Ui.Login");
   const t = useTranslations("Ui.Notifications"),
     common = useTranslations("Ui.Common"),
@@ -150,6 +152,20 @@ export function PersonalPush({
             {e.pending && <StatusChip theme={theme}>{t("pushPending")}</StatusChip>}
             {e.paused && <StatusChip theme={theme}>{t("contactPaused")}</StatusChip>}
           </label>
+          {e.health && (
+            <small>
+              {e.health.consecutiveFailures && e.health.lastFailureAt
+                ? t("lastFailure", {
+                    time: format.relativeTime(new Date(e.health.lastFailureAt), now),
+                    count: e.health.consecutiveFailures,
+                  })
+                : e.health.lastSuccessAt
+                  ? t("lastAccepted", {
+                      time: format.relativeTime(new Date(e.health.lastSuccessAt), now),
+                    })
+                  : null}
+            </small>
+          )}
           {e.paused && e.pauseReason && <small>{t(`paused_${e.pauseReason}`)}</small>}
           {profile && !e.pending && !e.paused && (
             <Button

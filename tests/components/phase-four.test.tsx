@@ -82,6 +82,11 @@ themes.forEach((theme, i) =>
           mode: "INHERIT",
           endpoints: [
             {
+              health: {
+                lastFailureAt: Date.now() - 60000,
+                consecutiveFailures: 2,
+                lastSuccessAt: undefined,
+              },
               id: "phone",
               label: "Phone",
               provider: "ntfy",
@@ -105,6 +110,7 @@ themes.forEach((theme, i) =>
     expect((screen.getByRole("checkbox", { name: /Phone/ }) as HTMLInputElement).disabled).toBe(
       true
     );
+    expect(screen.getByText(/Last reported failure.*2 in a row/)).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: /Other.*Paused/ })).toBeTruthy();
     expect(screen.getByRole("switch")).toBeTruthy();
   })

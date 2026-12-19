@@ -35,6 +35,9 @@ const deliveryCategorySchema = z.enum([
 const deliveryOutcomeSchema = z.enum(["accepted", "failed", "uncertain", "partial"]);
 const deliveryReasonSchema = z.enum([
   "rejected",
+  "provider_failed",
+  "malformed_ack",
+  "throttled",
   "unconfirmed",
   "authentication",
   "connection",

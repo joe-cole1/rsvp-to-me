@@ -3,6 +3,7 @@ import {
   APPRISE_MAX_NOTIFY_RESPONSE_BYTES,
   checkAppriseDetails,
   checkAppriseStatus,
+  sendAppriseNotificationWithSignal,
   sendAppriseNotification,
 } from "@/lib/apprise/client";
 import type { ResolvedAppriseConfig } from "@/lib/apprise/config";
@@ -258,5 +259,23 @@ describe("lib/apprise/client.ts", () => {
 
     await expect(pending).resolves.toEqual({ status: "uncertain", reason: "unconfirmed" });
     expect(capturedSignal?.aborted).toBe(true);
+  });
+  it.each([
+    [424, "provider_failed"],
+    [429, "throttled"],
+    [503, "throttled"],
+    [200, "malformed_ack"],
+  ] as const)("records safe detail for %i without enabling fallback", async (status, reason) => {
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status }));
+    const detail = vi.fn();
+    expect(
+      await sendAppriseNotificationWithSignal(
+        CONFIG,
+        NOTIFY_REQ,
+        new AbortController().signal,
+        detail
+      )
+    ).toEqual({ status: "uncertain", reason: "unconfirmed" });
+    expect(detail).toHaveBeenCalledWith(reason);
   });
 });

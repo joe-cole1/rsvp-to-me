@@ -1,3 +1,5 @@
+import { trackHealth } from "./endpoint-health";
+import type { AppriseDetail } from "@/lib/apprise/transport";
 import { parseDestination } from "@/lib/apprise/paste-parse";
 import { lockLoginConfig } from "@/lib/login-controls";
 import {
@@ -164,6 +166,9 @@ export async function pushView(userId: string, targetScope?: string | PushScope)
       },
       select: {
         id: true,
+        lastSuccessAt: true,
+        lastFailureAt: true,
+        consecutiveFailures: true,
         label: true,
         destination: true,
         userId: true,
@@ -203,6 +208,15 @@ export async function pushView(userId: string, targetScope?: string | PushScope)
               : null;
         return {
           id: row.id,
+          ...(row.lastSuccessAt || row.lastFailureAt
+            ? {
+                health: {
+                  lastSuccessAt: row.lastSuccessAt?.getTime(),
+                  lastFailureAt: row.lastFailureAt?.getTime(),
+                  consecutiveFailures: row.consecutiveFailures,
+                },
+              }
+            : {}),
           label: row.label,
           provider: row.providerKey as ProviderKey,
           tier: getRecipientTier(row.providerKey),
@@ -288,6 +302,7 @@ async function testEndpoint(userId: string, id: string, locale: Locale) {
   if (!urls || !fields || personalUrl(provider, fields) !== urls) throw invalid();
   await limitPush(userId, { provider, fields });
   const t = await getTranslator(locale);
+  let detail: AppriseDetail | undefined;
   const finish = startDeliveryDiagnostic("apprise", "endpoint_test", "apprise");
   const result = await createTransportContext().run<AttemptOutcome>(async (signal) => {
     const [map, row] = await Promise.all([
@@ -322,10 +337,14 @@ async function testEndpoint(userId: string, id: string, locale: Locale) {
         body: t("Ui.Notifications.testNotice"),
         format: "text",
       },
-      signal
+      signal,
+      (value) => {
+        detail = value;
+      }
     );
   }, unconfirmed);
-  finish([result]);
+  finish([result], detail);
+  trackHealth(initial, result, detail);
   if (result.status !== "accepted") throw new Error("testUnconfirmed");
 }
 
@@ -564,6 +583,7 @@ async function submitPush(
   verify: { title: string; provider: ProviderKey; body: string; fields: Record<string, string> }
 ) {
   const { userId, id, generation } = target;
+  let detail: AppriseDetail | undefined;
   const finish = startDeliveryDiagnostic("apprise", "verification", "apprise");
   const result = await context.run<AttemptOutcome>(async (signal) => {
     // Recheck after provider validation as well as on admission to the queue.
@@ -633,11 +653,14 @@ async function submitPush(
       return sendAppriseNotificationWithSignal(
         api,
         { urls, title: verify.title, type: "info", body: verify.body, format: "text" },
-        signal
+        signal,
+        (value) => {
+          detail = value;
+        }
       );
     }
   }, unconfirmed);
-  finish([result]);
+  finish([result], detail);
   return result;
 }
 
@@ -725,6 +748,7 @@ async function deliverPersonalTarget(
 
   const outcomes = await Promise.all(
     rows.map(async (endpoint) => {
+      let detail: AppriseDetail | undefined;
       const finish = startDeliveryDiagnostic("apprise", "event", "apprise");
       const outcome = await context.run<AttemptOutcome>(async (signal) => {
         if (target.authorize && !(await target.authorize())) return skipped;
@@ -837,10 +861,14 @@ async function deliverPersonalTarget(
         return sendAppriseNotificationWithSignal(
           api,
           { urls, ...rendered, format: "text" },
-          signal
+          signal,
+          (value) => {
+            detail = value;
+          }
         );
       }, unconfirmed);
-      finish([outcome]);
+      finish([outcome], detail);
+      trackHealth(endpoint, outcome, detail);
       return outcome;
     })
   );

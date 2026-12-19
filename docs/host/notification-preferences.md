@@ -162,3 +162,5 @@ In Profile, select Add, choose a service and follow its setup link. Paste one su
 Send test checks an active destination even when it is unchecked for events. Acceptance means the service accepted the request. Check your device to confirm receipt. The minus button removes a destination. Unlink sign-in first if required.
 
 Personal notification titles follow the same privacy rules as their messages. A shared channel shows a public event name or the site name. How titles and severity appear depends on the service.
+
+The destination list shows recent acceptance or reported failure and a failure count. After five reported failures in a row we try to email your verified account address once. Some messages may still arrive. An accepted request resets the count. Your export includes these timestamps and the count.
