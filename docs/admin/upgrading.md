@@ -146,7 +146,7 @@ guide](https://docs.github.com/en/actions/how-tos/administer/control-workflow-ex
 
 ## v3.0.0 sign-in cutover and readiness guard
 
-**Direct upgrades to `v3.0.0` require a `v2.2.1` database** (`v1.5.0 → v2.2.1 → v3.0.0` two-step). Both the Docker startup command (`node scripts/check-v3-readiness.cjs`) and `npm start` run the read-only pre-migration guard automatically before `migrate-db.js` / `prisma migrate deploy` and before creating pre-migration backups or converting secrets. Operators running `prisma migrate deploy` manually outside container startup must run `npm run db:check-v3-readiness` first.
+**Direct upgrades to `v3.0.0` require a `v2.2.1` database** (`v1.5.0 → v2.2.1 → v3.0.0` two-step). Both Docker startup and `npm start` (via `scripts/recovery-server.tsx`) run the read-only pre-migration guard automatically before `migrate-db.js` / `prisma migrate deploy` and before creating pre-migration backups or converting secrets. Operators running `prisma migrate deploy` manually outside container startup must run `npm run db:check-v3-readiness` first.
 
 The guard uses a read-only PostgreSQL transaction with bounded transient connection retries (3 attempts, 2s/5s backoff), inspects `_prisma_migrations` history rather than `config_encryption_version`, and makes zero provider requests or database writes:
 
@@ -164,9 +164,21 @@ Outcome 2 recognizes the five finished June 2026 PostgreSQL migrations consolida
 **Administrator continuity and retired transports (`#997`).** Cloudflare Email Worker and direct Twilio integration are retired in `v3.0.0` and never satisfy administrator sign-in readiness or promote dormant fallback credentials automatically. Before upgrading to `v3.0.0`:
 
 - **Keep your existing encryption key:** Keep the same `ENCRYPTION_KEY` (or `SESSION_SECRET` fallback) so existing secrets remain readable until cleanup.
-- **Ensure at least one active administrator retains a surviving route:** Either keep a verified email/contactless method on a surviving provider (`EMAIL_PROVIDER=smtp|cloudflare_api|apprise` or `SMS_PROVIDER=apprise` + Apprise gateway/passkey/OIDC/Signal/Telegram), or verify an administrator email on `v2.2.1` first. Only zero real administrators permits `/setup`. Pending-deletion administrators still block setup. If only a pending administrator retains access, readiness passes with a warning. Sign in and cancel deletion or appoint another administrator immediately. If nobody retains access, fix the provider or recover access on v2.2.1 first.
+- **Ensure at least one active administrator retains a surviving route:** Either keep a verified email/contactless method on a surviving provider (`EMAIL_PROVIDER=smtp|cloudflare_api|apprise` or `SMS_PROVIDER=apprise` + Apprise gateway/passkey/OIDC/Signal/Telegram), or verify an administrator email on `v2.2.1` first. Only zero real administrators permits `/setup`. Pending-deletion administrators still block setup. If only a pending administrator retains access, readiness passes with a warning. Sign in and cancel deletion or appoint another administrator immediately. If nobody retains access, follow the browser recovery procedure below or fix the provider first.
 - **Headless provider replacement:** Set `EMAIL_PROVIDER=smtp|cloudflare_api|apprise` and/or `SMS_PROVIDER=apprise` alongside the existing provider credentials/gateway variables. Database overrides keep precedence unless overridden or cleaned up.
 - **Narrow recovery override (`RSVP_V3_ACCEPT_NO_ADMIN_ROUTE=1`):** Accepted **only** for Outcome 6 when all administrators lack a surviving route (for offline DR/staging restores); it never bypasses failed migrations, downgrades, unsupported floors, corrupt secrets, or Phase 5 identity conflicts. Remove it immediately after restoring access.
+
+### Recover a blocked upgrade in the browser
+
+If the read-only check reports **no surviving administrator sign-in route** as its only blocker, you can start the candidate in recovery mode. Keep your encryption key and take a verified, independent database and uploads backup with writers stopped. The repair writes to the existing database before the automatic migration snapshot. Keep your pre-repair backup for rollback.
+
+Start the v3 app using the [stack commands](#recreate-the-stack). Open the usual site URL and follow [Administrator recovery](admin.md#administrator-recovery). Run this command in a private terminal on the server.
+
+```bash
+docker compose -f docker-compose.release.yml exec -u nextjs app node --import tsx scripts/admin-recover.ts
+```
+
+Replace the Worker with Cloudflare Email API, SMTP or a configured Apprise gateway. An SMS-only administrator can add an email address here too. Confirm the code delivered to the chosen mailbox. Readiness runs again and startup resumes. While paused, `/api/health` reports `maintenance`. Wait for normal health and verify sign-in before reopening traffic. If another administrator retained access or a configured provider turns out to be unreachable, open recovery from the regular sign-in page.
 
 ### Post-upgrade cleanup and external decommission
 
@@ -1133,7 +1145,7 @@ Source checkouts can use `npm run db:check-v3-readiness` and `npm run db:check-l
 
 ### Recreate the stack
 
-Run one of these commands after readiness passes. Use the second when operating the optional Apprise sidecar.
+Run one of these commands after readiness passes or when [recovering a missing administrator route](#recover-a-blocked-upgrade-in-the-browser). Use the second when operating the optional Apprise sidecar.
 
 ```bash
 docker compose -f docker-compose.release.yml up -d --remove-orphans

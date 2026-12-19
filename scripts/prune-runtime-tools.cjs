@@ -9,6 +9,11 @@ const path = require("node:path");
 const DEFAULT_ROOTS = [
   "prisma",
   "tsx",
+  // The pre-migration recovery server renders the shared form without Next.js.
+  "react",
+  "react-dom",
+  "lucide-react",
+  "nodemailer",
   "dotenv",
   "pg",
   "@prisma/adapter-pg",

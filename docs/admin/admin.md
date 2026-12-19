@@ -47,6 +47,25 @@ The sidebar includes **Overview**, **User management**, **Event moderation**, **
 
 ---
 
+## Administrator recovery
+
+Use **Administrator recovery** on the sign-in page or open `/auth/recover` at the configured site URL. If a v3 upgrade pauses because nobody can sign in, the site opens this page automatically. Other pages remain unavailable during that pause. With a running site, other users can continue working.
+
+1. If you can still use another method, sign in normally and update Profile or Admin → Notifications. Otherwise, use a private terminal on the server. Protect access to this console as carefully as database access. Run the command against the running app container that serves your browser.
+
+   ```bash
+   docker compose -f docker-compose.release.yml exec -u nextjs app node --import tsx scripts/admin-recover.ts
+   ```
+
+   Omit `-f docker-compose.release.yml` for the default Compose file. For a source installation run `node --import tsx scripts/admin-recover.ts` as the app user with the same environment and temporary directory. Use HTTPS outside localhost and ensure `NEXT_PUBLIC_APP_URL` matches the browser origin. With multiple replicas, direct recovery traffic to just one. During upgrades stop all other writers first.
+
+2. Enter the single-use server code privately within 15 minutes. A new command replaces the previous code. Never put codes in tickets, logs or URLs.
+3. Select an **existing administrator**. Keep the provider for a lost mailbox or mistyped address. To fix delivery, select Cloudflare Email API, authenticated SMTP or an email gateway on an already configured Apprise sidecar. See [email setup](email.md). This changes outgoing mail for the whole site. No dormant credentials are selected automatically.
+4. Leave the new address blank to use the listed mailbox, or enter a new address you control that belongs to no other account. Request the eight-digit confirmation code. Check spam and the sender domain if it does not arrive. You can change the details and retry. Five sends or five incorrect guesses exhaust the recovery budget. Start again if the code expires or settings change.
+5. Review the provider and address, enter the emailed code and confirm. This ends the selected administrator's sessions and pending sign-ins. It preserves other sign-in methods and the administrator's role. A replaced address loses its account notification verification. Event contacts stay unchanged. Sign in normally, review Profile, remove lost methods, add a backup method and check notification settings. Review the `admin.recovery.completed` log event.
+
+Recovery cannot create an administrator, merge accounts, fix invalid migration history or replace a lost encryption key. Use first-administrator setup only for a site without an administrator.
+
 ## Getting Admin Access
 
 There are two ways to promote an account to Admin.

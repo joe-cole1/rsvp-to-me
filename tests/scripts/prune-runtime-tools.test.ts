@@ -105,7 +105,7 @@ describe("prune-runtime-tools", () => {
     }
   });
 
-  it("keeps runtime CLI dependencies and excludes Next and UI packages in the real lockfile", () => {
+  it("keeps CLI and standalone recovery dependencies while excluding Next and build tools", () => {
     const repoRoot = join(__dirname, "..", "..");
     const lock = JSON.parse(readFileSync(join(repoRoot, "package-lock.json"), "utf8")) as unknown;
     const kept = computeKeptPackages(lock);
@@ -117,6 +117,10 @@ describe("prune-runtime-tools", () => {
       "@prisma/adapter-pg",
       "tsx",
       "esbuild",
+      "lucide-react",
+      "react",
+      "react-dom",
+      "nodemailer",
       "dotenv",
       "pg",
       "bcryptjs",
@@ -127,7 +131,7 @@ describe("prune-runtime-tools", () => {
       expect(kept.has(required), `${required} must be kept`).toBe(true);
     }
 
-    for (const excluded of ["next", "lucide-react", "typescript", "react", "react-dom"]) {
+    for (const excluded of ["next", "typescript", "vitest", "eslint", "@playwright/test"]) {
       expect(kept.has(excluded), `${excluded} must be excluded`).toBe(false);
     }
     expect([...kept].some((name) => name.startsWith("@next/"))).toBe(false);

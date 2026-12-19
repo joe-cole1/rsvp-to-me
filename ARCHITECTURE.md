@@ -201,6 +201,8 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 
 ### Authentication and access control
 
+- `scripts/recovery-server.tsx` runs the read-only readiness guard at startup. Only a missing administrator route exposes the isolated pre-migration interface. `app/auth/recover/` hosts the same wizard during normal operation. `scripts/admin-recover.ts` grants temporary recovery authority to an operator. `lib/recovery/` owns authorization, mailbox proof and transactional repair. See [ADR 0010](docs/engineering/decisions/0010-administrator-recovery.md).
+
 - `app/setup/` owns first-administrator setup. `lib/setup-state.ts` supplies cached
   request-only discovery; `lib/admin-promotion.ts` owns configured-email matching,
   exclusion of SYSTEM, and the shared PostgreSQL bootstrap lock. Setup intent is

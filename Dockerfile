@@ -64,6 +64,9 @@ COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 COPY --from=builder /app/app/generated ./app/generated
 COPY --from=builder /app/lib ./lib
+COPY --from=builder /app/components/ui/Button.tsx /app/components/ui/Field.tsx ./components/ui/
+COPY --from=builder /app/i18n/config.ts /app/i18n/catalogs.ts ./i18n/
+COPY --from=builder /app/messages ./messages
 COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/tsconfig.json ./tsconfig.json
 # Markdown sources rendered by the in-app Documentation portal (/docs).
@@ -87,4 +90,4 @@ ENTRYPOINT ["/app/scripts/docker-entrypoint.sh"]
 
 # The startup shell exits after the migration/seed steps and exec replaces it
 # with Next.js, leaving the application process to receive signals directly.
-CMD ["sh", "-c", "node scripts/check-v3-readiness.cjs && node scripts/migrate-db.js && ./node_modules/.bin/tsx scripts/migrate-config-secrets.ts && ./node_modules/.bin/tsx prisma/seed.ts && exec node server.js"]
+CMD ["sh", "-c", "node --import tsx scripts/recovery-server.tsx && node scripts/migrate-db.js && ./node_modules/.bin/tsx scripts/migrate-config-secrets.ts && ./node_modules/.bin/tsx prisma/seed.ts && exec node server.js"]

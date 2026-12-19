@@ -1,0 +1,211 @@
+import { Button, buttonProps } from "@/components/ui/Button";
+import { Field, Input, Select } from "@/components/ui/Field";
+import { APP_SHELL_THEME as t } from "../theme";
+import type { Locale } from "@/i18n/config";
+import { loadMessages } from "@/i18n/catalogs";
+import type { View } from "./flow";
+import { recoveryPath } from "./grant";
+
+const providers = { cloudflare_api: "Cloudflare Email API", smtp: "SMTP", apprise: "Apprise" };
+export async function Wizard({
+  state,
+  locale,
+  upgrade,
+  status,
+  provider,
+}: {
+  state: View;
+  locale: Locale;
+  upgrade: boolean;
+  status?: string;
+  provider?: string;
+}) {
+  const m = (await loadMessages(locale)).Ui.Recovery;
+  const input = (label: string, name: string, type = "text", value?: string) => (
+    <Field label={label} theme={t}>
+      <Input
+        theme={t}
+        name={name}
+        type={type}
+        required
+        defaultValue={value}
+        autoComplete={type === "password" ? "new-password" : "off"}
+      />
+    </Field>
+  );
+  const alert = ["failed", "limited", "expired", "incorrect", "stale", "cancelled"].find(
+    (k) => k === status
+  );
+  const chosen =
+    state?.stage === "choose"
+      ? provider && Object.hasOwn(providers, provider)
+        ? provider
+        : state.available
+          ? "keep"
+          : "cloudflare_api"
+      : "";
+  const done = !state && status === "done";
+  return (
+    <section
+      lang={locale}
+      style={{
+        maxWidth: 520,
+        margin: "5vh auto",
+        padding: 24,
+        background: t.cardBg,
+        border: "1px solid " + t.cardBorder,
+        borderRadius: 20,
+        color: t.textPrimary,
+        overflowWrap: "anywhere",
+        lineHeight: 1.55,
+      }}
+    >
+      <h1 style={{ fontSize: 24, marginTop: 0 }}>{m.title}</h1>
+      {upgrade && !done && <p>{m.wait}</p>}
+      {alert && <p role="alert">{m[alert as keyof typeof m]}</p>}
+      {done ? (
+        <p role="status">{upgrade ? m.resume : m.done}</p>
+      ) : (
+        <form action={recoveryPath + "/submit"} method="post" style={{ display: "grid", gap: 16 }}>
+          {!state ? (
+            <>
+              <div>{m.instructions}</div>
+              <code
+                dir="ltr"
+                style={{ background: t.inputBg, color: t.inputText, padding: 12, borderRadius: 10 }}
+              >
+                docker compose -f docker-compose.release.yml exec -u nextjs app node --import tsx
+                scripts/admin-recover.ts
+              </code>
+              {input(m.operator, "operator", "password")}
+              <Button theme={t} variant="primary" type="submit">
+                {m.next}
+              </Button>
+            </>
+          ) : state.stage === "choose" ? (
+            <>
+              <strong>{m.choose}</strong>
+              {!state.available && (
+                <span>{state.provider === "retired" ? m.retired : m.unavailable}</span>
+              )}
+              <nav aria-label={m.choose} style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {Object.entries({
+                  ...(state.available ? { keep: m.keep + " (" + state.provider + ")" } : {}),
+                  ...providers,
+                })
+                  .filter(([key]) => key !== "apprise" || state.apprise)
+                  .map(([key, label]) => (
+                    <a
+                      key={key}
+                      aria-current={key === chosen ? "page" : undefined}
+                      href={recoveryPath + "?provider=" + key}
+                      {...buttonProps(t, { variant: chosen === key ? "primary" : "secondary" })}
+                    >
+                      {label}
+                    </a>
+                  ))}
+              </nav>
+              {!state.apprise && <small>{m.sidecar}</small>}
+              <Field theme={t} label={m.admin}>
+                <Select
+                  theme={t}
+                  name="id"
+                  required
+                  defaultValue={state.admins.length === 1 ? state.admins[0].id : ""}
+                >
+                  <option value="" disabled>
+                    —
+                  </option>
+                  {state.admins.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {[a.name, a.email, a.id.slice(-6)].filter(Boolean).join(" · ")}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field theme={t} label={m.address} hint={m.hint}>
+                <Input theme={t} type="email" name="email" autoComplete="off" maxLength={100} />
+              </Field>
+              <Input
+                theme={t}
+                type="hidden"
+                name="provider"
+                value={chosen}
+                readOnly
+                style={{ display: "none" }}
+              />
+              {chosen !== "keep" && (
+                <>
+                  <strong>{m.site}</strong>
+                  {input(m.sender, "from")}
+                </>
+              )}
+              {chosen === "cloudflare_api" && (
+                <>
+                  {input(m.account, "account")}
+                  {input(m.token, "token", "password")}
+                </>
+              )}
+              {chosen === "smtp" && (
+                <>
+                  {input(m.host, "host")}
+                  {input(m.port, "port", "number", "587")}
+                  <Field theme={t} label="TLS">
+                    <Select name="secure" theme={t}>
+                      <option value="false">STARTTLS</option>
+                      <option value="true">TLS</option>
+                    </Select>
+                  </Field>
+                  {input(m.user, "user")}
+                  {input(m.password, "pass", "password")}
+                </>
+              )}
+              {chosen === "apprise" && input(m.gateway, "gateway", "password")}
+              <Button theme={t} variant="primary" type="submit">
+                {m.send}
+              </Button>
+            </>
+          ) : (
+            <>
+              <span>{m.review}</span>
+              <strong>
+                {state.proposal.previous || "—"} → {state.proposal.email}
+              </strong>
+              <span>
+                {state.proposal.provider}{" "}
+                {state.proposal.changes.email_from && " · " + state.proposal.changes.email_from}
+              </span>
+              {state.proposal.changes.email_provider && <strong>{m.site}</strong>}
+              <Field theme={t} label={m.proof}>
+                <Input
+                  theme={t}
+                  name="proof"
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  pattern="[0-9]{8}"
+                  required
+                />
+              </Field>
+              <Button theme={t} variant="primary" type="submit">
+                {m.confirm}
+              </Button>
+              <Button theme={t} name="back" value="1" formNoValidate type="submit">
+                {m.back}
+              </Button>
+            </>
+          )}
+          {state && (
+            <Button theme={t} variant="link" name="cancel" value="1" formNoValidate type="submit">
+              {m.cancel}
+            </Button>
+          )}
+        </form>
+      )}
+      {!upgrade && (
+        <a href="/auth/sign-in" {...buttonProps(t, { variant: "link" })}>
+          {m.login}
+        </a>
+      )}
+    </section>
+  );
+}
