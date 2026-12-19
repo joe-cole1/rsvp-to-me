@@ -74,9 +74,11 @@ COPY --from=builder /app/docs ./docs
 COPY --from=builder /app/README.md ./README.md
 COPY --from=builder /app/LICENSE ./LICENSE
 
+# admin-recover works from any container shell, including a root terminal.
 RUN mkdir -p /app/data /app/.next/cache && \
     chown -R nextjs:nodejs /app/data /app/.next/cache && \
-    chmod 0555 /app/scripts/docker-entrypoint.sh
+    chmod 0555 /app/scripts/docker-entrypoint.sh /app/scripts/admin-recover.sh && \
+    ln -s /app/scripts/admin-recover.sh /usr/local/bin/admin-recover
 
 EXPOSE 3000
 

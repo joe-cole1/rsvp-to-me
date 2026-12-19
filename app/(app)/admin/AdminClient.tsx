@@ -54,6 +54,8 @@ interface AdminClientProps {
   initialBackups: BackupFile[];
   initialThemePresets: AdminThemePreset[];
   initialLegacyStatus?: SafeLegacyNotificationStatus;
+  /** ADMIN_RECOVERY is on: the app writes a recovery code to its logs at every start. */
+  recoveryArmed?: boolean;
   /** The server-rendered guides, sent only while the URL names the documentation tab. */
   documentation?: ReactNode;
   sessionUser: {
@@ -75,6 +77,7 @@ export default function AdminClient({
   initialBackups,
   initialThemePresets,
   initialLegacyStatus,
+  recoveryArmed,
   documentation,
   sessionUser,
 }: AdminClientProps) {
@@ -206,6 +209,7 @@ export default function AdminClient({
               <OverviewTab
                 initialStats={initialStats}
                 legacyStatus={legacyStatus}
+                recoveryArmed={recoveryArmed}
                 onOpenNotifications={() => handleTabChange("notifications")}
               />
             )}

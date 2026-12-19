@@ -43,7 +43,10 @@
       "retired": "Cloudflare Email Worker wurde eingestellt. Cloudflare Email API mit neuem Token oder einen anderen Anbieter wählen.",
       "title": "Administratorzugang wiederherstellen",
       "wait": "Upgrade pausiert. Gäste können es später erneut versuchen.",
-      "instructions": "Diesen Befehl in einem privaten Terminal auf dem Server ausführen. Den Einmalcode innerhalb von 15 Minuten eingeben.",
+      "instructions": "Einen einmaligen Servercode abrufen, um den Betrieb dieses Servers zu bestätigen. Den Code innerhalb von 15 Minuten eingeben.",
+      "viaSetting": "Umgebungsvariable: {code} zur Umgebung der App hinzufügen und die App neu erstellen oder neu bereitstellen. Der Code erscheint in den Protokollen der App.",
+      "viaShell": "Shell: Eine Shell im App-Container öffnen und {code} ausführen.",
+      "guide": "Anleitung für Docker Compose, Dockhand, Portainer, Unraid und andere Umgebungen",
       "operator": "Servercode",
       "next": "Weiter",
       "choose": "Versand für Anmelde-E-Mails auswählen",
@@ -71,6 +74,7 @@
       "resume": "Zugang wiederhergestellt. Das Upgrade läuft weiter. In einigen Minuten anmelden.",
       "failed": "Code konnte nicht gesendet werden. Adresse und Anbietereinstellungen überprüfen.",
       "expired": "Code ungültig oder abgelaufen. Neuen Servercode erzeugen.",
+      "storage": "Der Server kann Wiederherstellungscodes nicht prüfen. Protokolle der App prüfen und erneut versuchen.",
       "incorrect": "Falscher E-Mail-Code. Erneut versuchen.",
       "stale": "Speichern fehlgeschlagen. Konfiguration prüfen und mit neuem Servercode beginnen.",
       "limited": "Zu viele Versuche. Eine Minute warten.",
@@ -2097,6 +2101,10 @@
         "invalidConfirmation": "Diese Bestätigung ist abgelaufen oder ungültig. Führe zuerst einen neuen Test durch.",
         "staleConfirmation": "Die Konfiguration wurde nach dem Test geändert. Führe vor dem Löschen einen neuen Test durch.",
         "lockoutBlocked": "Das Löschen wurde blockiert, da dadurch der letzte Administrator-Anmeldeweg entfernt worden wäre."
+      },
+      "RecoveryNotice": {
+        "title": "Wiederherstellung des Administratorzugangs ist aktiv",
+        "body": "ADMIN_RECOVERY ist gesetzt. Die App schreibt bei jedem Start einen einmaligen Wiederherstellungscode in ihre Protokolle. Entferne die Einstellung, sobald du sie nicht mehr brauchst, und erstelle die App neu oder stelle sie neu bereit."
       }
     },
     "Dashboard": {

@@ -14,6 +14,7 @@ import { getLegacyNotificationStatusAction } from "@/app/actions/legacy-cleanup"
 import AdminClient from "./AdminClient";
 import { getSessionUser } from "@/lib/session-user";
 import { loadDocs } from "@/lib/docs";
+import { recoveryArmed } from "@/lib/recovery/operator";
 import DocsPanel from "@/components/docs/DocsPanel";
 
 export async function generateMetadata() {
@@ -67,6 +68,7 @@ export default async function AdminPage({
       initialBackups={backupsList}
       initialThemePresets={themePresets}
       initialLegacyStatus={legacyStatus}
+      recoveryArmed={recoveryArmed()}
       documentation={docs && <DocsPanel docs={docs} />}
       sessionUser={{
         id: sessionUser.id,

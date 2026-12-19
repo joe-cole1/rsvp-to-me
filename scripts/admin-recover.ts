@@ -1,10 +1,16 @@
 import "dotenv/config";
-import { issueOperatorCode } from "../lib/recovery/grant";
+import { runCommand } from "../lib/recovery/operator";
 
-if (!process.stdout.isTTY) {
-  console.error("Run this command in an interactive terminal. Never redirect the code to logs.");
-  process.exitCode = 1;
-} else {
-  console.log("Open /auth/recover. Enter this private, single-use code within 15 minutes:");
-  console.log(issueOperatorCode());
-}
+process.exitCode = runCommand({
+  interactive: Boolean(process.stdout.isTTY),
+  uid: process.getuid?.(),
+  // A root shell (container managers open one by default) adopts the owner of
+  // the app's recovery storage. Drop supplementary groups first; there is no way back.
+  become: (uid, gid) => {
+    process.setgroups?.([gid]);
+    process.setgid?.(gid);
+    process.setuid?.(uid);
+  },
+  out: (line) => console.log(line),
+  err: (line) => console.error(line),
+});

@@ -364,6 +364,9 @@ const events = {
     provider: z.enum(["smtp", "cloudflare_api", "apprise"]),
     upgrade: z.boolean(),
   }),
+  "admin.recovery.unavailable": z.object({
+    reason: z.enum(["ownership", "filesystem", "secret", "startup"]),
+  }),
   "db.initializing": empty,
   "backup.started": empty,
   "backup.completed": empty,
@@ -429,6 +432,15 @@ function writer(level: LogLevel) {
     else console.log(line);
   };
 }
+/**
+ * The one unstructured output: plain-text instructions an operator asked for by
+ * setting ADMIN_RECOVERY (lib/recovery/operator.ts). It ignores LOG_LEVEL so the
+ * line is easy to find in any log viewer. Never use it for anything else.
+ */
+export function operatorNotice(line: string) {
+  console.log(line);
+}
+
 export const logger = {
   debug: writer("debug"),
   info: writer("info"),

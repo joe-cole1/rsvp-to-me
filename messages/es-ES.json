@@ -43,7 +43,10 @@
       "retired": "Cloudflare Email Worker se ha retirado. Elige Cloudflare Email API con un token nuevo u otro proveedor.",
       "title": "Recuperar acceso de administrador",
       "wait": "Actualización en pausa. Los invitados pueden volver más tarde.",
-      "instructions": "Ejecuta este comando en una terminal privada del servidor. Introduce el código de un solo uso en 15 minutos.",
+      "instructions": "Obtén un código del servidor de un solo uso para confirmar que gestionas este servidor. Introdúcelo en 15 minutos.",
+      "viaSetting": "Variable de entorno: añade {code} al entorno de la aplicación y vuelve a crearla o a desplegarla. El código aparece en los registros de la aplicación.",
+      "viaShell": "Shell: abre una shell en el contenedor de la aplicación y ejecuta {code}.",
+      "guide": "Pasos para Docker Compose, Dockhand, Portainer, Unraid y otras instalaciones",
       "operator": "Código del servidor",
       "next": "Continuar",
       "choose": "Elige cómo enviar el correo de acceso",
@@ -71,6 +74,7 @@
       "resume": "Acceso recuperado. La actualización continúa. Vuelve en unos minutos.",
       "failed": "No se pudo enviar el código. Comprueba la disponibilidad de la dirección y los ajustes del proveedor.",
       "expired": "Código no válido o caducado. Genera otro código del servidor.",
+      "storage": "El servidor no puede comprobar los códigos de recuperación. Revisa los registros de la aplicación y vuelve a intentarlo.",
       "incorrect": "Código incorrecto. Inténtalo de nuevo.",
       "stale": "No se pudo guardar. Comprueba los ajustes y comienza con otro código del servidor.",
       "limited": "Demasiados intentos. Espera un minuto.",
@@ -2097,6 +2101,10 @@
         "invalidConfirmation": "La confirmación de limpieza caducó o ya no es válida. Ejecuta una nueva prueba primero.",
         "staleConfirmation": "La configuración cambió después de la prueba. Ejecuta una nueva prueba antes de limpiar.",
         "lockoutBlocked": "La limpieza se bloqueó porque eliminaría la última ruta de acceso de administrador."
+      },
+      "RecoveryNotice": {
+        "title": "La recuperación del acceso de administrador está activada",
+        "body": "ADMIN_RECOVERY está definido, así que la aplicación escribe un código de recuperación de un solo uso en sus registros cada vez que se inicia. Cuando ya no lo necesites, quita el ajuste y vuelve a crear o a desplegar la aplicación."
       }
     },
     "Dashboard": {

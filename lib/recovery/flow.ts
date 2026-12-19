@@ -2,14 +2,21 @@ import { randomInt, timingSafeEqual } from "node:crypto";
 import { db } from "../db";
 import { administrators, settings, commitRepair, preview, replacement } from "./repair";
 import { resolveEffectiveDeliveryDetails } from "../delivery-policy.cjs";
-import { digest, readGrant, rotate, cookieName, recoveryPath, lifetime, type Grant } from "./grant";
+import {
+  digest,
+  readGrant,
+  rotate,
+  cookieName,
+  recoveryPath,
+  lifetime,
+  origin,
+  RecoveryUnavailableError,
+  type Grant,
+} from "./grant";
 import { deliver } from "./delivery";
+import { logger } from "../logger";
 
-export function origin() {
-  // Dynamic lookup also works when the container was built without the site URL.
-  const env = process.env;
-  return new URL(env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").origin;
-}
+export { origin };
 export function sessionCookie(token: string) {
   return (
     cookieName +
@@ -22,8 +29,20 @@ export function sessionCookie(token: string) {
     (origin().startsWith("https:") ? "; Secure" : "")
   );
 }
+// Only the schema-checked reason is logged, never error text.
+function unavailable(failure: unknown) {
+  if (!(failure instanceof RecoveryUnavailableError)) throw failure;
+  const { reason } = failure;
+  logger.warn("admin.recovery.unavailable", { reason });
+}
 export async function view(token: string, upgrade: boolean) {
-  const grant = readGrant(token);
+  let grant: Grant | null;
+  try {
+    grant = readGrant(token);
+  } catch (err) {
+    unavailable(err);
+    return null;
+  }
   if (!grant || grant.upgrade !== upgrade) return null;
   if (grant.stage === "verify" && grant.proposal)
     return { stage: "verify" as const, proposal: grant.proposal };
@@ -42,6 +61,14 @@ export type View = Awaited<ReturnType<typeof view>>;
 let windowEnd = 0,
   attempts = 0;
 export async function advance(form: URLSearchParams, cookie: string, upgrade: boolean) {
+  try {
+    return await step(form, cookie, upgrade);
+  } catch (err) {
+    unavailable(err);
+    return { status: "storage", token: "" };
+  }
+}
+async function step(form: URLSearchParams, cookie: string, upgrade: boolean) {
   const result = (status: string, grant?: Grant) => ({ status, token: grant ? rotate(grant) : "" });
   const operator = form.get("operator")?.trim();
   if (operator) {

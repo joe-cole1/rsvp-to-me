@@ -12,6 +12,11 @@ const { join: file } = process.getBuiltinModule("path");
 export const recoveryPath = "/auth/recover";
 export const cookieName = "rsvp-recovery";
 export const lifetime = 15 * 60;
+export type Env = Readonly<Record<string, string | undefined>>;
+export function origin(env: Env = process.env) {
+  // Dynamic lookup also works when the container was built without the site URL.
+  return new URL(env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").origin;
+}
 export type Grant = {
   generation: string;
   expires: number;
@@ -26,18 +31,55 @@ export function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
+// Storage this process cannot use. Callers report it instead of an expired code.
+export class RecoveryUnavailableError extends Error {
+  constructor(readonly reason: "ownership" | "filesystem" | "secret") {
+    super(reason);
+    this.name = "RecoveryUnavailableError";
+  }
+}
+function location() {
+  let secret: string;
+  try {
+    secret = getConfigEncryptionSecret();
+  } catch {
+    throw new RecoveryUnavailableError("secret");
+  }
+  const id = createHmac("sha256", secret).update("admin-recovery-v1").digest("hex");
+  return file(tmpdir(), "rsvp-recovery-" + id);
+}
 // Private to the application uid and installation. A new console invocation
 // replaces any outstanding code or browser session. No bearer value on disk.
+// Only the application creates it (prepareStorage at startup, or an issued
+// code): a root shell inside the container must never own it.
 function directory() {
-  const id = createHmac("sha256", getConfigEncryptionSecret())
-    .update("admin-recovery-v1")
-    .digest("hex");
-  const dir = file(tmpdir(), "rsvp-recovery-" + id);
-  mkdirSync(dir, { mode: 0o700, recursive: true });
-  const stat = lstatSync(dir);
+  const dir = location();
+  let stat;
+  try {
+    mkdirSync(dir, { mode: 0o700, recursive: true });
+    stat = lstatSync(dir);
+  } catch {
+    throw new RecoveryUnavailableError("filesystem");
+  }
   if (!stat.isDirectory() || stat.uid !== process.getuid?.() || stat.mode & 0o077)
-    throw Error("Use the application user");
+    throw new RecoveryUnavailableError("ownership");
   return dir;
+}
+export function prepareStorage() {
+  directory();
+}
+// Who owns existing storage, without creating it. Lets the console command
+// act as the application user from a root shell.
+export function storageOwner(): { uid: number; gid: number } | null {
+  const dir = location();
+  let stat;
+  try {
+    stat = lstatSync(dir);
+  } catch {
+    return null;
+  }
+  if (!stat.isDirectory()) throw new RecoveryUnavailableError("ownership");
+  return { uid: stat.uid, gid: stat.gid };
 }
 export function currentGeneration(generation: string) {
   return readFileSync(file(directory(), "generation"), "utf8") === generation;
@@ -72,8 +114,9 @@ export function issueOperatorCode() {
 }
 export function readGrant(token: string, consume = false): Grant | null {
   if (!/^[\w-]{24,64}$/.test(token)) return null;
+  // Unusable storage is reported, never mistaken for an unknown or expired code.
+  const dir = directory();
   try {
-    const dir = directory();
     const name = digest(token);
     if (readFileSync(file(dir, "active"), "utf8") !== name) return null;
     const path = file(dir, name);
