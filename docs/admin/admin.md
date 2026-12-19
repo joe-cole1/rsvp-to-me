@@ -53,13 +53,13 @@ Use **Administrator recovery** on the sign-in page or open `/auth/recover` at th
 
 If you can still use another method, sign in normally and update Profile or Admin → Notifications instead.
 
-1. Get a one-time server code. It proves that you run the server, so protect both ways as carefully as database access.
+1. If you have a [saved recovery code](#save-recovery-codes-in-advance), enter it and continue with step 3. Otherwise get a one-time server code. It proves that you run the server, so protect both ways as carefully as database access.
    - **Environment setting.** Add `ADMIN_RECOVERY=true` to the app's environment, then recreate or redeploy the app container. A plain container restart keeps the old settings. At startup the app writes the code to its logs, on a line that starts with `[admin-recovery]`. Each start writes a new code.
    - **Shell.** Open a shell in the app container and run `admin-recover`. It also works from a root shell, which most container managers open.
 
    [Get a server code on your setup](#get-a-server-code-on-your-setup) lists the steps for common setups.
 
-2. Enter the code within 15 minutes. A newer code replaces the previous one. Never put codes in tickets or URLs.
+2. Enter the server code within 15 minutes. A newer code replaces the previous one. Never put codes in tickets or URLs.
 3. Select an **existing administrator**. Keep the provider for a lost mailbox or mistyped address. To fix delivery, select Cloudflare Email API, authenticated SMTP or an email gateway on an already configured Apprise sidecar. See [email setup](email.md). This changes outgoing mail for the whole site. No dormant credentials are selected automatically.
 4. Leave the new address blank to use the listed mailbox, or enter a new address you control that belongs to no other account. Request the eight-digit confirmation code. Check spam and the sender domain if it does not arrive. You can change the details and retry. Five sends or five incorrect guesses exhaust the recovery budget. Start again if the code expires or settings change.
 5. Review the provider and address, enter the emailed code and confirm. This ends the selected administrator's sessions and pending sign-ins. It preserves other sign-in methods and the administrator's role. A replaced address loses its account notification verification. Event contacts stay unchanged. Sign in normally, review Profile, remove lost methods, add a backup method and check notification settings. Review the `admin.recovery.completed` log event.
@@ -68,6 +68,29 @@ If you can still use another method, sign in normally and update Profile or Admi
 Anyone who can read the app's logs while `ADMIN_RECOVERY` is on can use its code. If your logs are copied to a service other people can read, use the shell command instead. Use HTTPS outside localhost and make sure `NEXT_PUBLIC_APP_URL` matches the browser origin. Run a single app replica during recovery. During upgrades stop all other writers first.
 
 Recovery cannot create an administrator, merge accounts, fix invalid migration history or replace a lost encryption key. Use first-administrator setup only for a site without an administrator.
+
+### Save recovery codes in advance
+
+Recovery codes get you back in when you can't reach the server, for example on a managed host without a shell or while you travel. Create them while you can still sign in.
+
+1. Open **Profile → Recovery codes** and select **Create recovery codes**. Confirm your identity if asked.
+2. Copy or download the five codes. The site shows them once.
+3. Select **I saved these codes**, then **Use these codes**. They don't work until you do. Earlier codes work until then and stop afterwards. If the site can't tell whether the new codes are on, keep them and select **Use these codes** again.
+
+To use one, open **Administrator recovery** and enter it in place of a server code. Capital letters, spaces and dashes don't matter. You still choose an administrator, prove a mailbox and confirm. Each code works once, even if you then cancel or run out of time.
+
+> **Protect these codes like an administrator password.** Anyone who has one can choose an administrator, enter their own mailbox and take over the site. Keep them offline or in a password manager, never in a ticket, chat or shared folder.
+
+**Admin → Overview** shows how many codes you have left and how many administrators have some. When a code is used, every administrator gets a notice through their verified sign-in contacts, and Overview shows a warning for 30 days, even if the code's owner is deleted. The app logs `admin.recovery.codes_created` and `admin.recovery.code_used` without names or codes. If nobody expected a use, sign in, review the administrators and sign-in methods, and have every administrator create a new set.
+
+Create a new set after any of these:
+
+- You confirmed a recovery for your account. This ends your remaining codes.
+- You restored or moved the database. Restoring a dump ends all codes. **Restoring a disk or volume snapshot can make used codes work again**, so replace them right away.
+- `ENCRYPTION_KEY` changed, or `SESSION_SECRET` changed on a site without `ENCRYPTION_KEY`.
+- You lost the administrator role or scheduled your account for deletion, and then got it back.
+
+Saved codes don't work while a v3 upgrade is paused. Use a server code there. They also need a single app replica: with several, the next step can reach a replica that doesn't know your recovery, and the code is spent.
 
 ### Get a server code on your setup
 
@@ -88,8 +111,9 @@ A changed environment setting takes effect when the app container is recreated. 
 - **The command asks you to start the app first.** The app prepares recovery when it starts. Start or restart the app, then run the command again.
 - **The command names a different user.** Run it as that user, or from a root shell, where it switches automatically.
 - **The command asks for an interactive terminal.** Use `docker exec -it` or your manager's terminal, or use the environment setting instead.
-- **"Code invalid or expired".** The code was mistyped, is older than 15 minutes, or was replaced. Every start with `ADMIN_RECOVERY` on and every `admin-recover` run issues a new code.
-- **"The server can't check recovery codes".** The app cannot use its recovery folder in its temporary directory. Look for `admin.recovery.unavailable` in the app's logs, then recreate the container. With a read-only root filesystem, mount a writable `/tmp`.
+- **"Code invalid or expired".** The code was mistyped or replaced. A server code is also older than 15 minutes, and every start with `ADMIN_RECOVERY` on and every `admin-recover` run issues a new one. A saved code was already used, or [something ended it](#save-recovery-codes-in-advance).
+- **"Too many attempts. Wait 15 minutes."** Your address entered ten saved codes. A server code still works.
+- **"The server can't check recovery codes".** The app cannot use its recovery folder in its temporary directory, or the disk is full. A saved code you entered is not used up. Look for `admin.recovery.unavailable` in the app's logs, then recreate the container. With a read-only root filesystem, mount a writable `/tmp`.
 
 ## Getting Admin Access
 
@@ -134,7 +158,7 @@ Every button, field, switch and message in the Admin Panel uses the same shared 
 
 Anything that deletes or overwrites (deleting a user, event, backup or theme preset, resetting all email templates, clearing legacy transport settings) opens a confirmation dialog first. It names the action and says what will happen; **Cancel** or Escape leaves everything unchanged.
 
-The **Overview** tab shows a snapshot of your installation:
+The **Overview** tab shows how many [recovery codes](#save-recovery-codes-in-advance) you have left, warns when one was used, and gives a snapshot of your installation:
 
 | Stat             | What it counts                                                |
 | ---------------- | ------------------------------------------------------------- |
@@ -377,6 +401,7 @@ snapshot service:
 - Keep `SESSION_SECRET` and `ENCRYPTION_KEY` with your server records but
   separate from the backup copies. Saved email and SMS credentials can't be
   read after a restore without the same `ENCRYPTION_KEY`.
+- Create new [recovery codes](#save-recovery-codes-in-advance) after a restore.
 - Test a restore occasionally into a spare database (`psql "<database URL>" -f backup_<time>.sql`).
 
 For example, with restic and a repository you've already set up:
@@ -441,6 +466,7 @@ These presets populate the theme picker that hosts see when customizing an event
 
 - Stored credentials (OpenID Connect client secrets, SMTP password, Cloudflare API token, Apprise auth/gateways) are AES-256-GCM encrypted in the database using the `ENCRYPTION_KEY` (falling back to `SESSION_SECRET` if it is not set), to limit exposure if the database is ever leaked.
 - Sensitive values are masked (as `••••••••`) before being sent to the browser.
+- Administrator recovery codes are stored only as keyed hashes. Backups and account exports never contain a usable code.
 - Admins can use their enrolled sign-in methods after setup. There is no separate administrator password.
 - Actions taken within the Admin Panel are not currently recorded in the public activity feed.
 - **Event visibility and password gates are enforced consistently across every event sub-route.** A single access check (`resolveEventAccess` in `lib/eventAccess.ts`) backs the event page, the guest list (`/e/[slug]/guests`), the RSVP form (`/e/[slug]/rsvp`), and the calendar export (`/e/[slug]/calendar.ics`). A `PRIVATE` or password-protected event cannot be reached through any of these by guessing the URL — access requires a host/co-host session, an admin moderating with `?admin=1`, the signed unlock cookie set after entering the password, or a valid guest RSVP token.

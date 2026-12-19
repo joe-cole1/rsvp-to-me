@@ -12,20 +12,20 @@ datasource db {
 // ──────────────────────────────────────────────
 
 model User {
-  id                  String              @id @default(cuid())
-  email               String?             @unique
-  phone               String?             @unique
+  id                  String         @id @default(cuid())
+  email               String?        @unique
+  phone               String?        @unique
   whatsappNumber      String?
   name                String?
   avatarUrl           String?
   preferredLocale     String?
-  role                Role                @default(GUEST)
-  createdAt           DateTime            @default(now())
+  role                Role           @default(GUEST)
+  createdAt           DateTime       @default(now())
   deletionRequestedAt DateTime?
   deletionScheduledAt DateTime?
   deletedAt           DateTime?
   activatedAt         DateTime?
-  passkeyHandle       String              @unique @default(dbgenerated("(gen_random_uuid())::text"))
+  passkeyHandle       String         @unique @default(dbgenerated("(gen_random_uuid())::text"))
   passkeyOfferedAt    DateTime?
   methods             SignInMethod[]
 
@@ -38,6 +38,7 @@ model User {
   notificationConnections NotificationConnection[]
   notificationChallenges  NotificationChallenge[]
   uploads                 Upload[]
+  recoveryCodes           AdminRecoveryCode[]
 }
 
 // New uploads are accounted to their uploader. Legacy files remain unowned.
@@ -188,6 +189,23 @@ model MagicToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, type, used, expiresAt])
+}
+
+/// Administrator recovery codes saved in advance (ADR 0011). Only keyed hashes are
+/// stored. An unconfirmed or used row grants nothing.
+model AdminRecoveryCode {
+  id           String    @id @default(uuid(4))
+  userId       String
+  setId        String
+  hash         String    @unique
+  /// Keyed fingerprint of this database. A restored dump no longer matches it.
+  installation String
+  createdAt    DateTime  @default(now())
+  confirmedAt  DateTime?
+  usedAt       DateTime?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model SystemConfig {

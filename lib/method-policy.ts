@@ -202,6 +202,11 @@ async function liveSession(tx: Tx, userId: string, sessionId: string) {
   return session;
 }
 
+export async function requireLiveSession(tx: Tx, userId: string, sessionId: string) {
+  await lockAccount(tx, userId);
+  return liveSession(tx, userId, sessionId);
+}
+
 export async function requireRecentSession(tx: Tx, userId: string, sessionId: string) {
   await lockAccount(tx, userId);
   const session = await liveSession(tx, userId, sessionId);

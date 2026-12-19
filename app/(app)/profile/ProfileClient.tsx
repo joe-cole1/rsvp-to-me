@@ -18,6 +18,7 @@ import { Field, Input } from "@/components/ui/Field";
 import { InlineAlert, Toast, type ToastMessage } from "@/components/ui/Feedback";
 import { NotificationPreferences } from "@/components/notifications/NotificationPreferences";
 import { SecurityMethods, type SecurityView } from "@/components/auth/SecurityMethods";
+import { RecoveryCodes, type RecoveryCodesView } from "@/components/auth/RecoveryCodes";
 import { Dialog } from "@/components/ui/Dialog";
 import { Section } from "@/components/event/settings-page/ui";
 import { compressImage } from "@/lib/client-image";
@@ -38,10 +39,12 @@ interface ProfileData {
 export default function ProfileClient({
   initialProfile,
   security,
+  recoveryCodes,
 }: {
   initialProfile: ProfileData;
   channelConfig?: { email: boolean; sms: boolean };
   security?: SecurityView | null;
+  recoveryCodes?: RecoveryCodesView | null;
 }) {
   const t = useTranslations("Ui.Profile");
   const locale = useLocale();
@@ -378,6 +381,7 @@ export default function ProfileClient({
         {security && !scheduledDeletionDate && (
           <SecurityMethods view={security} providerError={searchParams.get("error") === "oidc"} />
         )}
+        {recoveryCodes && !scheduledDeletionDate && <RecoveryCodes status={recoveryCodes} />}
         <NotificationPreferences scope={{ kind: "profile" }} />
 
         <Section title={t("yourData")} t={T}>

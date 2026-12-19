@@ -76,11 +76,15 @@
       "expired": "Código no válido o caducado. Genera otro código del servidor.",
       "storage": "El servidor no puede comprobar los códigos de recuperación. Revisa los registros de la aplicación y vuelve a intentarlo.",
       "incorrect": "Código incorrecto. Inténtalo de nuevo.",
-      "stale": "No se pudo guardar. Comprueba los ajustes y comienza con otro código del servidor.",
+      "stale": "No se pudo guardar. Comprueba los ajustes y comienza con otro código.",
       "limited": "Demasiados intentos. Espera un minuto.",
       "cancelled": "Recuperación cancelada.",
       "site": "Cambiar de proveedor afecta al correo de todo el sitio.",
-      "sidecar": "Apprise requiere un servicio auxiliar configurado."
+      "sidecar": "Apprise requiere un servicio auxiliar configurado.",
+      "instructionsSaved": "Introduce un código de recuperación que hayas guardado. Si no tienes ninguno, obtén un código del servidor de un solo uso para confirmar que administras este servidor e introdúcelo en 15 minutos.",
+      "anyCode": "Código de recuperación o del servidor",
+      "expiredSaved": "Código no válido o caducado. Introduce otro código guardado o genera otro código del servidor.",
+      "blocked": "Demasiados intentos. Espera 15 minutos."
     },
     "SignInOptions": {
       "recovery": "Recuperar acceso de administrador",
@@ -141,7 +145,9 @@
       "apps": "Aplicaciones personales de avisos",
       "impact": "Cuentas sin otro método de acceso: {count}",
       "unavailable": "No se pudo completar el cambio. Revisa el método e inténtalo de nuevo.",
-      "invite": "Enviar un código a {address}"
+      "invite": "Enviar un código a {address}",
+      "recoveryCreated": "Se han creado nuevos códigos de recuperación de administrador para tu cuenta. Si no has sido tú, inicia sesión, crea otros códigos y revisa tus métodos de acceso.",
+      "recoveryUsed": "Se ha usado un código de recuperación de administrador en tu sitio. Si ningún administrador lo esperaba, inicia sesión ahora, revisa los usuarios en Administración y crea nuevos códigos de recuperación."
     },
     "Common": {
       "save": "Guardar",
@@ -2105,6 +2111,15 @@
       "RecoveryNotice": {
         "title": "La recuperación del acceso de administrador está activada",
         "body": "ADMIN_RECOVERY está definido, así que la aplicación escribe un código de recuperación de un solo uso en sus registros cada vez que se inicia. Cuando ya no lo necesites, quita el ajuste y vuelve a crear o a desplegar la aplicación."
+      },
+      "RecoveryCodes": {
+        "title": "Códigos de recuperación",
+        "none": "No tienes códigos de recuperación. Crea algunos para volver a entrar sin acceso al servidor.",
+        "remaining": "Te quedan {remaining} de {total} códigos de recuperación.",
+        "covered": "Administradores con códigos de recuperación: {covered} de {admins}.",
+        "manage": "Gestionar códigos de recuperación",
+        "usedTitle": "Se ha usado un código de recuperación",
+        "used": "El {date} se usó un código de recuperación de administrador. Si ningún administrador lo esperaba, revisa los administradores y crea códigos nuevos."
       }
     },
     "Dashboard": {
@@ -2469,6 +2484,30 @@
         "test": "Plantilla de prueba sin parámetros (usa hello_world si está vacía)"
       },
       "selectSmsProvider": "Selecciona un proveedor de SMS…"
+    },
+    "RecoveryCodes": {
+      "title": "Códigos de recuperación",
+      "hint": "Usa un código de recuperación para volver a entrar cuando no puedas iniciar sesión ni acceder al servidor. Cada código funciona una vez.",
+      "protect": "Cualquiera que tenga uno de estos códigos puede tomar el control de este sitio. Guárdalos sin conexión o en un gestor de contraseñas.",
+      "none": "No tienes códigos de recuperación.",
+      "remaining": "Quedan {remaining} de {total} códigos, creados el {date}.",
+      "create": "Crear códigos de recuperación",
+      "replace": "Crear códigos nuevos",
+      "keep": "Tus códigos actuales seguirán funcionando hasta que confirmes los nuevos.",
+      "once": "Guarda estos códigos ahora. No podemos volver a mostrarlos.",
+      "list": "Tus nuevos códigos de recuperación",
+      "copy": "Copiar",
+      "copied": "Códigos copiados.",
+      "copyFailed": "No hemos podido copiar los códigos. Descárgalos o anótalos.",
+      "download": "Descargar",
+      "saved": "He guardado estos códigos",
+      "confirm": "Usar estos códigos",
+      "done": "Tus nuevos códigos de recuperación están listos. Los anteriores ya no funcionan.",
+      "failed": "No hemos podido crear los códigos de recuperación. Espera unos minutos y vuelve a intentarlo.",
+      "confirmFailed": "No hemos podido activar estos códigos, así que no funcionan. Crea otros nuevos.",
+      "unsure": "No hemos podido saber si estos códigos están activos. Puede que ya funcionen y que los anteriores no. Conserva los nuevos e inténtalo de nuevo.",
+      "fileTitle": "Códigos de recuperación de administrador de {site}",
+      "fileUse": "Abre {url} e introduce un código. Cada código funciona una vez."
     }
   },
   "Email": {

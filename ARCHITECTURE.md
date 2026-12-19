@@ -201,7 +201,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 
 ### Authentication and access control
 
-- `scripts/recovery-server.tsx` runs the read-only readiness guard at startup. Only a missing administrator route exposes the isolated pre-migration interface. `app/auth/recover/` hosts the same wizard during normal operation. Operators get a server code from the `admin-recover` command (`scripts/admin-recover.sh`, linked into the image's PATH) or by setting `ADMIN_RECOVERY=true`. `lib/recovery/operator.ts` owns both: the paused listener and `instrumentation.ts` call `startRecovery()` on every start. `lib/recovery/` owns authorization, storage, mailbox proof and transactional repair. See [ADR 0010](docs/engineering/decisions/0010-administrator-recovery.md).
+- `scripts/recovery-server.tsx` runs the read-only readiness guard at startup. Only a missing administrator route exposes the isolated pre-migration interface. `app/auth/recover/` hosts the same wizard during normal operation. Operators get a server code from the `admin-recover` command (`scripts/admin-recover.sh`, linked into the image's PATH) or by setting `ADMIN_RECOVERY=true`. `lib/recovery/operator.ts` owns both: the paused listener and `instrumentation.ts` call `startRecovery()` on every start. `lib/recovery/` owns authorization, storage, mailbox proof and transactional repair. See [ADR 0010](docs/engineering/decisions/0010-administrator-recovery.md). `lib/recovery/saved-codes.ts` owns recovery codes that administrators create in Profile through `app/actions/recovery-codes.ts`. It is server-only and reaches the shared wizard only through `app/auth/recover/submit/route.ts`, so the paused listener cannot accept them. Any new way to lose the administrator role must also delete that account's unused `AdminRecoveryCode` rows under `lockAccount`. See [ADR 0011](docs/engineering/decisions/0011-saved-administrator-recovery-codes.md).
 
 - `app/setup/` owns first-administrator setup. `lib/setup-state.ts` supplies cached
   request-only discovery; `lib/admin-promotion.ts` owns configured-email matching,
@@ -579,7 +579,7 @@ The Prisma schema is organized around:
 
 - identity and access: `User`, `SignInMethod`, `AccountLoginIdentity`, `Passkey`,
   `FederatedIdentity`, `AuthTransaction`, `AuthFlow`, `AuthFailure`, `MagicToken`,
-  `Session`, `WelcomeReference`, `HostInviteCode`;
+  `Session`, `WelcomeReference`, `HostInviteCode`, `AdminRecoveryCode`;
 - events and presentation: `Event`, `EventCoHost`, `EventTheme`, `ThemePreset`,
   `EventInfoSection` (host-alert event toggle consolidated onto `Event.hostAlertsEnabled`);
 - attendance: `RSVP`, `RsvpContact`, `PlusOneGuest`, `RSVPField`, `RSVPAnswer`,

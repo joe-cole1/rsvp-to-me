@@ -136,6 +136,7 @@ vi.mock("@/lib/db", () => {
     welcomeReference: { create: mockMagicTokenCreate, deleteMany: vi.fn() },
     authTransaction: { deleteMany: vi.fn() },
     authFailure: { deleteMany: vi.fn() },
+    adminRecoveryCode: { deleteMany: vi.fn() },
     signInMethod: { deleteMany: vi.fn(), updateMany: vi.fn() },
     magicToken: {
       create: mockMagicTokenCreate,

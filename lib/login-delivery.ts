@@ -27,6 +27,8 @@ type Message = {
   target: Binding;
   locale: Locale;
   challenge?: { record: MagicToken; code: string; link?: string };
+  // Which security notice to send when there is no challenge.
+  notice?: "notice" | "recoveryCreated" | "recoveryUsed";
 };
 export function enqueueProof(challenge: NonNullable<Message["challenge"]>, locale: Locale) {
   const { record } = challenge;
@@ -55,10 +57,10 @@ export function enqueue(message: Message) {
   });
 }
 
-async function deliver({ userId, target, challenge, locale }: Message) {
+async function deliver({ userId, target, challenge, locale, notice = "notice" }: Message) {
   const { channel, destination, connectionId, connectionGeneration } = target;
   const t = await getTranslator(locale);
-  const body = challenge?.code ?? t("Ui.Login.notice");
+  const body = challenge?.code ?? t(`Ui.Login.${notice}`);
   async function authorize() {
     if (!challenge) return !!(await db.user.findFirst({ where: { id: userId, deletedAt: null } }));
     const { record } = challenge;

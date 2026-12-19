@@ -27,6 +27,7 @@ export async function scheduleUserDeletion(userId: string) {
     await tx.authTransaction.deleteMany({ where: { userId } });
     await tx.magicToken.deleteMany({ where: { userId } });
     await tx.welcomeReference.deleteMany({ where: { userId } });
+    await tx.adminRecoveryCode.deleteMany({ where: { userId, usedAt: null } });
   });
 
   return { success: true as const, scheduledAt };
@@ -67,6 +68,9 @@ export async function performImmediateUserDeletion(userId: string): Promise<void
     await tx.welcomeReference.deleteMany({ where: { userId } });
     await tx.authFailure.deleteMany({ where: { key: digest("account", userId) } });
     await tx.signInMethod.deleteMany({ where: { userId } });
+    // Keep the record of used codes for its 90 days. Otherwise whoever used a stolen
+    // code could clear the warning in Admin → Overview by deleting its owner.
+    await tx.adminRecoveryCode.deleteMany({ where: { userId, usedAt: null } });
 
     // Reassign hosted events to the SYSTEM tombstone user
     await tx.event.updateMany({ where: { hostId: userId }, data: { hostId: "system" } });

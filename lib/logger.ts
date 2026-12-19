@@ -363,7 +363,16 @@ const events = {
     addressChanged: z.boolean(),
     provider: z.enum(["smtp", "cloudflare_api", "apprise"]),
     upgrade: z.boolean(),
+    proof: z.enum(["server", "saved"]),
   }),
+  "admin.recovery.codes_created": z.object({
+    account: z.string().regex(/^[a-f0-9]{64}$/),
+  }),
+  "admin.recovery.code_used": z.object({
+    account: z.string().regex(/^[a-f0-9]{64}$/),
+    remaining: z.number().int().nonnegative(),
+  }),
+  "admin.recovery.notice_failed": failure,
   "admin.recovery.unavailable": z.object({
     reason: z.enum(["ownership", "filesystem", "secret", "startup"]),
   }),

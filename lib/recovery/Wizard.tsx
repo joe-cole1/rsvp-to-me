@@ -30,13 +30,21 @@ export async function Wizard({
         type={type}
         required
         defaultValue={value}
+        spellCheck={false}
         autoComplete={type === "password" ? "new-password" : "off"}
       />
     </Field>
   );
-  const alert = ["failed", "limited", "expired", "storage", "incorrect", "stale", "cancelled"].find(
-    (k) => k === status
-  );
+  const alert = [
+    "failed",
+    "limited",
+    "blocked",
+    "expired",
+    "storage",
+    "incorrect",
+    "stale",
+    "cancelled",
+  ].find((k) => k === status);
   // Translations place {code}; the literal setting and command are never translated.
   const withCode = (text: string, code: string) => {
     const [before, after = ""] = text.split("{code}");
@@ -79,14 +87,18 @@ export async function Wizard({
     >
       <h1 style={{ fontSize: 24, marginTop: 0 }}>{m.title}</h1>
       {upgrade && !done && <p>{m.wait}</p>}
-      {alert && <p role="alert">{m[alert as keyof typeof m]}</p>}
+      {alert && (
+        <p role="alert">
+          {alert === "expired" && !upgrade ? m.expiredSaved : m[alert as keyof typeof m]}
+        </p>
+      )}
       {done ? (
         <p role="status">{upgrade ? m.resume : m.done}</p>
       ) : (
         <form action={recoveryPath + "/submit"} method="post" style={{ display: "grid", gap: 16 }}>
           {!state ? (
             <>
-              <div>{m.instructions}</div>
+              <div>{upgrade ? m.instructions : m.instructionsSaved}</div>
               <ul style={{ margin: 0, paddingInlineStart: 20, display: "grid", gap: 8 }}>
                 <li>{withCode(m.viaSetting, "ADMIN_RECOVERY=true")}</li>
                 <li>{withCode(m.viaShell, "admin-recover")}</li>
@@ -94,7 +106,9 @@ export async function Wizard({
               <a href={recoveryGuide} rel="noreferrer" {...buttonProps(t, { variant: "link" })}>
                 {m.guide}
               </a>
-              {input(m.operator, "operator", "password")}
+              {/* Saved codes need the current schema, so a paused upgrade never offers them.
+                  They are typed from paper, so show what was entered. */}
+              {upgrade ? input(m.operator, "operator", "password") : input(m.anyCode, "operator")}
               <Button theme={t} variant="primary" type="submit">
                 {m.next}
               </Button>

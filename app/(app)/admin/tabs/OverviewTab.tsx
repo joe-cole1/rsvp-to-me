@@ -1,26 +1,31 @@
 "use client";
-import { useTranslations } from "next-intl";
+import Link from "next/link";
+import { useFormatter, useTranslations } from "next-intl";
 
 import { APP_SHELL } from "@/lib/theme";
 import { appCardStyle } from "@/components/ui/AppPrimitives";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonProps } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { APP_SHELL_THEME as T } from "@/lib/theme";
 import type { SafeLegacyNotificationStatus } from "@/lib/legacy-notification-config";
+import type { SavedCodeStatus } from "@/lib/recovery/saved-codes";
 import type { AdminStats } from "./types";
 
 export function OverviewTab({
   initialStats,
   legacyStatus,
   recoveryArmed,
+  recoveryCodes,
   onOpenNotifications,
 }: {
   initialStats: AdminStats;
   legacyStatus?: SafeLegacyNotificationStatus;
   recoveryArmed?: boolean;
+  recoveryCodes?: SavedCodeStatus;
   onOpenNotifications?: () => void;
 }) {
   const tr = useTranslations("Ui.Admin");
+  const format = useFormatter();
   const hasRetiredSelected =
     legacyStatus?.email.state === "retired_selected" ||
     legacyStatus?.sms.state === "retired_selected" ||
@@ -33,6 +38,55 @@ export function OverviewTab({
         <InlineAlert theme={T} tone="warning" style={{ marginBottom: 0 }}>
           <strong>{tr("RecoveryNotice.title")}</strong>
           <div>{tr("RecoveryNotice.body")}</div>
+        </InlineAlert>
+      )}
+      {recoveryCodes?.lastUsedAt && (
+        <InlineAlert theme={T} tone="warning" style={{ marginBottom: 0 }}>
+          <strong>{tr("RecoveryCodes.usedTitle")}</strong>
+          <div>
+            {tr("RecoveryCodes.used", {
+              date: format.dateTime(recoveryCodes.lastUsedAt, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              }),
+            })}
+          </div>
+        </InlineAlert>
+      )}
+      {recoveryCodes && (
+        <InlineAlert theme={T} tone="info" style={{ marginBottom: 0 }}>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "12px",
+            }}
+          >
+            <div>
+              <strong>{tr("RecoveryCodes.title")}</strong>
+              <div>
+                {recoveryCodes.remaining > 0
+                  ? tr("RecoveryCodes.remaining", {
+                      remaining: recoveryCodes.remaining,
+                      total: recoveryCodes.total,
+                    })
+                  : tr("RecoveryCodes.none")}
+              </div>
+              {recoveryCodes.admins > 1 && (
+                <div>
+                  {tr("RecoveryCodes.covered", {
+                    covered: recoveryCodes.covered,
+                    admins: recoveryCodes.admins,
+                  })}
+                </div>
+              )}
+            </div>
+            <Link href="/profile#recovery-codes" {...buttonProps(T, { variant: "secondary" })}>
+              {tr("RecoveryCodes.manage")}
+            </Link>
+          </div>
         </InlineAlert>
       )}
       {legacyStatus?.hasAnyNotice && (
