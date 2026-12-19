@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 require("dotenv/config");
+const { V3_UPGRADE } = require("./v3-migrations.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const { Client } = require("pg");
@@ -22,10 +23,7 @@ async function checkLoginIdentities(client) {
   if (!schema.users) return [];
   if (!schema.methods) {
     const sql = fs.readFileSync(
-      path.join(
-        __dirname,
-        "../prisma/postgres-migrations/20261212131000_account_sign_in_methods/migration.sql"
-      ),
+      path.join(__dirname, "../prisma/postgres-migrations", V3_UPGRADE, "migration.sql"),
       "utf8"
     );
     const issues = (

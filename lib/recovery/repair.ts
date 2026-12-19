@@ -114,7 +114,7 @@ export async function preview(
     { modern: boolean; transactions: boolean }[]
   >`
  SELECT to_regclass('"SignInMethod"') IS NOT NULL AS modern,to_regclass('"AuthTransaction"') IS NOT NULL AS transactions`;
-  if (!upgrade && !transactions) throw Error("schema");
+  if ((upgrade && modern) || (!upgrade && !transactions)) throw Error("schema");
   const method = modern
     ? await tx.signInMethod.findFirst({
         where: { userId: id, service: "email", revokedAt: null },
@@ -193,7 +193,7 @@ export async function commitRepair(
       const now = new Date();
       if (modern) {
         const old = resolveEffectiveAuthRoutesSync(before, process.env, {
-          mode: p.upgrade ? "readiness" : "runtime",
+          mode: "runtime",
         }).routes.email;
         const next = resolveEffectiveAuthRoutesSync({ ...before, ...p.changes }, process.env).routes
           .email;

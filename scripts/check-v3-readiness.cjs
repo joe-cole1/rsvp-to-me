@@ -24,8 +24,11 @@ const LEGACY_SQUASHED_MIGRATIONS = new Set([
 ]);
 
 const V2_FIRST_MIGRATION = "20261103120000_notification_preferences";
-const V3_REQUIRED_FLOOR_MIGRATION = "20261206120000_rsvp_linked_vote_claim_foreign_keys";
-const V3_MARKER_MIGRATION = "20261214180000_v3_upgrade_readiness_marker";
+const {
+  V3_UPGRADE: V3_MARKER_MIGRATION,
+  V3_FLOOR: V3_REQUIRED_FLOOR_MIGRATION,
+  RETIRED_V3,
+} = require("./v3-migrations.cjs");
 
 const MAX_RETRIES = 3;
 const RETRY_DELAYS_MS = [2000, 5000];
@@ -89,17 +92,9 @@ async function getSchemaInventory(client) {
   };
 }
 
-async function countLegacySmsOnly(client, schema, hasMethods) {
+async function countLegacySmsOnly(client, schema) {
   if (!schema.hasTable("User")) return 0;
-  const contactFilter = hasMethods
-    ? `
-   EXISTS (SELECT 1 FROM "SignInMethod" m
-     LEFT JOIN "AccountLoginIdentity" d ON d.id=m.id
-     WHERE m."userId"=u.id AND m."revokedAt" IS NULL
-       AND (m.service <> 'sms' OR d."revokedAt" IS NULL)
-     GROUP BY m."userId"
-     HAVING bool_and(m.service='sms' AND d.destination IS NOT NULL AND d.destination !~ $1))`
-    : "u.email IS NULL AND u.phone IS NOT NULL AND u.phone !~ $1";
+  const contactFilter = "u.email IS NULL AND u.phone IS NOT NULL AND u.phone !~ $1";
   const { rows } = await client.query(
     `SELECT count(*)::int AS count FROM "User" u
  WHERE u.role <> 'ADMIN' AND u.id <> 'system'
@@ -137,91 +132,7 @@ async function loadSetupBlockingAdmins(client, schema) {
   const { rows: admins } = await client.query(
     `SELECT ${selectCols.join(", ")} FROM "User" WHERE ${conditions.join(" AND ")}`
   );
-  if (!admins.length) return [];
-
-  const hasMethods = schema.hasTable("SignInMethod") && schema.hasTable("AccountLoginIdentity");
-  if (!hasMethods) {
-    return admins.map((u) => ({ ...u, methods: [] }));
-  }
-
-  const adminIds = admins.map((u) => u.id);
-  const { rows: methodRows } = await client.query(
-    `SELECT id, "userId", kind, service, "verifiedAt", "revokedAt"
-     FROM "SignInMethod"
-     WHERE "userId" = ANY($1::text[]) AND "revokedAt" IS NULL`,
-    [adminIds]
-  );
-
-  const methodIds = methodRows.map((m) => m.id);
-  const deliveryMap = new Map();
-  const passkeyMap = new Map();
-  const federatedMap = new Map();
-  const connectionMap = new Map();
-
-  if (methodIds.length) {
-    const { rows: deliveryRows } = await client.query(
-      `SELECT id, channel, destination, "botId", "connectionId", "connectionGeneration", "revokedAt"
-       FROM "AccountLoginIdentity"
-       WHERE id = ANY($1::text[])`,
-      [methodIds]
-    );
-    for (const row of deliveryRows) deliveryMap.set(row.id, row);
-
-    const connectionIds = deliveryRows
-      .map((r) => r.connectionId)
-      .filter((id) => typeof id === "string" && id.length > 0);
-    if (connectionIds.length && schema.hasTable("NotificationConnection")) {
-      const { rows: connRows } = await client.query(
-        `SELECT id, "userId", channel, destination, "botId", generation, "verifiedAt", status,
-                "endpointKind", "providerKey", "revokedAt"
-         FROM "NotificationConnection"
-         WHERE id = ANY($1::text[])`,
-        [connectionIds]
-      );
-      for (const row of connRows) connectionMap.set(row.id, row);
-    }
-
-    if (schema.hasTable("Passkey")) {
-      const { rows: passkeyRows } = await client.query(
-        `SELECT id, "rpId" FROM "Passkey" WHERE id = ANY($1::text[])`,
-        [methodIds]
-      );
-      for (const row of passkeyRows) passkeyMap.set(row.id, row);
-    }
-
-    if (schema.hasTable("FederatedIdentity")) {
-      const { rows: federatedRows } = await client.query(
-        `SELECT id, provider, issuer, subject, "botId"
-         FROM "FederatedIdentity"
-         WHERE id = ANY($1::text[])`,
-        [methodIds]
-      );
-      for (const row of federatedRows) federatedMap.set(row.id, row);
-    }
-  }
-
-  const methodsByUser = new Map();
-  for (const method of methodRows) {
-    const d = deliveryMap.get(method.id) || null;
-    const enriched = {
-      ...method,
-      delivery: d
-        ? {
-            ...d,
-            connection: d.connectionId ? connectionMap.get(d.connectionId) || null : null,
-          }
-        : null,
-      passkey: passkeyMap.get(method.id) || null,
-      federated: federatedMap.get(method.id) || null,
-    };
-    if (!methodsByUser.has(method.userId)) methodsByUser.set(method.userId, []);
-    methodsByUser.get(method.userId).push(enriched);
-  }
-
-  return admins.map((admin) => ({
-    ...admin,
-    methods: methodsByUser.get(admin.id) || [],
-  }));
+  return admins.map((u) => ({ ...u, methods: [] }));
 }
 
 function defaultLogger() {
@@ -275,6 +186,13 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
     return { ok: false, outcome: 2, reason: "unresolved_migration", migrations: unresolved };
   }
 
+  // A rolled-back development migration can still have left schema changes.
+  if (migRows.some((row) => RETIRED_V3.has(row.migration_name))) {
+    log.error(
+      "[v3-readiness] BLOCKED: intermediate v3 build. Keep the matching build and preserve current data. Restore a verified v2.2.1 backup before upgrading. See docs/admin/upgrading.md."
+    );
+    return { ok: false, outcome: 2, reason: "intermediate_v3" };
+  }
   const finished = new Set(
     migRows
       .filter((r) => r.finished_at !== null && r.rolled_back_at === null)
@@ -293,9 +211,9 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
     return { ok: false, outcome: 2, reason: "unknown_migration", migrations: unknownFinished };
   }
 
-  // Outcome 3: Phase 6 marker already completed -> ordinary v3 restart.
+  // Outcome 3: consolidated upgrade already completed -> ordinary v3 restart.
   if (finished.has(V3_MARKER_MIGRATION)) {
-    log.log("[v3-readiness] v3 upgrade readiness marker already completed — passed.");
+    log.log("[v3-readiness] v3 upgrade already completed — passed.");
     return { ok: true, outcome: 3 };
   }
 
@@ -321,7 +239,17 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
     return { ok: false, outcome: 5, reason: "unsupported_v2_floor" };
   }
 
-  // Outcome 6: Required floor completed and Phase 6 marker absent.
+  // Outcome 6: Required floor completed and consolidated upgrade absent.
+  const schema = await getSchemaInventory(client);
+  if (
+    ["DeliveryDiagnostic", "SignInMethod", "RsvpContact"].some((name) => schema.hasTable(name)) ||
+    schema.hasColumn("NotificationConnection", "endpointKind")
+  ) {
+    log.error(
+      "[v3-readiness] BLOCKED: intermediate v3 schema. Restore a verified v2.2.1 backup before upgrading."
+    );
+    return { ok: false, outcome: 2, reason: "intermediate_v3" };
+  }
   // Step 6a: Run read-only Phase 5 identity precheck (never bypassed by override).
   const identityIssues = await checkLoginIdentities(client);
   if (identityIssues.length > 0) {
@@ -343,7 +271,6 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
   }
 
   // Step 6b: Inspect SystemConfig and verify encrypted secrets integrity.
-  const schema = await getSchemaInventory(client);
   let map = {};
   if (schema.hasTable("SystemConfig")) {
     const { rows: configRows } = await client.query(`SELECT key, value FROM "SystemConfig"`);
@@ -379,13 +306,9 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
   }
 
   // Step 6c: Evaluate surviving administrator sign-in continuity and legacy transport warnings.
-  const hasPhase4Schema =
-    finished.has("20261212121000_notification_endpoints") ||
-    schema.hasColumn("NotificationConnection", "endpointKind");
-  const hasPhase5Methods =
-    schema.hasTable("SignInMethod") && schema.hasTable("AccountLoginIdentity");
-
-  const legacyNonE164SmsOnlyUsers = await countLegacySmsOnly(client, schema, hasPhase5Methods);
+  const hasPhase4Schema = false;
+  const hasPhase5Methods = false;
+  const legacyNonE164SmsOnlyUsers = await countLegacySmsOnly(client, schema);
   if (legacyNonE164SmsOnlyUsers)
     log.warn(
       `[v3-readiness] WARN: ${legacyNonE164SmsOnlyUsers} non-admin SMS-only account(s) need an E.164 number with + country code for Apprise SMS or another sign-in method such as email. See docs/admin/upgrading.md.`

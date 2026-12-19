@@ -6,6 +6,7 @@
 // fail closed without modifying database state.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { Client } from "pg";
 import readiness from "@/scripts/check-v3-readiness.cjs";
@@ -19,6 +20,8 @@ const {
   evaluateReadinessInTransaction,
   listImageMigrations,
 } = readiness;
+const { RETIRED_V3 } = createRequire(import.meta.url)("../../scripts/v3-migrations.cjs");
+const { upgradePending } = createRequire(import.meta.url)("../../scripts/migrate-db.js");
 const { encryptConfigValue } = policy;
 
 const baseUrl =
@@ -104,7 +107,7 @@ async function seedMigration(
   );
 }
 
-async function createPhase5Schema(client: Client) {
+async function createFloorSchema(client: Client) {
   await client.query(`
     CREATE TABLE "User" (
       id TEXT PRIMARY KEY,
@@ -113,56 +116,12 @@ async function createPhase5Schema(client: Client) {
       name TEXT,
       role TEXT NOT NULL DEFAULT 'HOST',
       "preferredLocale" TEXT,
-      "activatedAt" TIMESTAMPTZ,
-      "deletedAt" TIMESTAMPTZ,
+
       "deletionScheduledAt" TIMESTAMPTZ
     );
     CREATE TABLE "SystemConfig" (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
-    );
-    CREATE TABLE "NotificationConnection" (
-      id TEXT PRIMARY KEY,
-      "userId" TEXT NOT NULL,
-      channel TEXT NOT NULL,
-      "providerKey" TEXT NOT NULL,
-      "endpointKind" TEXT NOT NULL,
-      status TEXT NOT NULL,
-      "verifiedAt" TIMESTAMPTZ,
-      "revokedAt" TIMESTAMPTZ,
-      generation INTEGER NOT NULL DEFAULT 1,
-      destination TEXT NOT NULL,
-      "botId" TEXT
-    );
-    CREATE TABLE "SignInMethod" (
-      id TEXT PRIMARY KEY,
-      "userId" TEXT NOT NULL,
-      kind TEXT NOT NULL,
-      service TEXT NOT NULL,
-      "verifiedAt" TIMESTAMPTZ,
-      "revokedAt" TIMESTAMPTZ
-    );
-    CREATE TABLE "AccountLoginIdentity" (
-      id TEXT PRIMARY KEY,
-      channel TEXT NOT NULL,
-      destination TEXT NOT NULL,
-      "botId" TEXT,
-      "revokedAt" TIMESTAMPTZ,
-      "connectionId" TEXT,
-      "connectionGeneration" INTEGER
-    );
-    CREATE TABLE "Passkey" (
-      id TEXT PRIMARY KEY,
-      "credentialId" TEXT NOT NULL,
-      "rpId" TEXT NOT NULL,
-      "publicKey" BYTEA NOT NULL
-    );
-    CREATE TABLE "FederatedIdentity" (
-      id TEXT PRIMARY KEY,
-      provider TEXT NOT NULL,
-      issuer TEXT NOT NULL,
-      subject TEXT NOT NULL,
-      "botId" TEXT
     );
   `);
 }
@@ -332,12 +291,52 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
       });
     });
   });
-  it("validates Phase 5 identities, secret integrity, admin loss topologies, and narrow override scope", async () => {
+  it("requires the backup only on existing databases awaiting the upgrade", async () => {
+    await withTempDb(async (client, url) => {
+      expect(await upgradePending(url)).toBe(false);
+      await createMigrationsTable(client);
+      expect(await upgradePending(url)).toBe(false);
+      await seedMigration(client, V3_REQUIRED_FLOOR_MIGRATION);
+      expect(await upgradePending(url)).toBe(true);
+      await seedMigration(client, V3_MARKER_MIGRATION, { finished: false, rolledBack: true });
+      expect(await upgradePending(url)).toBe(true);
+      await seedMigration(client, V3_MARKER_MIGRATION);
+      expect(await upgradePending(url)).toBe(false);
+    });
+  });
+
+  it("rejects intermediate builds even after rollback or with the recovery override", async () => {
+    await withTempDb(async (client, url) => {
+      await createMigrationsTable(client);
+      await seedMigration(client, V3_REQUIRED_FLOOR_MIGRATION);
+      for (const name of RETIRED_V3) {
+        for (const rolledBack of [true, false]) {
+          await seedMigration(client, name, { finished: !rolledBack, rolledBack });
+          expect(
+            await checkV3Readiness({
+              databaseUrl: url,
+              env: { RSVP_V3_ACCEPT_NO_ADMIN_ROUTE: "1" },
+              logger: makeLogger().logger,
+            })
+          ).toMatchObject({ ok: false, reason: "intermediate_v3" });
+          expect(
+            (await client.query("DELETE FROM _prisma_migrations WHERE migration_name=$1", [name]))
+              .rowCount
+          ).toBe(1);
+        }
+      }
+      await client.query('CREATE TABLE "SignInMethod" (id text)');
+      expect(
+        await checkV3Readiness({ databaseUrl: url, logger: makeLogger().logger })
+      ).toMatchObject({ ok: false, reason: "intermediate_v3" });
+    });
+  });
+  it("validates v2 identities, secret integrity, admin loss topologies, and narrow override scope", async () => {
     await withTempDb(async (client, dbUrl) => {
       await createMigrationsTable(client);
       await seedMigration(client, V2_FIRST_MIGRATION);
       await seedMigration(client, V3_REQUIRED_FLOOR_MIGRATION);
-      await createPhase5Schema(client);
+      await createFloorSchema(client);
 
       const baseEnv = {
         NODE_ENV: "production",
@@ -347,15 +346,10 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
 
       // Scheduled admins still block setup
       await client.query(`
-        INSERT INTO "User" (id, email, phone, name, role, "activatedAt", "deletedAt", "deletionScheduledAt") VALUES
-          ('system', NULL, NULL, 'System', 'ADMIN', now(), NULL, NULL),
-          ('legacy-del', NULL, NULL, 'Deleted User', 'ADMIN', now(), now(), NULL),
-          ('soft-del', 'd@example.com', NULL, 'Del', 'ADMIN', now(), now(), NULL),
-          ('sched-del', 's@example.com', NULL, 'Sched', 'ADMIN', now(), NULL, now() + interval '1 day');
-        INSERT INTO "SignInMethod" (id, "userId", kind, service, "verifiedAt") VALUES
-          ('m-sched', 'sched-del', 'delivery', 'email', now());
-        INSERT INTO "AccountLoginIdentity" (id, channel, destination) VALUES
-          ('m-sched', 'email', 's@example.com');
+        INSERT INTO "User" (id, email, phone, name, role, "deletionScheduledAt") VALUES
+          ('system', NULL, NULL, 'System', 'ADMIN', NULL),
+          ('legacy-del', NULL, NULL, 'Deleted User', 'ADMIN', NULL),
+          ('sched-del', 's@example.com', NULL, 'Sched', 'ADMIN', now() + interval '1 day');
       `);
       const check = (env: Record<string, string> = {}, cap = makeLogger()) =>
         checkV3Readiness({ databaseUrl: dbUrl, env: { ...baseEnv, ...env }, logger: cap.logger });
@@ -370,12 +364,11 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
         await check({ EMAIL_PROVIDER: "smtp", SMTP_HOST: "smtp.example.org" }, warning)
       ).toMatchObject({ ok: true, viableAdmins: 1 });
       expect(warning.warns.join(" ")).toContain("cancel deletion");
-      await client.query(`UPDATE "User" SET role='GUEST',"deletedAt"=now() WHERE id='sched-del'`);
+      await client.query(`UPDATE "User" SET role='GUEST' WHERE id='sched-del'`);
       expect(await check()).toMatchObject({ ok: true, totalAdmins: 0 });
       await client.query(`
  INSERT INTO "User" (id,name,role,phone,email) VALUES ('local','Local','GUEST','5551234567',NULL),('both','Both','GUEST','5551234568','both@example.org'),('intl','Intl','GUEST','+15551234569',NULL);
- INSERT INTO "SignInMethod" (id,"userId",kind,service,"verifiedAt") VALUES ('local','local','delivery','sms',now()),('both','both','delivery','sms',now()),('other','both','delivery','email',now()),('intl','intl','delivery','sms',now());
- INSERT INTO "AccountLoginIdentity" (id,channel,destination) VALUES ('local','sms','5551234567'),('both','sms','5551234568'),('other','email','both@example.org'),('intl','sms','+15551234569');`);
+`);
       const aggregate = makeLogger();
       expect(await check({}, aggregate)).toMatchObject({ ok: true, legacyNonE164SmsOnlyUsers: 1 });
       expect(aggregate.warns.join(" ")).toContain("1 non-admin");
@@ -383,12 +376,8 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
 
       // Live admin reliant only on retired Twilio SMS -> blocked, override unlocks ONLY this check
       await client.query(`
-        INSERT INTO "User" (id, email, phone, name, role, "activatedAt") VALUES
-          ('admin-sms', NULL, '+15551234567', 'Admin SMS', 'ADMIN', now());
-        INSERT INTO "SignInMethod" (id, "userId", kind, service, "verifiedAt") VALUES
-          ('m-sms', 'admin-sms', 'delivery', 'sms', now());
-        INSERT INTO "AccountLoginIdentity" (id, channel, destination) VALUES
-          ('m-sms', 'sms', '+15551234567');
+        INSERT INTO "User" (id, email, phone, name, role) VALUES
+          ('admin-sms', NULL, '+15551234567', 'Admin SMS', 'ADMIN');
         INSERT INTO "SystemConfig" (key, value) VALUES
           ('sms_provider', 'twilio'),
           ('twilio_account_sid', 'AC123'),
@@ -437,39 +426,32 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
         key: "twilio_auth_token",
       });
 
-      // Add a contactless Passkey admin -> passes with partial loss warning (1/2)
-      await client.query(`
-        INSERT INTO "User" (id, email, phone, name, role, "activatedAt") VALUES
-          ('admin-pk', NULL, NULL, 'Admin Passkey', 'ADMIN', now());
-        INSERT INTO "SignInMethod" (id, "userId", kind, service, "verifiedAt") VALUES
-          ('m-pk', 'admin-pk', 'passkey', 'passkey', now());
-        INSERT INTO "Passkey" (id, "credentialId", "rpId", "publicKey") VALUES
-          ('m-pk', 'cred-1', 'rsvp.example.com', '\\x010203');
-      `);
+      // Add a viable email administrator alongside the retired SMS route.
+      Object.assign(baseEnv, { EMAIL_PROVIDER: "smtp", SMTP_HOST: "smtp.example.org" });
+      await client.query(
+        `INSERT INTO "User" (id,email,name,role) VALUES ('admin-email','admin@example.org','Email Admin','ADMIN')`
+      );
       const partial = makeLogger();
       expect(
         await checkV3Readiness({ databaseUrl: dbUrl, env: baseEnv, logger: partial.logger })
       ).toMatchObject({ ok: true, outcome: 6, totalAdmins: 2, viableAdmins: 1, losingAdmins: 1 });
       expect(partial.warns.join("\n")).toContain("1 of 2");
 
-      for (const id of ["admin-pk", "admin-sms"]) {
+      for (const id of ["admin-email", "admin-sms"]) {
         await client.query(
-          `UPDATE "User" SET "deletionScheduledAt"=CASE WHEN id=$1 THEN now() END WHERE id IN ('admin-pk','admin-sms')`,
+          `UPDATE "User" SET "deletionScheduledAt"=CASE WHEN id=$1 THEN now() END WHERE id IN ('admin-email','admin-sms')`,
           [id]
         );
         const cap = makeLogger();
         expect(await check({}, cap)).toMatchObject({ ok: true, viableAdmins: 1, totalAdmins: 2 });
         expect(cap.warns.join(" ")).toContain(
-          id === "admin-pk" ? "appoint another" : "block /setup"
+          id === "admin-email" ? "appoint another" : "block /setup"
         );
       }
-      // Inject Phase 5 login identity corruption -> fails closed even with viable admin + override
-      await client.query(`
-        INSERT INTO "SignInMethod" (id, "userId", kind, service, "verifiedAt") VALUES
-          ('m-corrupt', 'admin-sms', 'delivery', 'email', now());
-        INSERT INTO "AccountLoginIdentity" (id, channel, destination) VALUES
-          ('m-corrupt', 'email', 'NotNormalized@Example.COM ');
-      `);
+      // Even a viable administrator and an override cannot bypass a collision.
+      await client.query(
+        `INSERT INTO "User" (id,email,name,role) VALUES ('collision','ADMIN@example.org','Collision','GUEST')`
+      );
       expect(
         await checkV3Readiness({
           databaseUrl: dbUrl,

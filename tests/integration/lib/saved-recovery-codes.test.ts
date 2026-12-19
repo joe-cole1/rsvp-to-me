@@ -1,7 +1,8 @@
+import { upgradeSection } from "@/tests/integration/helpers/v3-upgrade";
 // Recovery codes saved in advance (#1050, ADR 0011) against PostgreSQL: atomic
 // single use, replacement and everything that ends a code.
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -273,9 +274,9 @@ describe("ending codes", () => {
     // The dump was taken before this use.
     expect(await redeem(code)).toBe(owner.id);
     // Restoring a dump recreates the table and loads its rows.
-    const migration = readFileSync(
-      "prisma/postgres-migrations/20261219120000_admin_recovery_codes/migration.sql",
-      "utf8"
+    const migration = upgradeSection(
+      "Administrator recovery codes",
+      "Routing, reminder history and guarded removal of legacy storage"
     );
     await db.$executeRawUnsafe('DROP TABLE "AdminRecoveryCode"');
     for (const statement of migration.replace(/^--.*$/gm, "").split(";"))

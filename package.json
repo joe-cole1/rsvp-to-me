@@ -14,7 +14,7 @@
     "dev:sync": "bash scripts/dev-sync.sh",
     "dev:reset": "bash scripts/dev-reset.sh",
     "build": "next build",
-    "start": "node --import tsx scripts/recovery-server.tsx && prisma migrate deploy && npm run db:secrets && next start",
+    "start": "node --import tsx scripts/recovery-server.tsx && node scripts/migrate-db.js && npm run db:secrets && next start",
     "lint": "eslint --max-warnings=0",
     "prepare": "husky",
     "db:migrate": "prisma migrate dev",

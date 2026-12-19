@@ -1,5 +1,5 @@
 // Stale v1 sent markers must not consume schedules re-armed by v2 postponements.
-// Root cause (#998): Phase 7 drops legacy hostAlertEmail/hostAlertSms, User notification flags,
+// Root cause (#998): v3 upgrade drops legacy hostAlertEmail/hostAlertSms, User notification flags,
 // and EventReminderSettings/SentReminder tables after verified backfill. Route resolution and
 // NotificationSchedule consumedAt markers must remain equivalent across all 4 alert combinations,
 // missing organizer rows, existing v2 overrides, personal Apprise endpoints, revoked bindings,
@@ -27,8 +27,8 @@ import { encryptConfig } from "@/lib/crypto";
 
 const baseUrl =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:5432/rsvp_test";
-const MARKER_MIGRATION = "20261214180000_v3_upgrade_readiness_marker";
-const PHASE7_MIGRATION = "20261215120000_phase_7_legacy_drop";
+const FLOOR_MIGRATION = "20261206120000_rsvp_linked_vote_claim_foreign_keys";
+const UPGRADE_MIGRATION = "20261206120001_v3_0_0_upgrade";
 
 function withSchema(urlStr: string, schemaName: string): string {
   const u = new URL(urlStr);
@@ -70,7 +70,7 @@ afterAll(async () => {
   }
 });
 
-describe("Phase 7 verified backfill & behavioral route equivalence (#998)", () => {
+describe("v3 upgrade verified backfill & behavioral route equivalence (#998)", () => {
   beforeEach(async () => {
     await truncateAll();
     vi.stubEnv("EMAIL_PROVIDER", "smtp");
@@ -92,7 +92,7 @@ describe("Phase 7 verified backfill & behavioral route equivalence (#998)", () =
       await admin.end();
     }
 
-    const preMigrationsDir = copyMigrationsUpTo(MARKER_MIGRATION);
+    const preMigrationsDir = copyMigrationsUpTo(FLOOR_MIGRATION);
     tempDirs.push(preMigrationsDir);
     const tempUrl = withSchema(baseUrl, schemaName);
 
@@ -161,13 +161,13 @@ describe("Phase 7 verified backfill & behavioral route equivalence (#998)", () =
         VALUES ('sr-1', 'e-tt', 'email_day', '2026-12-01T12:00:00Z'), ('sr-2', 'e-tt', 'email_week', '2026-11-25T12:00:00Z')
       `);
 
-      // Execute Phase 7 migration SQL
+      // Execute v3 upgrade migration SQL
       const migrationSql = fs.readFileSync(
         path.join(
           process.cwd(),
           "prisma",
           "postgres-migrations",
-          PHASE7_MIGRATION,
+          UPGRADE_MIGRATION,
           "migration.sql"
         ),
         "utf8"
@@ -256,7 +256,7 @@ describe("Phase 7 verified backfill & behavioral route equivalence (#998)", () =
       },
     });
 
-    // All 4 pre-drop organizer configurations represented post-Phase 7:
+    // All 4 pre-drop organizer configurations represented post-v3 upgrade:
     // (true,true)->['email','sms'], (true,false)->['email'], (false,true)->['sms'], (false,false)->hostAlertsEnabled=false
     const combos = [
       { id: "evt-tt", enabled: true, legacyChannels: ["email", "sms"] },

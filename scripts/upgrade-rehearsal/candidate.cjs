@@ -265,7 +265,7 @@ async function preservation(check, before, after, expected) {
   await check("Display settings and event URLs unchanged", () => {
     // A count whose names were hidden becomes hidden too when upgrading across #811; nothing else moves.
     const hidesHiddenCounts = expected.includes("20261107120000_guest_invited_display");
-    const dropsLegacyAlerts = expected.includes("20261215120000_phase_7_legacy_drop");
+    const dropsLegacyAlerts = expected.includes("20261206120001_v3_0_0_upgrade");
     const counts = {
       guestGoingCount: "guestGoingList",
       guestMaybeCount: "guestMaybeList",
@@ -290,8 +290,8 @@ async function preservation(check, before, after, expected) {
     }
     return `${rows(before, "Event").length} events × ${fields.length} fields; ${hidden} count(s) hidden with their names`;
   });
-  if (expected.includes("20261215120000_phase_7_legacy_drop")) {
-    await check("Phase 7 drops retired schema and preserves host-alert eligibility", () => {
+  if (expected.includes("20261206120001_v3_0_0_upgrade")) {
+    await check("v3 upgrade drops retired schema and preserves host-alert eligibility", () => {
       assert.equal(
         after.tables.EventReminderSettings,
         undefined,

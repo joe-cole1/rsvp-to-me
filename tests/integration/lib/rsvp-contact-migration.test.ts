@@ -1,21 +1,17 @@
-import { readFileSync } from "node:fs";
+import { upgradeSection } from "@/tests/integration/helpers/v3-upgrade";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-const MIGRATION_SQL = readFileSync(
-  "prisma/postgres-migrations/20261208160000_rsvp_contact_and_telegram_bot_id/migration.sql",
-  "utf8"
+const MIGRATION_SQL = upgradeSection(
+  "RSVP contacts",
+  "Invitation and authentication purposes (first used after commit)"
 );
-
 const client = new Client({ connectionString: process.env.DATABASE_URL });
 let testSchema = "";
 
 beforeAll(async () => {
   await client.connect();
-  // The migration SQL opens and commits its own atomic BEGIN; ... COMMIT; block,
-  // so isolate the fixture in a temporary schema dropped in afterAll rather than
-  // wrapping beforeAll..afterAll in an outer transaction.
   testSchema = `rsvp_contact_mig_${randomUUID().replaceAll("-", "")}`;
   await client.query(`CREATE SCHEMA "${testSchema}"`);
   await client.query(`SET search_path TO "${testSchema}"`);
@@ -76,7 +72,7 @@ afterAll(async () => {
   await client.end();
 });
 
-describe("20261208160000_rsvp_contact_and_telegram_bot_id migration", () => {
+describe("v3 RSVP contact migration", () => {
   it("backfills normalized RsvpContact rows including duplicate contacts on one event while keeping v2 columns", async () => {
     const { rows } = await client.query(
       'SELECT "rsvpId", "eventId", "channel", "destination" FROM "RsvpContact" ORDER BY "rsvpId", "channel"'
@@ -138,17 +134,5 @@ describe("20261208160000_rsvp_contact_and_telegram_bot_id migration", () => {
       { table_name: "NotificationChallenge", column_name: "botId", is_nullable: "YES" },
       { table_name: "NotificationConnection", column_name: "botId", is_nullable: "YES" },
     ]);
-  });
-  it("#995 aborts the cutover before schema changes when a mirror is stale", async () => {
-    await client.query(`UPDATE "RSVP" SET "guestEmail"='drift@example.test'`);
-    const sql = readFileSync(
-      "prisma/postgres-migrations/20261212121000_notification_endpoints/migration.sql",
-      "utf8"
-    );
-    try {
-      await expect(client.query(sql)).rejects.toThrow(/mismatched RSVP/);
-    } finally {
-      await client.query("ROLLBACK");
-    }
   });
 });

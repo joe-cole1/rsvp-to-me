@@ -7,8 +7,8 @@
 // east of UTC. Migrating those columns to TIMESTAMPTZ(3) and comparing
 // CURRENT_TIMESTAMP in SQL keeps rate limits and cron leases zone-invariant.
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { upgradeSection } from "@/tests/integration/helpers/v3-upgrade";
+
 import { Client } from "pg";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { db as defaultDb } from "@/lib/db";
@@ -158,12 +158,7 @@ describe("#991 non-UTC PostgreSQL session TimeZone invariance", () => {
 
   it("upgrades populated non-UTC TIMESTAMP(3) tables cleanly with the real migration SQL", async () => {
     const schema = `tz_mig_${randomUUID().replaceAll("-", "")}`;
-    const migrationSql = readFileSync(
-      resolve(
-        "prisma/postgres-migrations/20261208120000_rate_limit_cron_lock_timestamptz/migration.sql"
-      ),
-      "utf8"
-    );
+    const migrationSql = upgradeSection("UTC lease conversion", "RSVP contacts");
     const client = new Client({ connectionString: process.env.DATABASE_URL });
     await client.connect();
 
