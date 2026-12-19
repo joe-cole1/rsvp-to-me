@@ -37,6 +37,21 @@ describe("#847: atomic PostgreSQL rate windows", () => {
       );
     }
   );
+  it("keeps the stored deadline on an allowed hit even when the requested duration differs", async () => {
+    const bucket = key();
+    const expireAt = new Date(Date.now() + 30000);
+    await db.rateLimit.create({ data: { key: bucket, points: 1, expireAt } });
+    expect(await rateLimit(bucket, 5, 60)).toEqual({
+      success: true,
+      limit: 5,
+      remaining: 3,
+      reset: expireAt,
+    });
+    expect(await db.rateLimit.findUniqueOrThrow({ where: { key: bucket } })).toMatchObject({
+      points: 2,
+      expireAt,
+    });
+  });
   it("does not extend a blocked DB window and starts a new window after expiry", async () => {
     const bucket = key();
     const expireAt = new Date(Date.now() + 5000);

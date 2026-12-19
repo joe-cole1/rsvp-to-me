@@ -451,6 +451,10 @@ fails because a sandbox or restricted shell blocks the network, retry it with
 normal network access. Run `gh auth refresh` or `gh auth login` only after the
 live identity and repository checks continue to fail with authentication errors.
 
+## Regression test discovery
+
+The [v3 regression index](../../tests/regression/README.md) lists the runners and original issue mappings. Use the integration wrapper under `tests/integration/` to run a PostgreSQL case. The first-administrator scenario uses its own database and Playwright configuration in full preflight. To check the v3 upgrade independently, run the readiness, rollback and route-equivalence integration suites plus the #1000 runner tests, then `bash scripts/upgrade-rehearsal.sh --from v2.2.1`.
+
 ## CI checks and restarting development
 
 CI checks formatting and lint without rewriting or pushing files. Local

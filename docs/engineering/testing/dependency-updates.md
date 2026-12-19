@@ -140,7 +140,6 @@ The implementation updates these files:
 - `tests/regression/npm-deprecation-warnings.test.ts`
 - `tests/regression/playwright-docker-parity.test.ts`
 - `tests/regression/roboto-font-build.test.ts`
-- `tests/regression/vitest-excludes-agent-worktrees.test.ts`
 - `tsconfig.json`
 - `vitest.components.config.ts`
 - `vitest.config.ts`

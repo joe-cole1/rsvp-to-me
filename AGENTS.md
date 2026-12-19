@@ -156,6 +156,10 @@ Include a short root-cause header and add the case to:
 
 `tests/regression/README.md`
 
+Prefer an existing suite for the same behavior. Keep the original issue and
+root cause traceable when consolidating cases. Verify the relevant runner
+discovers the replacement and preserve distinct failure and recovery checks.
+
 When behavior changes, update tests asserting the old behavior.
 
 Never weaken tests merely to pass.
