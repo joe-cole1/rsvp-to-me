@@ -17,6 +17,7 @@ export const registry: Record<
     endpointKind: "admin_custom" | "reviewed_provider";
     preflight: "pushover_validate" | "telegram_private_chat" | null;
     hintKey: string;
+    helpUrl: string;
   }
 >;
 export const privateServices: Record<PersonalLogin, ProviderKey>;

@@ -102,3 +102,5 @@ The app and its upgrade checks share a single personal provider registry. Existi
 Save the server first. The card shows where the URL and credentials come from and checks health after saving. A failed check leaves the saved settings in place. A manual check refreshes the library version and service count. A service listed by the server can still fail at the provider.
 
 The server list is cached for five minutes. Missing schemes prevent new enrollment and enablement. Unknown availability leaves enrollment available. Existing delivery attempts use the current configuration independently of this cache. Turning a service off pauses its destinations until you enable it again.
+
+Personal destination tests use the enrollment owner, IP and recipient budgets and appear separately in diagnostics. Pasted links fill editable fields locally. The server validates and rebuilds each destination.

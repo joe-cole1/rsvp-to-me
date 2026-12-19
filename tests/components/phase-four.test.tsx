@@ -109,3 +109,47 @@ themes.forEach((theme, i) =>
     expect(screen.getByRole("switch")).toBeTruthy();
   })
 );
+
+for (const [locale, messages] of [
+  ["en-US", en],
+  ["de-DE", de],
+  ["es-ES", es],
+  ["nl-NL", nl],
+] as const) {
+  it("fills editable fields and clears the pasted link in " + locale, () => {
+    const t = messages.Ui.Notifications;
+    render(
+      <PersonalPush
+        theme={APP_SHELL_THEME}
+        scope={{ kind: "profile" }}
+        data={{
+          allowed: ["ntfy"],
+          revision: 0,
+          mode: "INHERIT",
+          endpoints: [
+            {
+              id: "ep",
+              label: "News",
+              provider: "ntfy",
+              pending: false,
+              selected: true,
+              paused: false,
+            },
+          ],
+        }}
+        onSaved={vi.fn()}
+      />,
+      { locale, messages }
+    );
+    expect(
+      screen.getByRole("button", { name: t.removeAddress.replace("{destination}", "News") })
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: t.addContact }));
+    const input = screen.getByLabelText(t.pasteLink) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "https://ntfy.sh/sample" } });
+    expect(input.value).toBe("");
+    expect(screen.getByDisplayValue("sample")).toBeTruthy();
+    fireEvent.change(input, { target: { value: "https://ntfy.sh/sample?to=other" } });
+    expect(screen.getByText(t.pasteInvalid)).toBeTruthy();
+  });
+}

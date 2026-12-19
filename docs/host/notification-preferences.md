@@ -154,3 +154,9 @@ All signed-in accounts (guests, hosts and administrators) can add reviewed perso
 Private personal destinations (Pushover, Pushbullet, personal Telegram, and admin-only Bark) receive the full authorized notification details, including private RSVP links where eligible. Shared destinations (Discord, Slack, ntfy) receive only minimal notices: a private or password-protected event sends a generic notice and a dashboard link, and published public or unlisted events without a password include only the event title (plus response counts for host alerts) and a dashboard link—never guest details, update text, or private links. Anyone able to read a shared topic or workspace may see those notices. Choose a private destination for full details. If the administrator moves the service, remove the paused endpoint and verify it again.
 
 When the notification server reports that a service is unavailable, you cannot add a new destination for it. Existing destinations stay saved.
+
+### Add and test a personal destination
+
+In Profile, select Add, choose a service and follow its setup link. Paste one supported webhook or Apprise URL without query options, or fill in the fields yourself. Check the fields, give it a label and enter the eight-digit code. Use your own Telegram bot for personal delivery. Anyone who knows a public ntfy topic can read it. Choose a long random topic and restrict access where possible.
+
+Send test checks an active destination even when it is unchecked for events. Acceptance means the service accepted the request. Check your device to confirm receipt. The minus button removes a destination. Unlink sign-in first if required.

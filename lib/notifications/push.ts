@@ -1,3 +1,4 @@
+import { parseDestination } from "@/lib/apprise/paste-parse";
 import { lockLoginConfig } from "@/lib/login-controls";
 import {
   getAppriseCapabilities,
@@ -233,6 +234,7 @@ export const pushInput = z.discriminatedUnion("action", [
     id: z.string().max(128),
     code: z.string().regex(/^\d{8}$/),
   }),
+  z.strictObject({ action: z.literal("test"), id: z.string().min(1).max(128) }),
   z.strictObject({ action: z.literal("remove"), id: z.string().max(128) }),
   z.strictObject({
     action: z.literal("select"),
@@ -252,9 +254,10 @@ function deriveTargetKey(recipient: string, salt: Buffer) {
     scrypt(recipient, salt, 32, (error, key) => (error ? reject(error) : resolve(key)));
   });
 }
-async function begin(userId: string, input: Extract<Input, { action: "begin" }>, locale: Locale) {
-  const urls = personalUrl(input.provider, input.fields);
-  const kind = isCustom(input.provider) ? "admin_custom" : "reviewed_provider";
+async function limitPush(
+  userId: string,
+  input: { provider: ProviderKey; fields: Record<string, string> }
+) {
   const keys = ["owner:" + userId];
   if (isTrustedIpConfigured()) keys.push("ip:" + (await getClientIp()));
   for (const key of keys) {
@@ -272,6 +275,58 @@ async function begin(userId: string, input: Extract<Input, { action: "begin" }>,
   );
   if (!(await rateLimit("push:target:" + target.toString("hex"), 5, 3600)).success)
     throw new Error("rateLimited");
+}
+
+async function testEndpoint(userId: string, id: string, locale: Locale) {
+  const initial = await db.notificationConnection.findFirst({ where: { id, userId, ...active } });
+  const api = await resolveAppriseConfig(await getFreshSystemConfigMap());
+  if (!initial || api.status !== "configured" || !providers.some((k) => k === initial.providerKey))
+    throw reject();
+  const provider = initial.providerKey as ProviderKey;
+  const urls = decodeEndpoint(initial, api.url);
+  const fields = urls && parseDestination(provider, urls);
+  if (!urls || !fields || personalUrl(provider, fields) !== urls) throw invalid();
+  await limitPush(userId, { provider, fields });
+  const t = await getTranslator(locale);
+  const finish = startDeliveryDiagnostic("apprise", "endpoint_test", "apprise");
+  const result = await createTransportContext().run<AttemptOutcome>(async (signal) => {
+    const [map, row] = await Promise.all([
+      getFreshSystemConfigMap(),
+      db.notificationConnection.findFirst({
+        where: {
+          ...active,
+          id,
+          userId,
+          generation: initial.generation,
+          providerKey: provider,
+          user: { deletedAt: null, deletionScheduledAt: null },
+        },
+        include: { user: { select: { role: true } } },
+      }),
+    ]);
+    const current = await resolveAppriseConfig(map);
+    if (
+      !row ||
+      current.status !== "configured" ||
+      !permits(map, row.user.role, provider, row.endpointKind) ||
+      decodeEndpoint(row, current.url) !== urls ||
+      signal.aborted
+    )
+      return skipped;
+    return sendAppriseNotificationWithSignal(
+      current,
+      { urls, body: t("Ui.Notifications.testNotice"), format: "text" },
+      signal
+    );
+  }, unconfirmed);
+  finish([result]);
+  if (result.status !== "accepted") throw new Error("testUnconfirmed");
+}
+
+async function begin(userId: string, input: Extract<Input, { action: "begin" }>, locale: Locale) {
+  const urls = personalUrl(input.provider, input.fields);
+  const kind = isCustom(input.provider) ? "admin_custom" : "reviewed_provider";
+  await limitPush(userId, input);
   const checkedApi = await resolveAppriseConfig(await getFreshSystemConfigMap());
   const capabilities = await getAppriseCapabilities(checkedApi);
   if (!providerAvailable(capabilities, input.provider)) throw new Error("providerUnavailable");
@@ -353,6 +408,7 @@ export async function changePush(
 ) {
   const scope = resolveScope(targetScope);
   if (scope.kind !== "profile" && input.action !== "select") throw reject();
+  if (input.action === "test") return testEndpoint(userId, input.id, locale);
   if (input.action === "begin") return begin(userId, input, locale);
   const ok = await db.$transaction(async (tx) => {
     await lockPush(tx, userId);

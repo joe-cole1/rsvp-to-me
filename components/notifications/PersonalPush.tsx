@@ -1,4 +1,7 @@
 "use client";
+import { Plus, Minus } from "lucide-react";
+import { parseDestination } from "@/lib/apprise/paste-parse";
+import { registry } from "@/lib/apprise/personal-providers";
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import type { ManagementData, ManagementScope } from "@/lib/notifications/manage";
@@ -9,7 +12,7 @@ import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select, Check, SecretInput } from "@/components/ui/Field";
 import { Toggle } from "@/components/ui/Toggle";
-import { InlineAlert } from "@/components/ui/Feedback";
+import { InlineAlert, StatusChip } from "@/components/ui/Feedback";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import type { ResolvedTheme } from "@/lib/theme";
 export function PersonalPush({
@@ -35,6 +38,9 @@ export function PersonalPush({
   const { runWithCaptcha } = useCaptcha();
   const [pending, start] = useTransition();
   const [status, setStatus] = useState<string | null>(null);
+  const [accepted, setAccepted] = useState(false);
+  const [pasteError, setPasteError] = useState(false);
+  const name = (key: ProviderKey) => (key === "telegram" ? t("ownBot") : providerNames[key]);
   const [adding, setAdding] = useState(false);
   const [provider, setProvider] = useState<ProviderKey>(data.allowed[0]);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -43,6 +49,7 @@ export function PersonalPush({
   const profile = scope.kind === "profile";
   function run(op: { action: string; [k: string]: unknown }) {
     setStatus(null);
+    setAccepted(false);
     start(async () => {
       try {
         const result =
@@ -53,6 +60,7 @@ export function PersonalPush({
           setStatus(result.error);
           return;
         }
+        if (op.action === "test") setAccepted(true);
         setCodes({});
         setAdding(false);
         setLabel("");
@@ -71,7 +79,37 @@ export function PersonalPush({
   return (
     <div style={{ display: "grid", gap: 14, color: theme.textSecondary, overflowWrap: "anywhere" }}>
       {dialog}
-      <p>{t("pushHelp")}</p>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          flexWrap: "wrap",
+        }}
+      >
+        <span>{t("pushHelp")}</span>
+        {profile && !adding && data.allowed.length > 0 && (
+          <Button
+            type="button"
+            variant="add"
+            theme={theme}
+            onClick={() => {
+              setProvider(data.allowed[0]);
+              setPasteError(false);
+              setAdding(true);
+            }}
+          >
+            <Plus size={16} aria-hidden />
+            {t("addContact")}
+          </Button>
+        )}
+      </div>
+      {accepted && (
+        <InlineAlert theme={theme} tone="success">
+          {t("testAccepted")}
+        </InlineAlert>
+      )}
       {!profile && (
         <Toggle
           theme={theme}
@@ -101,14 +139,29 @@ export function PersonalPush({
                 }
               />
             )}{" "}
-            {e.label} · {providerNames[e.provider]} ·{" "}
-            {t(
-              (e.tier ?? getRecipientTier(e.provider)) === "private"
-                ? "pushTierPrivate"
-                : "pushTierShared"
-            )}{" "}
-            {e.paused && t("contactPaused")}
+            {e.label} · {name(e.provider)}{" "}
+            <StatusChip theme={theme}>
+              {t(
+                (e.tier ?? getRecipientTier(e.provider)) === "private"
+                  ? "pushTierPrivate"
+                  : "pushTierShared"
+              )}{" "}
+            </StatusChip>
+            {e.pending && <StatusChip theme={theme}>{t("pushPending")}</StatusChip>}
+            {e.paused && <StatusChip theme={theme}>{t("contactPaused")}</StatusChip>}
           </label>
+          {e.paused && e.pauseReason && <small>{t(`paused_${e.pauseReason}`)}</small>}
+          {profile && !e.pending && !e.paused && (
+            <Button
+              theme={theme}
+              variant="secondary"
+              type="button"
+              disabled={pending}
+              onClick={() => run({ action: "test", id: e.id })}
+            >
+              {t("gatewayTest")}
+            </Button>
+          )}
           {e.pending && !e.paused && (
             <>
               <Field theme={theme} label={t("pushCode")}>
@@ -137,7 +190,8 @@ export function PersonalPush({
               <Button
                 theme={theme}
                 type="button"
-                variant="secondary"
+                variant="icon"
+                aria-label={t("removeAddress", { destination: e.label || name(e.provider) })}
                 disabled={pending}
                 onClick={async () => {
                   if (
@@ -150,94 +204,112 @@ export function PersonalPush({
                     run({ action: "remove", id: e.id });
                 }}
               >
-                {common("remove")}
+                <Minus size={16} aria-hidden />
               </Button>
             </div>
           )}
         </div>
       ))}
-      {profile &&
-        data.allowed.length > 0 &&
-        (!adding ? (
-          <Button
-            type="button"
-            variant="secondary"
+      {profile && adding && data.allowed.includes(provider) && (
+        <>
+          <Field
             theme={theme}
-            onClick={() => {
-              setProvider(data.allowed[0]);
-              setAdding(true);
-            }}
+            label={t("pushService")}
+            hint={t(
+              getRecipientTier(provider) === "private"
+                ? "pushTierPrivateHint"
+                : "pushTierSharedHint"
+            )}
           >
-            {t("addContact")}
-          </Button>
-        ) : (
-          <>
-            <Field
+            <Select
               theme={theme}
-              label={t("pushService")}
-              hint={t(
-                getRecipientTier(provider) === "private"
-                  ? "pushTierPrivateHint"
-                  : "pushTierSharedHint"
-              )}
-            >
-              <Select
-                theme={theme}
-                value={provider}
-                onChange={(ev) => {
-                  setProvider(ev.target.value as ProviderKey);
-                  setFields({});
-                }}
-              >
-                {data.allowed.map((p) => (
-                  <option key={p} value={p}>
-                    {providerNames[p]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field theme={theme} label={t("pushLabel")}>
-              <Input
-                theme={theme}
-                value={label}
-                maxLength={40}
-                onChange={(ev) => setLabel(ev.target.value)}
-              />
-            </Field>
-            {providerFields[provider].map((field) => (
-              <Field key={field} theme={theme} label={t(field)}>
-                <SecretInput
-                  theme={theme}
-                  showLabel={a("showToken")}
-                  hideLabel={a("hideToken")}
-                  autoComplete="off"
-                  value={fields[field] ?? ""}
-                  onChange={(ev) => setFields({ ...fields, [field]: ev.target.value })}
-                />
-              </Field>
-            ))}
-            <Button
-              theme={theme}
-              type="button"
-              disabled={pending || !label.trim()}
-              onClick={() => run({ action: "begin", provider, fields, label })}
-            >
-              {t("pushSend")}
-            </Button>
-            <Button
-              theme={theme}
-              variant="secondary"
-              type="button"
-              disabled={pending}
-              onClick={() => {
-                setAdding(false);
+              value={provider}
+              onChange={(ev) => {
+                setProvider(ev.target.value as ProviderKey);
+                setPasteError(false);
                 setFields({});
               }}
             >
-              {common("cancel")}
-            </Button>
-          </>
-        ))}
+              {data.allowed.map((p) => (
+                <option key={p} value={p}>
+                  {name(p)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <p>
+            {t(registry[provider].hintKey)}{" "}
+            <a
+              style={{ color: theme.textPrimary, textDecoration: "underline" }}
+              href={registry[provider].helpUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("setupLink")}
+            </a>
+          </p>
+          <Field theme={theme} label={t("pasteLink")}>
+            <Input
+              theme={theme}
+              autoComplete="off"
+              value=""
+              onChange={(ev) => {
+                const parsed = parseDestination(provider, ev.target.value);
+                setPasteError(!parsed);
+                setFields(parsed ?? {});
+              }}
+            />
+          </Field>
+          {pasteError && (
+            <InlineAlert theme={theme} tone="error">
+              {t("pasteInvalid")}
+            </InlineAlert>
+          )}
+          <Field theme={theme} label={t("pushLabel")}>
+            <Input
+              theme={theme}
+              value={label}
+              maxLength={40}
+              onChange={(ev) => setLabel(ev.target.value)}
+            />
+          </Field>
+          {providerFields[provider].map((field) => (
+            <Field key={field} theme={theme} label={t(field)}>
+              <SecretInput
+                theme={theme}
+                showLabel={a("showToken")}
+                hideLabel={a("hideToken")}
+                autoComplete="off"
+                value={fields[field] ?? ""}
+                onChange={(ev) => {
+                  setPasteError(false);
+                  setFields({ ...fields, [field]: ev.target.value });
+                }}
+              />
+            </Field>
+          ))}
+          <Button
+            theme={theme}
+            type="button"
+            disabled={pending || !label.trim()}
+            onClick={() => run({ action: "begin", provider, fields, label })}
+          >
+            {t("pushSend")}
+          </Button>
+          <Button
+            theme={theme}
+            variant="secondary"
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              setAdding(false);
+              setFields({});
+            }}
+          >
+            {common("cancel")}
+          </Button>
+        </>
+      )}
       {status && (
         <InlineAlert theme={theme} tone="error">
           {status}

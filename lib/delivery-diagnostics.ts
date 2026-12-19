@@ -29,6 +29,7 @@ const deliveryCategorySchema = z.enum([
   "invitation",
   "event",
   "admin_test",
+  "endpoint_test",
   "host_test",
 ]);
 const deliveryOutcomeSchema = z.enum(["accepted", "failed", "uncertain", "partial"]);
