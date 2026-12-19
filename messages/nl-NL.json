@@ -291,6 +291,8 @@
         "inviteCodeCannotBeEmpty": "De uitnodigingscode mag niet leeg zijn.",
         "anInviteCodeWithThisTextAlreadyExists": "Er bestaat al een uitnodigingscode met deze tekst.",
         "adminEmailIsRequiredToSendTestEmail": "Het e-mailadres van de beheerder is vereist om een testmail te versturen.",
+        "reenterSmtpPasswordForDifferentHost": "Voer het SMTP-wachtwoord opnieuw in om een andere SMTP-host te testen.",
+        "reenterCloudflareApiTokenForDifferentAccount": "Voer de Cloudflare API-token opnieuw in om een andere Cloudflare-account-ID te testen.",
         "unknownEmailTemplate": "Onbekende e-mailsjabloon",
         "invalidTemplateSettings": "Ongeldige sjablooninstellingen",
         "adminEmailIsRequiredToSendATestEmail": "Het e-mailadres van de beheerder is vereist om een testmail te versturen.",

@@ -1,6 +1,7 @@
 // #1055 root cause: outage alerts were skipped for every site using Apprise email, before the
 // configured SMTP fallback was considered.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { encryptConfig } from "@/lib/crypto";
 import { sendSystemEmail } from "@/lib/email";
 
 const m = vi.hoisted(() => ({
@@ -25,12 +26,30 @@ const alert = (independent: boolean, allowed = true) =>
   sendSystemEmail(mail, { independent, authorize: async () => allowed });
 
 beforeEach(() => {
-  for (const name of ["SMTP_HOST", "SMTP_USER", "SMTP_PASS", "EMAIL_PROVIDER"])
+  vi.stubEnv("ENCRYPTION_KEY", "test-encryption-key-that-is-at-least-32-bytes");
+  for (const name of [
+    "SMTP_HOST",
+    "SMTP_USER",
+    "SMTP_PASS",
+    "EMAIL_PROVIDER",
+    "APPRISE_API_URL",
+    "APPRISE_API_AUTH",
+    "APPRISE_EMAIL_URL",
+  ])
     vi.stubEnv(name, "");
+  const server = "https://apprise.example.test";
   m.config = {
     email_provider: "apprise",
     email_from: "site@example.test",
     smtp_host: "smtp.example.test",
+    apprise_api_url: server,
+    apprise_email_url: encryptConfig(
+      JSON.stringify({
+        server,
+        channel: "email",
+        raw: "mailtos://user:pass@example.test?mode=starttls",
+      })
+    ),
   };
   m.sendMail.mockReset().mockResolvedValue({ accepted: [to], rejected: [] });
   m.apprise.mockReset().mockResolvedValue({ status: "accepted" });

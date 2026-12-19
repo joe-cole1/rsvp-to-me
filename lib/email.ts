@@ -13,6 +13,7 @@ import {
   type EmailDiagnosticReason,
 } from "./delivery-diagnostics";
 import { cloudflareApiSendUrl, emailConfig, configuredCloudflare } from "./delivery-config";
+import { resolveEffectiveDeliveryDetails } from "./delivery-policy.cjs";
 import { getFreshSystemConfigMap, isChannelEnabled, getSystemConfigMap } from "./config";
 import { appShellEmailTheme, resolveEmailTheme, type EmailThemeInput } from "./email-theme";
 import { getEmailTemplateSettings, mergeWithDefaults } from "./email-settings";
@@ -278,10 +279,18 @@ async function send(
   opts: MailOpts,
   guard?: AlertGuard
 ): Promise<AttemptOutcome> {
-  const config = guard ? emailConfig(await getFreshSystemConfigMap()) : await resolveEmailConfig();
+  const freshMap = guard ? await getFreshSystemConfigMap() : null;
+  const delivery = freshMap
+    ? resolveEffectiveDeliveryDetails(freshMap, process.env, { allowConsole: false })
+    : null;
+  const config = freshMap ? emailConfig(freshMap) : await resolveEmailConfig();
+  const guardedSmtp =
+    delivery?.smtpValid && delivery.smtpConfig
+      ? { ...delivery.smtpConfig, pass: delivery.smtpConfig.pass }
+      : null;
   // An alert about an Apprise outage can't use Apprise, but the SMTP fallback still works.
   const skipApprise = !!guard?.independent && config.provider === "apprise";
-  if (guard && (config.provider === "console" || (skipApprise && !config.smtp.host)))
+  if (guard && (skipApprise ? !guardedSmtp : !delivery?.emailOperational))
     return { status: "skipped", reason: "unavailable" };
   const resolvedTo = opts.to === "FROM" ? config.from : opts.to;
   const mail: OutboundMailPayload = { from: config.from, ...opts, to: resolvedTo };
@@ -332,7 +341,7 @@ async function send(
           category,
           context,
           authorize: guard?.authorize,
-          requireEnabled: !!guard || category === "invitation",
+          requireEnabled: category === "invitation",
         })
       )
     );
@@ -371,7 +380,8 @@ async function send(
     if (outcome.status === "uncertain") throw new EmailDeliveryError(outcome);
   }
 
-  if (config.smtp.host) {
+  const smtp = guard ? guardedSmtp : config.smtp.host ? config.smtp : null;
+  if (smtp) {
     let transport: ReturnType<typeof getSmtpTransport> = null;
     ({ outcome } = await runDiagnosed(
       context,
@@ -387,7 +397,7 @@ async function send(
         if (guard && !(await guard.authorize()))
           return { status: "skipped", reason: "unavailable" };
         attempt.start();
-        transport = getSmtpTransport(config.smtp, signal)!;
+        transport = getSmtpTransport(smtp, signal)!;
         try {
           const info = await transport.sendMail(mail);
           const destinations = opts.bcc ?? resolvedTo;

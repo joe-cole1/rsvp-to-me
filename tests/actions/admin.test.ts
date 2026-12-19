@@ -710,19 +710,22 @@ describe("app/actions/admin", () => {
       expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
     });
 
-    it("runs testEmailConfigAction successfully, resolving masked passwords from database", async () => {
+    it("runs testEmailConfigAction successfully, resolving only the selected provider's masked secret in one query", async () => {
       mockTestEmailConfig.mockResolvedValue({ success: true });
-      const mockFindUnique = vi.fn().mockImplementation(({ where }) => {
-        if (where.key === "smtp_pass")
-          return Promise.resolve({ value: encryptConfig("actual-smtp-password") });
-        if (where.key === "cloudflare_api_token")
-          return Promise.resolve({ value: encryptConfig("actual-cf-api-token") });
-        return Promise.resolve(null);
-      });
-      const { db } = await import("@/lib/db");
-      db.systemConfig.findUnique = mockFindUnique;
+      const rows = [
+        { key: "smtp_pass", value: encryptConfig("actual-smtp-password") },
+        { key: "smtp_host", value: "smtp.example.com" },
+        { key: "cloudflare_api_token", value: encryptConfig("actual-cf-api-token") },
+        { key: "cloudflare_account_id", value: "cf-account-id" },
+      ];
+      mockSystemConfigFindMany.mockImplementation(
+        async ({ where }: { where: { key: { in: string[] } } }) =>
+          rows.filter((row) => where.key.in.includes(row.key))
+      );
 
-      const res = await testEmailConfigAction({
+      mockSystemConfigFindMany.mockClear();
+      mockTestEmailConfig.mockClear();
+      const smtpRes = await testEmailConfigAction({
         provider: "smtp",
         from: "noreply@example.com",
         smtpHost: "smtp.example.com",
@@ -734,7 +737,12 @@ describe("app/actions/admin", () => {
         cfApiToken: "••••••••",
       });
 
-      expect(res.success).toBe(true);
+      expect(smtpRes.success).toBe(true);
+      expect(mockSystemConfigFindMany).toHaveBeenCalledTimes(1);
+      expect(mockSystemConfigFindMany).toHaveBeenCalledWith({
+        where: { key: { in: ["smtp_pass", "smtp_host"] } },
+        select: { key: true, value: true },
+      });
       expect(mockTestEmailConfig).toHaveBeenCalledWith(
         "admin@example.com",
         expect.objectContaining({
@@ -742,6 +750,42 @@ describe("app/actions/admin", () => {
           smtp: expect.objectContaining({
             host: "smtp.example.com",
             pass: "actual-smtp-password",
+          }),
+          cloudflare: expect.objectContaining({
+            accountId: "cf-account-id",
+            apiToken: "",
+          }),
+        }),
+        "en-US"
+      );
+
+      mockSystemConfigFindMany.mockClear();
+      mockTestEmailConfig.mockClear();
+      const cfRes = await testEmailConfigAction({
+        provider: "cloudflare_api",
+        from: "noreply@example.com",
+        smtpHost: "smtp.example.com",
+        smtpPort: "587",
+        smtpSecure: false,
+        smtpUser: "user",
+        smtpPass: "••••••••",
+        cfAccountId: "cf-account-id",
+        cfApiToken: "••••••••",
+      });
+
+      expect(cfRes.success).toBe(true);
+      expect(mockSystemConfigFindMany).toHaveBeenCalledTimes(1);
+      expect(mockSystemConfigFindMany).toHaveBeenCalledWith({
+        where: { key: { in: ["cloudflare_api_token", "cloudflare_account_id"] } },
+        select: { key: true, value: true },
+      });
+      expect(mockTestEmailConfig).toHaveBeenCalledWith(
+        "admin@example.com",
+        expect.objectContaining({
+          provider: "cloudflare_api",
+          smtp: expect.objectContaining({
+            host: "smtp.example.com",
+            pass: "",
           }),
           cloudflare: expect.objectContaining({
             accountId: "cf-account-id",

@@ -291,6 +291,8 @@
         "inviteCodeCannotBeEmpty": "Invite code cannot be empty.",
         "anInviteCodeWithThisTextAlreadyExists": "An invite code with this text already exists.",
         "adminEmailIsRequiredToSendTestEmail": "Admin email is required to send test email.",
+        "reenterSmtpPasswordForDifferentHost": "Re-enter the SMTP password to test a different SMTP host.",
+        "reenterCloudflareApiTokenForDifferentAccount": "Re-enter the Cloudflare API Token to test a different Cloudflare Account ID.",
         "unknownEmailTemplate": "Unknown email template",
         "invalidTemplateSettings": "Invalid template settings",
         "adminEmailIsRequiredToSendATestEmail": "Admin email is required to send a test email.",

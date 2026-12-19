@@ -463,6 +463,7 @@ type SharedPrivacyViolation =
 type SharedPrivacyCheckInput = {
   isPublicTitle: boolean;
   expectedDashboardUrl?: string | null;
+  allowDashboardUrl?: boolean;
   eventTitle?: string | null;
   eventSlug?: string | null;
   guestName?: string | null;
@@ -499,6 +500,65 @@ function isValidDashboardUrl(url: string): boolean {
   } catch {
     return false;
   }
+}
+
+function unclosedDepth(text: string, open: string, close: string): number {
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === open) depth++;
+    else if (ch === close && depth > 0) depth--;
+  }
+  return depth;
+}
+
+function excessCloseCount(text: string, open: string, close: string): number {
+  let opens = 0;
+  let closes = 0;
+  for (const ch of text) {
+    if (ch === open) opens++;
+    else if (ch === close) closes++;
+  }
+  return closes - opens;
+}
+
+function hasPrivateCanonicalUrl(view: string): boolean {
+  const urlPattern =
+    /(^|[\s([<"'])((?:https?:(?:\/\/|\\\\|\\\/|\/\\)|\/\/|\/(?![/\\]))[^\s<>'"]+)|(https?:(?:\/\/|\\\\|\\\/|\/\\)[^\s<>'"]+)/gi;
+  for (const match of view.matchAll(urlPattern)) {
+    const lead = match[1] ?? "";
+    const tokenStart = (match.index ?? 0) + lead.length;
+    const before = view.slice(0, tokenStart);
+    let openParens = unclosedDepth(before, "(", ")");
+    let openBrackets = unclosedDepth(before, "[", "]");
+    let candidate = (match[2] ?? match[3]).replace(/[.,!?;]+$/, "");
+    for (;;) {
+      if (candidate.endsWith(")") && openParens > 0 && excessCloseCount(candidate, "(", ")") > 0) {
+        candidate = candidate.slice(0, -1).replace(/[.,!?;]+$/, "");
+        openParens--;
+      } else if (
+        candidate.endsWith("]") &&
+        openBrackets > 0 &&
+        excessCloseCount(candidate, "[", "]") > 0
+      ) {
+        candidate = candidate.slice(0, -1).replace(/[.,!?;]+$/, "");
+        openBrackets--;
+      } else {
+        break;
+      }
+    }
+    if (!candidate || candidate === "//") continue;
+    try {
+      const parsed = new URL(candidate, "https://placeholder.invalid");
+      if (parsed.username || parsed.password) return true;
+      if (/\/e\/|\/rsvp\b|\/notifications\b|\/dashboard\b/i.test(parsed.pathname)) return true;
+      if ([...parsed.searchParams.keys()].some((key) => key.toLowerCase() === "token")) {
+        return true;
+      }
+    } catch {
+      return true;
+    }
+  }
+  return false;
 }
 
 function decodePercentOnce(value: string): string {
@@ -596,7 +656,7 @@ export function assertSharedPayloadSafe(
       }
       searchFrom = idx + expectedUrl.length;
     }
-  } else {
+  } else if (context.allowDashboardUrl !== false) {
     // Backwards-compatible single-occurrence strip for direct unit calls omitting expectedDashboardUrl.
     withoutDashboard = withoutDashboard.replace(/https?:\/\/[^\s/]+\/dashboard(?=$|\s)/i, "");
   }
@@ -612,11 +672,19 @@ export function assertSharedPayloadSafe(
   const tokenViews = [...new Set([...normalizedExpanded.views, ...fullExpanded.views])];
 
   if (
-    fullExpanded.views.some(
-      (view) =>
-        /\/e\/|\/rsvp\b|\/notifications\b|\btoken=/i.test(view) ||
-        /https?:\/\/[^\s]*\/dashboard\b/i.test(view)
-    )
+    fullExpanded.views.some((view) => {
+      const withoutHost = view.replace(
+        /(^|[\s([<"'])(https?:\/\/)(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d+)?(?=$|[/\s?#)\]>.,!?:;])/gi,
+        "$1$2_"
+      );
+      return (
+        /\btoken=/i.test(view) ||
+        /(?:https?:)?(?:\/\/|\\\\|\\\/|\/\\)[^\s/?#\\]*@/i.test(view) ||
+        /(?:https?:)?(?:\/\/|\\\\|\\\/|\/\\)[^\s]*[/\\]dashboard\b/i.test(view) ||
+        /\/e\/|\/rsvp\b|\/notifications\b/i.test(withoutHost) ||
+        hasPrivateCanonicalUrl(view)
+      );
+    })
   ) {
     return { ok: false, violation: "private_url_or_token" };
   }

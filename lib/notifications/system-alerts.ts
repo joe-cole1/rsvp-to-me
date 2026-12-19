@@ -89,8 +89,7 @@ async function notifyAdmin(
     const body = text(projectPayloadFields("email", "system_alerts", data));
     const authorize = async () =>
       (await routes(userId)).includes("email") &&
-      (await verifiedOwnerEmail(userId))?.email === owner?.email &&
-      (await getFreshSystemConfigMap()).email_enabled !== "false";
+      (await verifiedOwnerEmail(userId))?.email === owner?.email;
     if (!(await authorize())) return;
     const html = body
       .replaceAll("&", "&amp;")
@@ -138,7 +137,10 @@ async function notifyAdmin(
           );
           if (
             tier === "shared" &&
-            !assertSharedPayloadSafe(title + "\n" + body, { isPublicTitle: false }).ok
+            !assertSharedPayloadSafe(title + "\n" + body, {
+              isPublicTitle: false,
+              allowDashboardUrl: false,
+            }).ok
           )
             return skip;
           return sendAppriseNotificationWithSignal(

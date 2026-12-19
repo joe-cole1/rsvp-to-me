@@ -291,6 +291,8 @@
         "inviteCodeCannotBeEmpty": "Der Einladungscode darf nicht leer sein.",
         "anInviteCodeWithThisTextAlreadyExists": "Ein Einladungscode mit diesem Text ist bereits vorhanden.",
         "adminEmailIsRequiredToSendTestEmail": "Zum Senden einer Test-E-Mail ist eine Admin-E-Mail-Adresse erforderlich.",
+        "reenterSmtpPasswordForDifferentHost": "Gib das SMTP-Passwort erneut ein, um einen anderen SMTP-Host zu testen.",
+        "reenterCloudflareApiTokenForDifferentAccount": "Gib das Cloudflare-API-Token erneut ein, um eine andere Cloudflare-Konto-ID zu testen.",
         "unknownEmailTemplate": "Unbekannte E-Mail-Vorlage",
         "invalidTemplateSettings": "Ungültige Vorlageneinstellungen",
         "adminEmailIsRequiredToSendATestEmail": "Zum Senden einer Test-E-Mail ist eine Admin-E-Mail-Adresse erforderlich.",

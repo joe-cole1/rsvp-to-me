@@ -291,6 +291,8 @@
         "inviteCodeCannotBeEmpty": "El código de invitación no puede estar vacío.",
         "anInviteCodeWithThisTextAlreadyExists": "Ya existe un código de invitación con este texto.",
         "adminEmailIsRequiredToSendTestEmail": "Se necesita el correo del administrador para enviar un correo de prueba.",
+        "reenterSmtpPasswordForDifferentHost": "Vuelve a introducir la contraseña SMTP para probar un servidor SMTP distinto.",
+        "reenterCloudflareApiTokenForDifferentAccount": "Vuelve a introducir el Token de API de Cloudflare para probar otro ID de cuenta de Cloudflare.",
         "unknownEmailTemplate": "Plantilla de correo desconocida",
         "invalidTemplateSettings": "Los ajustes de la plantilla no son válidos",
         "adminEmailIsRequiredToSendATestEmail": "Se necesita el correo del administrador para enviar un correo de prueba.",
