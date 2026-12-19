@@ -358,6 +358,12 @@ const events = {
   "email.retired_transport_blocked": empty,
   "email.test_unavailable": empty,
   "config.credential_invalid": empty,
+  "admin.recovery.completed": z.object({
+    account: z.string().regex(/^[a-f0-9]{64}$/),
+    addressChanged: z.boolean(),
+    provider: z.enum(["smtp", "cloudflare_api", "apprise"]),
+    upgrade: z.boolean(),
+  }),
   "db.initializing": empty,
   "backup.started": empty,
   "backup.completed": empty,

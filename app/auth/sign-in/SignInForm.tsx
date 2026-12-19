@@ -180,6 +180,11 @@ export default function SignInForm({
               </div>
             </>
           )}
+          <div style={{ textAlign: "center", marginTop: 12 }}>
+            <a href="/auth/recover" {...buttonProps(T, { variant: "link" })}>
+              {t("recovery")}
+            </a>
+          </div>
         </AppCard>
       </div>
     </AppShell>

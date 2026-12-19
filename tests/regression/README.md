@@ -1,5 +1,7 @@
 # Regression Tests
 
+- `admin-recovery.test.ts` and `admin-recovery.integration.ts` cover server and mailbox proof, expiry, replay, cross-origin submissions, delivery failure, address conflicts, role checks and stale configuration during administrator recovery.
+
 ## #1035 · Canadian time zones
 
 - `issue-1035-canadian-timezones.test.tsx` checks that the new-event timezone menu offers British Columbia, Alberta and Manitoba with each locale's own labels, and that their zones store 7 PM at one UTC offset in winter and summer while the US zones still fall back.

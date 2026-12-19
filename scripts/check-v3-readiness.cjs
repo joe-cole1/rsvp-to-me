@@ -485,7 +485,7 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
     "[v3-readiness] Cloudflare Email Worker and direct Twilio do not satisfy v3 sign-in readiness. Remediate using one of:"
   );
   log.error(
-    "[v3-readiness]   1. On v2.2.1, add and verify an email address for an administrator via Profile."
+    "[v3-readiness]   1. Back up first. Start v3 to open Administrator recovery, or verify an administrator email on v2.2.1. See docs/admin/upgrading.md."
   );
   log.error(
     "[v3-readiness]   2. Configure a surviving provider before upgrading (EMAIL_PROVIDER=smtp|cloudflare_api|apprise or SMS_PROVIDER=apprise with Apprise gateway credentials)."
