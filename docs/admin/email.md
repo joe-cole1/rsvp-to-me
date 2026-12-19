@@ -359,7 +359,7 @@ credentials, and raw provider responses. The history is stored in PostgreSQL
 (`DeliveryDiagnostic`) for 24 hours (up to 200 rows) and survives container
 restarts; email sending continues even if diagnostics recording fails.
 
-For other operational details, inspect your container logs:
+For other operational details, inspect the app container's logs. Use `docker logs <app-container>` with plain Docker or the log view in a container manager. With Compose:
 
 ```bash
 docker compose logs app | grep -i email

@@ -28,7 +28,7 @@ To run the seed explicitly in an already-running source-build test container:
 docker compose -f docker-compose.yml exec -e SEED_TEST_DATA=true app tsx prisma/seed.ts
 ```
 
-Use the Compose file selection for your actual test stack. An explicit `-f docker-compose.yml` selects the container stack without automatically loading the maintainer's WSL override. In a native development setup, run `SEED_TEST_DATA=true npm run db:seed` from the repository instead.
+From the test container's own terminal, run `SEED_TEST_DATA=true tsx prisma/seed.ts` instead. Use the Compose file selection for your actual test stack. An explicit `-f docker-compose.yml` selects the container stack without automatically loading the maintainer's WSL override. In a native development setup, run `SEED_TEST_DATA=true npm run db:seed` from the repository instead.
 
 If events already exist, the script skips the sample dataset. Rerunning it does not refresh event dates or recreate missing sample accounts. Keep existing data and use a separate test database if you need a fresh dataset.
 

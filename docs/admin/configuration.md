@@ -44,9 +44,9 @@ Set deployment variables in the `.env` file alongside `docker-compose.yml`. Conf
 
 ## How Configuration Works
 
-When Docker Compose starts your containers, it loads the `.env` file and passes the variables to the `app` service.
+When Docker Compose starts your containers, it loads the `.env` file and passes the variables to the `app` service. Container managers pass the stack's environment settings instead.
 
-`docker compose restart` does not reload `.env`. Recreate the app after changing these values.
+A restart, including `docker compose restart`, does not reload settings. Recreate the app after changing these values. In a container manager, edit the environment and redeploy. With Compose:
 
 ```bash
 docker compose -f docker-compose.release.yml up -d --force-recreate app
@@ -241,7 +241,7 @@ rule. Never enable blanket trust of forwarded headers from arbitrary peers.
 
 After editing `.env`, recreate the app container to load the new environment
 (use your deployment's normal Compose files; a container restart alone does not
-reload `env_file`). For the published-image deployment:
+reload `env_file`). In a container manager, edit the environment and redeploy. For the published-image deployment:
 
 ```bash
 docker compose -f docker-compose.release.yml up -d --force-recreate app
