@@ -83,9 +83,8 @@ docker run --rm --network "$network_id" \
 docker start "$app_id" >/dev/null
 wait_for_health "$app_id"
 
-# The first startup backs up an empty database. Restart after seeding so the
-# real entrypoint backs up migrated data, then restore into a separate database
-# in this invocation's disposable PostgreSQL container only.
+# An ordinary restart must leave only the credential conversion snapshot.
+# Restore that snapshot into a separate disposable database below.
 docker restart "$app_id" >/dev/null
 wait_for_health "$app_id"
 docker exec "$postgres_id" createdb -U postgres rsvp_qc_restore
