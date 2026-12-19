@@ -107,7 +107,7 @@ This section gets your **RSVP to Me** installation up and running in a few steps
    - Host invite codes are created in the Admin Panel after setup; no environment invite code is needed.
 
 4. **Start the application**
-   Run the following command in the same directory as your `docker-compose.release.yml` to pull images and start the services:
+   Run the following command in the same directory as your `docker-compose.release.yml` to pull images and start the services. Using Dockhand, Portainer or another container manager? See [Container Managers and Other Setups](docs/admin/installation.md#container-managers-and-other-setups).
 
    ```bash
    docker compose -f docker-compose.release.yml up -d

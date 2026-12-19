@@ -108,10 +108,14 @@ Run the application's own tools instead. They are on the container's `PATH`:
 | Load sample data                    | `tsx prisma/seed.ts`                               | `npm run db:seed`                                 |
 | Mark a failed migration rolled back | `prisma migrate resolve --rolled-back <name>`      | `npx prisma migrate resolve --rolled-back <name>` |
 
-Prefix a command with
-`docker compose -f docker-compose.release.yml run --rm --no-deps app` to run it
-in a new container, or `docker compose -f docker-compose.release.yml exec app`
-to run it in the running one. Source installations keep using the npm scripts.
+To run one in the running app container, use any shell there: your container
+manager's terminal, `docker compose -f docker-compose.release.yml exec app <command>`
+or `docker exec -it <app-container> <command>`. Terminals open in `/app`, often as
+root. That is fine, because these commands change only the database. To run one
+in a new container from the image, for example to check a new image before it
+starts, use `docker compose -f docker-compose.release.yml run --rm --no-deps app <command>`.
+Source installations keep using the npm scripts. See the [equivalent actions](installation.md#container-managers-and-other-setups)
+for other setups.
 
 ### Who can publish container images
 
@@ -1062,7 +1066,7 @@ snapshot (discarding responses received after the upgrade). See
 Always perform a backup before upgrading, and record the running image digest
 ([Checking the Current Version](#checking-the-current-version)).
 
-> **Also back up your `.env` file.** Your secrets (`SESSION_SECRET`, `ENCRYPTION_KEY`, provider credentials) live only in `.env`. If you ever need to roll back or rebuild, you'll need the original values — losing `ENCRYPTION_KEY` in particular means stored credentials can no longer be decrypted. Copy it somewhere safe: `cp .env ./env-backup-$(date +%Y%m%d)`.
+> **Also back up your `.env` file.** Your secrets (`SESSION_SECRET`, `ENCRYPTION_KEY`, provider credentials) live only in `.env`. If you ever need to roll back or rebuild, you'll need the original values — losing `ENCRYPTION_KEY` in particular means stored credentials can no longer be decrypted. Copy it somewhere safe: `cp .env ./env-backup-$(date +%Y%m%d)`. In a container manager, copy the stack's environment settings instead.
 
 ### Method 1: pg_dump via the Postgres Container (recommended)
 
@@ -1073,15 +1077,23 @@ mkdir -p ./data/backups
 docker compose -f docker-compose.release.yml exec -T postgres pg_dump -U postgres rsvp_db > ./data/backups/pre-upgrade-$(date +%Y%m%d-%H%M%S).sql
 ```
 
+With plain Docker, use the PostgreSQL container's name. Run it on the Docker host, not in a container terminal, so the file lands on the host:
+
+```bash
+docker exec <postgres-container> pg_dump -U postgres rsvp_db > ./data/backups/pre-upgrade-$(date +%Y%m%d-%H%M%S).sql
+```
+
 Also back up your uploaded images:
 
 ```bash
 cp -r ./data/uploads ./uploads-backup-$(date +%Y%m%d-%H%M%S)
 ```
 
+If your stack mounts a different host folder at `/app/data/uploads`, copy that folder.
+
 ### Method 2: Built-in Admin Backup Panel
 
-Navigate to `/admin` → **Backups** and click **Back Up Now** to create a `pg_dump` snapshot via the Admin UI.
+Navigate to `/admin` → **Backups** and click **Back Up Now** to create a `pg_dump` snapshot via the Admin UI. It works on every setup. The file is written to the host folder mounted at `/app/data/backups`, usually `./data/backups`. It needs the running app, so take it right before you stop the app, with external writers paused. Copy the file off the server.
 
 ### Where to Store Backups
 
@@ -1106,9 +1118,13 @@ image_id=$(docker inspect --format '{{.Image}}' "$(docker compose -f docker-comp
 docker image inspect --format '{{json .RepoDigests}}' "$image_id"
 ```
 
+With plain Docker, use the app container's name in the first line: `image_id=$(docker inspect --format '{{.Image}}' <app-container>)`. Container managers usually show the image tag and ID on the container's details page.
+
 ---
 
 ## Performing the Upgrade
+
+These steps use Docker Compose. With Dockhand, Portainer or another container manager, follow [Upgrade with a container manager](#upgrade-with-a-container-manager).
 
 ### Prepare the deployment
 
@@ -1167,6 +1183,26 @@ responsive cover and avatar variants. Source installations must use `npm ci`
 from the checked-in lockfile; do not remove the Sharp override or independently
 downgrade it, because Next.js and development tools may otherwise resolve the
 vulnerable 0.34.x line.
+
+### Upgrade with a container manager
+
+The order is the same in Dockhand, Portainer and similar managers. Only the controls differ.
+
+1. Confirm the running release and record its image ([Checking the Current Version](#checking-the-current-version)). Copy the stack's Compose file and environment settings somewhere safe.
+2. Pause external writers. Take a backup with **Admin → Backups → Back Up Now** and copy it, with the uploads folder, off the server. Verify it as in [Prepare the deployment](#prepare-the-deployment). Then stop the app container and keep PostgreSQL running.
+3. Update the stack from the new release's `docker-compose.release.yml`. Keep the stack name, mounts and environment. Set the app image to the new tag, for example `ghcr.io/joe-cole1/rsvp-to-me:3.0.0`.
+4. Redeploy. For v3.0.0, startup first runs the same check as [Check the candidate before it can write](#check-the-candidate-before-it-can-write). If it fails, the app stops before changing the database, and its logs show `[v3-readiness]` lines with the reason. Stop the app container while you fix the cause, because the restart policy repeats the check. Nothing was migrated, so you can set the image back to the recorded previous release and redeploy to fix the cause there.
+5. If the only blocker is that no administrator can sign in, startup opens [Administrator recovery](#recover-a-blocked-upgrade-in-the-browser) instead.
+
+If startup reports login identity conflicts, run the read-only diagnostic in a one-off container from the new image. It needs only the database address. If your manager can't start a one-off container, run this on the Docker host. Use the stack's network, usually `<stack>_default`; `docker network ls` lists them.
+
+```bash
+docker run --rm --network <stack>_default \
+  -e DATABASE_URL='postgresql://postgres:<POSTGRES_PASSWORD>@postgres:5432/rsvp_db' \
+  ghcr.io/joe-cole1/rsvp-to-me:3.0.0 node scripts/check-login-identities.cjs
+```
+
+Then [verify the upgrade](#verifying-the-upgrade).
 
 ---
 
@@ -1309,7 +1345,7 @@ settings cannot truncate active rate-limit windows or skew cron leases.
 
 ### If a Migration Fails
 
-If a migration fails on startup:
+If a migration fails on startup (in a container manager, use its stop control and log view for steps 1 and 2):
 
 1. Stop app writes without removing the containers:
    ```bash
@@ -1357,7 +1393,7 @@ Keep logs private and redact connection details before sharing diagnostics.
 
 ## Verifying the Upgrade
 
-Verify that the upgrade went smoothly:
+Verify that the upgrade went smoothly. In a container manager, check the containers' status and the app's log view, then query the health endpoint:
 
 ```bash
 # Check app and PostgreSQL container status
@@ -1383,6 +1419,8 @@ Go to your event page and test functionality:
 ---
 
 ## Rolling Back
+
+These steps use Docker Compose. In a container manager, do the same with its controls; see the [equivalent actions](installation.md#container-managers-and-other-setups).
 
 ### Rolling back v3.0.0 to v2.2.1
 

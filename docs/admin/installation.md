@@ -24,9 +24,10 @@ This guide walks you through deploying **RSVP to Me** on any machine that can ru
 8. [Understanding Your Data & Backups](#understanding-your-data--backups)
 9. [Connecting Database Tools](#connecting-database-tools)
 10. [Stopping, Starting, and Restarting](#stopping-starting-and-restarting)
-11. [HTTPS and Custom Domains](#https-and-custom-domains)
-12. [License and Source Code](#license-and-source-code)
-13. [Troubleshooting](#troubleshooting)
+11. [Container Managers and Other Setups](#container-managers-and-other-setups)
+12. [HTTPS and Custom Domains](#https-and-custom-domains)
+13. [License and Source Code](#license-and-source-code)
+14. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -184,7 +185,7 @@ required `./data/uploads` and `./data/backups` folders, repairs ownership left b
 older images within those two application-owned bind mounts, and drops
 privileges before running migrations or any application code.
 
-From inside your `rsvp-to-me` directory, start the containers:
+From inside your `rsvp-to-me` directory, start the containers. Using Dockhand, Portainer or another container manager instead? See [Container Managers and Other Setups](#container-managers-and-other-setups).
 
 ```bash
 docker compose -f docker-compose.release.yml up -d
@@ -264,7 +265,8 @@ docker compose -f docker-compose.dev.yml up --build -d
 
 If the setup page says configuration is missing, set `INITIAL_ADMIN_EMAIL`,
 configure email delivery, recreate the app container to load the new environment,
-and reload. `docker compose restart` alone does not reload changed `.env` values.
+and reload. A plain restart (`docker compose restart`, `docker restart` or a
+container manager's restart button) does not load changed settings.
 
 ---
 
@@ -313,6 +315,14 @@ Use `pg_dump` via the postgres container to create a backup at any time:
 docker compose -f docker-compose.release.yml exec -T postgres pg_dump -U postgres rsvp_db > ./data/backups/manual-backup-$(date +%Y%m%d).sql
 ```
 
+With plain Docker, run it on the Docker host with the PostgreSQL container's name:
+
+```bash
+docker exec <postgres-container> pg_dump -U postgres rsvp_db > ./data/backups/manual-backup-$(date +%Y%m%d).sql
+```
+
+In a container manager without a host shell, use the [Built-in Backups Manager](#built-in-backups-manager-recommended). It writes to the host folder mounted at `/app/data/backups`.
+
 > **Caution:** Running `docker compose -f docker-compose.release.yml down -v` deletes all Docker volumes. While RSVP to Me uses a local directory bind mount, running this with custom setups might lead to permanent data loss. Always omit the `-v` flag to protect your data.
 
 ---
@@ -328,6 +338,8 @@ No network exposure at all — the client runs where the database lives:
 ```bash
 docker compose -f docker-compose.release.yml exec postgres psql -U postgres -d rsvp_db
 ```
+
+With plain Docker, run `docker exec -it <postgres-container> psql -U postgres -d rsvp_db`. In a container manager, open the PostgreSQL container's terminal and run `psql -U postgres -d rsvp_db`.
 
 This is also how the backup commands in this guide work.
 
@@ -378,8 +390,40 @@ Manage your containers using these CLI commands:
 
 - **`docker compose -f docker-compose.release.yml stop`**: Gracefully stops the running application. Your data remains perfectly safe.
 - **`docker compose -f docker-compose.release.yml start`**: Starts the stopped application.
-- **`docker compose -f docker-compose.release.yml restart`**: Restarts the container (useful after making small modifications).
+- **`docker compose -f docker-compose.release.yml restart`**: Restarts the containers. It does not load changed `.env` values; recreate the app with `docker compose -f docker-compose.release.yml up -d --force-recreate app` for that.
 - **`docker compose -f docker-compose.release.yml down`**: Stops and removes the application container. The `./data` directory on the host remains intact.
+
+In a container manager, use its stop, start, restart and redeploy controls. See [Container Managers and Other Setups](#container-managers-and-other-setups).
+
+---
+
+## Container Managers and Other Setups
+
+The commands in these guides use Docker Compose from the folder that holds `docker-compose.release.yml`. Web container managers such as Dockhand, Portainer, Unraid and Synology Container Manager run the same containers through their own screens. The application behaves the same on all of them.
+
+### Deploy with a container manager
+
+- If your manager can deploy a Compose file (often called a stack or project), deploy `docker-compose.release.yml` and keep both services together.
+- The Compose file reads settings from `.env` and builds `DATABASE_URL` from `POSTGRES_PASSWORD`. Give the stack the same values in whatever way your manager supports. After deploying, check the app container's environment.
+- Make sure `./data/uploads`, `./data/backups` and `./pg_data` point at persistent host folders. Some managers resolve relative paths from their own data folder, so absolute host paths are safer.
+
+### Equivalent actions
+
+| Task                    | Docker Compose                                                                           | Container manager                                                  | Plain Docker                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Apply changed settings  | `docker compose -f docker-compose.release.yml up -d --force-recreate app`                | Edit the environment and redeploy                                  | Recreate the container with the new values                                    |
+| Read the app's logs     | `docker compose -f docker-compose.release.yml logs app`                                  | The app container's log view                                       | `docker logs <app-container>`                                                 |
+| Open a shell in the app | `docker compose -f docker-compose.release.yml exec app sh`                               | The app container's terminal, with `sh`                            | `docker exec -it <app-container> sh`                                          |
+| Open the database       | `docker compose -f docker-compose.release.yml exec postgres psql -U postgres -d rsvp_db` | The PostgreSQL container's terminal: `psql -U postgres -d rsvp_db` | `docker exec -it <postgres-container> psql -U postgres -d rsvp_db`            |
+| Back up the database    | [Manual Backups](#manual-backups)                                                        | **Admin → Backups → Back Up Now**                                  | [Manual Backups](#manual-backups)                                             |
+| Stop only the app       | `docker compose -f docker-compose.release.yml stop app`                                  | Stop the app container                                             | `docker stop <app-container>`                                                 |
+| Update the image        | `docker compose -f docker-compose.release.yml pull`, then `up -d`                        | Change or re-pull the image tag and redeploy                       | Pull the new tag and recreate the container with the same settings and mounts |
+
+- A restart keeps the old settings. Changed settings take effect only when the container is recreated, which is what redeploying does.
+- Container terminals open in `/app`, often as root. The image has `sh`, not `bash`. The [commands inside the app container](upgrading.md#commands-inside-the-app-container) change only the database, so they work from that terminal.
+- `docker compose run --rm --no-deps app <command>` runs a command in a new container from the image, for example to check a new image before it starts. Managers may not offer this. [Upgrade with a container manager](upgrading.md#upgrade-with-a-container-manager) gives the alternative.
+- [Administrator recovery](admin.md#administrator-recovery) works on every setup. See [Get a server code on your setup](admin.md#get-a-server-code-on-your-setup).
+- Source installations run the npm scripts from the checkout instead.
 
 ---
 
@@ -424,11 +468,11 @@ licenses. This is a summary; the
 
 ### The app won't start
 
-Run `docker compose -f docker-compose.release.yml logs app` to inspect the logs.
+Run `docker compose -f docker-compose.release.yml logs app` to inspect the logs, or open the app container's log view in your container manager.
 
 - If you see `SESSION_SECRET must be at least 32 characters`, make sure you generated a long random string.
 - If you see `DATABASE_URL is required`, ensure `DATABASE_URL` (and `POSTGRES_PASSWORD`) is set in your `.env` file.
-- If you see connection errors to Postgres, ensure the database container is healthy: `docker compose -f docker-compose.release.yml ps`.
+- If you see connection errors to Postgres, ensure the database container is healthy: `docker compose -f docker-compose.release.yml ps`, or its status in your container manager.
 - If port `3000` is already in use by another app, open `docker-compose.release.yml` and change `"3000:3000"` to `"3001:3000"` (or another available port).
 
 ### I didn't receive a magic link email
@@ -439,7 +483,9 @@ Run `docker compose -f docker-compose.release.yml logs app` to inspect the logs.
 
 ### I lost my administrator access
 
-Ensure `INITIAL_ADMIN_EMAIL="your-email@domain.com"` is set in `.env`, then run:
+If an administrator account still exists but nobody can sign in, for example after losing a mailbox or breaking email delivery, use [Administrator recovery](admin.md#administrator-recovery). It works on every setup.
+
+If no administrator remains, ensure `INITIAL_ADMIN_EMAIL="your-email@domain.com"` is set in `.env`, then recreate the app container. In a container manager, edit the environment and redeploy. With Compose, run:
 
 ```bash
 docker compose -f docker-compose.release.yml up -d --force-recreate app
