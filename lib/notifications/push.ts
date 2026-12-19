@@ -1,3 +1,4 @@
+import { registry, recipientParts } from "@/lib/apprise/provider-registry.cjs";
 import "server-only";
 import { createHmac, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -86,12 +87,9 @@ function personalUrl(provider: ProviderKey, fields: Record<string, string>) {
     throw invalid();
   if (isCustom(provider)) {
     const raw = fields.url;
-    const m =
-      /^(barks|ntfys):\/\/(?:tk_[a-zA-Z0-9_-]{7,125}@)?([a-zA-Z0-9.-]+(?::\d{1,5})?)\/([a-zA-Z0-9_-]{1,128})$/.exec(
-        raw
-      );
-    if (!m || m[1] !== provider || !URL.canParse("https://" + m[2])) throw invalid();
-    return raw;
+    const m = registry[provider].patterns.url.exec(raw);
+    if (!m || m[1] !== provider || !URL.canParse("https://" + m[3])) throw invalid();
+    return provider + "://" + (m[2] ?? "") + m[3] + "/" + m[4];
   }
   try {
     return buildReviewedProviderUrl({ ...fields, provider } as ReviewedProviderInput);
@@ -234,27 +232,6 @@ async function currentMap(tx: Tx) {
 }
 // Only called after personalUrl has validated the provider's fields. Credentials
 // can rotate independently of the recipient and must not reset the target budget.
-function recipientParts(provider: ProviderKey, fields: Record<string, string>): string[] {
-  switch (provider) {
-    case "discord":
-      return [provider, fields.webhookId];
-    case "pushover":
-      return [provider, fields.userKey, fields.device];
-    case "pushbullet":
-      return [provider, fields.deviceId];
-    case "slack":
-      return [provider, fields.tokenA, fields.tokenB];
-    case "telegram":
-      return [provider, fields.chatId];
-    case "ntfy":
-      return ["ntfys", "ntfy.sh", fields.topic];
-    case "ntfys":
-    case "barks": {
-      const endpoint = new URL("https://" + fields.url.slice(fields.url.indexOf("://") + 3));
-      return [provider, endpoint.host, endpoint.pathname.slice(1)];
-    }
-  }
-}
 function deriveTargetKey(recipient: string, salt: Buffer) {
   return new Promise<Buffer>((resolve, reject) => {
     scrypt(recipient, salt, 32, (error, key) => (error ? reject(error) : resolve(key)));
@@ -332,6 +309,7 @@ async function begin(userId: string, input: Extract<Input, { action: "begin" }>,
   const t = await getTranslator(locale);
   const outcome = await submitPush({ userId, id, generation: 1 }, createTransportContext(), {
     body: t("Notifications.verificationBody", { code }),
+    provider: input.provider,
     fields: input.fields,
   });
   if (outcome.status === "failed" || outcome.status === "skipped") {
@@ -500,13 +478,13 @@ type Target = {
 async function submitPush(
   target: Target,
   context: TransportContext,
-  verify: { body: string; fields: Record<string, string> }
+  verify: { provider: ProviderKey; body: string; fields: Record<string, string> }
 ) {
   const { userId, id, generation } = target;
   const finish = startDeliveryDiagnostic("apprise", "verification", "apprise");
   const result = await context.run<AttemptOutcome>(async (signal) => {
     // Recheck after provider validation as well as on admission to the queue.
-    const validate = !!(verify.fields.device || verify.fields.botToken);
+    const validate = registry[verify.provider].preflight;
     for (let pass = 0; ; pass++) {
       const [map, row] = await Promise.all([
         getFreshSystemConfigMap(),
@@ -541,7 +519,7 @@ async function submitPush(
       if (!urls) return skipped;
       if (validate && pass === 0) {
         if (signal.aborted) return skipped;
-        if (verify.fields.device) {
+        if (validate === "pushover_validate") {
           const { apiToken, userKey, device } = verify.fields;
           const response = await fetch("https://api.pushover.net/1/users/validate.json", {
             method: "POST",

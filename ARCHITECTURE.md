@@ -517,6 +517,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   `TransportContext` with `X-Apprise-Log-Level: error`, `redirect: "error"`,
   a 64 KiB notify response cap, strict response envelope validation, and
   conservative ADR 0008 outcome mapping;
+  `provider-registry.cjs` owns personal service schemas, fields, recipient keys, privacy tiers, roles and sign-in aliases across browser, runtime and readiness checks.
   `builders.ts` provides structural single-recipient builders for Telegram
   (`tgram://`) and the six reviewed fixed-origin personal providers (`discord`,
   `pushover`, `ntfys://ntfy.sh/{topic}`, `slack`, `pushbullet`, `telegram`)
@@ -683,24 +684,24 @@ requests are stubbed in the browser; server-side Siteverify is never invoked.
 
 ## Common change routing
 
-| Change                   | Start here                                 | Usually also inspect                                                     |
-| ------------------------ | ------------------------------------------ | ------------------------------------------------------------------------ |
-| Public event rendering   | `app/e/[slug]/page.tsx`                    | `components/event/`, `lib/eventAccess.ts`, theme helpers                 |
-| RSVP behavior            | `lib/rsvp-service.ts`                      | RSVP actions, `components/rsvp/`, schemas/access                         |
-| Guest check-in           | `app/actions/event/checkins.ts`            | guest-list route/component, `CheckIn`, activity/privacy helpers          |
-| Host event settings      | `app/actions/event/settings.ts`            | `components/event/settings-page/`, `prisma/schema.prisma`                |
-| Background effects       | `lib/effects.ts`, `lib/effect-catalog.ts`  | `ParticleLayer`, `EffectsPanel`, effect search route, design docs        |
-| Dashboard                | `app/actions/event/dashboard.ts`           | `components/dashboard/`, `app/(app)/dashboard/`                          |
-| Authentication/session   | `app/actions/auth.ts`, `app/auth/`         | `lib/auth.ts`, `lib/session.ts`, `lib/session-user.ts`                   |
-| Authorization            | `lib/auth-guards.ts`, `lib/eventAccess.ts` | relevant action/route and regression tests                               |
-| Bot protection           | `lib/captcha.ts`, `lib/captcha-types.ts`   | `components/ui/CaptchaProvider.tsx`, protected action/route calls        |
-| Email templates/delivery | `emails/`, `lib/email.ts`                  | `lib/email-theme.ts`, `lib/email-settings.ts`, admin/host docs           |
-| SMS / notifications      | `lib/sms.ts`, `lib/apprise/`               | `lib/delivery-policy.cjs`, admin actions, `docs/admin/notifications.md`  |
-| Admin panel              | `app/(app)/admin/`                         | `app/actions/admin/`, config/backup/email services                       |
-| Data model               | `prisma/schema.prisma`                     | migrations, seed, generated imports, full preflight                      |
-| Uploads/backups          | upload/backup route handlers               | `lib/backup.ts`, path-validation tests, operations docs                  |
-| Background jobs          | `lib/cron-scheduler.ts`                    | reminders, backups, account deletion, PG cron locks (`lib/cron-lock.ts`) |
-| Local workflow/CI        | `scripts/`, `WORKFLOW.md`                  | Compose files, `.github/workflows/`, admin local-development docs        |
+| Change                   | Start here                                 | Usually also inspect                                                                                         |
+| ------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Public event rendering   | `app/e/[slug]/page.tsx`                    | `components/event/`, `lib/eventAccess.ts`, theme helpers                                                     |
+| RSVP behavior            | `lib/rsvp-service.ts`                      | RSVP actions, `components/rsvp/`, schemas/access                                                             |
+| Guest check-in           | `app/actions/event/checkins.ts`            | guest-list route/component, `CheckIn`, activity/privacy helpers                                              |
+| Host event settings      | `app/actions/event/settings.ts`            | `components/event/settings-page/`, `prisma/schema.prisma`                                                    |
+| Background effects       | `lib/effects.ts`, `lib/effect-catalog.ts`  | `ParticleLayer`, `EffectsPanel`, effect search route, design docs                                            |
+| Dashboard                | `app/actions/event/dashboard.ts`           | `components/dashboard/`, `app/(app)/dashboard/`                                                              |
+| Authentication/session   | `app/actions/auth.ts`, `app/auth/`         | `lib/auth.ts`, `lib/session.ts`, `lib/session-user.ts`                                                       |
+| Authorization            | `lib/auth-guards.ts`, `lib/eventAccess.ts` | relevant action/route and regression tests                                                                   |
+| Bot protection           | `lib/captcha.ts`, `lib/captcha-types.ts`   | `components/ui/CaptchaProvider.tsx`, protected action/route calls                                            |
+| Email templates/delivery | `emails/`, `lib/email.ts`                  | `lib/email-theme.ts`, `lib/email-settings.ts`, admin/host docs                                               |
+| SMS / notifications      | `lib/sms.ts`, `lib/apprise/`               | `lib/apprise/provider-registry.cjs`, `lib/delivery-policy.cjs`, admin actions, `docs/admin/notifications.md` |
+| Admin panel              | `app/(app)/admin/`                         | `app/actions/admin/`, config/backup/email services                                                           |
+| Data model               | `prisma/schema.prisma`                     | migrations, seed, generated imports, full preflight                                                          |
+| Uploads/backups          | upload/backup route handlers               | `lib/backup.ts`, path-validation tests, operations docs                                                      |
+| Background jobs          | `lib/cron-scheduler.ts`                    | reminders, backups, account deletion, PG cron locks (`lib/cron-lock.ts`)                                     |
+| Local workflow/CI        | `scripts/`, `WORKFLOW.md`                  | Compose files, `.github/workflows/`, admin local-development docs                                            |
 
 ## Maintenance rules
 

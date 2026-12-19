@@ -94,3 +94,5 @@ Check **Recent delivery attempts** and sanitized server logs for failures. A res
 ### Sidecar isolation
 
 The bundled service runs as a non-root user on a read-only filesystem. Keep its private network and [allowed host names](configuration.md#apprise-notification-sidecar) in sync with the server URL. Generic webhooks remain unavailable even if the sidecar permits them.
+
+The app and its upgrade checks share a single personal provider registry. Existing provider settings, verified destinations and sign-in aliases carry over unchanged.

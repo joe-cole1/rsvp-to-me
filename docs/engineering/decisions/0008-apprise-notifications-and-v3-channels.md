@@ -191,3 +191,7 @@ The earlier matrix describes the release target. The following restrictions appl
 ## 2026-12-19 · v3.1 hardening amendment
 
 The current app accepts no generic webhook destinations, including for administrators. The pinned sidecar runs in strict mode with restricted Host headers, no default recipients, locked configuration, administration disabled and internal attachment filtering. An empty plugin path resolves to the working directory, so use a nonexistent path on a read-only root. Run without capabilities as UID 1000 with temporary storage only. One gevent worker handled concurrent requests in isolation. A 60-second worker watchdog exceeds the app deadline without promising individual cancellation. See [operator settings](../../admin/configuration.md).
+
+## 2026-12-19 · Personal provider registry
+
+The client-safe CommonJS provider registry owns personal service metadata and eligibility shared by the UI, delivery, sign-in and pre-migration checks. Structural URL construction remains in TypeScript.

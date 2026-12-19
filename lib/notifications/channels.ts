@@ -1,3 +1,8 @@
+import {
+  personalTiers,
+  privateServices,
+  type PersonalLogin,
+} from "../apprise/provider-registry.cjs";
 import type { NotificationMessage } from "./types";
 
 export const NOTIFICATION_OPERATIONS = [
@@ -383,27 +388,17 @@ export const LOGIN_SERVICES = {
   sms: CHANNEL_REGISTRY.sms,
   telegram: CHANNEL_REGISTRY.telegram,
   signal: CHANNEL_REGISTRY.signal,
-  pushover: privateCode,
-  pushbullet: privateCode,
-  personal_telegram: privateCode,
-  barks: privateCode,
+  ...(Object.fromEntries(Object.keys(privateServices).map((key) => [key, privateCode])) as Record<
+    PersonalLogin,
+    typeof privateCode
+  >),
 } as const;
 export type LoginService = keyof typeof LOGIN_SERVICES;
 export function isLoginService(key: string): key is LoginService {
   return Object.hasOwn(LOGIN_SERVICES, key);
 }
 export const loginServices = Object.keys(LOGIN_SERVICES) as LoginService[];
-export const recipientTiers = {
-  discord: "shared",
-  slack: "shared",
-  ntfy: "shared",
-  ntfys: "shared",
-  custom: "shared",
-  pushover: "private",
-  pushbullet: "private",
-  telegram: "private",
-  barks: "private",
-} as const;
+export const recipientTiers = { ...personalTiers, custom: "shared" } as const;
 export type RecipientTier = "private" | "shared";
 
 export function getRecipientTier(providerKey: string | null | undefined): RecipientTier {

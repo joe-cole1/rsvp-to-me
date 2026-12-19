@@ -20,7 +20,7 @@ git diff --name-only --no-renames -z HEAD^1 HEAD -- | {
       .github/workflows/container-qc.yml|.github/workflows/release.yml|\
       scripts/container-*|scripts/docker-*|scripts/upgrade-rehearsal*|scripts/promote-candidates.sh|\
       scripts/check-v3-readiness.cjs|scripts/check-login-identities.cjs|lib/delivery-policy.cjs|\
-      lib/network-policy.cjs|lib/gateway-policy.cjs|\
+      lib/network-policy.cjs|lib/gateway-policy.cjs|lib/apprise/provider-registry.cjs|\
       scripts/migrate-db.js|scripts/migrate-config-secrets.ts|scripts/pre-migration-backups.cjs)
         arm64=true
         ;;
