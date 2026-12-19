@@ -101,13 +101,13 @@ The app and its upgrade checks share a single personal provider registry. Existi
 
 Save the server first. The card shows where the URL and credentials come from and checks health after saving. A failed check leaves the saved settings in place. A manual check refreshes the library version and service count. A service listed by the server can still fail at the provider.
 
-The server list is cached for five minutes. Missing schemes prevent new enrollment and enablement. Unknown availability leaves enrollment available. Existing delivery attempts use the current configuration independently of this cache. Turning a service off pauses its destinations until you enable it again.
+The server list is cached for five minutes, and a failed check for 30 seconds. Notification settings wait at most two seconds for it and then show availability as unknown. **Check server health** always checks live. Missing schemes prevent new enrollment and enablement. Unknown availability leaves enrollment available. Existing delivery attempts use the current configuration independently of this cache. Turning a service off pauses its destinations until you enable it again.
 
 Personal destination tests use the enrollment owner, IP and recipient budgets and appear separately in diagnostics. Pasted links fill editable fields locally. The server validates and rebuilds each destination.
 
 ### What recipients see
 
-Personal pushes carry localized plain-text titles and a severity. Confirmations and approvals use success, declines use warning, and routine alerts use info. Slack can color attachments. Discord and Telegram combine titles with messages. Shared destinations receive a public event name or the site name. Discord and Slack mentions are neutralized.
+Personal pushes carry localized plain-text titles and a severity. Confirmations and approvals use success, declines use warning, and routine alerts use info. Slack can color attachments. Discord and Telegram combine titles with messages. Shared destinations receive a public event name or the site name. Discord, Slack, Mattermost and Google Chat mentions are neutralized.
 
 ### Destination health
 
@@ -115,7 +115,7 @@ A confirmed acceptance resets the failure count. HTTP 424 counts as a sidecar-re
 
 ## System alerts
 
-Administrators can choose verified email (default) and selected personal destinations in Profile. Scheduled backup failures and administrator grants or revocations include a generic summary, time and admin link. Each kind is limited to once per hour across replicas. Two failed five-minute Apprise checks trigger email only. Configure independent email delivery to receive these alerts during an outage.
+Administrators can choose verified email (default) and selected personal destinations in Profile. Scheduled backup failures and administrator grants or revocations include a generic summary, UTC time and admin link. Scheduling or immediately deleting an administrator's account counts as a revocation. Cancelling a scheduled deletion sends no alert. Each kind is limited to once per hour across replicas. Two failed five-minute Apprise checks trigger email only, and never through Apprise. Use SMTP or Cloudflare email, or configure SMTP as the fallback for Apprise email, to receive these alerts during an outage.
 
 ## Approved HTTPS origins
 

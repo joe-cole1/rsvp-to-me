@@ -765,3 +765,8 @@ conditional recovery guidance, transient retries, and database URL privacy.
 - `gateway-test-copy.test.tsx` covers B1 and B2, distinguishing test failures and asking a localized question before disabling a service.
 
 - `apprise-mentions.test.ts` covers B7, neutralizing webhook mentions in titles and messages.
+- `apprise-operational.test.ts` also covers #1055: settings pages wait at most two seconds for a hung Apprise server, and a failed check is cached for 30 seconds.
+- `apprise-credential-shapes.test.ts` (#1055): real Telnyx, Gotify and Google Chat credential shapes and origins with a trailing slash are accepted. The patterns had only been tested with made-up values.
+- `apprise-outage-alert-fallback.test.ts` (#1055): an Apprise outage alert uses the configured SMTP fallback instead of being skipped.
+- `personal-push-form.test.tsx` (#1055): a bad paste or a test of another destination keeps typed credentials, paused destinations stay in the selection, and an invalid approved origin is named.
+- `apprise-review-fixes.integration.ts` (loaded by `tests/integration/lib/apprise-review-fixes.test.ts`, #1055): paused destinations keep their selection, enrollment doesn't block sign-ins, and deleting an administrator sends one revocation alert.

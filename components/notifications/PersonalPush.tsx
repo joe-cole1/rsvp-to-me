@@ -9,8 +9,8 @@ import { providerFields, providerNames, type ProviderKey } from "@/lib/apprise/p
 import { getRecipientTier } from "@/lib/notifications/channels";
 import { updatePush } from "@/app/actions/notifications";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
-import { Button } from "@/components/ui/Button";
-import { Field, Input, Select, Check, SecretInput } from "@/components/ui/Field";
+import { Button, buttonProps } from "@/components/ui/Button";
+import { Field, Hint, Input, Select, Check, SecretInput } from "@/components/ui/Field";
 import { Toggle } from "@/components/ui/Toggle";
 import { InlineAlert, StatusChip } from "@/components/ui/Feedback";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -63,19 +63,20 @@ export function PersonalPush({
           return;
         }
         if (op.action === "test") setAccepted(true);
-        setCodes({});
-        setAdding(false);
-        setLabel("");
-        setFields({});
+        if (op.action === "verify") setCodes({});
+        if (op.action === "begin") {
+          setAdding(false);
+          setLabel("");
+          setFields({});
+        }
         onSaved(result.data);
       } catch {
         setStatus(t("errors.saveFailed"));
       }
     });
   }
-  const selected = data.endpoints
-    .filter((e) => e.selected && !e.paused && data.allowed.includes(e.provider))
-    .map((e) => e.id);
+  // Paused destinations stay in the selection so that they resume when the pause ends.
+  const selected = data.endpoints.filter((e) => e.selected).map((e) => e.id);
   const select = (ids: string[], mode = "CUSTOM") =>
     run({ action: "select", mode, ids, revision: data.revision });
   return (
@@ -153,7 +154,7 @@ export function PersonalPush({
             {e.paused && <StatusChip theme={theme}>{t("contactPaused")}</StatusChip>}
           </label>
           {e.health && (
-            <small>
+            <Hint theme={theme}>
               {e.health.consecutiveFailures && e.health.lastFailureAt
                 ? t("lastFailure", {
                     time: format.relativeTime(new Date(e.health.lastFailureAt), now),
@@ -164,9 +165,9 @@ export function PersonalPush({
                       time: format.relativeTime(new Date(e.health.lastSuccessAt), now),
                     })
                   : null}
-            </small>
+            </Hint>
           )}
-          {e.paused && e.pauseReason && <small>{t(`paused_${e.pauseReason}`)}</small>}
+          {e.paused && e.pauseReason && <Hint theme={theme}>{t(`paused_${e.pauseReason}`)}</Hint>}
           {profile && !e.pending && !e.paused && (
             <Button
               theme={theme}
@@ -262,7 +263,7 @@ export function PersonalPush({
             ) : null}
             {t(registry[provider].hintKey)}{" "}
             <a
-              style={{ color: theme.textPrimary, textDecoration: "underline" }}
+              {...buttonProps(theme, { variant: "link" })}
               href={registry[provider].helpUrl}
               target="_blank"
               rel="noopener noreferrer"
@@ -278,7 +279,7 @@ export function PersonalPush({
               onChange={(ev) => {
                 const parsed = parseDestination(provider, ev.target.value);
                 setPasteError(!parsed);
-                setFields(parsed ?? {});
+                if (parsed) setFields(parsed);
               }}
             />
           </Field>

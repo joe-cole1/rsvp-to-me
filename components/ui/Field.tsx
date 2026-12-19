@@ -98,6 +98,34 @@ function useFieldAria(own: { "aria-describedby"?: string; "aria-invalid"?: unkno
   };
 }
 
+/** Secondary text in the hint style, for use outside a Field. */
+export function Hint({
+  theme,
+  id,
+  children,
+  style,
+}: {
+  theme: ResolvedTheme;
+  id?: string;
+  children: ReactNode;
+  style?: CSSProperties;
+}) {
+  return (
+    <p
+      id={id}
+      style={{
+        margin: 0,
+        fontSize: "13px",
+        lineHeight: "19px",
+        color: theme.textSecondary,
+        ...style,
+      }}
+    >
+      {children}
+    </p>
+  );
+}
+
 /**
  * A label, the control passed as children, an optional hint and an optional error.
  * The label wraps the control so they stay tied; hint and error are described-by.
@@ -130,17 +158,9 @@ export function Field({
         </FieldContext.Provider>
       </label>
       {hint && (
-        <p
-          id={hintId}
-          style={{
-            margin: "6px 0 0",
-            fontSize: "13px",
-            lineHeight: "19px",
-            color: theme.textSecondary,
-          }}
-        >
+        <Hint theme={theme} id={hintId} style={{ margin: "6px 0 0" }}>
           {hint}
-        </p>
+        </Hint>
       )}
       {error && (
         <p

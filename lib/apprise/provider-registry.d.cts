@@ -29,6 +29,7 @@ export const registry: Record<
     preflight: "pushover_validate" | "telegram_private_chat" | null;
     hintKey: string;
     helpUrl: string;
+    mentions: "none" | "groups" | "names" | "google_chat";
   }
 >;
 export const privateServices: Record<PersonalLogin, ProviderKey>;
@@ -42,6 +43,7 @@ export const TELEGRAM_BOT_TOKEN_PATTERN: RegExp;
 export const TELEGRAM_PRIVATE_CHAT_ID_PATTERN: RegExp;
 
 export function approvedOrigins(value?: string): string[] | null;
+export function invalidOrigin(value: string): string | null;
 export function originAllowed(
   map: Record<string, string>,
   role: string,

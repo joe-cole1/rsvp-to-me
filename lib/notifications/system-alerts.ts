@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { getFreshSystemConfigMap } from "@/lib/config";
-import { resolveLocale } from "@/i18n/config";
+import { resolveLocale, type Locale } from "@/i18n/config";
 import { getInstallationLocale } from "@/i18n/installation";
 import { getTranslator } from "@/i18n/server";
 import { acquireCronLock } from "@/lib/cron-lock";
@@ -25,6 +25,14 @@ import { mentionSafe } from "./personal-apprise-body";
 import { createTransportContext, unconfirmed } from "./transport";
 import type { AttemptOutcome, TransportContext } from "./types";
 
+// Accounts have no time zone setting, so alerts show a labelled UTC time.
+function alertTime(at: Date, locale: Locale) {
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeStyle: "long",
+    timeZone: "UTC",
+  }).format(at);
+}
 const tabs = {
   backup: "backups",
   grant: "users",
@@ -55,16 +63,17 @@ const active = {
 async function notifyAdmin(
   user: { id: string; preferredLocale: string | null },
   kind: AlertKind,
-  at: string,
+  at: Date,
   context: TransportContext
 ) {
   const userId = user.id;
   const channels = await routes(userId);
-  const t = await getTranslator(resolveLocale(user.preferredLocale, await getInstallationLocale()));
+  const locale = resolveLocale(user.preferredLocale, await getInstallationLocale());
+  const t = await getTranslator(locale);
   const title = t("Ui.Notifications.system_alerts");
   const data = {
     alert_kind: kind,
-    occurred_at: at,
+    occurred_at: alertTime(at, locale),
     summary: t(`Notifications.alert_${kind}`),
     admin_link: new URL(
       "/admin?tab=" + tabs[kind],
@@ -153,7 +162,7 @@ async function notifyAdmin(
 }
 export async function dispatchSystemAlert(kind: AlertKind) {
   if (!(await rateLimit("system-alert:" + kind, 1, 3600)).success) return;
-  const at = new Date().toISOString();
+  const at = new Date();
   const users = await db.user.findMany({
     where: { ...admins, id: { not: "system" } },
     select: { id: true, preferredLocale: true },

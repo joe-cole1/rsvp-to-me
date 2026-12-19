@@ -279,5 +279,9 @@ it("rechecks approval for a host's self-hosted endpoint after queueing", async (
     },
   });
   expect(send).not.toHaveBeenCalled();
-  await expect(select([id], undefined, 1)).rejects.toThrow();
+  // Saving while it is paused keeps the selection (#1055), but it can't be selected anew.
+  await select([id], undefined, 1);
+  await db.notificationConnection.update({ where: { id }, data: { selected: false } });
+  await expect(select([id], undefined, 2)).rejects.toThrow();
+  expect(send).not.toHaveBeenCalled();
 });

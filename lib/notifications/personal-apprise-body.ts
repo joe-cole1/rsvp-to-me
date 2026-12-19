@@ -1,6 +1,7 @@
 import "server-only";
 import { SITE_NAME, isEventTitlePublic } from "@/lib/event-social";
 import { logger } from "@/lib/logger";
+import { registry, type ProviderKey } from "@/lib/apprise/personal-providers";
 import { getTranslator } from "@/i18n/server";
 import type { Locale } from "@/i18n/config";
 import { assertSharedPayloadSafe, projectAppriseTierPayload, type RecipientTier } from "./channels";
@@ -72,10 +73,20 @@ function messageDetails(message: EventMessage, t: Translate) {
 }
 
 export function mentionSafe(provider: string | null, text: string) {
-  if (provider !== "discord" && provider !== "slack") return text;
-  return text
-    .replace(/@(everyone|here|channel|all)\b/gi, "@\u200b$1")
-    .replace(/<([@!])/g, "<\u200b$1");
+  if (!provider || !Object.hasOwn(registry, provider)) return text;
+  switch (registry[provider as ProviderKey].mentions) {
+    case "none":
+      return text;
+    case "google_chat":
+      return text.replace(/<(users\/)/gi, "<\u200b$1");
+    case "names":
+      // Mattermost also notifies people named with a plain @username.
+      return text.replace(/@(?=\w)/g, "@\u200b").replace(/<([@!])/g, "<\u200b$1");
+    case "groups":
+      return text
+        .replace(/@(everyone|here|channel|all)\b/gi, "@\u200b$1")
+        .replace(/<([@!])/g, "<\u200b$1");
+  }
 }
 function messageMeta(message: EventMessage, t: Translate) {
   switch (message.kind) {
