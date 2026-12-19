@@ -40,10 +40,15 @@ function botErrorKey(code: string): BotErrorTranslationKey {
 export function NotificationsTab({
   config,
   onConfigChange,
+  gatewayCards,
+  personalCard,
 }: {
+  gatewayCards?: React.ReactNode;
+  personalCard?: React.ReactNode;
   config: Record<string, string>;
   onConfigChange: (patch: Record<string, string>) => void;
 }) {
+  const support = useTranslations("Ui.Notifications");
   const login = useTranslations("Ui.Login");
   const tr = useTranslations("Ui.Admin");
   const t = useTranslations("Ui.Admin.Notifications");
@@ -51,19 +56,6 @@ export function NotificationsTab({
   const format = useFormatter();
   const { confirm, dialog: confirmDialog } = useConfirm(T);
   const saveDelivery = useDeliveryChange(confirm);
-
-  // Apprise server state
-  const [savedUrl, setSavedUrl] = useState((config.apprise_api_url || "").trim());
-  const [appriseUrl, setAppriseUrl] = useState(config.apprise_api_url || "");
-  const [appriseAuth, setAppriseAuth] = useState(config.apprise_api_auth || "");
-  const [urlChangedClearedAuth, setUrlChangedClearedAuth] = useState(false);
-  const [appriseStatus, setAppriseStatus] = useState<{
-    tone: "success" | "error" | "info";
-    message: string;
-  } | null>(null);
-  const [health, setHealth] = useState<HealthResult | null>(null);
-  const [savingApprise, startSavingApprise] = useTransition();
-  const [checkingHealth, startCheckingHealth] = useTransition();
 
   // Telegram bot state (absent setting defaults to enabled, matching server behavior)
   const [telegramEnabled, setTelegramEnabled] = useState(config.telegram_enabled !== "false");
@@ -106,67 +98,6 @@ export function NotificationsTab({
       active = false;
     };
   }, [diagRequest]);
-
-  const handleAppriseUrlChange = (nextUrl: string) => {
-    setAppriseUrl(nextUrl);
-    setHealth(null);
-    setAppriseStatus(null);
-    const normalizedNext = nextUrl.trim().replace(/\/+$/, "");
-    const normalizedSaved = savedUrl.trim().replace(/\/+$/, "");
-    if (normalizedNext !== normalizedSaved && appriseAuth === "••••••••") {
-      setAppriseAuth("");
-      setUrlChangedClearedAuth(true);
-    } else if (normalizedNext === normalizedSaved) {
-      if (urlChangedClearedAuth) setAppriseAuth("••••••••");
-      setUrlChangedClearedAuth(false);
-    }
-  };
-
-  const handleSaveApprise = (e: React.FormEvent) => {
-    e.preventDefault();
-    setAppriseStatus(null);
-    setHealth(null);
-    startSavingApprise(async () => {
-      const preview = await saveDelivery(
-        {
-          type: "apprise",
-          url: appriseUrl,
-          // A blank URL can revert to the same server via the environment.
-          // Only the server knows whether its bound credential still matches.
-          auth: !appriseUrl.trim() && urlChangedClearedAuth ? "••••••••" : appriseAuth,
-        },
-        (message) => setAppriseStatus({ tone: "error", message }),
-        savedUrl && savedUrl.replace(/\/+$/, "") !== appriseUrl.trim().replace(/\/+$/, "")
-          ? { title: t("appriseTitle"), confirmLabel: t("saveServerSettings") }
-          : undefined
-      );
-      if (!preview || !preview.server) return;
-      const res = preview.server;
-      setSavedUrl(res.url);
-      setAppriseUrl(res.url);
-      setAppriseAuth(res.hasAuth ? "••••••••" : "");
-      setUrlChangedClearedAuth(false);
-      onConfigChange({
-        apprise_api_url: res.url,
-        apprise_api_auth: res.hasAuth ? "••••••••" : "",
-      });
-      setAppriseStatus({
-        tone: "success",
-        message: res.credentialsCleared ? t("appriseSavedCredentialsCleared") : t("appriseSaved"),
-      });
-    });
-  };
-
-  const handleCheckHealth = () => {
-    setHealth(null);
-    startCheckingHealth(async () => {
-      try {
-        setHealth(await checkAppriseHealthAction());
-      } catch {
-        setHealth({ ok: false, error: "unreachable" });
-      }
-    });
-  };
 
   const handleToggleTelegram = (next: boolean) => {
     setToggleStatus(null);
@@ -329,141 +260,12 @@ export function NotificationsTab({
     });
   };
 
-  const appriseChip = (() => {
-    if (health?.ok) return { tone: "success" as const, label: t("healthChipHealthy") };
-    if (health && !health.ok) return { tone: "neutral" as const, label: t("healthChipIssue") };
-    if (savedUrl) return { tone: "neutral" as const, label: t("healthChipConfigured") };
-    return { tone: "neutral" as const, label: t("healthChipUnconfigured") };
-  })();
-
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
       {confirmDialog}
 
-      {/* Card 1: Apprise Server */}
-      <div
-        style={{
-          ...appCardStyle,
-          padding: "24px",
-          display: "flex",
-          flexDirection: "column",
-          gap: "20px",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            flexWrap: "wrap",
-            gap: "12px",
-          }}
-        >
-          <div>
-            <h3
-              style={{
-                fontSize: "18px",
-                fontWeight: 700,
-                color: APP_SHELL.textPrimary,
-                margin: 0,
-              }}
-            >
-              {t("appriseTitle")}
-            </h3>
-            <p
-              style={{
-                color: APP_SHELL.textSecondary,
-                fontSize: "13px",
-                lineHeight: "19px",
-                margin: "4px 0 0",
-              }}
-            >
-              {t("appriseDescription")}
-            </p>
-          </div>
-          <StatusChip theme={T} tone={appriseChip.tone}>
-            {appriseChip.label}
-          </StatusChip>
-        </div>
-
-        <form onSubmit={handleSaveApprise} style={{ display: "flex", flexDirection: "column" }}>
-          <Field theme={T} label={t("appriseUrlLabel")} hint={t("appriseUrlHint")}>
-            <Input
-              theme={T}
-              type="url"
-              placeholder="http://apprise:8000"
-              value={appriseUrl}
-              onChange={(e) => handleAppriseUrlChange(e.target.value)}
-            />
-          </Field>
-
-          <Field theme={T} label={t("appriseAuthLabel")} hint={t("appriseAuthHint")}>
-            <SecretInput
-              theme={T}
-              showLabel={tr("showToken")}
-              hideLabel={tr("hideToken")}
-              placeholder="username:password"
-              value={appriseAuth}
-              onChange={(e) => {
-                setAppriseAuth(e.target.value);
-                setUrlChangedClearedAuth(false);
-              }}
-            />
-          </Field>
-
-          {urlChangedClearedAuth && (
-            <InlineAlert theme={T} tone="info">
-              {t("appriseUrlChangeClearsAuth")}
-            </InlineAlert>
-          )}
-
-          {appriseStatus && (
-            <InlineAlert theme={T} tone={appriseStatus.tone}>
-              {appriseStatus.message}
-            </InlineAlert>
-          )}
-
-          {health && (
-            <InlineAlert theme={T} tone={health.ok ? "success" : "error"}>
-              {health.ok
-                ? t("healthOk", {
-                    version: health.version ?? "—",
-                    schemas: health.schemaCount ?? 0,
-                  })
-                : t(`healthErrors.${health.error}`)}
-            </InlineAlert>
-          )}
-
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              justifyContent: "flex-end",
-              gap: "12px",
-              marginTop: "8px",
-            }}
-          >
-            <Button
-              theme={T}
-              variant="secondary"
-              type="button"
-              disabled={savingApprise || checkingHealth}
-              onClick={handleCheckHealth}
-            >
-              {checkingHealth ? t("checkingHealth") : t("checkHealth")}
-            </Button>
-            <Button
-              theme={T}
-              variant="primary"
-              type="submit"
-              disabled={savingApprise || checkingHealth}
-            >
-              {savingApprise ? tr("saving") : t("saveServerSettings")}
-            </Button>
-          </div>
-        </form>
-      </div>
-
+      <AppriseServerCard config={config} onConfigChange={onConfigChange} />
+      {gatewayCards}
       {/* Card 2: Telegram Bot & Test Send */}
       <div
         style={{
@@ -478,9 +280,16 @@ export function NotificationsTab({
         <Toggle
           theme={T}
           label={t("telegramToggleLabel")}
-          description={t("telegramToggleHint")}
+          description={
+            config.apprise_support_tgram === "unavailable_on_server"
+              ? support("unavailable_on_server")
+              : t("telegramToggleHint")
+          }
           value={telegramEnabled}
-          disabled={togglingTelegram}
+          disabled={
+            togglingTelegram ||
+            (!telegramEnabled && config.apprise_support_tgram === "unavailable_on_server")
+          }
           onChange={handleToggleTelegram}
           style={{ marginBottom: 0 }}
         />
@@ -664,6 +473,7 @@ export function NotificationsTab({
         </div>
       </div>
 
+      {personalCard}
       {/* Card 3: Recent Delivery Diagnostics */}
       <div
         style={{
@@ -775,5 +585,247 @@ export function NotificationsTab({
         )}
       </div>
     </div>
+  );
+}
+
+function AppriseServerCard({
+  config,
+  onConfigChange,
+}: {
+  config: Record<string, string>;
+  onConfigChange: (patch: Record<string, string>) => void;
+}) {
+  const labels = useTranslations("Ui.Notifications");
+  const t = useTranslations("Ui.Admin.Notifications");
+  const tr = useTranslations("Ui.Admin");
+  const { confirm, dialog } = useConfirm(T);
+  const saveDelivery = useDeliveryChange(confirm);
+  // Apprise server state
+  const [savedUrl, setSavedUrl] = useState((config.apprise_api_url || "").trim());
+  const [appriseUrl, setAppriseUrl] = useState(config.apprise_api_url || "");
+  const [appriseAuth, setAppriseAuth] = useState(config.apprise_api_auth || "");
+  const [urlChangedClearedAuth, setUrlChangedClearedAuth] = useState(false);
+  const [appriseStatus, setAppriseStatus] = useState<{
+    tone: "success" | "error" | "info";
+    message: string;
+  } | null>(null);
+  const [health, setHealth] = useState<HealthResult | null>(null);
+  const [savingApprise, startSavingApprise] = useTransition();
+  const [checkingHealth, startCheckingHealth] = useTransition();
+
+  const handleAppriseUrlChange = (nextUrl: string) => {
+    setAppriseUrl(nextUrl);
+    setHealth(null);
+    setAppriseStatus(null);
+    const normalizedNext = nextUrl.trim().replace(/\/+$/, "");
+    const normalizedSaved = savedUrl.trim().replace(/\/+$/, "");
+    if (normalizedNext !== normalizedSaved && appriseAuth === "••••••••") {
+      setAppriseAuth("");
+      setUrlChangedClearedAuth(true);
+    } else if (normalizedNext === normalizedSaved) {
+      if (urlChangedClearedAuth) setAppriseAuth("••••••••");
+      setUrlChangedClearedAuth(false);
+    }
+  };
+
+  const handleSaveApprise = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAppriseStatus(null);
+    setHealth(null);
+    startSavingApprise(async () => {
+      const preview = await saveDelivery(
+        {
+          type: "apprise",
+          url: appriseUrl,
+          // A blank URL can revert to the same server via the environment.
+          // Only the server knows whether its bound credential still matches.
+          auth: !appriseUrl.trim() && urlChangedClearedAuth ? "••••••••" : appriseAuth,
+        },
+        (message) => setAppriseStatus({ tone: "error", message }),
+        savedUrl && savedUrl.replace(/\/+$/, "") !== appriseUrl.trim().replace(/\/+$/, "")
+          ? { title: t("appriseTitle"), confirmLabel: t("saveServerSettings") }
+          : undefined
+      );
+      if (!preview || !preview.server) return;
+      const res = preview.server;
+      setSavedUrl(res.url);
+      setAppriseUrl(res.url);
+      setAppriseAuth(res.hasAuth ? "••••••••" : "");
+      setUrlChangedClearedAuth(false);
+      onConfigChange({
+        ...res.sources,
+        apprise_api_url: res.url,
+        apprise_api_auth: res.hasAuth ? "••••••••" : "",
+      });
+      handleCheckHealth();
+      setAppriseStatus({
+        tone: "success",
+        message: res.credentialsCleared ? t("appriseSavedCredentialsCleared") : t("appriseSaved"),
+      });
+    });
+  };
+
+  const handleCheckHealth = () => {
+    setHealth(null);
+    startCheckingHealth(async () => {
+      try {
+        const result = await checkAppriseHealthAction();
+        setHealth(result);
+        if (result.ok && result.capabilities) onConfigChange(result.capabilities);
+      } catch {
+        setHealth({ ok: false, error: "unreachable" });
+      }
+    });
+  };
+
+  const appriseChip = (() => {
+    if (health?.ok) return { tone: "success" as const, label: t("healthChipHealthy") };
+    if (health && !health.ok) return { tone: "neutral" as const, label: t("healthChipIssue") };
+    if (savedUrl) return { tone: "neutral" as const, label: t("healthChipConfigured") };
+    return { tone: "neutral" as const, label: t("healthChipUnconfigured") };
+  })();
+
+  return (
+    <>
+      {dialog}{" "}
+      <section
+        style={{
+          ...appCardStyle,
+          padding: "24px",
+          display: "flex",
+          flexDirection: "column",
+          gap: "20px",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            flexWrap: "wrap",
+            gap: "12px",
+          }}
+        >
+          <div>
+            <h3
+              style={{
+                fontSize: "18px",
+                fontWeight: 700,
+                color: APP_SHELL.textPrimary,
+                margin: 0,
+              }}
+            >
+              {t("appriseTitle")}
+            </h3>
+            <p
+              style={{
+                color: APP_SHELL.textSecondary,
+                fontSize: "13px",
+                lineHeight: "19px",
+                margin: "4px 0 0",
+              }}
+            >
+              {t("appriseDescription")}
+            </p>
+          </div>
+          <StatusChip theme={T} tone={appriseChip.tone}>
+            {appriseChip.label}
+          </StatusChip>
+        </div>
+
+        <small>
+          {[
+            config.apprise_api_url_source === "database"
+              ? labels("serverDb")
+              : config.apprise_api_url_source === "environment"
+                ? labels("serverEnv")
+                : null,
+            config.apprise_api_auth_source === "database"
+              ? labels("authDb")
+              : config.apprise_api_auth_source === "environment"
+                ? labels("authEnv")
+                : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </small>
+        <form onSubmit={handleSaveApprise} style={{ display: "flex", flexDirection: "column" }}>
+          <Field theme={T} label={t("appriseUrlLabel")} hint={t("appriseUrlHint")}>
+            <Input
+              theme={T}
+              type="url"
+              placeholder="http://apprise:8000"
+              value={appriseUrl}
+              onChange={(e) => handleAppriseUrlChange(e.target.value)}
+            />
+          </Field>
+
+          <Field theme={T} label={t("appriseAuthLabel")} hint={t("appriseAuthHint")}>
+            <SecretInput
+              theme={T}
+              showLabel={tr("showToken")}
+              hideLabel={tr("hideToken")}
+              placeholder="username:password"
+              value={appriseAuth}
+              onChange={(e) => {
+                setAppriseAuth(e.target.value);
+                setUrlChangedClearedAuth(false);
+              }}
+            />
+          </Field>
+
+          {urlChangedClearedAuth && (
+            <InlineAlert theme={T} tone="info">
+              {t("appriseUrlChangeClearsAuth")}
+            </InlineAlert>
+          )}
+
+          {appriseStatus && (
+            <InlineAlert theme={T} tone={appriseStatus.tone}>
+              {appriseStatus.message}
+            </InlineAlert>
+          )}
+
+          {health && (
+            <InlineAlert theme={T} tone={health.ok ? "success" : "error"}>
+              {health.ok
+                ? t("healthOk", {
+                    version: health.version ?? "—",
+                    schemas: health.schemaCount ?? 0,
+                  })
+                : t(`healthErrors.${health.error}`)}
+            </InlineAlert>
+          )}
+
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "flex-end",
+              gap: "12px",
+              marginTop: "8px",
+            }}
+          >
+            <Button
+              theme={T}
+              variant="secondary"
+              type="button"
+              disabled={savingApprise || checkingHealth}
+              onClick={handleCheckHealth}
+            >
+              {checkingHealth ? t("checkingHealth") : t("checkHealth")}
+            </Button>
+            <Button
+              theme={T}
+              variant="primary"
+              type="submit"
+              disabled={savingApprise || checkingHealth}
+            >
+              {savingApprise ? tr("saving") : t("saveServerSettings")}
+            </Button>
+          </div>
+        </form>
+      </section>
+    </>
   );
 }

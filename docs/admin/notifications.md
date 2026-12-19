@@ -96,3 +96,9 @@ Check **Recent delivery attempts** and sanitized server logs for failures. A res
 The bundled service runs as a non-root user on a read-only filesystem. Keep its private network and [allowed host names](configuration.md#apprise-notification-sidecar) in sync with the server URL. Generic webhooks remain unavailable even if the sidecar permits them.
 
 The app and its upgrade checks share a single personal provider registry. Existing provider settings, verified destinations and sign-in aliases carry over unchanged.
+
+### Server availability
+
+Save the server first. The card shows where the URL and credentials come from and checks health after saving. A failed check leaves the saved settings in place. A manual check refreshes the library version and service count. A service listed by the server can still fail at the provider.
+
+The server list is cached for five minutes. Missing schemes prevent new enrollment and enablement. Unknown availability leaves enrollment available. Existing delivery attempts use the current configuration independently of this cache. Turning a service off pauses its destinations until you enable it again.

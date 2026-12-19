@@ -31,7 +31,7 @@ type AppriseHealthCheckResult =
     };
 
 type AppriseDetailsCheckResult =
-  | { ok: true; status: number; version?: string; schemaCount?: number }
+  | { ok: true; status: number; version?: string; schemaCount?: number; schemes?: string[] }
   | {
       ok: false;
       status?: number;
@@ -200,6 +200,27 @@ export async function checkAppriseStatus(
 /**
  * Probe `GET /details` on the Apprise sidecar with `Accept: application/json`.
  */
+function readSchemes(entries: unknown[]): string[] | undefined {
+  const schemes = new Set<string>();
+  for (const entry of entries) {
+    if (
+      !entry ||
+      typeof entry !== "object" ||
+      !("protocols" in entry) ||
+      !("secure_protocols" in entry)
+    )
+      return;
+    for (const list of [entry.protocols, entry.secure_protocols]) {
+      if (list === null) continue;
+      if (!Array.isArray(list)) return;
+      for (const scheme of list) {
+        if (typeof scheme !== "string" || !/^[a-z0-9_-]+$/i.test(scheme)) return;
+        schemes.add(scheme.toLowerCase());
+      }
+    }
+  }
+  return [...schemes];
+}
 export async function checkAppriseDetails(
   config: ResolvedAppriseConfig,
   context?: TransportContext
@@ -256,6 +277,7 @@ export async function checkAppriseDetails(
           status: response.status,
           version: record.version,
           schemaCount: record.schemas.length,
+          schemes: readSchemes(record.schemas),
         };
       } catch {
         return { ok: false, status: response.status, error: "invalid_response" };

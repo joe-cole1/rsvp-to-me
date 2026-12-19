@@ -517,6 +517,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   `TransportContext` with `X-Apprise-Log-Level: error`, `redirect: "error"`,
   a 64 KiB notify response cap, strict response envelope validation, and
   conservative ADR 0008 outcome mapping;
+  `capabilities.ts` caches server schema support for configuration and enrollment only. Delivery never depends on that cache.
   `provider-registry.cjs` owns personal service schemas, fields, recipient keys, privacy tiers, roles and sign-in aliases across browser, runtime and readiness checks.
   `builders.ts` provides structural single-recipient builders for Telegram
   (`tgram://`) and the six reviewed fixed-origin personal providers (`discord`,

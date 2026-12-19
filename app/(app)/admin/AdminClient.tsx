@@ -21,6 +21,7 @@ import { AdminSidebar } from "./tabs/AdminSidebar";
 import { BackupsTab } from "./tabs/BackupsTab";
 import { DefaultsTab } from "./tabs/DefaultsTab";
 import { SignInSettingsTab } from "./tabs/SignInSettingsTab";
+import { appriseAvailabilityAction } from "@/app/actions/admin/delivery";
 import { GatewaySettings } from "./tabs/GatewaySettings";
 import { EmailTab, useEmailSettings } from "./tabs/EmailTab";
 import { EventsTab } from "./tabs/EventsTab";
@@ -146,6 +147,18 @@ export default function AdminClient({
   const [guides, setGuides] = useState(documentation);
   if (documentation && documentation !== guides) setGuides(documentation);
 
+  useEffect(() => {
+    if (activeTab !== "notifications") return;
+    let active = true;
+    void appriseAvailabilityAction()
+      .then((patch) => {
+        if (active) setConfig((old) => ({ ...old, ...patch }));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activeTab, config.apprise_api_url, config.apprise_api_auth]);
   return (
     <AppShell>
       <div
@@ -273,30 +286,40 @@ export default function AdminClient({
                   />
                 )}
 
-                <GatewaySettings
-                  config={config}
-                  changed={(patch) => {
-                    setConfig((old) => ({ ...old, ...patch }));
-                    void refreshLegacyStatus();
-                  }}
-                />
-
-                <EmailTab config={config} email={email} />
-
-                <SmsTab
-                  config={config}
-                  setConfig={setConfig}
-                  saveDelivery={saveDelivery}
-                  action={deliveryAction}
-                  setFeedback={setFeedback}
-                />
-
                 <NotificationsTab
                   config={config}
                   onConfigChange={(patch) => {
                     setConfig((prev) => ({ ...prev, ...patch }));
                     void refreshLegacyStatus();
                   }}
+                  gatewayCards={
+                    <>
+                      <GatewaySettings
+                        config={config}
+                        changed={(patch) => {
+                          setConfig((old) => ({ ...old, ...patch }));
+                          void refreshLegacyStatus();
+                        }}
+                      />
+
+                      <EmailTab config={config} email={email} />
+
+                      <SmsTab
+                        config={config}
+                        setConfig={setConfig}
+                        saveDelivery={saveDelivery}
+                        action={deliveryAction}
+                        setFeedback={setFeedback}
+                      />
+                    </>
+                  }
+                  personalCard={
+                    <GatewaySettings
+                      personal
+                      config={config}
+                      changed={(patch) => setConfig((old) => ({ ...old, ...patch }))}
+                    />
+                  }
                 />
               </div>
             )}

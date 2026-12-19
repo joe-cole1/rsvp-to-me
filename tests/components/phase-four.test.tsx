@@ -32,10 +32,16 @@ for (const [locale, messages] of [
   ["nl-NL", nl],
 ] as const) {
   it("clears gateway secrets when switching providers in " + locale, () => {
-    const { container } = render(<GatewaySettings config={{}} changed={vi.fn()} />, {
-      locale,
-      messages,
-    });
+    const { container } = render(
+      <>
+        <GatewaySettings config={{}} changed={vi.fn()} />
+        <GatewaySettings personal config={{}} changed={vi.fn()} />
+      </>,
+      {
+        locale,
+        messages,
+      }
+    );
     const password = container.querySelector("input[type=password]")!;
     fireEvent.change(password, { target: { value: "temporary" } });
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "whatsapp" } });

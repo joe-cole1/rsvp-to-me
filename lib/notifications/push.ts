@@ -1,3 +1,9 @@
+import { lockLoginConfig } from "@/lib/login-controls";
+import {
+  getAppriseCapabilities,
+  providerAvailable,
+  recheckCapabilities,
+} from "@/lib/apprise/capabilities";
 import { registry, recipientParts } from "@/lib/apprise/provider-registry.cjs";
 import "server-only";
 import { createHmac, randomInt, scrypt, timingSafeEqual } from "node:crypto";
@@ -148,7 +154,7 @@ export async function pushView(userId: string, targetScope?: string | PushScope)
   const allowed = allowedProviders(map, user.role);
   const api = await resolveAppriseConfig(map);
   const settingsId = scopeSettingsId(scope, userId);
-  const [rows, settings] = await Promise.all([
+  const [rows, settings, capabilities] = await Promise.all([
     db.notificationConnection.findMany({
       where: {
         channel: "apprise",
@@ -172,11 +178,13 @@ export async function pushView(userId: string, targetScope?: string | PushScope)
       where: { id: settingsId },
       select: { appriseSelectionMode: true, revision: true },
     }),
+    getAppriseCapabilities(api),
   ]);
   if (!rows.length && (!allowed.length || api.status !== "configured")) return null;
   const isEventScope = scope.kind !== "profile";
   return {
-    allowed: api.status === "configured" ? allowed : [],
+    allowed:
+      api.status === "configured" ? allowed.filter((k) => providerAvailable(capabilities, k)) : [],
     revision: settings?.revision ?? 0,
     mode: settings?.appriseSelectionMode ?? "INHERIT",
     endpoints: rows
@@ -184,22 +192,29 @@ export async function pushView(userId: string, targetScope?: string | PushScope)
         (row) =>
           !isEventScope || (row.status === "ACTIVE" && allowed.some((p) => p === row.providerKey))
       )
-      .map((row) => ({
-        id: row.id,
-        label: row.label,
-        provider: row.providerKey as ProviderKey,
-        tier: getRecipientTier(row.providerKey),
-        pending: row.status === "PENDING",
-        ...(!isEventScope && row.loginIdentities?.length ? { signIn: true } : {}),
-        paused:
-          api.status !== "configured" ||
-          !permits(map, user.role, row.providerKey, row.endpointKind) ||
-          !decodeEndpoint(row, api.url),
-        selected:
-          isEventScope && settings?.appriseSelectionMode === "CUSTOM"
-            ? row.bindings.length > 0
-            : row.selected,
-      })),
+      .map((row) => {
+        const pauseReason = !permits(map, user.role, row.providerKey, row.endpointKind)
+          ? ("disabled" as const)
+          : api.status !== "configured" || !decodeEndpoint(row, api.url)
+            ? ("server" as const)
+            : !providerAvailable(capabilities, row.providerKey as ProviderKey)
+              ? ("unavailable" as const)
+              : null;
+        return {
+          id: row.id,
+          label: row.label,
+          provider: row.providerKey as ProviderKey,
+          tier: getRecipientTier(row.providerKey),
+          pending: row.status === "PENDING",
+          ...(!isEventScope && row.loginIdentities?.length ? { signIn: true } : {}),
+          paused: !!pauseReason,
+          ...(pauseReason ? { pauseReason } : {}),
+          selected:
+            isEventScope && settings?.appriseSelectionMode === "CUSTOM"
+              ? row.bindings.length > 0
+              : row.selected,
+        };
+      }),
   };
 }
 
@@ -257,12 +272,17 @@ async function begin(userId: string, input: Extract<Input, { action: "begin" }>,
   );
   if (!(await rateLimit("push:target:" + target.toString("hex"), 5, 3600)).success)
     throw new Error("rateLimited");
+  const checkedApi = await resolveAppriseConfig(await getFreshSystemConfigMap());
+  const capabilities = await getAppriseCapabilities(checkedApi);
+  if (!providerAvailable(capabilities, input.provider)) throw new Error("providerUnavailable");
   const code = randomInt(10000000, 100000000).toString();
   const id = await db.$transaction(async (tx) => {
+    await lockLoginConfig(tx);
     await lockPush(tx, userId);
     const user = await account(tx, userId);
     const map = await currentMap(tx);
     const api = await resolveAppriseConfig(map);
+    recheckCapabilities(checkedApi, api);
     if (api.status !== "configured" || !permits(map, user.role, input.provider, kind))
       throw reject();
     const now = new Date();
