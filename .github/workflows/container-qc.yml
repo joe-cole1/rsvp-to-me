@@ -114,6 +114,25 @@ jobs:
             assert.equal(apprise.environment.APPRISE_HTTP_REDIRECTS, "no");
             assert.equal(apprise.environment.APPRISE_ATTACH_SIZE, "0");
             assert.equal(apprise.environment.APPRISE_RECURSION_MAX, "0");
+            assert.equal(apprise.user, "1000:1000");
+            assert.equal(apprise.read_only, true);
+            assert.deepEqual(apprise.cap_drop, ["ALL"]);
+            assert.ok(apprise.security_opt.includes("no-new-privileges:true"));
+            for (const mount of ["/tmp:mode=1777", "/config:uid=1000", "/attach:uid=1000"]) {
+              assert.ok(apprise.tmpfs.includes(mount));
+            }
+            assert.equal(apprise.environment.STRICT_MODE, "yes");
+            assert.equal(apprise.environment.ALLOWED_HOSTS, "apprise localhost 127.0.0.1");
+            assert.equal(apprise.environment.APPRISE_ATTACH_REJECT_URL, "internal 127.0.* localhost*");
+            assert.equal(apprise.environment.APPRISE_CONFIG_LOCK, "yes");
+            assert.equal(apprise.environment.APPRISE_ADMIN, "no");
+            assert.equal(apprise.environment.APPRISE_STATELESS_URLS, "");
+            assert.equal(apprise.environment.APPRISE_WORKER_TIMEOUT, "60");
+            assert.equal(apprise.environment.APPRISE_PLUGIN_PATHS, "/opt/apprise/disabled-plugins");
+            assert.equal(apprise.environment.APPRISE_WORKER_COUNT, "1");
+            assert.equal(apprise.environment.APPRISE_ATTACH_SIZE, "0");
+            assert.equal(apprise.environment.APPRISE_RECURSION_MAX, "0");
+            assert.equal(apprise.environment.LOG_LEVEL, "ERROR");
             for (const denied of ["json", "xml", "form"]) {
               assert.ok(
                 String(apprise.environment.APPRISE_DENY_SERVICES || "").split(",").includes(denied),
@@ -238,6 +257,20 @@ jobs:
             -e APPRISE_API_ONLY=yes \
             -e APPRISE_REMINDER_ENABLED=no \
             -e APPRISE_HTTP_REDIRECTS=no \
+            --user 1000:1000 --cap-drop ALL --read-only --security-opt no-new-privileges:true \
+            --tmpfs /tmp:mode=1777 --tmpfs /config:uid=1000 --tmpfs /attach:uid=1000 \
+            -e "STRICT_MODE=yes" \
+            -e "ALLOWED_HOSTS=apprise localhost 127.0.0.1" \
+            -e "APPRISE_ATTACH_REJECT_URL=internal 127.0.* localhost*" \
+            -e "APPRISE_CONFIG_LOCK=yes" \
+            -e "APPRISE_ADMIN=no" \
+            -e "APPRISE_STATELESS_URLS=" \
+            -e "APPRISE_WORKER_TIMEOUT=60" \
+            -e "APPRISE_PLUGIN_PATHS=/opt/apprise/disabled-plugins" \
+            -e "APPRISE_WORKER_COUNT=1" \
+            -e "APPRISE_ATTACH_SIZE=0" \
+            -e "APPRISE_RECURSION_MAX=0" \
+            -e "LOG_LEVEL=ERROR" \
             "$apprise_image")
           ready=0
           for _ in $(seq 1 30); do

@@ -90,3 +90,7 @@ The server checks the effective delivery route again when you save settings. Rem
 WhatsApp sign-in is deferred. An approved Meta authentication template must name the language and expiry and supply the same code in the body and copy button. The pinned Apprise plugin lacks the required button support. Authentication pricing depends on destination and Meta's current rates. Do not substitute a utility template.
 
 Check **Recent delivery attempts** and sanitized server logs for failures. A restart can interrupt a queued send. Ask the user to resend. Requests are limited to five per ten minutes, verification to ten per ten minutes and registration to three per hour. Trusted IP limits apply separately. SMS and Signal share phone budgets. Thirty failed codes in 24 hours impose a rolling cooldown per account and destination. At 100 consecutive failures a successful link proof is required before further codes. Resends do not reset counters.
+
+### Sidecar isolation
+
+The bundled service runs as a non-root user on a read-only filesystem. Keep its private network and [allowed host names](configuration.md#apprise-notification-sidecar) in sync with the server URL. Generic webhooks remain unavailable even if the sidecar permits them.

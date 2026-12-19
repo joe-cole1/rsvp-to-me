@@ -42,6 +42,14 @@ services:
       start_period: 10s
 
   apprise:
+    user: "1000:1000"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+      - /config:uid=1000
+      - /attach:uid=1000
     image: caronc/apprise:2.4.0@sha256:f45f635d939ec647b5f99a410020ee8fc17eea122290137072d3b5825af0703f
     profiles:
       - apprise
@@ -53,7 +61,14 @@ services:
       APPRISE_API_ONLY: "yes"
       APPRISE_REMINDER_ENABLED: "no"
       APPRISE_HTTP_REDIRECTS: "no"
-      APPRISE_PLUGIN_PATHS: ""
+      STRICT_MODE: "yes"
+      ALLOWED_HOSTS: "${APPRISE_ALLOWED_HOSTS:-apprise localhost 127.0.0.1}"
+      APPRISE_ATTACH_REJECT_URL: "internal 127.0.* localhost*"
+      APPRISE_CONFIG_LOCK: "yes"
+      APPRISE_ADMIN: "no"
+      APPRISE_STATELESS_URLS: ""
+      APPRISE_WORKER_TIMEOUT: "${APPRISE_WORKER_TIMEOUT:-60}"
+      APPRISE_PLUGIN_PATHS: "/opt/apprise/disabled-plugins"
       APPRISE_WORKER_COUNT: ${APPRISE_WORKER_COUNT:-1}
       APPRISE_ATTACH_SIZE: "0"
       APPRISE_RECURSION_MAX: "0"

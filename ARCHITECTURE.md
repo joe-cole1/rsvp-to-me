@@ -509,7 +509,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 - `lib/apprise/` owns transport to the optional, digest-pinned Apprise API
   sidecar (see the canonical `caronc/apprise:2.4.0` digest in `docker-compose*.yml`)
   (`profiles: ["apprise"]`, isolated on the `notify` Docker network with
-  no path to PostgreSQL and SSRF-hardening env defaults including pinned
+  no path to PostgreSQL, a read-only non-root runtime, strict Host checks and SSRF-hardening env defaults including pinned
   `LOG_LEVEL: ERROR`): `config.ts` enforces DB-over-env precedence, endpoint-bound
   Basic Auth credentials (bound to the normalized active URL), and
   literal-hostname `https://` policy; `client.ts` runs `GET /status`, `GET /details`
