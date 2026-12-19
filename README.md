@@ -1,6 +1,6 @@
 # RSVP to Me
 
-A beautiful, self-hosted, social-first event and RSVP platform for personal events (house parties, wine nights, dinners). Inspired by Partiful's expressive aesthetic. No payments, no ticketing — just invite links, RSVPs, connection, and social coordination.
+A beautiful, self-hosted, social-first event and RSVP platform for personal events (house parties, wine nights, dinners). No payments, no ticketing — just invite links, RSVPs, connection, and social coordination.
 
 [Screenshots](#screenshots) · [Features](#core-features) · [Quick Start](#quick-start) · [Host Guide](docs/host/getting-started.md) · [Admin Guide](docs/admin/installation.md) · [Releases](https://github.com/joe-cole1/rsvp-to-me/releases) · [License](#license)
 
