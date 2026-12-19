@@ -2505,6 +2505,7 @@
       "done": "Je nieuwe herstelcodes zijn klaar. Eerdere codes werken niet meer.",
       "failed": "We konden geen herstelcodes maken. Wacht een paar minuten en probeer het opnieuw.",
       "confirmFailed": "We konden deze codes niet inschakelen, dus ze werken niet. Maak nieuwe codes.",
+      "unsure": "We weten niet zeker of deze codes zijn ingeschakeld. Misschien werken ze al en werken je eerdere codes niet meer. Bewaar de nieuwe codes en probeer het opnieuw.",
       "fileTitle": "Herstelcodes voor beheerders van {site}",
       "fileUse": "Open {url} en vul een code in. Elke code werkt één keer."
     }

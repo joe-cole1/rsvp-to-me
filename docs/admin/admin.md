@@ -75,13 +75,13 @@ Recovery codes get you back in when you can't reach the server, for example on a
 
 1. Open **Profile → Recovery codes** and select **Create recovery codes**. Confirm your identity if asked.
 2. Copy or download the five codes. The site shows them once.
-3. Select **I saved these codes**, then **Use these codes**. They don't work until you do. Earlier codes work until then and stop afterwards.
+3. Select **I saved these codes**, then **Use these codes**. They don't work until you do. Earlier codes work until then and stop afterwards. If the site can't tell whether the new codes are on, keep them and select **Use these codes** again.
 
 To use one, open **Administrator recovery** and enter it in place of a server code. Capital letters, spaces and dashes don't matter. You still choose an administrator, prove a mailbox and confirm. Each code works once, even if you then cancel or run out of time.
 
 > **Protect these codes like an administrator password.** Anyone who has one can choose an administrator, enter their own mailbox and take over the site. Keep them offline or in a password manager, never in a ticket, chat or shared folder.
 
-**Admin → Overview** shows how many codes you have left and how many administrators have some. When a code is used, every administrator gets a notice through their verified sign-in contacts, and Overview shows a warning for 30 days. The app logs `admin.recovery.codes_created` and `admin.recovery.code_used` without names or codes. If nobody expected a use, sign in, review the administrators and sign-in methods, and have every administrator create a new set.
+**Admin → Overview** shows how many codes you have left and how many administrators have some. When a code is used, every administrator gets a notice through their verified sign-in contacts, and Overview shows a warning for 30 days, even if the code's owner is deleted. The app logs `admin.recovery.codes_created` and `admin.recovery.code_used` without names or codes. If nobody expected a use, sign in, review the administrators and sign-in methods, and have every administrator create a new set.
 
 Create a new set after any of these:
 
@@ -113,7 +113,7 @@ A changed environment setting takes effect when the app container is recreated. 
 - **The command asks for an interactive terminal.** Use `docker exec -it` or your manager's terminal, or use the environment setting instead.
 - **"Code invalid or expired".** The code was mistyped or replaced. A server code is also older than 15 minutes, and every start with `ADMIN_RECOVERY` on and every `admin-recover` run issues a new one. A saved code was already used, or [something ended it](#save-recovery-codes-in-advance).
 - **"Too many attempts. Wait 15 minutes."** Your address entered ten saved codes. A server code still works.
-- **"The server can't check recovery codes".** The app cannot use its recovery folder in its temporary directory. Look for `admin.recovery.unavailable` in the app's logs, then recreate the container. With a read-only root filesystem, mount a writable `/tmp`.
+- **"The server can't check recovery codes".** The app cannot use its recovery folder in its temporary directory, or the disk is full. A saved code you entered is not used up. Look for `admin.recovery.unavailable` in the app's logs, then recreate the container. With a read-only root filesystem, mount a writable `/tmp`.
 
 ## Getting Admin Access
 

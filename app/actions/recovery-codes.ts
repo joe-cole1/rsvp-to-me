@@ -43,6 +43,8 @@ export async function createRecoveryCodes() {
   }
 }
 
+// "invalid" means the codes don't work. "error" leaves that open: the set may be
+// active, so the page must keep showing the codes.
 export async function confirmRecoveryCodes(raw: unknown) {
   const setId = z.uuid().safeParse(raw);
   const admin = await administrator();
@@ -50,10 +52,11 @@ export async function confirmRecoveryCodes(raw: unknown) {
   const { userId, sessionId } = admin;
   const locale = await getRequestLocale();
   try {
-    const owner = await db.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
       // Saving the codes can outlast the identity check that created them.
       await requireLiveSession(tx, userId, sessionId);
-      if (!(await confirmSet(tx, userId, setId.data))) return null;
+      const outcome = await confirmSet(tx, userId, setId.data);
+      if (outcome !== "confirmed") return outcome;
       return tx.user.findUniqueOrThrow({
         where: { id: userId },
         select: {
@@ -65,16 +68,17 @@ export async function confirmRecoveryCodes(raw: unknown) {
         },
       });
     });
-    if (!owner) return error;
+    if (!result) return { state: "invalid" } as const;
+    if (result === "active") return { state: "done" } as const;
     logger.info("admin.recovery.codes_created", {
       account: configDigest("recovery-audit", userId),
     });
-    for (const { delivery } of owner.methods)
+    for (const { delivery } of result.methods)
       if (delivery && !delivery.revokedAt)
         enqueue({
           userId,
           target: binding(delivery),
-          locale: resolveLocale(owner.preferredLocale, locale),
+          locale: resolveLocale(result.preferredLocale, locale),
           notice: "recoveryCreated",
         });
     return { state: "done" } as const;

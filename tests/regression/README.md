@@ -2,6 +2,7 @@
 
 - `admin-recovery.test.ts` and `admin-recovery.integration.ts` cover server and mailbox proof, expiry, replay, cross-origin submissions, delivery failure, address conflicts, role checks and stale configuration during administrator recovery.
 - `admin-recovery-root-shell.test.ts` covers recovery commands run from a container manager's root terminal. The command never creates recovery storage, adopts the app user's identity from a root shell, and names the right account to any other user. Storage the app cannot use is reported as unavailable instead of "Code invalid or expired".
+- `saved-recovery-codes.test.tsx` and `saved-recovery-codes.integration.ts` cover saved recovery codes (#1050). A lost confirmation response keeps the codes on screen and a retry settles it, unwritable storage never spends a code, and deleting a code's owner keeps the record that it was used.
 
 ## #1035 · Canadian time zones
 

@@ -28,6 +28,8 @@ export function RecoveryCodes({ status }: { status: RecoveryCodesView }) {
   const [checking, setChecking] = useState(false);
   const [set, setSet] = useState<{ setId: string; codes: string[] }>();
   const [saved, setSaved] = useState(false);
+  // No clear answer to a confirmation: the codes shown may already be the active ones.
+  const [unsure, setUnsure] = useState(false);
   const [note, setNote] = useState<"copied" | "done">();
   const [error, setError] = useState<"copyFailed" | "failed" | "confirmFailed">();
 
@@ -40,6 +42,7 @@ export function RecoveryCodes({ status }: { status: RecoveryCodesView }) {
   function reset() {
     setSet(undefined);
     setSaved(false);
+    setUnsure(false);
     setNote(undefined);
     setError(undefined);
   }
@@ -60,15 +63,23 @@ export function RecoveryCodes({ status }: { status: RecoveryCodesView }) {
   async function activate() {
     if (!set || !saved) return;
     setBusy(true);
-    let confirmed = false;
+    let state: Awaited<ReturnType<typeof confirmRecoveryCodes>>["state"] = "error";
     try {
-      confirmed = (await confirmRecoveryCodes(set.setId)).state === "done";
-    } catch {}
+      ({ state } = await confirmRecoveryCodes(set.setId));
+    } catch {
+      // The response was lost, not necessarily the confirmation.
+    }
     reset();
-    if (confirmed) {
+    if (state === "done") {
       setView({ ...view, remaining: set.codes.length, createdAt: new Date() });
       setNote("done");
-    } else setError("confirmFailed");
+    } else if (state === "invalid") setError("confirmFailed");
+    else {
+      // Keep the codes on screen so that a retry can settle it.
+      setSet(set);
+      setSaved(true);
+      setUnsure(true);
+    }
     setBusy(false);
   }
   async function copy() {
@@ -157,7 +168,12 @@ export function RecoveryCodes({ status }: { status: RecoveryCodesView }) {
                 />
                 {t("saved")}
               </label>
-              {view.remaining > 0 && <p style={hint}>{t("keep")}</p>}
+              {view.remaining > 0 && !unsure && <p style={hint}>{t("keep")}</p>}
+              {unsure && (
+                <InlineAlert theme={theme} style={{ marginBottom: 0 }}>
+                  {t("unsure")}
+                </InlineAlert>
+              )}
               <div style={row}>
                 <Button
                   type="button"
@@ -168,9 +184,17 @@ export function RecoveryCodes({ status }: { status: RecoveryCodesView }) {
                 >
                   {t("confirm")}
                 </Button>
-                <Button type="button" theme={theme} variant="link" disabled={busy} onClick={reset}>
-                  {common("cancel")}
-                </Button>
+                {!unsure && (
+                  <Button
+                    type="button"
+                    theme={theme}
+                    variant="link"
+                    disabled={busy}
+                    onClick={reset}
+                  >
+                    {common("cancel")}
+                  </Button>
+                )}
               </div>
             </>
           ) : (

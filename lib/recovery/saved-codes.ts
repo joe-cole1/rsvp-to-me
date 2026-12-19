@@ -91,24 +91,34 @@ export async function createSet(tx: Tx, userId: string) {
   });
   return { setId, codes };
 }
-export async function confirmSet(tx: Tx, userId: string, setId: string) {
+// Null means this set can never work. "active" answers a retry after a lost
+// response; it changes nothing and brings no spent code back.
+export async function confirmSet(
+  tx: Tx,
+  userId: string,
+  setId: string
+): Promise<"confirmed" | "active" | null> {
   await tx.user.findFirstOrThrow({ where: { AND: [{ id: userId }, administrator] } });
+  const place = await installation(tx);
   const { count } = await tx.adminRecoveryCode.updateMany({
     where: {
       userId,
       setId,
       confirmedAt: null,
-      installation: await installation(tx),
+      installation: place,
       createdAt: { gt: new Date(Date.now() - dayMs) },
     },
     data: { confirmedAt: new Date() },
   });
-  if (!count) return false;
+  if (!count) {
+    const active = await tx.adminRecoveryCode.count({ where: { ...usable(place), userId, setId } });
+    return active ? "active" : null;
+  }
   // Used rows stay as a short-lived record for Admin → Overview.
   await tx.adminRecoveryCode.deleteMany({
     where: { userId, usedAt: null, setId: { not: setId } },
   });
-  return true;
+  return "confirmed";
 }
 
 export async function savedCodeStatus(userId: string) {

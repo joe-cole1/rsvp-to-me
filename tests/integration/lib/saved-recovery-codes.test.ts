@@ -143,7 +143,9 @@ describe("creating codes", () => {
     expect(await redeem(second)).toBeNull();
     expect(await redeem(next.codes[0])).toBe(owner.id);
     // A repeated confirmation cannot bring a spent code back.
-    expect(await confirmRecoveryCodes(next.setId)).toEqual({ state: "error" });
+    m.enqueue.mockClear();
+    expect(await confirmRecoveryCodes(next.setId)).toEqual({ state: "done" });
+    expect(m.enqueue).not.toHaveBeenCalled();
     expect(await redeem(next.codes[0])).toBeNull();
   });
 
@@ -151,7 +153,7 @@ describe("creating codes", () => {
     const owner = await admin();
     const set = await pending(owner);
     as(await admin());
-    expect(await confirmRecoveryCodes(set.setId)).toEqual({ state: "error" });
+    expect(await confirmRecoveryCodes(set.setId)).toEqual({ state: "invalid" });
     expect(await redeem(set.codes[0])).toBeNull();
   });
 });
@@ -243,14 +245,15 @@ describe("ending codes", () => {
     expect(await db.adminRecoveryCode.count({ where: { userId: owner.id, usedAt: null } })).toBe(0);
   });
 
-  it("ends them when deletion is scheduled and removes them with the account", async () => {
+  it("ends them when deletion is scheduled and keeps only the record of use", async () => {
     const owner = await admin();
     const set = await codes(owner);
     expect(await redeem(set[0])).toBe(owner.id);
     await scheduleUserDeletion(owner.id);
     expect(await redeem(set[1])).toBeNull();
     await performImmediateUserDeletion(owner.id);
-    expect(await db.adminRecoveryCode.count({ where: { userId: owner.id } })).toBe(0);
+    const left = await db.adminRecoveryCode.findMany({ where: { userId: owner.id } });
+    expect(left.map((row) => !!row.usedAt)).toEqual([true]);
   });
 
   it("ends them when the encryption key changes", async () => {

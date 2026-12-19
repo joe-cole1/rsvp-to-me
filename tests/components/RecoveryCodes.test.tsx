@@ -96,7 +96,7 @@ describe("recovery codes in Profile", () => {
     render(<RecoveryCodes status={none} />);
     fireEvent.click(button(t.create));
     expect(await screen.findByRole("alert")).toHaveTextContent(t.failed);
-    m.confirm.mockResolvedValue({ state: "error" });
+    m.confirm.mockResolvedValue({ state: "invalid" });
     fireEvent.click(button(t.create));
     fireEvent.click(await screen.findByRole("checkbox", { name: t.saved }));
     fireEvent.click(button(t.confirm));

@@ -2505,6 +2505,7 @@
       "done": "Deine neuen Wiederherstellungscodes sind bereit. Frühere Codes funktionieren nicht mehr.",
       "failed": "Wir konnten keine Wiederherstellungscodes erstellen. Warte einige Minuten und versuche es erneut.",
       "confirmFailed": "Wir konnten diese Codes nicht aktivieren, sie funktionieren also nicht. Erstelle neue Codes.",
+      "unsure": "Wir konnten nicht feststellen, ob diese Codes aktiv sind. Möglicherweise funktionieren sie schon und frühere Codes nicht mehr. Behalte die neuen Codes und versuche es erneut.",
       "fileTitle": "Wiederherstellungscodes für Administratoren von {site}",
       "fileUse": "Öffne {url} und gib einen Code ein. Jeder Code funktioniert einmal."
     }

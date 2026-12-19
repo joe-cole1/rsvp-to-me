@@ -2505,6 +2505,7 @@
       "done": "Your new recovery codes are ready. Earlier codes no longer work.",
       "failed": "We couldn’t create recovery codes. Wait a few minutes and try again.",
       "confirmFailed": "We couldn’t turn on these codes, so they don’t work. Create a new set.",
+      "unsure": "We couldn’t tell whether these codes are on. They may already work, and your earlier codes may not. Keep the new codes and try again.",
       "fileTitle": "Administrator recovery codes for {site}",
       "fileUse": "Open {url} and enter one code. Each code works once."
     }

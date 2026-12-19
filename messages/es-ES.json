@@ -2505,6 +2505,7 @@
       "done": "Tus nuevos códigos de recuperación están listos. Los anteriores ya no funcionan.",
       "failed": "No hemos podido crear los códigos de recuperación. Espera unos minutos y vuelve a intentarlo.",
       "confirmFailed": "No hemos podido activar estos códigos, así que no funcionan. Crea otros nuevos.",
+      "unsure": "No hemos podido saber si estos códigos están activos. Puede que ya funcionen y que los anteriores no. Conserva los nuevos e inténtalo de nuevo.",
       "fileTitle": "Códigos de recuperación de administrador de {site}",
       "fileUse": "Abre {url} e introduce un código. Cada código funciona una vez."
     }

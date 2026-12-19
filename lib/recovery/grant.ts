@@ -67,8 +67,19 @@ function directory() {
     throw new RecoveryUnavailableError("ownership");
   return dir;
 }
+// The folder can look right on a full or read-only disk, so write what a session
+// needs and remove it again. Callers rely on this before spending a saved code.
 export function prepareStorage() {
-  directory();
+  const probe = file(directory(), randomBytes(16).toString("hex") + ".probe");
+  try {
+    writeFileSync(probe, Buffer.alloc(16384, 1), { flag: "wx", mode: 0o600 });
+  } catch {
+    throw new RecoveryUnavailableError("filesystem");
+  } finally {
+    try {
+      unlinkSync(probe);
+    } catch {}
+  }
 }
 // Who owns existing storage, without creating it. Lets the console command
 // act as the application user from a root shell.
