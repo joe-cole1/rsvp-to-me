@@ -104,3 +104,7 @@ Save the server first. The card shows where the URL and credentials come from an
 The server list is cached for five minutes. Missing schemes prevent new enrollment and enablement. Unknown availability leaves enrollment available. Existing delivery attempts use the current configuration independently of this cache. Turning a service off pauses its destinations until you enable it again.
 
 Personal destination tests use the enrollment owner, IP and recipient budgets and appear separately in diagnostics. Pasted links fill editable fields locally. The server validates and rebuilds each destination.
+
+### What recipients see
+
+Personal pushes carry localized plain-text titles and a severity. Confirmations and approvals use success, declines use warning, and routine alerts use info. Slack can color attachments. Discord and Telegram combine titles with messages. Shared destinations receive a public event name or the site name. Discord and Slack mentions are neutralized.

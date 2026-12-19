@@ -315,7 +315,13 @@ async function testEndpoint(userId: string, id: string, locale: Locale) {
       return skipped;
     return sendAppriseNotificationWithSignal(
       current,
-      { urls, body: t("Ui.Notifications.testNotice"), format: "text" },
+      {
+        urls,
+        title: t("Notifications.titleTest"),
+        type: "info",
+        body: t("Ui.Notifications.testNotice"),
+        format: "text",
+      },
       signal
     );
   }, unconfirmed);
@@ -383,6 +389,7 @@ async function begin(userId: string, input: Extract<Input, { action: "begin" }>,
   });
   const t = await getTranslator(locale);
   const outcome = await submitPush({ userId, id, generation: 1 }, createTransportContext(), {
+    title: t("Notifications.titleVerification"),
     body: t("Notifications.verificationBody", { code }),
     provider: input.provider,
     fields: input.fields,
@@ -554,7 +561,7 @@ type Target = {
 async function submitPush(
   target: Target,
   context: TransportContext,
-  verify: { provider: ProviderKey; body: string; fields: Record<string, string> }
+  verify: { title: string; provider: ProviderKey; body: string; fields: Record<string, string> }
 ) {
   const { userId, id, generation } = target;
   const finish = startDeliveryDiagnostic("apprise", "verification", "apprise");
@@ -625,7 +632,7 @@ async function submitPush(
       if (!verify.body || signal.aborted) return skipped;
       return sendAppriseNotificationWithSignal(
         api,
-        { urls, body: verify.body, format: "text" },
+        { urls, title: verify.title, type: "info", body: verify.body, format: "text" },
         signal
       );
     }
@@ -822,13 +829,14 @@ async function deliverPersonalTarget(
           message,
           target.locale,
           tier,
-          resolvedEvent
+          resolvedEvent,
+          row.providerKey
         );
         if (!rendered || signal.aborted) return skipped;
 
         return sendAppriseNotificationWithSignal(
           api,
-          { urls, body: rendered.body, format: "text" },
+          { urls, ...rendered, format: "text" },
           signal
         );
       }, unconfirmed);

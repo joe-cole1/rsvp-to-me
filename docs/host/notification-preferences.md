@@ -160,3 +160,5 @@ When the notification server reports that a service is unavailable, you cannot a
 In Profile, select Add, choose a service and follow its setup link. Paste one supported webhook or Apprise URL without query options, or fill in the fields yourself. Check the fields, give it a label and enter the eight-digit code. Use your own Telegram bot for personal delivery. Anyone who knows a public ntfy topic can read it. Choose a long random topic and restrict access where possible.
 
 Send test checks an active destination even when it is unchecked for events. Acceptance means the service accepted the request. Check your device to confirm receipt. The minus button removes a destination. Unlink sign-in first if required.
+
+Personal notification titles follow the same privacy rules as their messages. A shared channel shows a public event name or the site name. How titles and severity appear depends on the service.

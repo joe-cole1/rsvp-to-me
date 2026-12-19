@@ -195,3 +195,9 @@ The current app accepts no generic webhook destinations, including for administr
 ## 2026-12-19 · Personal provider registry
 
 The client-safe CommonJS provider registry owns personal service metadata and eligibility shared by the UI, delivery, sign-in and pre-migration checks. Structural URL construction remains in TypeScript.
+
+## 2026-12-19 · Personal titles and delivery formats
+
+Titles share the body projection and privacy guard. Neutralize Discord and Slack mentions before the final check. Keep personal bodies plain text. Omit extra titles on site Telegram, Signal, SMS and WhatsApp. Email retains its subject.
+
+Reject arbitrary URLs, shared configuration tags, streaming results, sidecar reminders and configurable client deadlines. Keep the single-recipient stateless model. Defer rich formatting until escaping is proven and per-user priority or sound until required. WhatsApp authentication awaits button support. Attachments require tested multipart-only submission with URL downloads blocked, one private attachment of at most 1 MB, provider verification and bounded responses.

@@ -763,3 +763,5 @@ conditional recovery guidance, transient retries, and database URL privacy.
 
 - `apprise-operational.test.ts` covers B6, rejecting a known unsupported enrollment before allocating a pending slot.
 - `gateway-test-copy.test.tsx` covers B1 and B2, distinguishing test failures and asking a localized question before disabling a service.
+
+- `apprise-mentions.test.ts` covers B7, neutralizing webhook mentions in titles and messages.
