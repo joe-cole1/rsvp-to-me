@@ -230,7 +230,7 @@ export function SignInSettingsTab() {
   if (view === undefined) return <p role="status">{t("loading")}</p>;
   if (!view) return <InlineAlert theme={theme}>{t("invalid")}</InlineAlert>;
   return (
-    <>
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div style={panel}>
         <Toggle
           theme={theme}
@@ -260,6 +260,6 @@ export function SignInSettingsTab() {
       <InlineAlert theme={theme} tone="info">
         {t("apple")}
       </InlineAlert>
-    </>
+    </div>
   );
 }
