@@ -41,70 +41,43 @@ afterEach(() => {
   else process.env.HEALTH_CHECK_TOKEN = originalToken;
 });
 
-describe("SEC-31: /api/health does not leak internal state to anonymous callers", () => {
-  it("never exposes 'migrations' to an anonymous caller when migrations are pending", async () => {
-    mockQueryRaw.mockResolvedValue([{ count: 3 }]);
-    const res = await GET(request());
-    const body = await res.json();
-
-    expect(res.status).toBe(503);
-    expect(body.migrations).toBeUndefined();
-    expect(JSON.stringify(body)).not.toContain("pending");
-  });
-
-  it("never exposes 'migrations' to an anonymous caller when the DB is unreachable", async () => {
-    mockQueryRaw.mockRejectedValue(new Error("connection refused"));
-    const res = await GET(request());
-    const body = await res.json();
-
-    expect(res.status).toBe(503);
-    expect(body.migrations).toBeUndefined();
-    expect(JSON.stringify(body)).not.toContain("unreachable");
-  });
-
-  it("does not expose a timestamp to an anonymous caller on the healthy path", async () => {
-    mockQueryRaw.mockResolvedValue([{ count: 0 }]);
-    const res = await GET(request());
-    const body = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(body).toEqual({ status: "ok" });
-  });
-
-  it("rejects a wrong token — same minimal body as anonymous", async () => {
-    mockQueryRaw.mockResolvedValue([{ count: 1 }]);
-    const res = await GET(request({ "x-health-token": "not-the-token" }));
-    const body = await res.json();
-
-    expect(res.status).toBe(503);
-    expect(body).toEqual({ status: "unavailable" });
-  });
-
-  it("still preserves the liveness signal (200 healthy / 503 degraded) for anonymous probes", async () => {
-    mockQueryRaw.mockResolvedValue([{ count: 0 }]);
-    expect((await GET(request())).status).toBe(200);
-
-    mockQueryRaw.mockResolvedValue([{ count: 1 }]);
-    expect((await GET(request())).status).toBe(503);
-  });
-
-  it("returns the detailed migration state only with the correct token", async () => {
-    mockQueryRaw.mockResolvedValue([{ count: 1 }]);
-    const res = await GET(request({ "x-health-token": TOKEN }));
-    const body = await res.json();
-
-    expect(res.status).toBe(503);
-    expect(body.status).toBe("degraded");
-    expect(body.migrations).toBe("pending");
-  });
-
-  it("treats everyone as anonymous when HEALTH_CHECK_TOKEN is not configured", async () => {
-    delete process.env.HEALTH_CHECK_TOKEN;
-    mockQueryRaw.mockRejectedValue(new Error("down"));
-    const res = await GET(request({ "x-health-token": "" }));
-    const body = await res.json();
-
-    expect(res.status).toBe(503);
-    expect(body).toEqual({ status: "unavailable" });
+describe("SEC-31 health disclosure by caller and database state", () => {
+  it.each([
+    ["healthy", 0, 200],
+    ["pending", 1, 503],
+    ["unreachable", null, 503],
+  ] as const)(
+    "exposes %s details only to the configured operator",
+    async (state, count, status) => {
+      if (count === null) mockQueryRaw.mockRejectedValue(new Error("connection refused"));
+      else mockQueryRaw.mockResolvedValue([{ count }]);
+      const minimal = { status: status === 200 ? "ok" : "unavailable" };
+      async function checkPublic(headers?: Record<string, string>) {
+        const response = await GET(request(headers));
+        expect(response.status).toBe(status);
+        expect(await response.json()).toEqual(minimal);
+      }
+      await checkPublic();
+      await checkPublic({ "x-health-token": "wrong-token" });
+      await checkPublic({ "x-health-token": "x".repeat(TOKEN.length) });
+      const internal = await GET(request({ "x-health-token": TOKEN }));
+      const body = await internal.json();
+      expect(internal.status).toBe(status);
+      if (count === 0) {
+        expect(body).toEqual({ status: "ok", migrations: "ok", timestamp: expect.any(String) });
+        expect(new Date(body.timestamp).toISOString()).toBe(body.timestamp);
+      } else expect(body).toEqual({ status: "degraded", migrations: state });
+      delete process.env.HEALTH_CHECK_TOKEN;
+      await checkPublic({ "x-health-token": "" });
+      await checkPublic({ "x-health-token": TOKEN });
+    }
+  );
+  it("keeps anonymous probes minimal as new failures appear", async () => {
+    for (const count of [0, 1, 2, 3]) {
+      mockQueryRaw.mockResolvedValue([{ count }]);
+      const response = await GET(request());
+      expect(response.status).toBe(count ? 503 : 200);
+      expect(await response.json()).toEqual({ status: count ? "unavailable" : "ok" });
+    }
   });
 });

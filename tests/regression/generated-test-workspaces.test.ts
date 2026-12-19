@@ -2,14 +2,22 @@
 // under .vitest while lint ran, producing unrelated failures. Agent worktrees
 // can do the same. Verify effective lint/type discovery, not only config text.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, matchesGlob } from "node:path";
 import { ESLint } from "eslint";
+import unitConfig from "@/vitest.config";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const ROOT = join(__dirname, "../..");
 
 describe.each([".vitest", ".claude/worktrees"])("generated workspace %s", (directory) => {
+  // cb58e723: nested checkouts ran a second copy of the suite against the wrong aliases.
+  it("excludes generated test files from unit discovery and keeps real regression tests", () => {
+    const excluded = (file: string) =>
+      unitConfig.test?.exclude?.some((pattern) => matchesGlob(file, pattern));
+    expect(excluded(join(ROOT, directory, "fixture", "nested.test.ts"))).toBe(true);
+    expect(excluded(join(ROOT, "tests", "regression", "example.test.ts"))).toBe(false);
+  });
   it("is excluded from lint and app type checking while app sources remain checked", async () => {
     const parent = join(ROOT, directory);
     mkdirSync(parent, { recursive: true });

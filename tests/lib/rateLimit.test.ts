@@ -21,6 +21,7 @@ beforeEach(() => {
 describe("rateLimit", () => {
   it.each([
     [1, true, 4],
+    [2, true, 3], // #847: the second hit must still take one database round trip.
     [3, true, 2],
     [5, true, 0],
     [6, false, 0],
