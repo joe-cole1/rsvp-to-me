@@ -48,7 +48,10 @@ export async function services(map?: Record<string, string>, role = "ADMIN") {
   const available = await deliveryRoutes(settings, false);
   const personal = allowedProviders(settings, role);
   return loginServices.filter(
-    (s) => available[s] && (starts(s) || personal.some((p) => p === provider(s)))
+    (s) =>
+      (s !== "barks" || role === "ADMIN") &&
+      available[s] &&
+      (starts(s) || personal.some((p) => p === provider(s)))
   );
 }
 export function digest(...data: string[]) {

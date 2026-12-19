@@ -140,6 +140,7 @@ function organizerBaseline(event: { hostAlertsEnabled: boolean }) {
   };
 }
 
+import { originFilter } from "./resolve";
 async function loadOrganizerContext(eventId: string, fresh = false) {
   const event = await db.event.findUnique({
     where: { id: eventId },
@@ -176,12 +177,13 @@ async function loadOrganizerContext(eventId: string, fresh = false) {
     configMap: map,
     includeTelegramBot: needsTelegramBotId,
   });
+  const eligible = await originFilter(map, new Map(users.map((u) => [u.id, u.role])));
   return {
     event,
     users,
     settings,
-    connections,
-    bindings,
+    connections: connections.filter(eligible),
+    bindings: bindings.filter((b) => eligible(b.connection)),
     activeTelegramBotId,
     appriseConfigured,
     map,

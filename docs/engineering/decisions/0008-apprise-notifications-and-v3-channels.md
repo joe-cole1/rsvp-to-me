@@ -205,3 +205,7 @@ Reject arbitrary URLs, shared configuration tags, streaming results, sidecar rem
 ### System alerts amendment
 
 The system_alerts operation permits email and both personal tiers to receive only kind, time, localized summary and admin link. Apprise degradation requires an independent mail route. No registration, guest data or raw error details are included.
+
+### Approved origins amendment
+
+[ADR 0012](0012-admin-approved-notification-origins.md) extends personal notification enrollment. Gotify and Prowl are private. Mattermost and Google Chat are shared. Existing sign-in service IDs remain unchanged. Vonage and Telnyx join the validated SMS routes for both delivery and sign-in readiness.

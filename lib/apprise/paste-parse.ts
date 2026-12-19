@@ -3,6 +3,11 @@ import { registry, type ProviderKey } from "./personal-providers";
 // Match the complete input before any URL normalization. Never return the
 // input itself for reviewed providers or forward it to the transport.
 const patterns: Partial<Record<ProviderKey, { pattern: RegExp; names: string[] }>> = {
+  gchat: {
+    pattern: /^gchat:\/\/([^/]+)\/([^/]+)\/([^/]+)$/,
+    names: ["space", "chatKey", "chatToken"],
+  },
+  prowl: { pattern: /^prowl:\/\/([^/]+)$/, names: ["prowlKey"] },
   discord: {
     pattern: /^(?:https:\/\/discord(?:app)?\.com\/api\/webhooks\/|discord:\/\/)([^/]+)\/([^/]+)$/,
     names: ["webhookId", "webhookToken"],

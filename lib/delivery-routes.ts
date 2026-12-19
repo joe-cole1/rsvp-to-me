@@ -5,7 +5,7 @@ import { supportsDestinationSync } from "./delivery-policy.cjs";
 import { gatewayConfig, gatewayRequest } from "./apprise/gateways";
 import { resolveFreshTelegramAndAppriseConfig } from "./apprise/telegram";
 import { allowedProviders } from "./apprise/personal-providers";
-import { recipientTiers } from "./notifications/channels";
+import { registry } from "./apprise/provider-registry.cjs";
 
 type Settings = Record<string, string>;
 
@@ -78,8 +78,8 @@ export async function deliveryRoutes(
     routes.telegram = route("telegram", bot.botId, api);
   if (map.personal_login !== "false") {
     for (const provider of allowedProviders(map, "ADMIN")) {
-      if (recipientTiers[provider] !== "private") continue;
-      const service = provider === "telegram" ? "personal_telegram" : provider;
+      const service = registry[provider].loginService;
+      if (!service) continue;
       routes[service] = route("personal", service, api);
     }
   }

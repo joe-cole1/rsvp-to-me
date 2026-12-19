@@ -283,3 +283,12 @@ it("limits test messages to valid recipients, saved gateways and accepted delive
   expect(await testGateway(op)).toBe(false);
   expect(fixture.transaction).not.toHaveBeenCalled();
 });
+
+it("normalizes exact HTTPS origins on save and preserves unrelated settings", async () => {
+  map.push_ntfys = "true";
+  await save({ type: "origins", value: "https://Notify.example:443 https://notify.example" });
+  expect(map.apprise_trusted_origins).toBe("https://notify.example");
+  await save({ type: "origins", value: "" });
+  expect(map.apprise_trusted_origins).toBe("");
+  expect(map.push_ntfys).toBe("true");
+});

@@ -67,6 +67,8 @@ async function enroll(n: number, custom = false) {
 }
 beforeEach(async () => {
   await truncateAll();
+  // Diagnostics have no owner foreign key and survive the user cascade across runs.
+  await db.deliveryDiagnostic.deleteMany({ where: { channel: "apprise", category: "event" } });
   send.mockReset().mockResolvedValue({ status: "accepted" });
   await db.systemConfig.createMany({
     data: [
@@ -259,4 +261,23 @@ describe("#995 PostgreSQL personal delivery", () => {
     ).rejects.toThrow("invalidDestination");
     expect(send).not.toHaveBeenCalled();
   });
+});
+
+it("rechecks approval for a host's self-hosted endpoint after queueing", async () => {
+  await db.user.update({ where: { id: userId }, data: { role: "HOST" } });
+  const key = "apprise_trusted_origins";
+  await db.systemConfig.create({ data: { key, value: "https://lan.example" } });
+  const id = await enroll(1, true);
+  await select([id]);
+  send.mockClear();
+  const context = createTransportContext();
+  await deliver({
+    ...context,
+    run: async (task, fallback) => {
+      await db.systemConfig.deleteMany({ where: { key } });
+      return context.run(task, fallback);
+    },
+  });
+  expect(send).not.toHaveBeenCalled();
+  await expect(select([id], undefined, 1)).rejects.toThrow();
 });

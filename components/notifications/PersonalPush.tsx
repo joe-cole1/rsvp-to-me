@@ -254,6 +254,12 @@ export function PersonalPush({
             </Select>
           </Field>
           <p>
+            {registry[provider].patterns.url && data.origins?.length ? (
+              <span style={{ overflowWrap: "anywhere" }}>
+                {t("origins")} · {data.origins.join(", ")}
+                <br />
+              </span>
+            ) : null}
             {t(registry[provider].hintKey)}{" "}
             <a
               style={{ color: theme.textPrimary, textDecoration: "underline" }}

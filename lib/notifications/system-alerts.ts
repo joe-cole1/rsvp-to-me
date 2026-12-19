@@ -120,7 +120,7 @@ async function notifyAdmin(
             !permits(map, "ADMIN", row.providerKey, row.endpointKind)
           )
             return skip;
-          const urls = decodeEndpoint(row, api.url);
+          const urls = decodeEndpoint(row, api.url, map, "ADMIN");
           if (!urls || signal.aborted) return skip;
           const tier = getRecipientTier(row.providerKey);
           const body = mentionSafe(

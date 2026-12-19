@@ -7,7 +7,12 @@ import {
   providerAvailable,
   recheckCapabilities,
 } from "@/lib/apprise/capabilities";
-import { registry, recipientParts } from "@/lib/apprise/provider-registry.cjs";
+import {
+  approvedOrigins,
+  originAllowed,
+  registry,
+  recipientParts,
+} from "@/lib/apprise/provider-registry.cjs";
 import "server-only";
 import { createHmac, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -189,6 +194,9 @@ export async function pushView(userId: string, targetScope?: string | PushScope)
   if (!rows.length && (!allowed.length || api.status !== "configured")) return null;
   const isEventScope = scope.kind !== "profile";
   return {
+    ...(approvedOrigins(map.apprise_trusted_origins)?.length
+      ? { origins: approvedOrigins(map.apprise_trusted_origins)! }
+      : {}),
     allowed:
       api.status === "configured" ? allowed.filter((k) => providerAvailable(capabilities, k)) : [],
     revision: settings?.revision ?? 0,
@@ -203,9 +211,11 @@ export async function pushView(userId: string, targetScope?: string | PushScope)
           ? ("disabled" as const)
           : api.status !== "configured" || !decodeEndpoint(row, api.url)
             ? ("server" as const)
-            : !providerAvailable(capabilities, row.providerKey as ProviderKey)
-              ? ("unavailable" as const)
-              : null;
+            : !originAllowed(map, user.role, row.providerKey, decodeEndpoint(row, api.url))
+              ? ("origin" as const)
+              : !providerAvailable(capabilities, row.providerKey as ProviderKey)
+                ? ("unavailable" as const)
+                : null;
         return {
           id: row.id,
           ...(row.lastSuccessAt || row.lastFailureAt
@@ -324,6 +334,7 @@ async function testEndpoint(userId: string, id: string, locale: Locale) {
       !row ||
       current.status !== "configured" ||
       !permits(map, row.user.role, provider, row.endpointKind) ||
+      !originAllowed(map, row.user.role, provider, urls) ||
       decodeEndpoint(row, current.url) !== urls ||
       signal.aborted
     )
@@ -365,6 +376,7 @@ async function begin(userId: string, input: Extract<Input, { action: "begin" }>,
     recheckCapabilities(checkedApi, api);
     if (api.status !== "configured" || !permits(map, user.role, input.provider, kind))
       throw reject();
+    if (!originAllowed(map, user.role, input.provider, urls)) throw invalid();
     const now = new Date();
     await tx.notificationConnection.deleteMany({
       where: { userId, channel: "apprise", status: "PENDING", expiresAt: { lte: now } },
@@ -471,7 +483,8 @@ export async function changePush(
       if (!row || !challenge || !permits(map, user.role, row.providerKey, row.endpointKind))
         return false;
       const api = await resolveAppriseConfig(map);
-      if (api.status !== "configured" || !decodeEndpoint(row, api.url)) return false;
+      if (api.status !== "configured" || !decodeEndpoint(row, api.url, map, user.role))
+        return false;
       await tx.notificationChallenge.update({
         where: { id: challenge.id },
         data: { attempts: { increment: 1 } },
@@ -502,7 +515,9 @@ export async function changePush(
     )
       throw reject();
     const api = await resolveAppriseConfig(map);
-    if (rows.some((r) => api.status !== "configured" || !decodeEndpoint(r, api.url)))
+    if (
+      rows.some((r) => api.status !== "configured" || !decodeEndpoint(r, api.url, map, user.role))
+    )
       throw reject();
     const event =
       scope.kind === "organizer"
@@ -558,7 +573,9 @@ export async function changePush(
 }
 export function decodeEndpoint(
   row: { destination: string; userId: string; providerKey: string | null },
-  server: string
+  server: string,
+  map?: Record<string, string>,
+  role = ""
 ) {
   try {
     const secret = JSON.parse(decryptConfigStrict(row.destination));
@@ -566,7 +583,8 @@ export function decodeEndpoint(
       secret.userId === row.userId &&
       secret.provider === row.providerKey &&
       secret.server === server &&
-      typeof secret.urls === "string"
+      typeof secret.urls === "string" &&
+      (!map || originAllowed(map, role, row.providerKey, secret.urls))
     )
       return secret.urls as string;
   } catch {}
@@ -618,7 +636,7 @@ async function submitPush(
       if (!row || !permits(map, row.user.role, row.providerKey, row.endpointKind)) return skipped;
       const api = await resolveAppriseConfig(map);
       if (api.status !== "configured") return skipped;
-      const urls = decodeEndpoint(row, api.url);
+      const urls = decodeEndpoint(row, api.url, map, row.user.role);
       if (!urls) return skipped;
       if (validate && pass === 0) {
         if (signal.aborted) return skipped;
@@ -828,7 +846,7 @@ async function deliverPersonalTarget(
         if (!permits(map, row.user.role, row.providerKey, row.endpointKind)) return skipped;
         const api = await resolveAppriseConfig(map);
         if (api.status !== "configured") return skipped;
-        const urls = decodeEndpoint(row, api.url);
+        const urls = decodeEndpoint(row, api.url, map, row.user.role);
         if (!urls) return skipped;
 
         const profileSettings = (profileRow as Settings | null) ?? defaultSettings();
@@ -908,9 +926,15 @@ export async function loginEndpoint(
     where: { ...active, userId, id, generation, providerKey, user: { deletedAt: null } },
     include: { user: { select: { role: true } } },
   });
-  if (!row || !permits(map, row.user.role, providerKey, row.endpointKind)) return null;
+  if (
+    !row ||
+    !permits(map, row.user.role, providerKey, row.endpointKind) ||
+    !registry[providerKey as ProviderKey]?.loginService ||
+    (providerKey === "barks" && row.user.role !== "ADMIN")
+  )
+    return null;
   const api = await resolveAppriseConfig(map);
   if (api.status !== "configured") return null;
-  const urls = decodeEndpoint(row, api.url);
+  const urls = decodeEndpoint(row, api.url, map, row.user.role);
   return urls ? { api, urls } : null;
 }

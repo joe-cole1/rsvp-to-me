@@ -285,6 +285,8 @@ function templateNameToken(
 }
 
 export type ReviewedProviderInput =
+  | { provider: "gchat"; space: string; chatKey: string; chatToken: string }
+  | { provider: "prowl"; prowlKey: string }
   | { provider: "discord"; webhookId: string; webhookToken: string }
   | { provider: "pushover"; userKey: string; apiToken: string; device: string }
   | { provider: "ntfy"; topic: string; token?: string }
@@ -293,10 +295,20 @@ export type ReviewedProviderInput =
   | { provider: "telegram"; botToken: string; chatId: string };
 
 /**
- * Construct a single-recipient Apprise URL for one of the 6 reviewed fixed-origin providers.
+ * Construct a single-recipient Apprise URL for one of the reviewed fixed-origin providers.
  */
 export function buildReviewedProviderUrl(input: ReviewedProviderInput): string {
   switch (input.provider) {
+    case "gchat":
+    case "prowl": {
+      const d = registry[input.provider];
+      const fields: Record<string, string> = input;
+      return assertSingleAppriseUrl(
+        d.schemas[0] +
+          "://" +
+          d.fields.map((k) => requireSpecificDevice(fields[k], d.patterns[k], k)).join("/")
+      );
+    }
     case "discord":
       return buildDiscordPersonalUrl(input);
     case "pushover":

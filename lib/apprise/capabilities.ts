@@ -54,6 +54,8 @@ export function capabilityProjection(result: Result) {
     "signals",
     "twilio",
     "msgbird",
+    "vonage",
+    "telnyx",
     "whatsapp",
     "tgram",
   ]);

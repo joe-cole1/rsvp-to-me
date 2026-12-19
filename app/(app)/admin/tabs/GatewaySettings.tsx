@@ -20,7 +20,7 @@ import {
 } from "@/lib/apprise/personal-providers";
 import type { Gateway } from "@/lib/apprise/gateways";
 const examples = {
-  sms: "twilio://SID:TOKEN@+15551234567 · msgbird://KEY/+15551234567",
+  sms: "twilio://SID:TOKEN@+15551234567 · msgbird://KEY/+15551234567 · vonage://KEY:SECRET@+15551234567 · telnyx://KEY@+15551234567",
   email: "mailtos://USER:PASS@smtp.example.org:587?mode=starttls",
   signal: "signals://signal.example.org/+15551234567",
   whatsapp: "whatsapp://TOKEN@PHONE_ID",
@@ -43,6 +43,7 @@ export function GatewaySettings({
   config: Record<string, string>;
   changed: (patch: Record<string, string>) => void;
 }) {
+  const [origins, setOrigins] = useState(config.apprise_trusted_origins ?? "");
   const [channel, setChannel] = useState<Gateway>("email");
   const [url, setUrl] = useState("");
   const [to, setTo] = useState("");
@@ -125,6 +126,28 @@ export function GatewaySettings({
       <div style={card}>
         {dialog} <h3 style={heading}>{t("pushProviders")}</h3>
         <LoginToggle service="personal" config={config} changed={changed} />
+        <Field theme={theme} label={t("origins")} hint={t("originHint")}>
+          <Input
+            theme={theme}
+            value={origins}
+            onChange={(e) => setOrigins(e.target.value)}
+            placeholder="https://notify.example.org"
+          />
+        </Field>
+        <Button
+          type="button"
+          theme={theme}
+          disabled={pending || origins === (config.apprise_trusted_origins ?? "")}
+          onClick={() =>
+            run(
+              { type: "origins", value: origins },
+              { apprise_trusted_origins: origins },
+              { title: t("originQuestion"), message: t("originHint"), confirmLabel: common("save") }
+            )
+          }
+        >
+          {common("save")}
+        </Button>
         {providers.map((p) => (
           <Toggle
             key={p}
@@ -132,7 +155,13 @@ export function GatewaySettings({
             label={providerNames[p]}
             description={[
               t(registry[p].tier === "private" ? "pushTierPrivateHint" : "pushTierSharedHint"),
-              isCustom(p) ? t("pushAdmin") : null,
+              isCustom(p)
+                ? t(
+                    (p === "ntfys" || p === "barks") && !config.apprise_trusted_origins
+                      ? "pushAdmin"
+                      : "origins"
+                  )
+                : null,
               support(registry[p].schemas[0]),
             ]
               .filter(Boolean)
@@ -165,7 +194,7 @@ export function GatewaySettings({
     );
   const schemes = {
     email: ["mailtos"],
-    sms: ["twilio", "msgbird"],
+    sms: ["twilio", "msgbird", "vonage", "telnyx"],
     signal: ["signal", "signals"],
     whatsapp: ["whatsapp"],
   }[channel];

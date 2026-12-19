@@ -47,7 +47,8 @@ for (const [locale, messages] of [
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "whatsapp" } });
     expect((container.querySelector("input[type=password]") as HTMLInputElement).value).toBe("");
     expect(screen.getByText(messages.Ui.Notifications.whatsappPolicyNotice)).toBeTruthy();
-    expect(screen.getAllByRole("switch")).toHaveLength(10);
+    expect(screen.getAllByRole("switch")).toHaveLength(providers.length + 2);
+    expect(screen.getByText(messages.Ui.Notifications.origins)).toBeTruthy();
   });
 }
 it("submits the reviewed gateway then tests the saved channel without sending the URL again", async () => {
@@ -159,3 +160,5 @@ for (const [locale, messages] of [
     expect(screen.getByText(t.pasteInvalid)).toBeTruthy();
   });
 }
+
+import { providers } from "@/lib/apprise/provider-registry.cjs";

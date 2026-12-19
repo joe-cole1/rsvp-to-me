@@ -1,5 +1,16 @@
 export type ProviderKey =
-  "discord" | "pushover" | "ntfy" | "slack" | "pushbullet" | "telegram" | "barks" | "ntfys";
+  | "discord"
+  | "pushover"
+  | "ntfy"
+  | "slack"
+  | "pushbullet"
+  | "telegram"
+  | "barks"
+  | "ntfys"
+  | "gotifys"
+  | "mmosts"
+  | "gchat"
+  | "prowl";
 export type PersonalLogin = "pushover" | "pushbullet" | "personal_telegram" | "barks";
 type Tier = "private" | "shared";
 export const providers: ProviderKey[];
@@ -29,3 +40,11 @@ export function allowedProviders(map: Record<string, string>, role: string): Pro
 export function recipientParts(key: ProviderKey, fields: Record<string, string>): string[];
 export const TELEGRAM_BOT_TOKEN_PATTERN: RegExp;
 export const TELEGRAM_PRIVATE_CHAT_ID_PATTERN: RegExp;
+
+export function approvedOrigins(value?: string): string[] | null;
+export function originAllowed(
+  map: Record<string, string>,
+  role: string,
+  key: string | null,
+  urls: string | null
+): boolean;

@@ -686,12 +686,12 @@ An optional, digest-pinned `caronc/apprise` API sidecar can be enabled with Dock
 
 Set `APPRISE_API_URL` and, when required, `APPRISE_API_AUTH` on the application. Database settings take precedence. Environment secrets apply only to the matching normalized environment server address.
 
-| Application variable | Database key        | Purpose                                                                                                                                              |
-| -------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EMAIL_PROVIDER`     | `email_provider`    | Explicit email transport (`smtp`, `cloudflare_api`, or `apprise`).                                                                                   |
-| `SMS_PROVIDER`       | `sms_provider`      | Explicit SMS transport (`apprise`). Required to activate Apprise SMS on installations with legacy Twilio settings.                                   |
-| `APPRISE_EMAIL_URL`  | `apprise_email_url` | Use `mailtos://USER:PASSWORD@smtp.example.org:587?mode=starttls` or port 465 with `mode=ssl`. Percent-encode credentials. Set the sender separately. |
-| `APPRISE_SMS_URL`    | `apprise_sms_url`   | Use `twilio://SID:TOKEN@+15551234567` or `msgbird://KEY/+15551234567`. Requires `SMS_PROVIDER=apprise` if legacy Twilio configuration still remains. |
+| Application variable | Database key        | Purpose                                                                                                                                                                                                               |
+| -------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EMAIL_PROVIDER`     | `email_provider`    | Explicit email transport (`smtp`, `cloudflare_api`, or `apprise`).                                                                                                                                                    |
+| `SMS_PROVIDER`       | `sms_provider`      | Explicit SMS transport (`apprise`). Required to activate Apprise SMS on installations with legacy Twilio settings.                                                                                                    |
+| `APPRISE_EMAIL_URL`  | `apprise_email_url` | Use `mailtos://USER:PASSWORD@smtp.example.org:587?mode=starttls` or port 465 with `mode=ssl`. Percent-encode credentials. Set the sender separately.                                                                  |
+| `APPRISE_SMS_URL`    | `apprise_sms_url`   | Use `twilio://SID:TOKEN@+15551234567`, `msgbird://KEY/+15551234567`, `vonage://KEY:SECRET@+15551234567` or `telnyx://KEY@+15551234567`. Requires `SMS_PROVIDER=apprise` if legacy Twilio configuration still remains. |
 
 Do not add recipients or custom query options. The app constructs one destination per request. Configure and test SMTP separately if you need fallback after a definitive Apprise rejection. A timeout or uncertain acknowledgement stops delivery to prevent duplicates. See [Notifications](notifications.md) for Signal, WhatsApp utility templates and pricing/24-hour window rules, Telegram, personal notification permissions and moving a sidecar.
 
@@ -827,7 +827,7 @@ a backup tool you already run. See
 | `CLOUDFLARE_ACCOUNT_ID`           | Yes (if CF API) | _(none)_                      | Cloudflare Account ID (32-character hexadecimal).                                                                                                   |
 | `CLOUDFLARE_API_TOKEN`            | Yes (if CF API) | _(none)_                      | Cloudflare API Token with Email Sending: Edit permission.                                                                                           |
 | `SMS_PROVIDER`                    | No              | _(none)_                      | Explicit SMS transport selector (`apprise`).                                                                                                        |
-| `APPRISE_SMS_URL`                 | No              | _(none)_                      | Single-recipient Apprise SMS gateway (`twilio://...` or `msgbird://...`).                                                                           |
+| `APPRISE_SMS_URL`                 | No              | _(none)_                      | Single-recipient Apprise SMS gateway (`twilio://...`, `msgbird://...`, `vonage://...` or `telnyx://...`).                                           |
 | `RSVP_V3_ACCEPT_NO_ADMIN_ROUTE`   | No              | _(unset)_                     | Temporary upgrade readiness override (`"1"`) only for offline DR/staging restores with zero admin routes.                                           |
 | `APPRISE_API_URL`                 | No              | _(none)_                      | Apprise sidecar base URL (e.g. `http://apprise:8000`; external hosts require `https://`).                                                           |
 | `APPRISE_TRUSTED_PLAINTEXT_HOSTS` | No              | _(none)_                      | Comma-separated single-label Compose hostnames permitted to use plaintext `http://`.                                                                |

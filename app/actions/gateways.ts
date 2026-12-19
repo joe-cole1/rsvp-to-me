@@ -29,6 +29,7 @@ import {
   sendGateway,
   smsProvider,
 } from "@/lib/apprise/gateways";
+import { approvedOrigins } from "@/lib/apprise/provider-registry.cjs";
 import { providers } from "@/lib/apprise/personal-providers";
 import {
   WHATSAPP_TEMPLATE_LANGUAGES,
@@ -50,6 +51,7 @@ const templateField = z
 const mask = "••••••••";
 const operation = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("save"), channel: z.enum(gateways), url: field }),
+  z.strictObject({ type: z.literal("origins"), value: z.string().max(8192) }),
   z.strictObject({ type: z.literal("allow"), provider: z.enum(providers), enabled: z.boolean() }),
   z.strictObject({ type: z.literal("sms"), value: z.literal("apprise") }),
   z.strictObject({
@@ -118,6 +120,12 @@ async function proposed(before: Settings, op: Change) {
         else after[key] = value;
       }
       break;
+    case "origins": {
+      const origins = approvedOrigins(op.value);
+      if (!origins) throw new Error("invalidDestination");
+      after.apprise_trusted_origins = origins.join(" ");
+      break;
+    }
     case "allow":
       after["push_" + op.provider] = String(op.enabled);
       break;

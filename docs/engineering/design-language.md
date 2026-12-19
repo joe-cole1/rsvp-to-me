@@ -604,3 +604,5 @@ Use a single Notifications navigation item. Keep the gateway selector, one maske
 Keep migration notices first, followed by the server, gateways, email, SMS, Telegram, personal services and diagnostics. Show URL and credential sources without secrets. Display save and health results independently. Use 18 px bold card headings and 16 px bold subheadings in the primary text color. Show service availability and privacy in text. Allow an unavailable service to be switched off.
 
 Personal destinations use a header add action, labeled selection controls, text privacy and status chips, an inline pause reason, and a 40 px named minus action. Place setup help and a paste field above editable credentials. Clear the paste field immediately and report invalid input inline.
+
+Show the approved HTTPS origins with the self-hosted provider hint, wrapping long names. Confirm edits to the list with a warning that removing a server pauses destinations.

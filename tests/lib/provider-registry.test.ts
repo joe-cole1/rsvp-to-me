@@ -19,6 +19,10 @@ describe("personal provider contracts", () => {
       "telegram",
       "barks",
       "ntfys",
+      "gotifys",
+      "mmosts",
+      "gchat",
+      "prowl",
     ]);
     expect(privateServices).toEqual({
       pushover: "pushover",
@@ -34,6 +38,8 @@ describe("personal provider contracts", () => {
       slack: true,
       pushbullet: true,
       telegram: true,
+      gchat: true,
+      prowl: true,
     };
     expect(REVIEWED_PERSONAL_PROVIDERS).toEqual(Object.keys(builders));
   });
