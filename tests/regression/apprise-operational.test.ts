@@ -2,6 +2,7 @@
 import { it, expect, vi, afterEach } from "vitest";
 import {
   getAppriseCapabilities,
+  getAppriseCapabilitiesQuickly,
   available,
   invalidateCapabilities,
   recheckCapabilities,
@@ -17,6 +18,7 @@ vi.mock("@/lib/config", () => ({
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: async () => ({ success: true }) }));
 vi.mock("@/lib/clientIp", () => ({ isTrustedIpConfigured: () => false }));
 afterEach(() => {
+  vi.useRealTimers();
   invalidateCapabilities();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -65,4 +67,35 @@ it("caches by effective server and credential, supports refresh and rejects stal
 it("keeps unknown availability on network failure", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error()));
   expect(available(await getAppriseCapabilities(api), "ntfys")).toBe("unknown");
+});
+// #1055: notification settings awaited a live probe, and failures were never cached, so a hung
+// server held every page load for the full 30-second transport timeout.
+it("doesn't hold a page load on a hung server", async () => {
+  vi.useFakeTimers();
+  const fetch = vi.fn(() => new Promise<Response>(() => {}));
+  vi.stubGlobal("fetch", fetch);
+  const loads = Promise.all([
+    getAppriseCapabilitiesQuickly(api),
+    getAppriseCapabilitiesQuickly(api),
+  ]);
+  await vi.advanceTimersByTimeAsync(2_000);
+  for (const result of await loads) expect(available(result, "ntfys")).toBe("unknown");
+  expect(fetch).toHaveBeenCalledOnce();
+});
+it("remembers a failed check briefly, then notices recovery", async () => {
+  vi.useFakeTimers();
+  const down = vi.fn().mockRejectedValue(new Error());
+  vi.stubGlobal("fetch", down);
+  await getAppriseCapabilities(api);
+  await getAppriseCapabilities(api);
+  expect(down).toHaveBeenCalledOnce();
+  network();
+  expect(available(await getAppriseCapabilities(api), "ntfys")).toBe("unknown");
+  expect(available(await getAppriseCapabilities(api, true), "ntfys")).toBe("operational");
+  invalidateCapabilities();
+  vi.stubGlobal("fetch", down);
+  await getAppriseCapabilities(api);
+  network();
+  await vi.advanceTimersByTimeAsync(30_001);
+  expect(available(await getAppriseCapabilities(api), "ntfys")).toBe("operational");
 });

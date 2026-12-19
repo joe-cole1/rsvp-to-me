@@ -27,6 +27,7 @@ import {
 } from "./preferences";
 import {
   bindingUsable,
+  originFilter,
   readyRoutes,
   recipientSelect,
   resolveRecipients,
@@ -140,7 +141,6 @@ function organizerBaseline(event: { hostAlertsEnabled: boolean }) {
   };
 }
 
-import { originFilter } from "./resolve";
 async function loadOrganizerContext(eventId: string, fresh = false) {
   const event = await db.event.findUnique({
     where: { id: eventId },

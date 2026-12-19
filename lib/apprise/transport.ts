@@ -197,9 +197,6 @@ export async function checkAppriseStatus(
   );
 }
 
-/**
- * Probe `GET /details` on the Apprise sidecar with `Accept: application/json`.
- */
 function readSchemes(entries: unknown[]): string[] | undefined {
   const schemes = new Set<string>();
   for (const entry of entries) {
@@ -221,6 +218,10 @@ function readSchemes(entries: unknown[]): string[] | undefined {
   }
   return [...schemes];
 }
+
+/**
+ * Probe `GET /details` on the Apprise sidecar with `Accept: application/json`.
+ */
 export async function checkAppriseDetails(
   config: ResolvedAppriseConfig,
   context?: TransportContext
@@ -287,11 +288,12 @@ export async function checkAppriseDetails(
   );
 }
 
+export type AppriseDetail = "provider_failed" | "throttled" | "malformed_ack" | "timeout";
+
 /**
  * Submit a single-URL notification to Apprise `POST /notify` using an existing
  * `AbortSignal` (for adapters already holding a `TransportContext` slot).
  */
-export type AppriseDetail = "provider_failed" | "throttled" | "malformed_ack" | "timeout";
 export async function sendAppriseNotificationWithSignal(
   config: ResolvedAppriseConfig,
   request: AppriseNotifyRequest,

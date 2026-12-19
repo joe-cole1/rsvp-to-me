@@ -27,10 +27,23 @@ const patterns: Partial<Record<ProviderKey, { pattern: RegExp; names: string[] }
   pushbullet: { pattern: /^pbul:\/\/([^/]+)\/([^/]+)$/, names: ["accessToken", "deviceId"] },
   telegram: { pattern: /^tgram:\/\/([^/]+)\/([^/]+)$/, names: ["botToken", "chatId"] },
 };
+// Google shows the webhook as an HTTPS URL whose query holds the key and token. Accept that
+// exact shape only, so any other query or encoded character is still rejected below.
+function normalizeGoogleChat(raw: string) {
+  const webhook =
+    /^https:\/\/chat\.googleapis\.com\/v1\/spaces\/([\w-]+)\/messages\?key=([\w-]+)&token=([\w-]+(?:=|%3D){0,2})$/i.exec(
+      raw
+    );
+  return (webhook ? `gchat://${webhook[1]}/${webhook[2]}/${webhook[3]}` : raw).replace(
+    /(?:%3D){1,2}$/i,
+    (padding) => "=".repeat(padding.length / 3)
+  );
+}
 export function parseDestination(
   provider: ProviderKey,
-  raw: string
+  input: string
 ): Record<string, string> | null {
+  const raw = provider === "gchat" ? normalizeGoogleChat(input) : input;
   if (raw.length > 2048 || /[\s,%?#\\]/.test(raw)) return null;
   const d = registry[provider];
   if (d.patterns.url) {

@@ -15,7 +15,7 @@ import { appCardStyle } from "@/components/ui/AppPrimitives";
 import { Button, buttonProps } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { InlineAlert, StatusChip } from "@/components/ui/Feedback";
-import { Field, Input, SecretInput } from "@/components/ui/Field";
+import { Field, Hint, Input, SecretInput } from "@/components/ui/Field";
 import { Toggle } from "@/components/ui/Toggle";
 import type { DeliveryDiagnosticHistory } from "@/lib/delivery-diagnostics";
 import { APP_SHELL, APP_SHELL_THEME as T } from "@/lib/theme";
@@ -733,7 +733,7 @@ function AppriseServerCard({
           </StatusChip>
         </div>
 
-        <small>
+        <Hint theme={T}>
           {[
             config.apprise_api_url_source === "database"
               ? labels("serverDb")
@@ -748,7 +748,7 @@ function AppriseServerCard({
           ]
             .filter(Boolean)
             .join(" · ")}
-        </small>
+        </Hint>
         <form onSubmit={handleSaveApprise} style={{ display: "flex", flexDirection: "column" }}>
           <Field theme={T} label={t("appriseUrlLabel")} hint={t("appriseUrlHint")}>
             <Input

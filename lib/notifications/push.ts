@@ -1,9 +1,11 @@
+import "server-only";
 import { trackHealth } from "./endpoint-health";
 import type { AppriseDetail } from "@/lib/apprise/transport";
 import { parseDestination } from "@/lib/apprise/paste-parse";
-import { lockLoginConfig } from "@/lib/login-controls";
+import { lockAccount } from "@/lib/login-methods";
 import {
   getAppriseCapabilities,
+  getAppriseCapabilitiesQuickly,
   providerAvailable,
   recheckCapabilities,
 } from "@/lib/apprise/capabilities";
@@ -13,7 +15,6 @@ import {
   registry,
   recipientParts,
 } from "@/lib/apprise/provider-registry.cjs";
-import "server-only";
 import { createHmac, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@/app/generated/prisma/client";
@@ -189,7 +190,7 @@ export async function pushView(userId: string, targetScope?: string | PushScope)
       where: { id: settingsId },
       select: { appriseSelectionMode: true, revision: true },
     }),
-    getAppriseCapabilities(api),
+    getAppriseCapabilitiesQuickly(api),
   ]);
   if (!rows.length && (!allowed.length || api.status !== "configured")) return null;
   const isEventScope = scope.kind !== "profile";
@@ -368,8 +369,7 @@ async function begin(userId: string, input: Extract<Input, { action: "begin" }>,
   if (!providerAvailable(capabilities, input.provider)) throw new Error("providerUnavailable");
   const code = randomInt(10000000, 100000000).toString();
   const id = await db.$transaction(async (tx) => {
-    await lockLoginConfig(tx);
-    await lockPush(tx, userId);
+    await lockAccount(tx, userId);
     const user = await account(tx, userId);
     const map = await currentMap(tx);
     const api = await resolveAppriseConfig(map);
@@ -508,15 +508,18 @@ export async function changePush(
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${settingsId},0))`;
     const rows = await tx.notificationConnection.findMany({
       where: { userId, ...active, id: { in: input.ids } },
+      include: { bindings: { where: { settingsId, revokedAt: null }, select: { id: true } } },
     });
+    const api = await resolveAppriseConfig(map);
+    const usable = (r: (typeof rows)[number]) =>
+      permits(map, user.role, r.providerKey, r.endpointKind) &&
+      api.status === "configured" &&
+      !!decodeEndpoint(r, api.url, map, user.role);
+    // A paused destination can stay selected, so it resumes when the pause ends, but it
+    // can't be newly selected.
     if (
       rows.length !== input.ids.length ||
-      rows.some((r) => !permits(map, user.role, r.providerKey, r.endpointKind))
-    )
-      throw reject();
-    const api = await resolveAppriseConfig(map);
-    if (
-      rows.some((r) => api.status !== "configured" || !decodeEndpoint(r, api.url, map, user.role))
+      rows.some((r) => !r.selected && !r.bindings.length && !usable(r))
     )
       throw reject();
     const event =
@@ -544,9 +547,11 @@ export async function changePush(
       },
       update: { revision: { increment: 1 }, appriseSelectionMode: mode },
     });
+    // Destinations of a disabled provider aren't offered for selection, so leave them as they are.
+    const offered = { providerKey: { in: allowedProviders(map, user.role) } };
     if (scope.kind === "profile") {
       await tx.notificationConnection.updateMany({
-        where: { userId, ...active, providerKey: { in: allowedProviders(map, user.role) } },
+        where: { userId, ...active, ...offered },
         data: { selected: false },
       });
       await tx.notificationConnection.updateMany({
@@ -554,7 +559,15 @@ export async function changePush(
         data: { selected: true },
       });
     } else {
-      await tx.notificationBinding.deleteMany({ where: { settingsId, channel: "apprise" } });
+      await tx.notificationBinding.deleteMany({
+        where: {
+          settingsId,
+          channel: "apprise",
+          ...(mode === "CUSTOM"
+            ? { OR: [{ connectionId: { in: input.ids } }, { connection: offered }] }
+            : {}),
+        },
+      });
       if (mode === "CUSTOM")
         for (const row of rows)
           await tx.notificationBinding.create({

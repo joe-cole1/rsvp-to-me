@@ -6,7 +6,7 @@ import { testGateway } from "@/app/actions/gateways";
 import { useDeliveryChange, type DeliveryConfirmation } from "./useDeliveryChange";
 import { appCardStyle } from "@/components/ui/AppPrimitives";
 import { Button } from "@/components/ui/Button";
-import { Field, Input, SecretInput, Select } from "@/components/ui/Field";
+import { Field, Hint, Input, SecretInput, Select } from "@/components/ui/Field";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { Toggle } from "@/components/ui/Toggle";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -18,6 +18,7 @@ import {
   isCustom,
   WHATSAPP_TEMPLATE_LANGUAGES,
 } from "@/lib/apprise/personal-providers";
+import { approvedOrigins, invalidOrigin } from "@/lib/apprise/provider-registry.cjs";
 import type { Gateway } from "@/lib/apprise/gateways";
 const examples = {
   sms: "twilio://SID:TOKEN@+15551234567 · msgbird://KEY/+15551234567 · vonage://KEY:SECRET@+15551234567 · telnyx://KEY@+15551234567",
@@ -44,6 +45,7 @@ export function GatewaySettings({
   changed: (patch: Record<string, string>) => void;
 }) {
   const [origins, setOrigins] = useState(config.apprise_trusted_origins ?? "");
+  const [badOrigin, setBadOrigin] = useState<string | null>(null);
   const [channel, setChannel] = useState<Gateway>("email");
   const [url, setUrl] = useState("");
   const [to, setTo] = useState("");
@@ -126,11 +128,19 @@ export function GatewaySettings({
       <div style={card}>
         {dialog} <h3 style={heading}>{t("pushProviders")}</h3>
         <LoginToggle service="personal" config={config} changed={changed} />
-        <Field theme={theme} label={t("origins")} hint={t("originHint")}>
+        <Field
+          theme={theme}
+          label={t("origins")}
+          hint={t("originHint")}
+          error={badOrigin && t("originInvalid", { origin: badOrigin })}
+        >
           <Input
             theme={theme}
             value={origins}
-            onChange={(e) => setOrigins(e.target.value)}
+            onChange={(e) => {
+              setOrigins(e.target.value);
+              setBadOrigin(null);
+            }}
             placeholder="https://notify.example.org"
           />
         </Field>
@@ -138,13 +148,18 @@ export function GatewaySettings({
           type="button"
           theme={theme}
           disabled={pending || origins === (config.apprise_trusted_origins ?? "")}
-          onClick={() =>
+          onClick={() => {
+            const invalid = invalidOrigin(origins);
+            setBadOrigin(invalid);
+            if (invalid) return;
+            const value = approvedOrigins(origins)?.join(" ") ?? origins;
+            setOrigins(value);
             run(
-              { type: "origins", value: origins },
-              { apprise_trusted_origins: origins },
+              { type: "origins", value },
+              { apprise_trusted_origins: value },
               { title: t("originQuestion"), message: t("originHint"), confirmLabel: common("save") }
-            )
-          }
+            );
+          }}
         >
           {common("save")}
         </Button>
@@ -221,7 +236,7 @@ export function GatewaySettings({
           <option value="whatsapp">{t("whatsapp")}</option>
         </Select>
       </Field>
-      <small>{schemes.map((s) => s + " · " + support(s)).join(" / ")}</small>
+      <Hint theme={theme}>{schemes.map((s) => s + " · " + support(s)).join(" / ")}</Hint>
       {channel === "signal" && <LoginToggle service="signal" config={config} changed={changed} />}
       {channel === "whatsapp" && (
         <>

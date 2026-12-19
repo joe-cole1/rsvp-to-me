@@ -37,6 +37,15 @@ This guide explains how to safely pull new versions of **RSVP to Me**, perform d
 3. [Refresh Compose, pin the candidate and run the read-only checks](#performing-the-upgrade). Recreate the stack with `--remove-orphans`.
 4. Everyone signs in again once. Test administrator access, delivery, reminders and uploads before resuming traffic.
 
+### Custom Apprise service names (#1055)
+
+The bundled Apprise sidecar now rejects requests for host names it doesn't know. The
+defaults cover `apprise`, `localhost` and `127.0.0.1`. If `APPRISE_API_URL` uses another
+name for the bundled service, add it to `APPRISE_ALLOWED_HOSTS` before recreating the stack,
+for example `APPRISE_ALLOWED_HOSTS="apprise localhost 127.0.0.1 my-apprise"`. Otherwise all
+Apprise delivery stops after the upgrade. Then run **Check server health** in
+**Admin → Notifications**.
+
 ### Canadian time zones (#1035)
 
 The new-event timezone menu adds British Columbia (`America/Vancouver`), Alberta

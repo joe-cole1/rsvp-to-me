@@ -279,10 +279,9 @@ async function send(
   guard?: AlertGuard
 ): Promise<AttemptOutcome> {
   const config = guard ? emailConfig(await getFreshSystemConfigMap()) : await resolveEmailConfig();
-  if (
-    guard &&
-    (config.provider === "console" || (guard.independent && config.provider === "apprise"))
-  )
+  // An alert about an Apprise outage can't use Apprise, but the SMTP fallback still works.
+  const skipApprise = !!guard?.independent && config.provider === "apprise";
+  if (guard && (config.provider === "console" || (skipApprise && !config.smtp.host)))
     return { status: "skipped", reason: "unavailable" };
   const resolvedTo = opts.to === "FROM" ? config.from : opts.to;
   const mail: OutboundMailPayload = { from: config.from, ...opts, to: resolvedTo };
@@ -319,7 +318,7 @@ async function send(
     throwUnavailable();
   }
 
-  if (config.provider === "apprise") {
+  if (config.provider === "apprise" && !skipApprise) {
     const recipients = opts.bcc ?? resolvedTo;
     const addresses = Array.isArray(recipients) ? recipients : [recipients];
     if (!addresses.length) throw new EmailDeliveryError(outcome);

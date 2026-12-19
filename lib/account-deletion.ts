@@ -1,7 +1,18 @@
+import type { Prisma } from "@/app/generated/prisma/client";
 import { removePush } from "./notifications/push";
+import { alertAdminRole } from "./notifications/role-alert";
 import { db } from "./db";
 import { lockAccount, digest } from "./login-methods";
 import { releaseUpload, releaseAccountUploads } from "./uploads";
+
+// An administrator already pending deletion was reported when it was scheduled.
+async function isActiveAdmin(tx: Prisma.TransactionClient, userId: string) {
+  const user = await tx.user.findUnique({
+    where: { id: userId },
+    select: { role: true, deletedAt: true, deletionScheduledAt: true },
+  });
+  return user?.role === "ADMIN" && !user.deletedAt && !user.deletionScheduledAt;
+}
 
 export async function scheduleUserDeletion(userId: string) {
   const now = new Date();
@@ -16,8 +27,9 @@ export async function scheduleUserDeletion(userId: string) {
   }
 
   const scheduledAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-  await db.$transaction(async (tx) => {
+  const wasAdmin = await db.$transaction(async (tx) => {
     await lockAccount(tx, userId);
+    const admin = await isActiveAdmin(tx, userId);
     await tx.user.update({
       where: { id: userId },
       data: { deletionRequestedAt: now, deletionScheduledAt: scheduledAt },
@@ -28,7 +40,9 @@ export async function scheduleUserDeletion(userId: string) {
     await tx.magicToken.deleteMany({ where: { userId } });
     await tx.welcomeReference.deleteMany({ where: { userId } });
     await tx.adminRecoveryCode.deleteMany({ where: { userId, usedAt: null } });
+    return admin;
   });
+  if (wasAdmin) alertAdminRole("revoke");
 
   return { success: true as const, scheduledAt };
 }
@@ -51,8 +65,9 @@ export async function performImmediateUserDeletion(userId: string): Promise<void
   // Delete the user's guest RSVPs (their poll votes and potluck claims cascade with
   // them, #982), and the votes and claims made signed in without an RSVP: each
   // carries the user's name (#969). Then standalone questionnaire submissions.
-  await db.$transaction(async (tx) => {
+  const wasAdmin = await db.$transaction(async (tx) => {
     await lockAccount(tx, userId);
+    const admin = await isActiveAdmin(tx, userId);
     await tx.rSVP.deleteMany({ where: { userId } });
     await tx.pollVote.deleteMany({ where: { userId } });
     await tx.potluckClaim.deleteMany({ where: { userId } });
@@ -104,7 +119,9 @@ export async function performImmediateUserDeletion(userId: string): Promise<void
         deletionScheduledAt: null,
       },
     });
+    return admin;
   });
+  if (wasAdmin) alertAdminRole("revoke");
   await releaseUpload(user?.avatarUrl);
   await releaseAccountUploads(userId);
 }

@@ -5,6 +5,7 @@ import {
   WHATSAPP_GATEWAY_PATTERN,
 } from "@/lib/gateway-policy.cjs";
 import { WHATSAPP_TEMPLATE_LANGUAGES, type WhatsAppTemplateLanguage } from "./personal-providers";
+import { registry, providers, isCustom } from "./provider-registry.cjs";
 
 export class AppriseBuilderError extends Error {
   constructor(message: string) {
@@ -26,7 +27,6 @@ export const FORBIDDEN_APPRISE_QUERY_PARAMS = new Set([
   "cto",
 ]);
 
-import { registry, providers, isCustom } from "./provider-registry.cjs";
 export const REVIEWED_PERSONAL_PROVIDERS = providers.filter((k) => !isCustom(k));
 export {
   TELEGRAM_BOT_TOKEN_PATTERN,
@@ -299,7 +299,23 @@ export type ReviewedProviderInput =
  */
 export function buildReviewedProviderUrl(input: ReviewedProviderInput): string {
   switch (input.provider) {
-    case "gchat":
+    case "gchat": {
+      const { space, chatKey, chatToken } = registry.gchat.patterns;
+      // Google pads some tokens with "=", which its webhook URL shows as "%3D".
+      const token = requireMatchingField(
+        String(input.chatToken).replace(/%3D/gi, "="),
+        chatToken,
+        "chatToken"
+      );
+      return assertSingleAppriseUrl(
+        "gchat://" +
+          [
+            requireMatchingField(input.space, space, "space"),
+            requireMatchingField(input.chatKey, chatKey, "chatKey"),
+            encodeURIComponent(token),
+          ].join("/")
+      );
+    }
     case "prowl": {
       const d = registry[input.provider];
       const fields: Record<string, string> = input;

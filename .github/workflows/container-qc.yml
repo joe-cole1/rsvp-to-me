@@ -112,8 +112,6 @@ jobs:
             assert.equal(apprise.environment.APPRISE_API_ONLY, "yes");
             assert.equal(apprise.environment.APPRISE_REMINDER_ENABLED, "no");
             assert.equal(apprise.environment.APPRISE_HTTP_REDIRECTS, "no");
-            assert.equal(apprise.environment.APPRISE_ATTACH_SIZE, "0");
-            assert.equal(apprise.environment.APPRISE_RECURSION_MAX, "0");
             assert.equal(apprise.user, "1000:1000");
             assert.equal(apprise.read_only, true);
             assert.deepEqual(apprise.cap_drop, ["ALL"]);

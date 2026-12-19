@@ -6,6 +6,9 @@ import { registry, providers, type ProviderKey } from "./personal-providers";
 
 type Api = ResolvedAppriseConfig;
 const ttl = 300_000;
+// Long enough that page loads don't each wait on a broken server, short enough to notice recovery.
+const failureTtl = 30_000;
+const quickWait = 2_000;
 function identity(api: Api) {
   return api.status === "configured"
     ? createHash("sha256")
@@ -30,8 +33,22 @@ export async function getAppriseCapabilities(api: Api, fresh = false) {
   const request = probe(api).catch(() => ({ ok: false as const, error: "unreachable" as const }));
   cache = { key, expires: Date.now() + ttl, request };
   const result = await request;
-  if (cache?.request === request && (!result.ok || !result.schemes)) invalidateCapabilities();
+  if (cache?.request === request && (!result.ok || !result.schemes))
+    cache.expires = Date.now() + failureTtl;
   return result;
+}
+// For page loads: report availability as unknown instead of waiting on a hung server. The
+// probe carries on and fills the cache for the next load.
+export async function getAppriseCapabilitiesQuickly(api: Api): Promise<Result> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<Result>((resolve) => {
+    timer = setTimeout(() => resolve({ ok: false, error: "unreachable" }), quickWait);
+  });
+  try {
+    return await Promise.race([getAppriseCapabilities(api), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 export function available(result: Result, scheme: string) {
   return result.ok && result.schemes

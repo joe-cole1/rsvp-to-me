@@ -114,7 +114,7 @@ The table below defines the target `v3.0.0` capability and permitted rendered-pa
 - All encrypted secrets and provider URLs/tokens are redacted from:
   - application logs (`logSafe`, `X-Apprise-Log-Level: error`),
   - `DeliveryDiagnostic` rows (`lib/delivery-diagnostics.ts`, closed Zod allowlists only, generalized to non-email channels in `#994`),
-  - self-service export (`lib/account-export.ts`, exposing only provider and label for personal push), and
+  - self-service export (`lib/account-export.ts`, exposing only provider, label and delivery health for personal push), and
   - `scripts/migrate-config-secrets.ts --check` output.
 
 ### 7. PostgreSQL migration transaction and enum rules

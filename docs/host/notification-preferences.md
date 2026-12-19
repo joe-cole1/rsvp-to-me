@@ -165,4 +165,4 @@ Personal notification titles follow the same privacy rules as their messages. A 
 
 The destination list shows recent acceptance or reported failure and a failure count. After five reported failures in a row we try to email your verified account address once. Some messages may still arrive. An accepted request resets the count. Your export includes these timestamps and the count.
 
-For Bark, ntfy, Gotify or Mattermost, use an approved HTTPS server shown during setup. Enter its exact hostname and port in the Apprise address. Removing approval pauses that destination. Use a private Gotify application or Prowl account only you can read. For Google Chat enter the space, key and token separately or paste the Apprise address without query options.
+For Bark, ntfy, Gotify or Mattermost, use an approved HTTPS server shown during setup. Enter its exact hostname and port in the Apprise address. Removing approval pauses that destination. It stays selected and resumes if the server is approved again. Use a private Gotify application or Prowl account only you can read. For Google Chat paste the webhook URL that Google shows, or enter the space, key and token separately.
