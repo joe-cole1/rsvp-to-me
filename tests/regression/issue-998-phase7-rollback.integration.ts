@@ -1,5 +1,5 @@
-// Root cause (#998): Phase 7 drops legacy tables and columns only after in-transaction
-// SQL invariant assertions succeed. If any invariant fails, the entire BEGIN...COMMIT
+// Root cause (#998): v3 upgrade drops legacy tables and columns only after in-transaction
+// SQL invariant assertions succeed. If any invariant fails, the entire atomic
 // migration must roll back atomically (leaving Event.hostAlertsEnabled absent and all
 // legacy tables/columns intact), record a failed migration row, trigger check-v3-readiness
 // Outcome 2, and cause migrate-db.js to exit on P3009 without retrying.
@@ -16,8 +16,8 @@ import readiness from "@/scripts/check-v3-readiness.cjs";
 const { checkV3Readiness } = readiness;
 const baseUrl =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:5432/rsvp_test";
-const MARKER_MIGRATION = "20261214180000_v3_upgrade_readiness_marker";
-const PHASE7_MIGRATION = "20261215120000_phase_7_legacy_drop";
+const FLOOR_MIGRATION = "20261206120000_rsvp_linked_vote_claim_foreign_keys";
+const UPGRADE_MIGRATION = "20261206120001_v3_0_0_upgrade";
 
 function withSchema(urlStr: string, schemaName: string): string {
   const u = new URL(urlStr);
@@ -59,7 +59,7 @@ afterAll(async () => {
   }
 });
 
-async function createPrePhase7Schema(prefix: string) {
+async function createFloorSchema(prefix: string) {
   const schemaName = `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
   tempSchemas.push(schemaName);
   const admin = new Client({ connectionString: baseUrl });
@@ -71,7 +71,7 @@ async function createPrePhase7Schema(prefix: string) {
   }
 
   const dbUrl = withSchema(baseUrl, schemaName);
-  const preMigrationsDir = copyMigrationsUpTo(MARKER_MIGRATION);
+  const preMigrationsDir = copyMigrationsUpTo(FLOOR_MIGRATION);
   tempDirs.push(preMigrationsDir);
 
   const cfgDir = fs.mkdtempSync(path.join(os.tmpdir(), "rsvp-p7-cfg-"));
@@ -93,9 +93,61 @@ async function createPrePhase7Schema(prefix: string) {
   return { schemaName, dbUrl, prismaBin };
 }
 
-describe("Phase 7 failing-invariant migration rollback (#998)", () => {
-  it("rolls back the entire BEGIN...COMMIT migration on invariant violation and triggers Outcome 2 + P3009", async () => {
-    const { schemaName, dbUrl, prismaBin } = await createPrePhase7Schema("phase7_rollback");
+describe("v3 upgrade failing-invariant migration rollback (#998)", () => {
+  it("times out under contention without applying schema changes", async () => {
+    const { dbUrl } = await createFloorSchema("upgrade_contention");
+    const writer = new Client({ connectionString: dbUrl });
+    const upgrade = new Client({ connectionString: dbUrl });
+    await writer.connect();
+    await upgrade.connect();
+    try {
+      await writer.query('BEGIN; LOCK TABLE "User" IN ROW EXCLUSIVE MODE');
+      const sql = fs.readFileSync(
+        path.join("prisma/postgres-migrations", UPGRADE_MIGRATION, "migration.sql"),
+        "utf8"
+      );
+      await upgrade.query("SET statement_timeout = '21s'");
+      await expect(upgrade.query(sql)).rejects.toMatchObject({ code: "55P03" });
+      expect(
+        (await upgrade.query(`SELECT to_regclass('"DeliveryDiagnostic"') AS diagnostic`)).rows
+      ).toEqual([{ diagnostic: null }]);
+    } finally {
+      await writer.query("ROLLBACK");
+      await Promise.all([writer.end(), upgrade.end()]);
+    }
+  }, 45000);
+  it("records an early identity guard failure without applying any v3 schema", async () => {
+    const { dbUrl, prismaBin } = await createFloorSchema("identity_failure");
+    const client = new Client({ connectionString: dbUrl });
+    await client.connect();
+    try {
+      await client.query(
+        `INSERT INTO "User"(id,email) VALUES ('first','First@example.test'),('second','first@example.test')`
+      );
+      const deploy = spawnSync(prismaBin, ["migrate", "deploy"], {
+        encoding: "utf8",
+        env: { ...process.env, DATABASE_URL: dbUrl },
+      });
+      expect(deploy.status).not.toBe(0);
+      expect(deploy.stderr + deploy.stdout).toContain("Identity precheck failed");
+      expect(
+        (
+          await client.query(
+            `SELECT finished_at,rolled_back_at, to_regclass('"DeliveryDiagnostic"') AS diagnostic FROM _prisma_migrations WHERE migration_name=$1`,
+            [UPGRADE_MIGRATION]
+          )
+        ).rows
+      ).toEqual([{ finished_at: null, rolled_back_at: null, diagnostic: null }]);
+      expect((await client.query('SELECT email FROM "User" ORDER BY id')).rows).toEqual([
+        { email: "First@example.test" },
+        { email: "first@example.test" },
+      ]);
+    } finally {
+      await client.end();
+    }
+  });
+  it("rolls back the entire atomic migration on invariant violation and triggers Outcome 2 + P3009", async () => {
+    const { schemaName, dbUrl, prismaBin } = await createFloorSchema("phase7_rollback");
 
     // Inject a violating EventReminderSettings row (out-of-range emailHoursBefore = 9999)
     const client = new Client({ connectionString: dbUrl });
@@ -116,13 +168,13 @@ describe("Phase 7 failing-invariant migration rollback (#998)", () => {
       await client.end();
     }
 
-    // Attempt full Phase 7 migrate deploy against repository migrations: must fail on invariant
+    // Attempt full v3 upgrade migrate deploy against repository migrations: must fail on invariant
     const deployRes = spawnSync(prismaBin, ["migrate", "deploy"], {
       encoding: "utf8",
       env: { ...process.env, DATABASE_URL: dbUrl },
     });
     expect(deployRes.status).not.toBe(0);
-    expect(deployRes.stdout + deployRes.stderr).toContain("Phase 7 invariant failed");
+    expect(deployRes.stdout + deployRes.stderr).toContain("v3 upgrade invariant failed");
 
     // Verify full transactional rollback & failed _prisma_migrations row
     const verify = new Client({ connectionString: dbUrl });
@@ -130,12 +182,12 @@ describe("Phase 7 failing-invariant migration rollback (#998)", () => {
     try {
       const failedRows = await verify.query(
         `SELECT migration_name, finished_at, rolled_back_at, logs FROM _prisma_migrations WHERE migration_name = $1`,
-        [PHASE7_MIGRATION]
+        [UPGRADE_MIGRATION]
       );
       expect(failedRows.rows).toHaveLength(1);
       expect(failedRows.rows[0].finished_at).toBeNull();
       expect(failedRows.rows[0].rolled_back_at).toBeNull();
-      expect(failedRows.rows[0].logs ?? "").toContain("Phase 7 invariant failed");
+      expect(failedRows.rows[0].logs ?? "").toContain("v3 upgrade invariant failed");
 
       // Event.hostAlertsEnabled must NOT be left behind
       const newCol = await verify.query(
@@ -216,7 +268,7 @@ describe("Phase 7 failing-invariant migration rollback (#998)", () => {
   ])(
     "rejects noncanonical $label NotificationSettings rows before dropping legacy data",
     async ({ id, useEvent }) => {
-      const { schemaName, dbUrl, prismaBin } = await createPrePhase7Schema("phase7_noncanon");
+      const { schemaName, dbUrl, prismaBin } = await createFloorSchema("phase7_noncanon");
       const client = new Client({ connectionString: dbUrl });
       await client.connect();
       try {
@@ -241,7 +293,7 @@ describe("Phase 7 failing-invariant migration rollback (#998)", () => {
         env: { ...process.env, DATABASE_URL: dbUrl },
       });
       expect(deployRes.status).not.toBe(0);
-      expect(deployRes.stdout + deployRes.stderr).toContain("Phase 7 invariant failed");
+      expect(deployRes.stdout + deployRes.stderr).toContain("v3 upgrade invariant failed");
 
       const verify = new Client({ connectionString: dbUrl });
       await verify.connect();

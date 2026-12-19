@@ -72,62 +72,62 @@
     "reason": "Startup sweep removes unreferenced uploads older than 24 hours; only the rehearsal's stale unreferenced upload row may be deleted."
   },
   {
-    "migration": "20261212131000_account_sign_in_methods",
+    "migration": "20261206120001_v3_0_0_upgrade",
     "table": "Session",
     "change": "delete-row",
     "reason": "Phase 5 retires unbound pre-upgrade authentication credentials once. The rehearsal checks complete invalidation and administrator re-entry."
   },
   {
-    "migration": "20261212131000_account_sign_in_methods",
+    "migration": "20261206120001_v3_0_0_upgrade",
     "table": "MagicToken",
     "change": "delete-row",
     "reason": "Phase 5 retires unbound pre-upgrade authentication credentials once. The rehearsal checks complete invalidation and administrator re-entry."
   },
   {
-    "migration": "20261215120000_phase_7_legacy_drop",
+    "migration": "20261206120001_v3_0_0_upgrade",
     "table": "EventReminderSettings",
     "change": "drop-table",
-    "reason": "Phase 7 drops legacy per-channel reminder settings after verifying backfill into NotificationSchedule."
+    "reason": "v3 upgrade drops legacy per-channel reminder settings after verifying backfill into NotificationSchedule."
   },
   {
-    "migration": "20261215120000_phase_7_legacy_drop",
+    "migration": "20261206120001_v3_0_0_upgrade",
     "table": "SentReminder",
     "change": "drop-table",
-    "reason": "Phase 7 drops SentReminder after applying sent markers to missing schedules only."
+    "reason": "v3 upgrade drops SentReminder after applying sent markers to missing schedules only."
   },
   {
-    "migration": "20261215120000_phase_7_legacy_drop",
+    "migration": "20261206120001_v3_0_0_upgrade",
     "table": "Event",
     "column": "hostAlertEmail",
     "change": "drop-column",
-    "reason": "Phase 7 replaces legacy hostAlertEmail/hostAlertSms flags with Event.hostAlertsEnabled and organizer NotificationSettings."
+    "reason": "v3 upgrade replaces legacy hostAlertEmail/hostAlertSms flags with Event.hostAlertsEnabled and organizer NotificationSettings."
   },
   {
-    "migration": "20261215120000_phase_7_legacy_drop",
+    "migration": "20261206120001_v3_0_0_upgrade",
     "table": "Event",
     "column": "hostAlertSms",
     "change": "drop-column",
-    "reason": "Phase 7 replaces legacy hostAlertEmail/hostAlertSms flags with Event.hostAlertsEnabled and organizer NotificationSettings."
+    "reason": "v3 upgrade replaces legacy hostAlertEmail/hostAlertSms flags with Event.hostAlertsEnabled and organizer NotificationSettings."
   },
   {
-    "migration": "20261215120000_phase_7_legacy_drop",
+    "migration": "20261206120001_v3_0_0_upgrade",
     "table": "User",
     "column": "emailNotifications",
     "change": "drop-column",
-    "reason": "Phase 7 drops retired User notification boolean flags preserved in profile NotificationSettings."
+    "reason": "v3 upgrade drops retired User notification boolean flags preserved in profile NotificationSettings."
   },
   {
-    "migration": "20261215120000_phase_7_legacy_drop",
+    "migration": "20261206120001_v3_0_0_upgrade",
     "table": "User",
     "column": "smsNotifications",
     "change": "drop-column",
-    "reason": "Phase 7 drops retired User notification boolean flags preserved in profile NotificationSettings."
+    "reason": "v3 upgrade drops retired User notification boolean flags preserved in profile NotificationSettings."
   },
   {
-    "migration": "20261215120000_phase_7_legacy_drop",
+    "migration": "20261206120001_v3_0_0_upgrade",
     "table": "User",
     "column": "notificationChannel",
     "change": "drop-column",
-    "reason": "Phase 7 drops retired User notificationChannel enum column preserved in profile NotificationSettings."
+    "reason": "v3 upgrade drops retired User notificationChannel enum column preserved in profile NotificationSettings."
   }
 ]

@@ -1,4 +1,4 @@
-// A failed snapshot used to allow destructive Phase 7 deployment.
+// A failed snapshot used to allow destructive v3 deployment.
 // #1000: inherited Prisma stdio left no output for the runner to inspect.
 // Stuck migrations retried without recovery guidance, and the startup banner
 // could print connection details from a malformed URL or its query string.
@@ -15,7 +15,7 @@ const hint = "prisma migrate resolve --rolled-back <migration_name>";
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(tmpdir(), "rsvp-migrate-db-"));
   fs.mkdirSync(path.join(root, "scripts"));
-  for (const name of ["migrate-db.js", "pre-migration-backups.cjs"]) {
+  for (const name of ["migrate-db.js", "pre-migration-backups.cjs", "v3-migrations.cjs"]) {
     fs.copyFileSync(path.join("scripts", name), path.join(root, "scripts", name));
   }
   fs.mkdirSync(path.join(root, "node_modules/.bin"), { recursive: true });
@@ -131,10 +131,16 @@ echo finished`);
     expect(stderr).not.toContain(hint);
   });
 
+  it.each(["fresh", "finished"])("skips pg_dump for %s databases", async (history) => {
+    const { code, attempts } = await run("exit 0", "postgresql://localhost/db", history);
+    expect([code, attempts]).toEqual([0, 1]);
+    expect(fs.existsSync(path.join(root, "backups"))).toBe(false);
+  });
   it("retries transient failures without repeating the backup or printing URL details", async () => {
     const { code, attempts, stdout, stderr } = await run(
       'if [ "$attempt" = 1 ]; then echo transient >&2; exit 1; fi',
-      "postgresql://fixture:private-password@private-host/private-db?option=private-query"
+      "postgresql://fixture:private-password@private-host/private-db?option=private-query",
+      "pending"
     );
     expect([code, attempts]).toEqual([0, 2]);
     expect(fs.readFileSync(path.join(root, "backups"), "utf8")).toBe("backup\n");

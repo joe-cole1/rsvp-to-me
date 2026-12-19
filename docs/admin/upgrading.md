@@ -163,14 +163,14 @@ guide](https://docs.github.com/en/actions/how-tos/administer/control-workflow-ex
 
 The guard uses a read-only PostgreSQL transaction with bounded transient connection retries (3 attempts, 2s/5s backoff), inspects `_prisma_migrations` history rather than `config_encryption_version`, and makes zero provider requests or database writes:
 
-| Outcome | Database state                                                                                                      | Result                                                                                                                                           |
-| ------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1       | `_prisma_migrations` absent or empty                                                                                | Pass as fresh installation                                                                                                                       |
-| 2       | Unresolved failed migration (`finished_at IS NULL AND rolled_back_at IS NULL`) or unknown finished migration        | Fail closed (exit 1) with recovery/restore instructions                                                                                          |
-| 3       | Phase 6 readiness marker (`20261214180000_v3_upgrade_readiness_marker`) finished                                    | Pass immediately as an ordinary v3 restart                                                                                                       |
-| 4       | Neither `20261103120000_notification_preferences` nor `20261206120000_rsvp_linked_vote_claim_foreign_keys` finished | Reject with two-step `v1.5.0 → v2.2.1 → v3.0.0` instructions                                                                                     |
-| 5       | `20261103120000_notification_preferences` finished, `20261206120000_rsvp_linked_vote_claim_foreign_keys` missing    | Reject with `v2.2.1` upgrade instructions                                                                                                        |
-| 6       | Required floor finished and Phase 6 marker absent                                                                   | Run Phase 5 identity precheck, verify `ENCRYPTION_KEY`/`SESSION_SECRET` against encrypted secrets, and verify surviving administrator continuity |
+| Outcome | Database state                                                                                                                       | Result                                                                                                                                          |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1       | `_prisma_migrations` absent or empty                                                                                                 | Pass as fresh installation                                                                                                                      |
+| 2       | Intermediate v3 record, unresolved failed migration (`finished_at IS NULL AND rolled_back_at IS NULL`) or unknown finished migration | Fail closed (exit 1) with recovery/restore instructions                                                                                         |
+| 3       | Consolidated upgrade (`20261206120001_v3_0_0_upgrade`) finished                                                                      | Pass immediately as an ordinary v3 restart                                                                                                      |
+| 4       | Neither `20261103120000_notification_preferences` nor `20261206120000_rsvp_linked_vote_claim_foreign_keys` finished                  | Reject with two-step `v1.5.0 → v2.2.1 → v3.0.0` instructions                                                                                    |
+| 5       | `20261103120000_notification_preferences` finished, `20261206120000_rsvp_linked_vote_claim_foreign_keys` missing                     | Reject with `v2.2.1` upgrade instructions                                                                                                       |
+| 6       | v2.2.1 floor finished and consolidated upgrade absent                                                                                | Run legacy identity precheck, verify `ENCRYPTION_KEY`/`SESSION_SECRET` against encrypted secrets, and verify surviving administrator continuity |
 
 Outcome 2 recognizes the five finished June 2026 PostgreSQL migrations consolidated into `20260623000000_init` by `8f7a584aa`. Leave those historical rows intact. Unresolved attempts, unknown finished migrations and installations below the v2.2.1 floor still block the upgrade.
 
@@ -180,6 +180,23 @@ Outcome 2 recognizes the five finished June 2026 PostgreSQL migrations consolida
 - **Ensure at least one active administrator retains a surviving route:** Either keep a verified email/contactless method on a surviving provider (`EMAIL_PROVIDER=smtp|cloudflare_api|apprise` or `SMS_PROVIDER=apprise` + Apprise gateway/passkey/OIDC/Signal/Telegram), or verify an administrator email on `v2.2.1` first. Only zero real administrators permits `/setup`. Pending-deletion administrators still block setup. If only a pending administrator retains access, readiness passes with a warning. Sign in and cancel deletion or appoint another administrator immediately. If nobody retains access, follow the browser recovery procedure below or fix the provider first.
 - **Headless provider replacement:** Set `EMAIL_PROVIDER=smtp|cloudflare_api|apprise` and/or `SMS_PROVIDER=apprise` alongside the existing provider credentials/gateway variables. Database overrides keep precedence unless overridden or cleaned up.
 - **Narrow recovery override (`RSVP_V3_ACCEPT_NO_ADMIN_ROUTE=1`):** Accepted **only** for Outcome 6 when all administrators lack a surviving route (for offline DR/staging restores); it never bypasses failed migrations, downgrades, unsupported floors, corrupt secrets, or Phase 5 identity conflicts. Remove it immediately after restoring access.
+
+### Before upgrading a source build or an existing database
+
+Stop all writers. Back up PostgreSQL, uploads, configuration and original keys independently. Test restoration on a separate database. Keep that backup even if you use the administrator recovery wizard.
+
+Run the candidate readiness command below before deploying. On an existing v2.2.1 installation, Docker and `npm start` require a successful schema snapshot before applying `20261206120001_v3_0_0_upgrade`. Install the PostgreSQL 18 client for PostgreSQL 18 and make `data/backups/pre-migration/` writable. Fresh installs and ordinary v3 restarts skip the schema dump. Secret conversion still requires its own backup if credentials change. For manual deployments, run the readiness command and then `node scripts/migrate-db.js` before conversion. Direct Prisma deployment bypasses the readiness and backup gates.
+
+**Intermediate v3 builds are blocked**, including partial or rolled-back attempts. Keep the matching build and preserve the current database and uploads separately. Restore the verified pre-v3 database, matching uploads, keys and configuration to an isolated installation. Verify v2.2.1 sign-in and events there before upgrading. Restoring discards every change since that backup. If you need newer data or lack a verified backup, stop and arrange a separate recovery. Never edit migration history to force acceptance. Only disposable environments should be rebuilt from scratch.
+
+#### Readiness commands by installation
+
+- **Dockhand and Portainer** — use the stack editor to run a one-off candidate app container with the same database, network and configuration. Override the normal startup command with `node scripts/check-v3-readiness.cjs`.
+- **Unraid** — use the candidate app template with the same settings and set Post Arguments to `node scripts/check-v3-readiness.cjs` for the check. Restore the normal command afterward.
+- **Compose** — with the database running and the candidate image selected, run `docker compose -f docker-compose.release.yml run --rm --no-deps app node scripts/check-v3-readiness.cjs`.
+- **Source** — from the candidate checkout, run `npm run db:check-v3-readiness`.
+
+Check the exit status and resolve any refusal before proceeding. For a blocked intermediate installation, use the original platform’s database restore procedure with a new volume and retain the old volume until verification.
 
 ### Recover a blocked upgrade in the browser
 
@@ -444,7 +461,7 @@ Images before v2.2.1 run `npm run db:secrets -- --check` instead; see
 
 `npm start` and `scripts/dev-sync.sh` also convert automatically. Native/source
 installations need `pg_dump` on PATH and writable `data/backups/pre-migration/`
-when conversion is necessary. Custom launchers that start Next.js directly must
+when conversion is necessary or the v3 upgrade is pending. Custom launchers that start Next.js directly must
 run `npm run db:secrets` after schema deployment and before serving requests.
 
 **Selective credential downgrade (`db:secrets --rollback`).** The command
@@ -812,7 +829,7 @@ security fixes and exercising the new coverage provider in CI. Keep these packag
 versions and verify `npm run test:coverage` when updating the coverage provider.
 This test-tool patch does not change application or worker runtime dependencies.
 
-The follow-up UI/test batch updates `lucide-react` to 1.47.0,
+The consolidated UI/test batch updates `lucide-react` to 1.47.0,
 `@testing-library/user-event` to 14.6.7, and `@types/pg` to 8.23.1. The PostgreSQL
 driver and database schema are unchanged. Lucide preserves the icon exports used
 by the app; the Going confirmation's circled checkmark is slightly redrawn.
@@ -1176,7 +1193,7 @@ docker compose -f docker-compose.release.yml --profile apprise up -d --remove-or
 
 Compose removes the retired Redis container. The app ignores `REDIS_*` variables. Keep `./redis_data/` until verification is complete.
 
-Startup repeats readiness, then `migrate-db.js` takes a database snapshot with a nine-minute timeout. **On an existing database awaiting Phase 7, a failed snapshot stops deployment before migrations.** Check disk space, backup directory permissions, database credentials and `pg_dump`. Fresh installs and restarts with Phase 7 complete retain best-effort snapshots. Keep the independently verified backup even when the automatic snapshot succeeds.
+For an existing v2.2.1 database, startup repeats readiness, then `migrate-db.js` takes a database snapshot with a nine-minute timeout. **On an existing database awaiting the v3 upgrade, a failed snapshot stops deployment before migrations.** Check disk space, backup directory permissions, database credentials and `pg_dump`. Fresh installs and restarts with the v3 upgrade complete skip the schema snapshot. Keep the independently verified backup even when the automatic snapshot succeeds.
 
 After migrations, startup converts configuration secrets, runs the seed and starts the server. [Verify health, administrator access and event data](#verifying-the-upgrade) before reopening traffic. Then [remove retired credentials](#post-upgrade-cleanup-and-external-decommission).
 
@@ -1345,8 +1362,8 @@ revert them cleanly, and run `prisma migrate resolve --rolled-back 2026120621000
 (or `--applied 20261206210000_postgresql_only_runtime` if all statements succeeded)
 before restarting the container.
 
-The follow-up `20261208120000_rate_limit_cron_lock_timestamptz` migration runs
-atomically inside `BEGIN; ... COMMIT;`. It truncates ephemeral `UNLOGGED` `RateLimit`
+The consolidated `20261206120001_v3_0_0_upgrade` migration runs
+atomically in a single PostgreSQL statement. It truncates ephemeral `UNLOGGED` `RateLimit`
 rows, caps existing `CronLock` expiries at `600` seconds, and converts `RateLimit.expireAt`,
 `CronLock.lockedAt`, and `CronLock.expireAt` from `TIMESTAMP(3)` to `TIMESTAMPTZ(3)`
 (while keeping `RateLimit` `UNLOGGED`) so non-UTC PostgreSQL session `TimeZone`
@@ -1378,11 +1395,11 @@ does **not** undo those changes.
   fix the underlying cause before retrying. Mark the migration rolled back with
   `prisma migrate resolve --rolled-back <migration_name>` in the app image or
   `npx prisma migrate resolve --rolled-back <migration_name>` in a source checkout.
-- **Phase 7 invariant failure (`20261215120000_phase_7_legacy_drop`)**
-  1. On the original failure PostgreSQL rolls back the atomic `DO $$ ... END $$;` block, including all drops. Prisma records an unfinished row in `_prisma_migrations`.
+- **v3 upgrade invariant failure (`20261206120001_v3_0_0_upgrade`)**
+  1. On the original failure PostgreSQL rolls back the entire atomic upgrade statement, including all drops. Prisma records an unfinished row in `_prisma_migrations`.
   2. On restart, readiness Outcome 2 stops the Docker `&&` chain before `migrate-db.js`. Running the migration runner directly bypasses that guard and can reach Prisma `P3009` after the snapshot succeeds.
-  3. For in-place repair, inspect `_prisma_migrations.logs` privately, confirm rollback, fix the offending data and run `prisma migrate resolve --rolled-back 20261215120000_phase_7_legacy_drop` against that database before restarting.
-  4. Alternatively, [restore the complete clean pre-upgrade backup](#rolling-back-v300-to-v221). It has no failed Phase 7 row. Do not run `migrate resolve` after that restore.
+  3. For in-place repair, inspect `_prisma_migrations.logs` privately, confirm rollback, fix the offending data and run `prisma migrate resolve --rolled-back 20261206120001_v3_0_0_upgrade` against that database before restarting.
+  4. Alternatively, [restore the complete clean pre-upgrade backup](#rolling-back-v300-to-v221). It has no failed v3 upgrade row. Do not run `migrate resolve` after that restore.
 - **Post-upgrade organizer alerts (`hostAlertsEnabled`):** existing hosts and
   co-hosts at upgrade time retain their exact pre-upgrade alert channels on
   their canonical `organizer:<eventId>:<userId>` settings row. Co-hosts added
@@ -1433,7 +1450,7 @@ These steps use Docker Compose. In a container manager, do the same with its con
 
 ### Rolling back v3.0.0 to v2.2.1
 
-**Never roll back only the image across Phase 7.** Migration `20261215120000_phase_7_legacy_drop` permanently drops `EventReminderSettings`, `SentReminder`, `Event.hostAlertEmail`, `Event.hostAlertSms`, `User.emailNotifications`, `User.smsNotifications`, `User.notificationChannel` and the `NotificationChannel` enum.
+**Never roll back only the image across the v3 upgrade.** Migration `20261206120001_v3_0_0_upgrade` permanently drops `EventReminderSettings`, `SentReminder`, `Event.hostAlertEmail`, `Event.hostAlertSms`, `User.emailNotifications`, `User.smsNotifications`, `User.notificationChannel` and the `NotificationChannel` enum.
 
 1. Stop external writes and run `docker compose -f docker-compose.release.yml stop app`. Preserve the current state for diagnosis. **Activity since the backup will be lost.**
 2. Restore the matching verified pre-upgrade dump into a clean database. Restore uploads, the original `.env`, both keys and the v2.2.1 Compose file including Redis.
