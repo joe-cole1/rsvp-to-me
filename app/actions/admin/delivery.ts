@@ -84,20 +84,15 @@ export async function checkAppriseHealthAction() {
     return { ok: false as const, error: "rate_limited" as const };
   }
   const { resolveAppriseConfig } = await import("@/lib/apprise/config");
-  const { checkAppriseStatus, checkAppriseDetails } = await import("@/lib/apprise/client");
-  const config = await resolveAppriseConfig();
-  const statusResult = await checkAppriseStatus(config);
-  if (!statusResult.ok) {
-    return statusResult;
-  }
-  const detailsResult = await checkAppriseDetails(config);
-  if (!detailsResult.ok) {
-    return detailsResult;
-  }
+  const { getAppriseCapabilities, capabilityProjection } =
+    await import("@/lib/apprise/capabilities");
+  const result = await getAppriseCapabilities(await resolveAppriseConfig(), true);
+  if (!result.ok) return result;
   return {
     ok: true as const,
-    version: detailsResult.version,
-    schemaCount: detailsResult.schemaCount,
+    version: result.version,
+    schemaCount: result.schemaCount,
+    capabilities: capabilityProjection(result),
   };
 }
 
@@ -158,4 +153,12 @@ export async function verifySavedSmtpAction() {
   if (!limit.success) return "rate_limited" as const;
   const { verifySavedSmtp } = await import("@/lib/email");
   return verifySavedSmtp();
+}
+
+export async function appriseAvailabilityAction() {
+  await assertAdmin();
+  const { resolveAppriseConfig } = await import("@/lib/apprise/config");
+  const { getAppriseCapabilities, capabilityProjection } =
+    await import("@/lib/apprise/capabilities");
+  return capabilityProjection(await getAppriseCapabilities(await resolveAppriseConfig()));
 }

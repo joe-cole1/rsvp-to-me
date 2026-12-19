@@ -26,15 +26,8 @@ export const FORBIDDEN_APPRISE_QUERY_PARAMS = new Set([
   "cto",
 ]);
 
-export const REVIEWED_PERSONAL_PROVIDERS = [
-  "discord",
-  "pushover",
-  "ntfy",
-  "slack",
-  "pushbullet",
-  "telegram",
-] as const;
-
+import { registry, providers, isCustom } from "./provider-registry.cjs";
+export const REVIEWED_PERSONAL_PROVIDERS = providers.filter((k) => !isCustom(k));
 export {
   TELEGRAM_BOT_TOKEN_PATTERN,
   TELEGRAM_PRIVATE_CHAT_ID_PATTERN,
@@ -43,17 +36,6 @@ export {
 };
 export const WHATSAPP_TEMPLATE_NAME_PATTERN = /^[a-z0-9_]{1,512}$/;
 export { WHATSAPP_TEMPLATE_LANGUAGES, type WhatsAppTemplateLanguage };
-
-const DISCORD_WEBHOOK_ID_PATTERN = /^\d{15,25}$/;
-const DISCORD_WEBHOOK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{30,128}$/;
-const PUSHOVER_KEY_PATTERN = /^[A-Za-z0-9]{20,64}$/;
-const PUSHOVER_DEVICE_PATTERN = /^[A-Za-z0-9_-]{1,25}$/;
-const NTFY_TOPIC_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-const NTFY_TOKEN_PATTERN = /^tk_[A-Za-z0-9_-]{7,125}$/;
-const SLACK_SEGMENT_PATTERN = /^[A-Za-z0-9]{6,32}$/;
-const SLACK_FINAL_SEGMENT_PATTERN = /^[A-Za-z0-9]{16,64}$/;
-const PUSHBULLET_TOKEN_PATTERN = /^[A-Za-z0-9._-]{16,128}$/;
-const PUSHBULLET_DEVICE_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
  * Reject forbidden recipient-expansion, redirect, TLS-verify, or retry query overrides.
@@ -126,12 +108,12 @@ export function buildDiscordPersonalUrl(input: {
 }): string {
   const webhookId = requireMatchingField(
     input.webhookId,
-    DISCORD_WEBHOOK_ID_PATTERN,
+    registry.discord.patterns.webhookId,
     "Discord webhook ID"
   );
   const webhookToken = requireMatchingField(
     input.webhookToken,
-    DISCORD_WEBHOOK_TOKEN_PATTERN,
+    registry.discord.patterns.webhookToken,
     "Discord webhook token"
   );
   return assertSingleAppriseUrl(`discord://${webhookId}/${webhookToken}`);
@@ -142,11 +124,19 @@ export function buildPushoverPersonalUrl(input: {
   apiToken: string;
   device: string;
 }): string {
-  const userKey = requireMatchingField(input.userKey, PUSHOVER_KEY_PATTERN, "Pushover user key");
-  const apiToken = requireMatchingField(input.apiToken, PUSHOVER_KEY_PATTERN, "Pushover API token");
+  const userKey = requireMatchingField(
+    input.userKey,
+    registry.pushover.patterns.userKey,
+    "Pushover user key"
+  );
+  const apiToken = requireMatchingField(
+    input.apiToken,
+    registry.pushover.patterns.apiToken,
+    "Pushover API token"
+  );
   const device = requireSpecificDevice(
     input.device,
-    PUSHOVER_DEVICE_PATTERN,
+    registry.pushover.patterns.device,
     "Pushover device name"
   );
   return assertSingleAppriseUrl(`pover://${userKey}@${apiToken}/${device}`);
@@ -156,10 +146,10 @@ export function buildPushoverPersonalUrl(input: {
  * Build a fixed-origin `ntfys://ntfy.sh/{topic}` URL (never cleartext `ntfy://`).
  */
 export function buildNtfyPersonalUrl(input: { topic: string; token?: string }): string {
-  const topic = requireMatchingField(input.topic, NTFY_TOPIC_PATTERN, "ntfy topic");
+  const topic = requireMatchingField(input.topic, registry.ntfy.patterns.topic, "ntfy topic");
   const hasToken = input.token !== undefined && input.token !== "";
   const token = hasToken
-    ? requireMatchingField(input.token!, NTFY_TOKEN_PATTERN, "ntfy access token")
+    ? requireMatchingField(input.token!, registry.ntfy.patterns.token, "ntfy access token")
     : undefined;
 
   const probe = new URL(token ? `https://${token}@ntfy.sh/${topic}` : `https://ntfy.sh/${topic}`);
@@ -184,9 +174,21 @@ export function buildSlackPersonalUrl(input: {
   tokenB: string;
   tokenC: string;
 }): string {
-  const tokenA = requireMatchingField(input.tokenA, SLACK_SEGMENT_PATTERN, "Slack token A");
-  const tokenB = requireMatchingField(input.tokenB, SLACK_SEGMENT_PATTERN, "Slack token B");
-  const tokenC = requireMatchingField(input.tokenC, SLACK_FINAL_SEGMENT_PATTERN, "Slack token C");
+  const tokenA = requireMatchingField(
+    input.tokenA,
+    registry.slack.patterns.tokenA,
+    "Slack token A"
+  );
+  const tokenB = requireMatchingField(
+    input.tokenB,
+    registry.slack.patterns.tokenB,
+    "Slack token B"
+  );
+  const tokenC = requireMatchingField(
+    input.tokenC,
+    registry.slack.patterns.tokenC,
+    "Slack token C"
+  );
   return assertSingleAppriseUrl(`slack://${tokenA}/${tokenB}/${tokenC}`);
 }
 
@@ -196,12 +198,12 @@ export function buildPushbulletPersonalUrl(input: {
 }): string {
   const accessToken = requireMatchingField(
     input.accessToken,
-    PUSHBULLET_TOKEN_PATTERN,
+    registry.pushbullet.patterns.accessToken,
     "Pushbullet access token"
   );
   const deviceId = requireSpecificDevice(
     input.deviceId,
-    PUSHBULLET_DEVICE_PATTERN,
+    registry.pushbullet.patterns.deviceId,
     "Pushbullet device ID"
   );
   return assertSingleAppriseUrl(`pbul://${accessToken}/${deviceId}`);
@@ -283,6 +285,8 @@ function templateNameToken(
 }
 
 export type ReviewedProviderInput =
+  | { provider: "gchat"; space: string; chatKey: string; chatToken: string }
+  | { provider: "prowl"; prowlKey: string }
   | { provider: "discord"; webhookId: string; webhookToken: string }
   | { provider: "pushover"; userKey: string; apiToken: string; device: string }
   | { provider: "ntfy"; topic: string; token?: string }
@@ -291,10 +295,20 @@ export type ReviewedProviderInput =
   | { provider: "telegram"; botToken: string; chatId: string };
 
 /**
- * Construct a single-recipient Apprise URL for one of the 6 reviewed fixed-origin providers.
+ * Construct a single-recipient Apprise URL for one of the reviewed fixed-origin providers.
  */
 export function buildReviewedProviderUrl(input: ReviewedProviderInput): string {
   switch (input.provider) {
+    case "gchat":
+    case "prowl": {
+      const d = registry[input.provider];
+      const fields: Record<string, string> = input;
+      return assertSingleAppriseUrl(
+        d.schemas[0] +
+          "://" +
+          d.fields.map((k) => requireSpecificDevice(fields[k], d.patterns[k], k)).join("/")
+      );
+    }
     case "discord":
       return buildDiscordPersonalUrl(input);
     case "pushover":
@@ -308,6 +322,7 @@ export function buildReviewedProviderUrl(input: ReviewedProviderInput): string {
     case "telegram":
       return buildTelegramPersonalUrl(input);
     default:
+      input satisfies never;
       throw new AppriseBuilderError("Unsupported personal notification provider.");
   }
 }

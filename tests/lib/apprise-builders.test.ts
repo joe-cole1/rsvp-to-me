@@ -62,7 +62,7 @@ describe("lib/apprise/builders.ts", () => {
     ).toThrow(AppriseBuilderError);
   });
 
-  it("builds all 6 reviewed fixed-origin personal provider URLs", () => {
+  it("builds reviewed fixed-origin personal provider URLs", () => {
     expect(REVIEWED_PERSONAL_PROVIDERS).toEqual([
       "discord",
       "pushover",
@@ -70,6 +70,8 @@ describe("lib/apprise/builders.ts", () => {
       "slack",
       "pushbullet",
       "telegram",
+      "gchat",
+      "prowl",
     ]);
 
     expect(

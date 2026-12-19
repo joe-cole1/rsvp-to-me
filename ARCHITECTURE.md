@@ -509,7 +509,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 - `lib/apprise/` owns transport to the optional, digest-pinned Apprise API
   sidecar (see the canonical `caronc/apprise:2.4.0` digest in `docker-compose*.yml`)
   (`profiles: ["apprise"]`, isolated on the `notify` Docker network with
-  no path to PostgreSQL and SSRF-hardening env defaults including pinned
+  no path to PostgreSQL, a read-only non-root runtime, strict Host checks and SSRF-hardening env defaults including pinned
   `LOG_LEVEL: ERROR`): `config.ts` enforces DB-over-env precedence, endpoint-bound
   Basic Auth credentials (bound to the normalized active URL), and
   literal-hostname `https://` policy; `client.ts` runs `GET /status`, `GET /details`
@@ -517,15 +517,17 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   `TransportContext` with `X-Apprise-Log-Level: error`, `redirect: "error"`,
   a 64 KiB notify response cap, strict response envelope validation, and
   conservative ADR 0008 outcome mapping;
+  `capabilities.ts` caches server schema support for configuration and enrollment only. Delivery never depends on that cache.
+  `provider-registry.cjs` owns personal service schemas, fields, recipient keys, privacy tiers, roles and sign-in aliases across browser, runtime and readiness checks.
   `builders.ts` provides structural single-recipient builders for Telegram
-  (`tgram://`) and the six reviewed fixed-origin personal providers (`discord`,
-  `pushover`, `ntfys://ntfy.sh/{topic}`, `slack`, `pushbullet`, `telegram`)
+  (`tgram://`) and the eight reviewed fixed-origin personal providers (`discord`,
+  `pushover`, `ntfys://ntfy.sh/{topic}`, `slack`, `pushbullet`, `telegram`, `gchat`, `prowl`)
   while rejecting `cc`/`bcc`/`to`/`redirect`/`verify`/retry overrides;
   `telegram.ts` owns `getMe` bot identity locking (`telegram_bot_id` /
   `telegram_bot_username`), same-`botId` token rotation vs. different-`botId`
   enrollment/binding revocation, `getChat` (`chat.type === "private"`) enforcement,
   and admin test delivery (surfaced in `app/(app)/admin/tabs/NotificationsTab.tsx`).
-- `lib/apprise/gateways.ts` validates server-bound Signal, SMS, WhatsApp, and email gateway configuration and builds single-recipient requests. `lib/apprise/whatsapp.ts` and `lib/apprise/builders.ts` construct validated single-recipient Meta utility-template URLs (`whatsapp://{template}:{token}@{from_phone_id}/{to}?lang=...&:1=...`) with recipient-locale/fallback language resolution and sanitized parameters. `app/actions/gateways.ts` and `GatewaySettings.tsx` expose admin-only configuration, WhatsApp template settings, and tests on the unified Notifications tab. `lib/notifications/push.ts` owns all-role reviewed personal provider enrollment (keeping `barks`/`ntfys` admin-only), verification, Profile/RSVP/organizer selection, revocation, post-queue authorization, tier payload projection, and fail-closed `assertSharedPayloadSafe()` enforcement across notification categories. `PersonalPush.tsx` receives only display metadata, tier classification, and opaque IDs. `scripts/check-migration-parity.sh` verifies the migration chain against Prisma in preflight and CI.
+- `lib/apprise/gateways.ts` validates server-bound Signal, SMS, WhatsApp, and email gateway configuration and builds single-recipient requests. `lib/apprise/whatsapp.ts` and `lib/apprise/builders.ts` construct validated single-recipient Meta utility-template URLs (`whatsapp://{template}:{token}@{from_phone_id}/{to}?lang=...&:1=...`) with recipient-locale/fallback language resolution and sanitized parameters. `app/actions/gateways.ts` and `GatewaySettings.tsx` expose admin-only configuration, WhatsApp template settings, and tests on the unified Notifications tab. `lib/notifications/push.ts` owns all-role reviewed personal provider enrollment (including exact HTTPS origins checked by the provider registry under [ADR 0012](docs/engineering/decisions/0012-admin-approved-notification-origins.md)), verification, Profile/RSVP/organizer selection, revocation, post-queue authorization, tier payload projection, and fail-closed `assertSharedPayloadSafe()` enforcement across notification categories. `PersonalPush.tsx` receives only display metadata, tier classification, and opaque IDs. `scripts/check-migration-parity.sh` verifies the migration chain against Prisma in preflight and CI.
 - `lib/sms.ts` owns Apprise SMS delivery (`SMS_PROVIDER=apprise`); direct Twilio
   REST delivery and inbound SMS reply webhooks are retired.
 - `scripts/check-v3-readiness.cjs` runs before `migrate-db.js` / `prisma migrate deploy`
@@ -683,24 +685,24 @@ requests are stubbed in the browser; server-side Siteverify is never invoked.
 
 ## Common change routing
 
-| Change                   | Start here                                 | Usually also inspect                                                     |
-| ------------------------ | ------------------------------------------ | ------------------------------------------------------------------------ |
-| Public event rendering   | `app/e/[slug]/page.tsx`                    | `components/event/`, `lib/eventAccess.ts`, theme helpers                 |
-| RSVP behavior            | `lib/rsvp-service.ts`                      | RSVP actions, `components/rsvp/`, schemas/access                         |
-| Guest check-in           | `app/actions/event/checkins.ts`            | guest-list route/component, `CheckIn`, activity/privacy helpers          |
-| Host event settings      | `app/actions/event/settings.ts`            | `components/event/settings-page/`, `prisma/schema.prisma`                |
-| Background effects       | `lib/effects.ts`, `lib/effect-catalog.ts`  | `ParticleLayer`, `EffectsPanel`, effect search route, design docs        |
-| Dashboard                | `app/actions/event/dashboard.ts`           | `components/dashboard/`, `app/(app)/dashboard/`                          |
-| Authentication/session   | `app/actions/auth.ts`, `app/auth/`         | `lib/auth.ts`, `lib/session.ts`, `lib/session-user.ts`                   |
-| Authorization            | `lib/auth-guards.ts`, `lib/eventAccess.ts` | relevant action/route and regression tests                               |
-| Bot protection           | `lib/captcha.ts`, `lib/captcha-types.ts`   | `components/ui/CaptchaProvider.tsx`, protected action/route calls        |
-| Email templates/delivery | `emails/`, `lib/email.ts`                  | `lib/email-theme.ts`, `lib/email-settings.ts`, admin/host docs           |
-| SMS / notifications      | `lib/sms.ts`, `lib/apprise/`               | `lib/delivery-policy.cjs`, admin actions, `docs/admin/notifications.md`  |
-| Admin panel              | `app/(app)/admin/`                         | `app/actions/admin/`, config/backup/email services                       |
-| Data model               | `prisma/schema.prisma`                     | migrations, seed, generated imports, full preflight                      |
-| Uploads/backups          | upload/backup route handlers               | `lib/backup.ts`, path-validation tests, operations docs                  |
-| Background jobs          | `lib/cron-scheduler.ts`                    | reminders, backups, account deletion, PG cron locks (`lib/cron-lock.ts`) |
-| Local workflow/CI        | `scripts/`, `WORKFLOW.md`                  | Compose files, `.github/workflows/`, admin local-development docs        |
+| Change                   | Start here                                 | Usually also inspect                                                                                         |
+| ------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Public event rendering   | `app/e/[slug]/page.tsx`                    | `components/event/`, `lib/eventAccess.ts`, theme helpers                                                     |
+| RSVP behavior            | `lib/rsvp-service.ts`                      | RSVP actions, `components/rsvp/`, schemas/access                                                             |
+| Guest check-in           | `app/actions/event/checkins.ts`            | guest-list route/component, `CheckIn`, activity/privacy helpers                                              |
+| Host event settings      | `app/actions/event/settings.ts`            | `components/event/settings-page/`, `prisma/schema.prisma`                                                    |
+| Background effects       | `lib/effects.ts`, `lib/effect-catalog.ts`  | `ParticleLayer`, `EffectsPanel`, effect search route, design docs                                            |
+| Dashboard                | `app/actions/event/dashboard.ts`           | `components/dashboard/`, `app/(app)/dashboard/`                                                              |
+| Authentication/session   | `app/actions/auth.ts`, `app/auth/`         | `lib/auth.ts`, `lib/session.ts`, `lib/session-user.ts`                                                       |
+| Authorization            | `lib/auth-guards.ts`, `lib/eventAccess.ts` | relevant action/route and regression tests                                                                   |
+| Bot protection           | `lib/captcha.ts`, `lib/captcha-types.ts`   | `components/ui/CaptchaProvider.tsx`, protected action/route calls                                            |
+| Email templates/delivery | `emails/`, `lib/email.ts`                  | `lib/email-theme.ts`, `lib/email-settings.ts`, admin/host docs                                               |
+| SMS / notifications      | `lib/sms.ts`, `lib/apprise/`               | `lib/apprise/provider-registry.cjs`, `lib/delivery-policy.cjs`, admin actions, `docs/admin/notifications.md` |
+| Admin panel              | `app/(app)/admin/`                         | `app/actions/admin/`, config/backup/email services                                                           |
+| Data model               | `prisma/schema.prisma`                     | migrations, seed, generated imports, full preflight                                                          |
+| Uploads/backups          | upload/backup route handlers               | `lib/backup.ts`, path-validation tests, operations docs                                                      |
+| Background jobs          | `lib/cron-scheduler.ts`                    | reminders, backups, account deletion, PG cron locks (`lib/cron-lock.ts`)                                     |
+| Local workflow/CI        | `scripts/`, `WORKFLOW.md`                  | Compose files, `.github/workflows/`, admin local-development docs                                            |
 
 ## Maintenance rules
 
@@ -740,3 +742,7 @@ while explicit values, including null, survive.
 
 Shared Dialog renders through a document-body portal, escaping backdrop-filter containing
 blocks in event cards.
+
+Personal notification health is recorded by `lib/notifications/endpoint-health.ts`. Generation-guarded updates return the new failure count to claim a single owner notice per streak. Only closed diagnostic reasons cross the transport boundary.
+
+The administrator-only profile row routes through `lib/notifications/system-alerts.ts`. Scheduled jobs and committed role changes produce alerts. Delivery rechecks current administrator status and preferences after queueing.

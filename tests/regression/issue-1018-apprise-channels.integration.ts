@@ -188,6 +188,19 @@ describe("#1018 PostgreSQL integration — personal Apprise & WhatsApp", () => {
     });
   });
 
+  it("tests only a caller-owned active destination, independently of event selection", async () => {
+    const id = await enrollEndpoint(guestId, "discord", "Chat");
+    state.send.mockClear();
+    await expect(changePush(hostId, { action: "test", id }, "en-US")).rejects.toThrow(
+      "unauthorized"
+    );
+    await changePush(guestId, { action: "test", id }, "en-US");
+    expect(state.send).toHaveBeenCalledOnce();
+    expect(state.send.mock.calls[0][1].body).toContain("Test notice");
+    await changePush(guestId, { action: "remove", id }, "en-US");
+    await expect(changePush(guestId, { action: "test", id }, "en-US")).rejects.toThrow();
+    expect(state.send).toHaveBeenCalledOnce();
+  });
   it("allows GUEST enrollment, all-category delivery, per-RSVP CUSTOM selection, and isolates edit-token viewers", async () => {
     const pushoverId = await enrollEndpoint(guestId, "pushover", "Ada Pixel");
     const discordId = await enrollEndpoint(guestId, "discord", "Ada Discord");

@@ -112,7 +112,7 @@ The table below defines the target `v3.0.0` capability and permitted rendered-pa
 - `apprise_api_auth` (`username:password`), `telegram_bot_token`, Phase 4 gateway credentials/URLs, and personal Apprise URLs on `NotificationConnection` are AES-256-GCM v2 encrypted via `lib/crypto.ts` (`v2:...`).
 - Track A registers `apprise_api_auth` and `telegram_bot_token` in `CONFIG_SECRET_KEYS` (`lib/config-secret-migration.ts`) in Phase 2 (`#993`); Phase 4 (`#995`) registers its gateway keys.
 - All encrypted secrets and provider URLs/tokens are redacted from:
-  - application logs (`logSafe`, `X-Apprise-Log-Level: warning`),
+  - application logs (`logSafe`, `X-Apprise-Log-Level: error`),
   - `DeliveryDiagnostic` rows (`lib/delivery-diagnostics.ts`, closed Zod allowlists only, generalized to non-email channels in `#994`),
   - self-service export (`lib/account-export.ts`, exposing only provider and label for personal push), and
   - `scripts/migrate-config-secrets.ts --check` output.
@@ -187,3 +187,25 @@ The earlier matrix describes the release target. The following restrictions appl
      - `reminders`: `{{1}}` `event_title`, `{{2}}` `next_step_hint`
      - `host_alerts`: `{{1}}` `event_title`, `{{2}}` `rsvp_status_counts`, `{{3}}` `next_step_hint`
    - `login`, `rsvp_proof`, and `connection_verification` remain unsupported on WhatsApp. Guests and organizers opt in explicitly on authenticated Profile (`User.whatsappNumber`) or authorized RSVP Notifications (`RsvpContact(channel = "whatsapp")`) without mirroring to `User.phone` or `RSVP.guestPhone` and without granting proof or sign-in authority (Profile availability includes `host_alerts` so hosts can enroll even when guest templates are blank). Host invitations support explicit `WHATSAPP` selection isolated from `User.phone`/`RSVP.guestPhone` on non-private or password-protected events; passwordless `PRIVATE` events disable WhatsApp invitations in UI, preview, and server transactions because templates omit private access links.
+
+## 2026-12-19 · v3.1 hardening amendment
+
+The current app accepts no generic webhook destinations, including for administrators. The pinned sidecar runs in strict mode with restricted Host headers, no default recipients, locked configuration, administration disabled and internal attachment filtering. An empty plugin path resolves to the working directory, so use a nonexistent path on a read-only root. Run without capabilities as UID 1000 with temporary storage only. One gevent worker handled concurrent requests in isolation. A 60-second worker watchdog exceeds the app deadline without promising individual cancellation. See [operator settings](../../admin/configuration.md).
+
+## 2026-12-19 · Personal provider registry
+
+The client-safe CommonJS provider registry owns personal service metadata and eligibility shared by the UI, delivery, sign-in and pre-migration checks. Structural URL construction remains in TypeScript.
+
+## 2026-12-19 · Personal titles and delivery formats
+
+Titles share the body projection and privacy guard. Neutralize Discord and Slack mentions before the final check. Keep personal bodies plain text. Omit extra titles on site Telegram, Signal, SMS and WhatsApp. Email retains its subject.
+
+Reject arbitrary URLs, shared configuration tags, streaming results, sidecar reminders and configurable client deadlines. Keep the single-recipient stateless model. Defer rich formatting until escaping is proven and per-user priority or sound until required. WhatsApp authentication awaits button support. Attachments require tested multipart-only submission with URL downloads blocked, one private attachment of at most 1 MB, provider verification and bounded responses.
+
+### System alerts amendment
+
+The system_alerts operation permits email and both personal tiers to receive only kind, time, localized summary and admin link. Apprise degradation requires an independent mail route. No registration, guest data or raw error details are included.
+
+### Approved origins amendment
+
+[ADR 0012](0012-admin-approved-notification-origins.md) extends personal notification enrollment. Gotify and Prowl are private. Mattermost and Google Chat are shared. Existing sign-in service IDs remain unchanged. Vonage and Telnyx join the validated SMS routes for both delivery and sign-in readiness.

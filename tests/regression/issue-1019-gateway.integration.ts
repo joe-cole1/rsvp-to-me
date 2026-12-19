@@ -81,7 +81,12 @@ it("keeps the server inherited and binds masked credentials to the effective URL
   for (const url of ["", server, server + "/"]) {
     const op = { ...masked, url };
     const preview = await previewDelivery(op);
-    expect(preview?.server).toEqual({ url: server, hasAuth: true, credentialsCleared: false });
+    expect(preview?.server).toEqual({
+      url: server,
+      sources: { apprise_api_url_source: "environment", apprise_api_auth_source: "database" },
+      hasAuth: true,
+      credentialsCleared: false,
+    });
     expect(await configureGateway(op, preview!.revision)).toBe(true);
     expect(await get("apprise_api_url")).toBeNull();
     expect((await get("apprise_api_auth"))?.value).toBe(encrypted);
@@ -91,6 +96,7 @@ it("keeps the server inherited and binds masked credentials to the effective URL
   const preview = await previewDelivery(change);
   expect(preview?.server).toEqual({
     url: "https://other.example.test",
+    sources: { apprise_api_url_source: "database", apprise_api_auth_source: "none" },
     hasAuth: false,
     credentialsCleared: true,
   });
@@ -193,7 +199,12 @@ it("clears both stored authentication keys only after explicit removal or a serv
     expect(await save(op)).toBe(true);
     const change = { type: "apprise", url, auth: "" };
     const preview = await previewDelivery(change);
-    expect(preview?.server).toEqual({ url, hasAuth: false, credentialsCleared: true });
+    expect(preview?.server).toEqual({
+      url,
+      sources: { apprise_api_url_source: "database", apprise_api_auth_source: "none" },
+      hasAuth: false,
+      credentialsCleared: true,
+    });
     expect(await configureGateway(change, preview!.revision)).toBe(true);
     expect(
       await db.systemConfig.count({ where: { key: { startsWith: "apprise_api_auth" } } })

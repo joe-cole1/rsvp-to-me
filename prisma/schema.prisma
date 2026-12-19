@@ -563,6 +563,9 @@ model NotificationConnection {
   generation      Int                     @default(1)
   verifiedAt      DateTime?
   status          ConnectionStatus        @default(ACTIVE)
+  lastSuccessAt       DateTime?
+  lastFailureAt       DateTime?
+  consecutiveFailures Int                 @default(0)
   endpointKind    String?
   providerKey     String?
   label           String?

@@ -32,16 +32,23 @@ for (const [locale, messages] of [
   ["nl-NL", nl],
 ] as const) {
   it("clears gateway secrets when switching providers in " + locale, () => {
-    const { container } = render(<GatewaySettings config={{}} changed={vi.fn()} />, {
-      locale,
-      messages,
-    });
+    const { container } = render(
+      <>
+        <GatewaySettings config={{}} changed={vi.fn()} />
+        <GatewaySettings personal config={{}} changed={vi.fn()} />
+      </>,
+      {
+        locale,
+        messages,
+      }
+    );
     const password = container.querySelector("input[type=password]")!;
     fireEvent.change(password, { target: { value: "temporary" } });
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "whatsapp" } });
     expect((container.querySelector("input[type=password]") as HTMLInputElement).value).toBe("");
     expect(screen.getByText(messages.Ui.Notifications.whatsappPolicyNotice)).toBeTruthy();
-    expect(screen.getAllByRole("switch")).toHaveLength(10);
+    expect(screen.getAllByRole("switch")).toHaveLength(providers.length + 2);
+    expect(screen.getByText(messages.Ui.Notifications.origins)).toBeTruthy();
   });
 }
 it("submits the reviewed gateway then tests the saved channel without sending the URL again", async () => {
@@ -76,6 +83,11 @@ themes.forEach((theme, i) =>
           mode: "INHERIT",
           endpoints: [
             {
+              health: {
+                lastFailureAt: Date.now() - 60000,
+                consecutiveFailures: 2,
+                lastSuccessAt: undefined,
+              },
               id: "phone",
               label: "Phone",
               provider: "ntfy",
@@ -99,7 +111,54 @@ themes.forEach((theme, i) =>
     expect((screen.getByRole("checkbox", { name: /Phone/ }) as HTMLInputElement).disabled).toBe(
       true
     );
+    expect(screen.getByText(/Last reported failure.*2 in a row/)).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: /Other.*Paused/ })).toBeTruthy();
     expect(screen.getByRole("switch")).toBeTruthy();
   })
 );
+
+for (const [locale, messages] of [
+  ["en-US", en],
+  ["de-DE", de],
+  ["es-ES", es],
+  ["nl-NL", nl],
+] as const) {
+  it("fills editable fields and clears the pasted link in " + locale, () => {
+    const t = messages.Ui.Notifications;
+    render(
+      <PersonalPush
+        theme={APP_SHELL_THEME}
+        scope={{ kind: "profile" }}
+        data={{
+          allowed: ["ntfy"],
+          revision: 0,
+          mode: "INHERIT",
+          endpoints: [
+            {
+              id: "ep",
+              label: "News",
+              provider: "ntfy",
+              pending: false,
+              selected: true,
+              paused: false,
+            },
+          ],
+        }}
+        onSaved={vi.fn()}
+      />,
+      { locale, messages }
+    );
+    expect(
+      screen.getByRole("button", { name: t.removeAddress.replace("{destination}", "News") })
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: t.addContact }));
+    const input = screen.getByLabelText(t.pasteLink) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "https://ntfy.sh/sample" } });
+    expect(input.value).toBe("");
+    expect(screen.getByDisplayValue("sample")).toBeTruthy();
+    fireEvent.change(input, { target: { value: "https://ntfy.sh/sample?to=other" } });
+    expect(screen.getByText(t.pasteInvalid)).toBeTruthy();
+  });
+}
+
+import { providers } from "@/lib/apprise/provider-registry.cjs";

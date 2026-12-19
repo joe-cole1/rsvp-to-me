@@ -42,6 +42,10 @@ vi.mock("@/lib/apprise/gateways", async (original) => ({
   sendGateway: fixture.send,
 }));
 
+vi.mock("@/lib/config", () => ({ getFreshSystemConfigMap: async () => ({ ...fixture.map }) }));
+vi.mock("@/lib/apprise/transport", () => ({
+  checkAppriseStatus: async () => ({ ok: false, error: "unreachable" }),
+}));
 const { map, tx } = fixture;
 const server = "http://apprise:8000";
 const phone = "+15550001001";
@@ -162,6 +166,7 @@ it("binds Basic Auth to its inherited server and clears it on replacement", asyn
   vi.stubEnv("APPRISE_API_URL", server);
   const op = { type: "apprise", url: "", auth: "user:fixture" };
   expect((await save(op)).server).toEqual({
+    sources: { apprise_api_url_source: "environment", apprise_api_auth_source: "database" },
     url: server,
     hasAuth: true,
     credentialsCleared: false,
@@ -174,7 +179,12 @@ it("binds Basic Auth to its inherited server and clears it on replacement", asyn
   expect(map.apprise_api_auth).toBe(saved);
   const other = "https://other.example.test";
   const changed = await save({ ...op, url: other + "/", auth: mask });
-  expect(changed.server).toEqual({ url: other, hasAuth: false, credentialsCleared: true });
+  expect(changed.server).toEqual({
+    sources: { apprise_api_url_source: "database", apprise_api_auth_source: "none" },
+    url: other,
+    hasAuth: false,
+    credentialsCleared: true,
+  });
   expect(map).toEqual({ apprise_api_url: other });
   vi.stubEnv("APPRISE_API_URL", "");
   expect((await save({ ...op, auth: "" })).server?.url).toBe("");
@@ -272,4 +282,13 @@ it("limits test messages to valid recipients, saved gateways and accepted delive
   fixture.send.mockResolvedValueOnce({ status: "uncertain" });
   expect(await testGateway(op)).toBe(false);
   expect(fixture.transaction).not.toHaveBeenCalled();
+});
+
+it("normalizes exact HTTPS origins on save and preserves unrelated settings", async () => {
+  map.push_ntfys = "true";
+  await save({ type: "origins", value: "https://Notify.example:443 https://notify.example" });
+  expect(map.apprise_trusted_origins).toBe("https://notify.example");
+  await save({ type: "origins", value: "" });
+  expect(map.apprise_trusted_origins).toBe("");
+  expect(map.push_ntfys).toBe("true");
 });

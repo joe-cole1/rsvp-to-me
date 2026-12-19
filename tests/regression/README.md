@@ -758,3 +758,10 @@ conditional recovery guidance, transient retries, and database URL privacy.
 - `event-access-read-race.integration.ts` (loaded by `tests/integration/actions/event-access-read-race.test.ts`): the event, guest-list, RSVP and settings pages never send content added after the viewer lost access mid-request. They used to check access on one read and load the content with another.
 - `poll-activity-actor-failure.test.ts`: locking or creating a poll, or deleting an option, reports success when only the activity log's name lookup fails.
 - `sms-config-read-failure.test.ts`: one failed settings read makes SMS unavailable for that message instead of stopping the email and other channels sent with it.
+
+## Apprise availability and gateway feedback
+
+- `apprise-operational.test.ts` covers B6, rejecting a known unsupported enrollment before allocating a pending slot.
+- `gateway-test-copy.test.tsx` covers B1 and B2, distinguishing test failures and asking a localized question before disabling a service.
+
+- `apprise-mentions.test.ts` covers B7, neutralizing webhook mentions in titles and messages.

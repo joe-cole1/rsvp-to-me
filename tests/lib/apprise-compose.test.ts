@@ -55,12 +55,27 @@ describe("Apprise Compose sidecar and Dependabot configuration", () => {
         APPRISE_API_ONLY: "yes",
         APPRISE_REMINDER_ENABLED: "no",
         APPRISE_HTTP_REDIRECTS: "no",
-        APPRISE_PLUGIN_PATHS: "",
+        STRICT_MODE: "yes",
+        ALLOWED_HOSTS: "${APPRISE_ALLOWED_HOSTS:-apprise localhost 127.0.0.1}",
+        APPRISE_ATTACH_REJECT_URL: "internal 127.0.* localhost*",
+        APPRISE_CONFIG_LOCK: "yes",
+        APPRISE_ADMIN: "no",
+        APPRISE_STATELESS_URLS: "",
+        APPRISE_WORKER_TIMEOUT: "${APPRISE_WORKER_TIMEOUT:-60}",
+        APPRISE_PLUGIN_PATHS: "/opt/apprise/disabled-plugins",
+        APPRISE_WORKER_COUNT: "${APPRISE_WORKER_COUNT:-1}",
         APPRISE_ATTACH_SIZE: "0",
         APPRISE_RECURSION_MAX: "0",
         LOG_LEVEL: "ERROR",
       });
 
+      expect(apprise).toMatchObject({
+        user: "1000:1000",
+        read_only: true,
+        cap_drop: ["ALL"],
+        security_opt: ["no-new-privileges:true"],
+        tmpfs: expect.arrayContaining(["/tmp:mode=1777", "/config:uid=1000", "/attach:uid=1000"]),
+      });
       const denied = String(apprise.environment?.APPRISE_DENY_SERVICES ?? "");
       for (const scheme of ["json", "xml", "form", "dbus"]) {
         expect(denied).toContain(scheme);

@@ -1,3 +1,6 @@
+import { isCustom, originAllowed } from "@/lib/apprise/provider-registry.cjs";
+import { decryptConfigStrict } from "@/lib/crypto";
+import { resolveAppriseConfig } from "@/lib/apprise/config";
 import { db } from "@/lib/db";
 import { getFreshSystemConfigMap, getSystemConfigMap } from "@/lib/config";
 import { allowedProviders } from "@/lib/apprise/personal-providers";
@@ -259,12 +262,14 @@ async function loadRecipientContext(rows: RecipientRow[], fresh = false) {
     configMap: map,
     includeTelegramBot: needsTelegramBotId,
   });
+  const roles = new Map(rows.map((r) => [r.userId, r.user?.role ?? "GUEST"]));
+  const eligible = await originFilter(map, roles);
   return {
     byId: new Map(
       settings.map((row) => [row.id, row as Settings & { appriseSelectionMode?: string }])
     ),
-    connections,
-    bindings,
+    connections: connections.filter(eligible),
+    bindings: bindings.filter((b) => eligible(b.connection)),
     activeTelegramBotId,
     appriseConfigured,
     map,
@@ -417,5 +422,29 @@ export async function describeRsvpRoutes(rsvpId: string, categories: readonly Ca
       }
     ),
     routes: categories.map((category) => ({ category, ...routeFor(category, row, context) })),
+  };
+}
+
+export async function originFilter(
+  map: Record<string, string>,
+  roles: ReadonlyMap<string | null | undefined, string>
+) {
+  const api = await resolveAppriseConfig(map);
+  return function eligible(
+    c: { userId: string; channel: string; providerKey: string | null; destination: string } | null
+  ) {
+    if (!c || c.channel !== "apprise" || !c.providerKey || !isCustom(c.providerKey)) return true;
+    if (api.status !== "configured") return false;
+    try {
+      const d = JSON.parse(decryptConfigStrict(c.destination));
+      return (
+        d.userId === c.userId &&
+        d.provider === c.providerKey &&
+        d.server === api.url &&
+        originAllowed(map, roles.get(c.userId) ?? "GUEST", c.providerKey, d.urls)
+      );
+    } catch {
+      return false;
+    }
   };
 }

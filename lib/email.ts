@@ -269,8 +269,21 @@ export async function verifySavedSmtp() {
 }
 
 export { EmailDeliveryError } from "./delivery-error";
-async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<AttemptOutcome> {
-  const config = await resolveEmailConfig();
+type AlertGuard = { authorize: () => Promise<boolean>; independent: boolean };
+export function sendSystemEmail(opts: MailOpts, guard: AlertGuard) {
+  return send("system_alerts", opts, guard);
+}
+async function send(
+  category: EmailDiagnosticCategory,
+  opts: MailOpts,
+  guard?: AlertGuard
+): Promise<AttemptOutcome> {
+  const config = guard ? emailConfig(await getFreshSystemConfigMap()) : await resolveEmailConfig();
+  if (
+    guard &&
+    (config.provider === "console" || (guard.independent && config.provider === "apprise"))
+  )
+    return { status: "skipped", reason: "unavailable" };
   const resolvedTo = opts.to === "FROM" ? config.from : opts.to;
   const mail: OutboundMailPayload = { from: config.from, ...opts, to: resolvedTo };
   const context = createTransportContext();
@@ -319,7 +332,8 @@ async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<
           mail,
           category,
           context,
-          requireEnabled: category === "invitation",
+          authorize: guard?.authorize,
+          requireEnabled: !!guard || category === "invitation",
         })
       )
     );
@@ -340,6 +354,8 @@ async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<
       category,
       cloudflare.provider,
       async (signal, attempt): Promise<AttemptOutcome> => {
+        if (guard && !(await guard.authorize()))
+          return { status: "skipped", reason: "unavailable" };
         attempt.start();
         const response = await cloudflare.send(mail, signal);
         if (!response) return { status: "failed", reason: "unavailable" };
@@ -368,6 +384,8 @@ async function send(category: EmailDiagnosticCategory, opts: MailOpts): Promise<
           category === "invitation" &&
           (await getFreshSystemConfigMap()).email_enabled === "false"
         )
+          return { status: "skipped", reason: "unavailable" };
+        if (guard && !(await guard.authorize()))
           return { status: "skipped", reason: "unavailable" };
         attempt.start();
         transport = getSmtpTransport(config.smtp, signal)!;

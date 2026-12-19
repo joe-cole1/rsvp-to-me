@@ -31,7 +31,7 @@ type AppriseHealthCheckResult =
     };
 
 type AppriseDetailsCheckResult =
-  | { ok: true; status: number; version?: string; schemaCount?: number }
+  | { ok: true; status: number; version?: string; schemaCount?: number; schemes?: string[] }
   | {
       ok: false;
       status?: number;
@@ -200,6 +200,27 @@ export async function checkAppriseStatus(
 /**
  * Probe `GET /details` on the Apprise sidecar with `Accept: application/json`.
  */
+function readSchemes(entries: unknown[]): string[] | undefined {
+  const schemes = new Set<string>();
+  for (const entry of entries) {
+    if (
+      !entry ||
+      typeof entry !== "object" ||
+      !("protocols" in entry) ||
+      !("secure_protocols" in entry)
+    )
+      return;
+    for (const list of [entry.protocols, entry.secure_protocols]) {
+      if (list === null) continue;
+      if (!Array.isArray(list)) return;
+      for (const scheme of list) {
+        if (typeof scheme !== "string" || !/^[a-z0-9_-]+$/i.test(scheme)) return;
+        schemes.add(scheme.toLowerCase());
+      }
+    }
+  }
+  return [...schemes];
+}
 export async function checkAppriseDetails(
   config: ResolvedAppriseConfig,
   context?: TransportContext
@@ -256,6 +277,7 @@ export async function checkAppriseDetails(
           status: response.status,
           version: record.version,
           schemaCount: record.schemas.length,
+          schemes: readSchemes(record.schemas),
         };
       } catch {
         return { ok: false, status: response.status, error: "invalid_response" };
@@ -269,10 +291,12 @@ export async function checkAppriseDetails(
  * Submit a single-URL notification to Apprise `POST /notify` using an existing
  * `AbortSignal` (for adapters already holding a `TransportContext` slot).
  */
+export type AppriseDetail = "provider_failed" | "throttled" | "malformed_ack" | "timeout";
 export async function sendAppriseNotificationWithSignal(
   config: ResolvedAppriseConfig,
   request: AppriseNotifyRequest,
-  signal: AbortSignal
+  signal: AbortSignal,
+  detail?: (reason: AppriseDetail) => void
 ): Promise<AttemptOutcome> {
   if (config.status === "unconfigured") {
     return { status: "skipped", reason: "unavailable" };
@@ -292,6 +316,7 @@ export async function sendAppriseNotificationWithSignal(
   if (request.type) payload.type = request.type;
   if (request.format) payload.format = request.format;
 
+  if (detail) signal.addEventListener("abort", () => detail("timeout"), { once: true });
   const response = await fetch(`${config.url}/notify`, {
     method: "POST",
     redirect: "error",
@@ -311,12 +336,13 @@ export async function sendAppriseNotificationWithSignal(
 
   if (response.status >= 200 && response.status < 300) {
     const read = await readBoundedText(response, APPRISE_MAX_NOTIFY_RESPONSE_BYTES);
-    if (!read.ok) {
-      return unconfirmed();
-    }
-    return isValidAppriseNotifyAck(read.text) ? { status: "accepted" } : unconfirmed();
+    if (read.ok && isValidAppriseNotifyAck(read.text)) return { status: "accepted" };
+    if (!signal.aborted) detail?.("malformed_ack");
+    return unconfirmed();
   }
 
+  if (response.status === 424) detail?.("provider_failed");
+  if (response.status === 429 || response.status === 503) detail?.("throttled");
   await response.body?.cancel().catch(() => {});
   return unconfirmed();
 }

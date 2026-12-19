@@ -251,31 +251,37 @@ function PreferenceTable({
                 {t(`${row.category}Hint`)}
               </div>
             </div>
-            {data.offered.map((channel) => (
-              <label
-                key={channel}
-                role="cell"
-                className="rsvp-pref-cell"
-                style={{
-                  color: theme.textPrimary,
-                  cursor: disabled ? "not-allowed" : "pointer",
-                  opacity: disabled ? DISABLED_OPACITY : 1,
-                }}
-              >
-                <Check
-                  theme={theme}
-                  aria-label={t("cellLabel", { category: t(row.category), channel: t(channel) })}
-                  checked={row.channels.includes(channel)}
-                  disabled={disabled}
-                  onChange={(event) => onToggle(row.category, channel, event.target.checked)}
-                  // The cell carries the disabled look; don't fade the box twice.
-                  style={{ width: "20px", height: "20px", opacity: 1 }}
-                />
-                <span className="rsvp-pref-cell-label" aria-hidden>
-                  {t(channel)}
+            {data.offered.map((channel) =>
+              row.category === "system_alerts" && channel !== "email" && channel !== "apprise" ? (
+                <span key={channel} role="cell" className="rsvp-pref-cell">
+                  —
                 </span>
-              </label>
-            ))}
+              ) : (
+                <label
+                  key={channel}
+                  role="cell"
+                  className="rsvp-pref-cell"
+                  style={{
+                    color: theme.textPrimary,
+                    cursor: disabled ? "not-allowed" : "pointer",
+                    opacity: disabled ? DISABLED_OPACITY : 1,
+                  }}
+                >
+                  <Check
+                    theme={theme}
+                    aria-label={t("cellLabel", { category: t(row.category), channel: t(channel) })}
+                    checked={row.channels.includes(channel)}
+                    disabled={disabled}
+                    onChange={(event) => onToggle(row.category, channel, event.target.checked)}
+                    // The cell carries the disabled look; don't fade the box twice.
+                    style={{ width: "20px", height: "20px", opacity: 1 }}
+                  />
+                  <span className="rsvp-pref-cell-label" aria-hidden>
+                    {t(channel)}
+                  </span>
+                </label>
+              )
+            )}
           </div>
         ))}
       </div>

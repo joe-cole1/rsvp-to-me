@@ -291,3 +291,18 @@ describe("telegram channel preferences and onboarding", () => {
     expect(await screen.findByText("Verified.")).toBeTruthy();
   });
 });
+
+it("offers the administrator alert row only for eligible profiles", async () => {
+  const first = render(<NotificationPreferences scope={profile} />);
+  await screen.findByText(/reminders/i);
+  expect(screen.queryByText("System alerts")).toBeNull();
+  first.unmount();
+  use(
+    profileFixture({
+      categories: ["system_alerts"],
+      rows: [{ category: "system_alerts", channels: ["email"] }],
+    })
+  );
+  render(<NotificationPreferences scope={profile} />);
+  expect(await screen.findByText("System alerts")).toBeTruthy();
+});

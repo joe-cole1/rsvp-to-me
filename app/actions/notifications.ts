@@ -33,6 +33,8 @@ async function result<T>(operation: () => Promise<T>) {
       "invalidPreferences",
       "invalidDestination",
       "rateLimited",
+      "testUnconfirmed",
+      "providerUnavailable",
       "verificationUnavailable",
       "invalidProof",
       "contactConflict",

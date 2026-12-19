@@ -12,6 +12,7 @@ import { Toggle } from "@/components/ui/Toggle";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { APP_SHELL_THEME as theme } from "@/lib/theme";
 import {
+  registry,
   providerNames,
   providers,
   isCustom,
@@ -19,7 +20,7 @@ import {
 } from "@/lib/apprise/personal-providers";
 import type { Gateway } from "@/lib/apprise/gateways";
 const examples = {
-  sms: "twilio://SID:TOKEN@+15551234567 · msgbird://KEY/+15551234567",
+  sms: "twilio://SID:TOKEN@+15551234567 · msgbird://KEY/+15551234567 · vonage://KEY:SECRET@+15551234567 · telnyx://KEY@+15551234567",
   email: "mailtos://USER:PASS@smtp.example.org:587?mode=starttls",
   signal: "signals://signal.example.org/+15551234567",
   whatsapp: "whatsapp://TOKEN@PHONE_ID",
@@ -36,10 +37,13 @@ const TEMPLATE_FIELDS = [
 export function GatewaySettings({
   config,
   changed,
+  personal = false,
 }: {
+  personal?: boolean;
   config: Record<string, string>;
   changed: (patch: Record<string, string>) => void;
 }) {
+  const [origins, setOrigins] = useState(config.apprise_trusted_origins ?? "");
   const [channel, setChannel] = useState<Gateway>("email");
   const [url, setUrl] = useState("");
   const [to, setTo] = useState("");
@@ -81,7 +85,7 @@ export function GatewaySettings({
     setStatus(null);
     start(async () => {
       const ok = await testGateway({ channel, to }).catch(() => false);
-      setStatus({ ok, message: ok ? t("testAccepted") : t("errors.saveFailed") });
+      setStatus({ ok, message: ok ? t("testAccepted") : t("gatewayFailure") });
     });
   }
   function saveTemplates() {
@@ -106,10 +110,98 @@ export function GatewaySettings({
     gap: 16,
     gridTemplateColumns: "minmax(0,1fr)",
   };
+  const unavailable = (scheme: string) =>
+    config["apprise_support_" + scheme] === "unavailable_on_server";
+  const support = (scheme: string) =>
+    t(
+      unavailable(scheme)
+        ? "unavailable_on_server"
+        : config["apprise_support_" + scheme] === "operational"
+          ? "operational"
+          : "unknown"
+    );
+  const heading = { margin: 0, fontWeight: 700, fontSize: 18, color: theme.textPrimary };
+  if (personal)
+    return (
+      <div style={card}>
+        {dialog} <h3 style={heading}>{t("pushProviders")}</h3>
+        <LoginToggle service="personal" config={config} changed={changed} />
+        <Field theme={theme} label={t("origins")} hint={t("originHint")}>
+          <Input
+            theme={theme}
+            value={origins}
+            onChange={(e) => setOrigins(e.target.value)}
+            placeholder="https://notify.example.org"
+          />
+        </Field>
+        <Button
+          type="button"
+          theme={theme}
+          disabled={pending || origins === (config.apprise_trusted_origins ?? "")}
+          onClick={() =>
+            run(
+              { type: "origins", value: origins },
+              { apprise_trusted_origins: origins },
+              { title: t("originQuestion"), message: t("originHint"), confirmLabel: common("save") }
+            )
+          }
+        >
+          {common("save")}
+        </Button>
+        {providers.map((p) => (
+          <Toggle
+            key={p}
+            theme={theme}
+            label={providerNames[p]}
+            description={[
+              t(registry[p].tier === "private" ? "pushTierPrivateHint" : "pushTierSharedHint"),
+              isCustom(p)
+                ? t(
+                    (p === "ntfys" || p === "barks") && !config.apprise_trusted_origins
+                      ? "pushAdmin"
+                      : "origins"
+                  )
+                : null,
+              support(registry[p].schemas[0]),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            disabled={
+              pending || (config["push_" + p] !== "true" && unavailable(registry[p].schemas[0]))
+            }
+            value={config["push_" + p] === "true"}
+            onChange={(enabled) =>
+              run(
+                { type: "allow", provider: p, enabled },
+                { ["push_" + p]: String(enabled) },
+                enabled
+                  ? undefined
+                  : {
+                      title: t("stopProvider", { provider: providerNames[p] }),
+                      message: t("pauseProvider"),
+                      confirmLabel: common("remove"),
+                    }
+              )
+            }
+          />
+        ))}
+        {status && (
+          <InlineAlert theme={theme} tone={status.ok ? "success" : "error"}>
+            {status.message}
+          </InlineAlert>
+        )}
+      </div>
+    );
+  const schemes = {
+    email: ["mailtos"],
+    sms: ["twilio", "msgbird", "vonage", "telnyx"],
+    signal: ["signal", "signals"],
+    whatsapp: ["whatsapp"],
+  }[channel];
   return (
     <div style={card}>
       {dialog}
-      <h3>{t("gateway")}</h3>
+      <h3 style={heading}>{t("gateway")}</h3>
       <p style={{ color: theme.textSecondary }}>{t("gatewayHint")}</p>
       <Field theme={theme} label={t("pushService")}>
         <Select
@@ -129,6 +221,7 @@ export function GatewaySettings({
           <option value="whatsapp">{t("whatsapp")}</option>
         </Select>
       </Field>
+      <small>{schemes.map((s) => s + " · " + support(s)).join(" / ")}</small>
       {channel === "signal" && <LoginToggle service="signal" config={config} changed={changed} />}
       {channel === "whatsapp" && (
         <>
@@ -136,7 +229,7 @@ export function GatewaySettings({
             theme={theme}
             label={t("whatsappEnabledLabel")}
             description={t("whatsappEnabledHint")}
-            disabled={pending}
+            disabled={pending || (config.whatsapp_enabled === "false" && unavailable("whatsapp"))}
             value={config.whatsapp_enabled !== "false"}
             onChange={(enabled) =>
               run(
@@ -189,14 +282,18 @@ export function GatewaySettings({
         <Button
           type="button"
           theme={theme}
-          disabled={pending || (!url.trim() && !config[key])}
+          disabled={
+            pending ||
+            (!!url.trim() && unavailable(url.trim().split(":")[0])) ||
+            (!url.trim() && !config[key])
+          }
           onClick={() =>
             run(
               { type: "save", channel, url },
               { [key]: url.trim() ? "••••••••" : "" },
               config[key]
                 ? {
-                    title: t("gateway") + " · " + channel + "?",
+                    title: t("gatewayChange", { channel: channel === "sms" ? "SMS" : t(channel) }),
                     confirmLabel: url.trim() ? common("save") : common("remove"),
                   }
                 : undefined
@@ -208,7 +305,7 @@ export function GatewaySettings({
       </div>
       {channel === "whatsapp" && (
         <>
-          <h4>{t("whatsappTemplatesTitle")}</h4>
+          <h4 style={{ ...heading, fontSize: 16 }}>{t("whatsappTemplatesTitle")}</h4>
           <p style={{ color: theme.textSecondary, margin: 0 }}>{t("whatsappTemplatesHint")}</p>
           <Field theme={theme} label={t("whatsappLangMode")}>
             <Select
@@ -291,25 +388,6 @@ export function GatewaySettings({
           {status.message}
         </InlineAlert>
       )}
-      <h3>{t("pushProviders")}</h3>
-      <LoginToggle service="personal" config={config} changed={changed} />
-      {providers.map((p) => (
-        <Toggle
-          key={p}
-          theme={theme}
-          label={providerNames[p]}
-          description={isCustom(p) ? t("pushAdmin") : undefined}
-          disabled={pending}
-          value={config["push_" + p] === "true"}
-          onChange={(enabled) =>
-            run(
-              { type: "allow", provider: p, enabled },
-              { ["push_" + p]: String(enabled) },
-              enabled ? undefined : { title: providerNames[p], confirmLabel: common("remove") }
-            )
-          }
-        />
-      ))}
     </div>
   );
 }

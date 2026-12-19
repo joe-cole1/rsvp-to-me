@@ -598,3 +598,11 @@ Use a single Notifications navigation item. Keep the gateway selector, one maske
 **Recovery codes.** Administrators create them in Profile below **Sign-in methods**. Show one-time secrets like these in a numbered list with a warning that they can't be shown again, then **Copy** and **Download**. Keep the primary action disabled until the **I saved these codes** checkbox is selected, and say that current codes work until then. If the answer to that action is lost, keep the codes on screen, say that they may already work and offer the same action again. Never show them a second time. Admin → Overview states how many are left and links to Profile.
 
 **Recovery.** Offer passkey creation once in a dismissible prompt after sign-in. Wait for an explicit choice before opening the device enrollment dialog. In Profile group passkeys and connected providers under **Sign-in methods** and keep **Contact methods** distinct. Distinguish notification verification from sign-in status. Show the identity check inline, explain the effect on other sessions and keep cancellation available. Administrator confirmations state how many accounts would lose access and block unsafe changes.
+
+### Notification settings order
+
+Keep migration notices first, followed by the server, gateways, email, SMS, Telegram, personal services and diagnostics. Show URL and credential sources without secrets. Display save and health results independently. Use 18 px bold card headings and 16 px bold subheadings in the primary text color. Show service availability and privacy in text. Allow an unavailable service to be switched off.
+
+Personal destinations use a header add action, labeled selection controls, text privacy and status chips, an inline pause reason, and a 40 px named minus action. Place setup help and a paste field above editable credentials. Clear the paste field immediately and report invalid input inline.
+
+Show the approved HTTPS origins with the self-hosted provider hint, wrapping long names. Confirm edits to the list with a warning that removing a server pauses destinations.

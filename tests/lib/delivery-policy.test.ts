@@ -235,6 +235,27 @@ describe("lib/delivery-policy.cjs", () => {
         },
       ];
 
+      for (const raw of [
+        "vonage://abcdef12:abcdefgh@+12025550100",
+        "telnyx://KEY" + "a".repeat(48) + "@+12025550100",
+      ]) {
+        const map = {
+          sms_provider: "apprise",
+          apprise_api_url: server,
+          apprise_sms_url: encryptConfigValue(
+            JSON.stringify({ server, channel: "sms", raw }),
+            secret
+          ),
+        };
+        expect(
+          evaluateAdminEligibility(
+            activeAdmins.filter((a) => a.id === "sms-only-losing"),
+            map,
+            baseEnv,
+            { allowConsole: false }
+          ).viableAdmins
+        ).toBe(1);
+      }
       const res = evaluateAdminEligibility(activeAdmins, emailMap, baseEnv, {
         allowConsole: false,
       });

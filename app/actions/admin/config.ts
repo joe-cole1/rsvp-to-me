@@ -1,5 +1,6 @@
 "use server";
 
+import { serverSources } from "@/lib/apprise/capabilities";
 import { revalidatePath } from "next/cache";
 import { INSTALLATION_LOCALE_KEY, isLocale } from "@/i18n/config";
 import { getInstallationLocale } from "@/i18n/installation";
@@ -55,6 +56,7 @@ export async function getSystemConfig() {
   // The effective installation language: a missing or unsupported value reads as English.
   configMap[INSTALLATION_LOCALE_KEY] = await getInstallationLocale();
 
+  Object.assign(configMap, serverSources(configMap, delivery.appriseApi));
   for (const [key, fallback, env] of UNSET_DEFAULTS) {
     if (!Object.hasOwn(configMap, key)) {
       configMap[key] = (env ? process.env[env] : undefined) ?? fallback;

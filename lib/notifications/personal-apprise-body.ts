@@ -1,5 +1,5 @@
 import "server-only";
-import { isEventTitlePublic } from "@/lib/event-social";
+import { SITE_NAME, isEventTitlePublic } from "@/lib/event-social";
 import { logger } from "@/lib/logger";
 import { getTranslator } from "@/i18n/server";
 import type { Locale } from "@/i18n/config";
@@ -71,12 +71,41 @@ function messageDetails(message: EventMessage, t: Translate) {
   }
 }
 
+export function mentionSafe(provider: string | null, text: string) {
+  if (provider !== "discord" && provider !== "slack") return text;
+  return text
+    .replace(/@(everyone|here|channel|all)\b/gi, "@\u200b$1")
+    .replace(/<([@!])/g, "<\u200b$1");
+}
+function messageMeta(message: EventMessage, t: Translate) {
+  switch (message.kind) {
+    case "host_alert":
+      return { label: t("Notifications.titleHost"), type: "info" } as const;
+    case "confirmation":
+      return { label: t("Notifications.titleConfirmation"), type: "success" } as const;
+    case "approval":
+      return message.options.approved
+        ? ({ label: t("Notifications.titleApproved"), type: "success" } as const)
+        : ({ label: t("Notifications.titleDeclined"), type: "warning" } as const);
+    case "event_update":
+      return {
+        label: t(
+          message.operation === "reminders"
+            ? "Notifications.titleReminder"
+            : "Notifications.titleUpdate"
+        ),
+        type: "info",
+      } as const;
+  }
+}
+
 export async function renderPersonalAppriseBody(
   message: NotificationMessage,
   locale: Locale,
   tier: RecipientTier,
-  liveEvent: LiveEventPrivacy
-): Promise<{ body: string } | null> {
+  liveEvent: LiveEventPrivacy,
+  provider: string | null = null
+): Promise<{ title: string; type: "success" | "warning" | "info"; body: string } | null> {
   if (message.kind === "connection_verification") return null;
   const t = await getTranslator(locale);
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
@@ -114,11 +143,14 @@ export async function renderPersonalAppriseBody(
   );
   const title = fields.event_title ?? "";
 
+  const { label, type } = messageMeta(message, t);
   if (tier === "private") {
+    const meta = { title: title ? label + " · " + title : label, type };
     const guestName = fields.guest_name ?? "";
     switch (message.kind) {
       case "host_alert":
         return {
+          ...meta,
           body:
             t("Telegram.hostAlert", {
               guestName,
@@ -130,6 +162,7 @@ export async function renderPersonalAppriseBody(
         };
       case "confirmation":
         return {
+          ...meta,
           body:
             t("Telegram.confirmation", {
               guestName,
@@ -142,6 +175,7 @@ export async function renderPersonalAppriseBody(
         };
       case "approval":
         return {
+          ...meta,
           body: t("Telegram.approval", {
             eventTitle: title,
             guestName,
@@ -153,6 +187,7 @@ export async function renderPersonalAppriseBody(
         };
       case "event_update":
         return {
+          ...meta,
           body: t("Telegram.blast", {
             eventTitle: title,
             message: fields.update_body ?? "",
@@ -181,7 +216,13 @@ export async function renderPersonalAppriseBody(
     allowedBoilerplate = [notice];
   }
   const body = `${notice}\n${fields.dashboard_link ?? dashboardUrl}`;
-  const safe = assertSharedPayloadSafe(body, {
+  const heading = title || SITE_NAME;
+  const payload = {
+    title: mentionSafe(provider, heading),
+    body: mentionSafe(provider, body),
+    type,
+  };
+  const context = {
     isPublicTitle,
     expectedDashboardUrl: dashboardUrl,
     eventTitle: liveEvent.title,
@@ -196,10 +237,32 @@ export async function renderPersonalAppriseBody(
       { violation: "update_body", value: details.fullUpdate },
     ],
     allowedBoilerplate,
-  });
-  if (!safe.ok) {
-    logger.warn("notifications.shared_privacy_blocked", { violation: safe.violation });
-    return null;
+  } satisfies Parameters<typeof assertSharedPayloadSafe>[1];
+  // Inspect each field independently so boilerplate and the allowed dashboard
+  // link in one field cannot mask an unauthorized fragment in another.
+  const check = (value: string, isHeading: boolean, eventTitle = liveEvent.title) =>
+    assertSharedPayloadSafe(value, {
+      ...context,
+      eventTitle,
+      allowedBoilerplate: isHeading ? (title ? [] : [SITE_NAME]) : allowedBoilerplate,
+    });
+  for (const [raw, output, isHeading] of [
+    [heading, payload.title, true],
+    [body, payload.body, false],
+  ] as const) {
+    const original = check(raw, isHeading);
+    const safe =
+      original.ok && output !== raw
+        ? check(
+            output,
+            isHeading,
+            isPublicTitle ? mentionSafe(provider, liveEvent.title) : liveEvent.title
+          )
+        : original;
+    if (!safe.ok) {
+      logger.warn("notifications.shared_privacy_blocked", { violation: safe.violation });
+      return null;
+    }
   }
-  return { body };
+  return payload;
 }

@@ -130,6 +130,7 @@ describe("Admin NotificationsTab", () => {
       await screen.findByText("Apprise server URL saved and previous credentials cleared.")
     ).toBeInTheDocument();
 
+    await waitFor(() => expect(m.checkHealth).toHaveBeenCalledTimes(1));
     // Check health button renders strict health summary (wait for transition from save to finish).
     const checkHealthButton = screen.getByRole("button", { name: "Check server health" });
     await waitFor(() => expect(checkHealthButton).toBeEnabled());
@@ -265,4 +266,20 @@ describe("Admin NotificationsTab", () => {
       )
     ).toBeInTheDocument();
   });
+});
+
+it("places the server before gateways and personal services after Telegram", () => {
+  render(
+    <NotificationsTab
+      config={{ apprise_api_url_source: "environment", apprise_api_auth_source: "database" }}
+      gatewayCards={<h3>Gateway slot</h3>}
+      personalCard={<h3>Personal slot</h3>}
+      onConfigChange={vi.fn()}
+    />
+  );
+  expect(screen.getByText(/Using APPRISE_API_URL/).textContent).toContain("Saved credentials");
+  const headings = screen.getAllByRole("heading").map((h) => h.textContent);
+  expect(headings.indexOf("Gateway slot")).toBe(1);
+  expect(headings.indexOf("Personal slot")).toBeGreaterThan(2);
+  expect(headings.indexOf("Personal slot")).toBeLessThan(headings.length - 1);
 });

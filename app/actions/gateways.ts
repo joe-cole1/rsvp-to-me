@@ -2,6 +2,16 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { getFreshSystemConfigMap } from "@/lib/config";
+import {
+  getAppriseCapabilities,
+  available,
+  invalidateCapabilities,
+  recheckCapabilities,
+  serverSources,
+} from "@/lib/apprise/capabilities";
+import { registry } from "@/lib/apprise/personal-providers";
+import { gatewayConfig as effectiveGateway } from "@/lib/apprise/gateways";
 import { lockAndRecheckAdmin } from "@/app/actions/admin/session";
 import { assertAdmin } from "@/lib/auth-guards";
 import { db } from "@/lib/db";
@@ -19,6 +29,7 @@ import {
   sendGateway,
   smsProvider,
 } from "@/lib/apprise/gateways";
+import { approvedOrigins } from "@/lib/apprise/provider-registry.cjs";
 import { providers } from "@/lib/apprise/personal-providers";
 import {
   WHATSAPP_TEMPLATE_LANGUAGES,
@@ -40,6 +51,7 @@ const templateField = z
 const mask = "••••••••";
 const operation = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("save"), channel: z.enum(gateways), url: field }),
+  z.strictObject({ type: z.literal("origins"), value: z.string().max(8192) }),
   z.strictObject({ type: z.literal("allow"), provider: z.enum(providers), enabled: z.boolean() }),
   z.strictObject({ type: z.literal("sms"), value: z.literal("apprise") }),
   z.strictObject({
@@ -108,6 +120,12 @@ async function proposed(before: Settings, op: Change) {
         else after[key] = value;
       }
       break;
+    case "origins": {
+      const origins = approvedOrigins(op.value);
+      if (!origins) throw new Error("invalidDestination");
+      after.apprise_trusted_origins = origins.join(" ");
+      break;
+    }
     case "allow":
       after["push_" + op.provider] = String(op.enabled);
       break;
@@ -167,10 +185,48 @@ async function proposed(before: Settings, op: Change) {
 
 // Read and revalidate the administrator and mutable state after obtaining the
 // same exclusive configuration lock that proof and enrollment flows share.
-async function plan(tx: Tx, admin: Admin, op: Change) {
+async function observe(op: Change) {
+  if (!(
+    (op.type === "allow" && op.enabled) ||
+    (op.type === "save" && op.url) ||
+    (op.type === "enabled" && op.enabled) ||
+    op.type === "sms" ||
+    (op.type === "email" && op.values.email_provider === "apprise")
+  ))
+    return;
+  const api = await resolveAppriseConfig(await getFreshSystemConfigMap());
+  return { api, result: await getAppriseCapabilities(api) };
+}
+async function plan(
+  tx: Tx,
+  admin: Admin,
+  op: Change,
+  observation: Awaited<ReturnType<typeof observe>>
+) {
   if (!(await lockAndRecheckAdmin(tx, admin))) throw new Error("Administrator session required");
   const before = await config(tx);
   const after = await proposed(before, op);
+  if (observation) {
+    recheckCapabilities(observation.api, await resolveAppriseConfig(before));
+    const channel =
+      op.type === "enabled"
+        ? op.service
+        : op.type === "sms" || op.type === "email"
+          ? op.type
+          : null;
+    const scheme =
+      op.type === "allow"
+        ? registry[op.provider].schemas[0]
+        : op.type === "save"
+          ? op.url.split(":")[0]
+          : channel === "telegram"
+            ? "tgram"
+            : channel
+              ? (await effectiveGateway(channel, after))?.raw.split(":")[0]
+              : null;
+    if (scheme && available(observation.result, scheme) === "unavailable_on_server")
+      throw new Error("providerUnavailable");
+  }
   return { before, after };
 }
 
@@ -189,9 +245,10 @@ export async function previewDelivery(raw: unknown) {
   const admin = await assertAdmin();
   try {
     const op = operation.parse(raw);
+    const observation = await observe(op);
     return await db.$transaction(
       async (tx) => {
-        const { before, after } = await plan(tx, admin, op);
+        const { before, after } = await plan(tx, admin, op, observation);
         const { blocked, revision } = await previewAuthChange(tx, before, after);
         const priorApi = op.type === "apprise" ? await resolveAppriseConfig(before) : null;
         const api = op.type === "apprise" ? await resolveAppriseConfig(after) : null;
@@ -199,6 +256,7 @@ export async function previewDelivery(raw: unknown) {
           op.type === "apprise"
             ? {
                 url: api?.status === "configured" ? api.url : after.apprise_api_url || "",
+                sources: serverSources(after, api!),
                 hasAuth: api?.status === "configured" && !!api.authHeader,
                 credentialsCleared:
                   priorApi?.status === "configured" &&
@@ -229,9 +287,10 @@ export async function configureGateway(raw: unknown, expected: string) {
       return false;
     const [revision, mac] = expected.split(".");
     if (signature(admin, op, revision) !== mac) return false;
+    const observation = await observe(op);
     await db.$transaction(
       async (tx) => {
-        const { before, after } = await plan(tx, admin, op);
+        const { before, after } = await plan(tx, admin, op, observation);
         await applyAuthChange(tx, before, after, revision);
         const removed = Object.keys(before).filter((key) => !Object.hasOwn(after, key));
         if (removed.length) await tx.systemConfig.deleteMany({ where: { key: { in: removed } } });
@@ -246,6 +305,7 @@ export async function configureGateway(raw: unknown, expected: string) {
       },
       { timeout: 15000 }
     );
+    if (op.type === "apprise") invalidateCapabilities();
   } catch (error) {
     logger.warn("apprise.gateway_failed", safeErrorFields(error));
     return false;

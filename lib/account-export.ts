@@ -195,7 +195,13 @@ export async function buildAccountExport(userId: string) {
         ...notificationConnections,
         ...(await db.notificationConnection.findMany({
           where: { userId, channel: "apprise" },
-          select: { providerKey: true, label: true },
+          select: {
+            providerKey: true,
+            label: true,
+            lastSuccessAt: true,
+            lastFailureAt: true,
+            consecutiveFailures: true,
+          },
         })),
       ],
     },

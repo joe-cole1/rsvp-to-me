@@ -1,4 +1,4 @@
-import { logger, safeErrorFields, type CronJob } from "./logger";
+import { logSafe, logger, safeErrorFields, type CronJob } from "./logger";
 import { logBackupFailure } from "./backup-error";
 import cron from "node-cron";
 import { processReminders } from "./reminders";
@@ -104,7 +104,14 @@ async function syncBackupJob() {
       if (cron.validate(schedule)) {
         backupTask = cron.schedule(schedule, () => {
           runWithLock("run_backup", 600, async () => {
-            await runBackup();
+            try {
+              await runBackup();
+            } catch (error) {
+              void import("./notifications/system-alerts")
+                .then((m) => m.dispatchSystemAlert("backup"))
+                .catch(logSafe("systemAlerts"));
+              throw error;
+            }
           }).catch((err) => logBackupFailure("scheduled", err));
         });
         logger.info("scheduler.backup_scheduled");
@@ -142,6 +149,10 @@ export async function startInProcessCron() {
   activeTasks.push(
     cron.schedule("*/5 * * * *", () => {
       void runJob("sync_backup", "scheduled", syncBackupJob);
+      void runJob("probe_apprise", "scheduled", async () => {
+        const { probeSystemAlerts } = await import("./notifications/system-alerts");
+        await probeSystemAlerts();
+      });
     })
   );
 }

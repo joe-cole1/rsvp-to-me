@@ -157,3 +157,27 @@ describe("personal Apprise bodies", () => {
     expect(Object.values(bodies).filter(Boolean)).toEqual([]);
   });
 });
+
+it.each(["en-US", "de-DE", "es-ES", "nl-NL"] as const)(
+  "projects localized headings and severity in %s",
+  async (locale) => {
+    for (const [kind, type] of Object.entries({
+      alert: "info",
+      confirmation: "success",
+      approved: "success",
+      declined: "warning",
+      update: "info",
+      reminder: "info",
+    })) {
+      const result = await renderPersonalAppriseBody(messages[kind], locale, "private", event);
+      expect(result?.title).toContain(event.title);
+      expect(result?.type).toBe(type);
+      const shared = await renderPersonalAppriseBody(messages[kind], locale, "shared", {
+        ...event,
+        visibility: "PRIVATE",
+      });
+      expect(shared?.title).toBe("RSVP to Me");
+      expect(shared?.body).not.toContain(event.title);
+    }
+  }
+);
