@@ -1,6 +1,7 @@
 # Regression Tests
 
 - `admin-recovery.test.ts` and `admin-recovery.integration.ts` cover server and mailbox proof, expiry, replay, cross-origin submissions, delivery failure, address conflicts, role checks and stale configuration during administrator recovery.
+- `admin-recovery-root-shell.test.ts` covers recovery commands run from a container manager's root terminal. The command never creates recovery storage, adopts the app user's identity from a root shell, and names the right account to any other user. Storage the app cannot use is reported as unavailable instead of "Code invalid or expired".
 
 ## #1035 · Canadian time zones
 

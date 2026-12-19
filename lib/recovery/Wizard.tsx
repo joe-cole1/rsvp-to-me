@@ -5,6 +5,7 @@ import type { Locale } from "@/i18n/config";
 import { loadMessages } from "@/i18n/catalogs";
 import type { View } from "./flow";
 import { recoveryPath } from "./grant";
+import { recoveryGuide } from "./operator";
 
 const providers = { cloudflare_api: "Cloudflare Email API", smtp: "SMTP", apprise: "Apprise" };
 export async function Wizard({
@@ -33,9 +34,25 @@ export async function Wizard({
       />
     </Field>
   );
-  const alert = ["failed", "limited", "expired", "incorrect", "stale", "cancelled"].find(
+  const alert = ["failed", "limited", "expired", "storage", "incorrect", "stale", "cancelled"].find(
     (k) => k === status
   );
+  // Translations place {code}; the literal setting and command are never translated.
+  const withCode = (text: string, code: string) => {
+    const [before, after = ""] = text.split("{code}");
+    return (
+      <>
+        {before}
+        <code
+          dir="ltr"
+          style={{ background: t.inputBg, color: t.inputText, padding: "2px 6px", borderRadius: 6 }}
+        >
+          {code}
+        </code>
+        {after}
+      </>
+    );
+  };
   const chosen =
     state?.stage === "choose"
       ? provider && Object.hasOwn(providers, provider)
@@ -70,13 +87,13 @@ export async function Wizard({
           {!state ? (
             <>
               <div>{m.instructions}</div>
-              <code
-                dir="ltr"
-                style={{ background: t.inputBg, color: t.inputText, padding: 12, borderRadius: 10 }}
-              >
-                docker compose -f docker-compose.release.yml exec -u nextjs app node --import tsx
-                scripts/admin-recover.ts
-              </code>
+              <ul style={{ margin: 0, paddingInlineStart: 20, display: "grid", gap: 8 }}>
+                <li>{withCode(m.viaSetting, "ADMIN_RECOVERY=true")}</li>
+                <li>{withCode(m.viaShell, "admin-recover")}</li>
+              </ul>
+              <a href={recoveryGuide} rel="noreferrer" {...buttonProps(t, { variant: "link" })}>
+                {m.guide}
+              </a>
               {input(m.operator, "operator", "password")}
               <Button theme={t} variant="primary" type="submit">
                 {m.next}

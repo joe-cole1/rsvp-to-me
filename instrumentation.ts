@@ -14,6 +14,13 @@ export async function register() {
     process.env.NEXT_PHASE !== "phase-production-build"
   ) {
     const { logger, safeErrorFields } = await import("./lib/logger");
+    // Creates recovery storage as the app user and honors ADMIN_RECOVERY.
+    try {
+      (await import("./lib/recovery/operator")).startRecovery();
+    } catch {
+      // startRecovery itself never throws; keep a failed import from stopping the scheduler.
+      logger.warn("admin.recovery.unavailable", { reason: "startup" });
+    }
     logger.info("scheduler.starting");
     try {
       const { startInProcessCron, stopInProcessCron } = await import("./lib/cron-scheduler");

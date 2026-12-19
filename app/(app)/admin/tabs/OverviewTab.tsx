@@ -12,10 +12,12 @@ import type { AdminStats } from "./types";
 export function OverviewTab({
   initialStats,
   legacyStatus,
+  recoveryArmed,
   onOpenNotifications,
 }: {
   initialStats: AdminStats;
   legacyStatus?: SafeLegacyNotificationStatus;
+  recoveryArmed?: boolean;
   onOpenNotifications?: () => void;
 }) {
   const tr = useTranslations("Ui.Admin");
@@ -27,6 +29,12 @@ export function OverviewTab({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "32px" }}>
+      {recoveryArmed && (
+        <InlineAlert theme={T} tone="warning" style={{ marginBottom: 0 }}>
+          <strong>{tr("RecoveryNotice.title")}</strong>
+          <div>{tr("RecoveryNotice.body")}</div>
+        </InlineAlert>
+      )}
       {legacyStatus?.hasAnyNotice && (
         <InlineAlert
           theme={T}

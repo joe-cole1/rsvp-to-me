@@ -43,7 +43,10 @@
       "retired": "Cloudflare Email Worker has been retired. Choose Cloudflare Email API with a new token, or select another provider.",
       "title": "Administrator recovery",
       "wait": "Upgrade paused. Guests can try again later.",
-      "instructions": "Run this command in a private terminal on the server. Enter the single-use code within 15 minutes.",
+      "instructions": "Get a one-time server code to confirm that you run this server. Enter it within 15 minutes.",
+      "viaSetting": "Environment setting: add {code} to the app’s environment, then recreate or redeploy the app. The code appears in the app’s logs.",
+      "viaShell": "Shell: open a shell in the app container and run {code}.",
+      "guide": "Steps for Docker Compose, Dockhand, Portainer, Unraid and other setups",
       "operator": "Server code",
       "next": "Continue",
       "choose": "Choose how to send sign-in email",
@@ -71,6 +74,7 @@
       "resume": "Recovery complete. The upgrade is resuming. Return to sign-in in a few minutes.",
       "failed": "Could not send a code. Check that the address is available and the provider settings are correct.",
       "expired": "Code invalid or expired. Generate a new server code.",
+      "storage": "The server can’t check recovery codes. Check the app’s logs, then try again.",
       "incorrect": "Incorrect email code. Try again.",
       "stale": "Could not save safely. Check the configuration and start again with a new server code.",
       "limited": "Too many attempts. Wait one minute.",
@@ -2097,6 +2101,10 @@
         "invalidConfirmation": "That cleanup confirmation expired or is no longer valid. Run a fresh test first.",
         "staleConfirmation": "Configuration changed after your test. Run a new test before clearing legacy settings.",
         "lockoutBlocked": "Clearing these settings was blocked because it would remove the last administrator sign-in route."
+      },
+      "RecoveryNotice": {
+        "title": "Administrator recovery is on",
+        "body": "ADMIN_RECOVERY is set, so the app writes a one-time recovery code to its logs each time it starts. When you no longer need it, remove the setting and recreate or redeploy the app."
       }
     },
     "Dashboard": {

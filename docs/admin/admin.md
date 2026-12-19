@@ -51,20 +51,45 @@ The sidebar includes **Overview**, **User management**, **Event moderation**, **
 
 Use **Administrator recovery** on the sign-in page or open `/auth/recover` at the configured site URL. If a v3 upgrade pauses because nobody can sign in, the site opens this page automatically. Other pages remain unavailable during that pause. With a running site, other users can continue working.
 
-1. If you can still use another method, sign in normally and update Profile or Admin → Notifications. Otherwise, use a private terminal on the server. Protect access to this console as carefully as database access. Run the command against the running app container that serves your browser.
+If you can still use another method, sign in normally and update Profile or Admin → Notifications instead.
 
-   ```bash
-   docker compose -f docker-compose.release.yml exec -u nextjs app node --import tsx scripts/admin-recover.ts
-   ```
+1. Get a one-time server code. It proves that you run the server, so protect both ways as carefully as database access.
+   - **Environment setting.** Add `ADMIN_RECOVERY=true` to the app's environment, then recreate or redeploy the app container. A plain container restart keeps the old settings. At startup the app writes the code to its logs, on a line that starts with `[admin-recovery]`. Each start writes a new code.
+   - **Shell.** Open a shell in the app container and run `admin-recover`. It also works from a root shell, which most container managers open.
 
-   Omit `-f docker-compose.release.yml` for the default Compose file. For a source installation run `node --import tsx scripts/admin-recover.ts` as the app user with the same environment and temporary directory. Use HTTPS outside localhost and ensure `NEXT_PUBLIC_APP_URL` matches the browser origin. With multiple replicas, direct recovery traffic to just one. During upgrades stop all other writers first.
+   [Get a server code on your setup](#get-a-server-code-on-your-setup) lists the steps for common setups.
 
-2. Enter the single-use server code privately within 15 minutes. A new command replaces the previous code. Never put codes in tickets, logs or URLs.
+2. Enter the code within 15 minutes. A newer code replaces the previous one. Never put codes in tickets or URLs.
 3. Select an **existing administrator**. Keep the provider for a lost mailbox or mistyped address. To fix delivery, select Cloudflare Email API, authenticated SMTP or an email gateway on an already configured Apprise sidecar. See [email setup](email.md). This changes outgoing mail for the whole site. No dormant credentials are selected automatically.
 4. Leave the new address blank to use the listed mailbox, or enter a new address you control that belongs to no other account. Request the eight-digit confirmation code. Check spam and the sender domain if it does not arrive. You can change the details and retry. Five sends or five incorrect guesses exhaust the recovery budget. Start again if the code expires or settings change.
 5. Review the provider and address, enter the emailed code and confirm. This ends the selected administrator's sessions and pending sign-ins. It preserves other sign-in methods and the administrator's role. A replaced address loses its account notification verification. Event contacts stay unchanged. Sign in normally, review Profile, remove lost methods, add a backup method and check notification settings. Review the `admin.recovery.completed` log event.
+6. If you used the environment setting, remove `ADMIN_RECOVERY` and recreate or redeploy the app the same way. Until then, every start writes a new code to the logs and **Admin → Overview** shows a reminder.
+
+Anyone who can read the app's logs while `ADMIN_RECOVERY` is on can use its code. If your logs are copied to a service other people can read, use the shell command instead. Use HTTPS outside localhost and make sure `NEXT_PUBLIC_APP_URL` matches the browser origin. Run a single app replica during recovery. During upgrades stop all other writers first.
 
 Recovery cannot create an administrator, merge accounts, fix invalid migration history or replace a lost encryption key. Use first-administrator setup only for a site without an administrator.
+
+### Get a server code on your setup
+
+A changed environment setting takes effect when the app container is recreated. Container managers recreate it when you redeploy or apply a change. A plain restart keeps the old settings.
+
+| Setup                                      | Environment setting, then logs                                                                                                   | Shell                                                                            |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Docker Compose                             | Add `ADMIN_RECOVERY=true` to `.env` and rerun your usual `docker compose ... up -d` command. Then run `docker compose logs app`. | `docker compose exec app admin-recover`, with your usual `-f` file               |
+| Dockhand, Portainer and other web managers | Add the variable to the stack or container environment and redeploy. Open the app container's logs.                              | Open the app container's terminal or console with `sh`, then run `admin-recover` |
+| Unraid, Synology and other NAS apps        | Add the variable in the container's settings and apply the change. Open the container's log.                                     | Open the container's console with `sh`, then run `admin-recover`                 |
+| Plain Docker                               | Recreate the container with `-e ADMIN_RECOVERY=true`, then run `docker logs <container>`.                                        | `docker exec -it <container> admin-recover`                                      |
+| Kubernetes                                 | Scale to one replica. Run `kubectl set env deployment/<name> ADMIN_RECOVERY=true`, then `kubectl logs deployment/<name>`.        | `kubectl exec -it deployment/<name> -- admin-recover`                            |
+| Source installation                        | Add the line to `.env`, restart the app and read its output.                                                                     | From the checkout, as the user that runs the app: `scripts/admin-recover.sh`     |
+
+### If recovery does not start
+
+- **No `[admin-recovery]` line in the logs.** The setting did not reach the app. Recreate the container instead of restarting it, and check that the value is exactly `true`.
+- **The command asks you to start the app first.** The app prepares recovery when it starts. Start or restart the app, then run the command again.
+- **The command names a different user.** Run it as that user, or from a root shell, where it switches automatically.
+- **The command asks for an interactive terminal.** Use `docker exec -it` or your manager's terminal, or use the environment setting instead.
+- **"Code invalid or expired".** The code was mistyped, is older than 15 minutes, or was replaced. Every start with `ADMIN_RECOVERY` on and every `admin-recover` run issues a new code.
+- **"The server can't check recovery codes".** The app cannot use its recovery folder in its temporary directory. Look for `admin.recovery.unavailable` in the app's logs, then recreate the container. With a read-only root filesystem, mount a writable `/tmp`.
 
 ## Getting Admin Access
 

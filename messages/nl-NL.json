@@ -43,7 +43,10 @@
       "retired": "Cloudflare Email Worker is beëindigd. Kies Cloudflare Email API met een nieuw token of een andere provider.",
       "title": "Beheerderstoegang herstellen",
       "wait": "Upgrade gepauzeerd. Gasten kunnen het later opnieuw proberen.",
-      "instructions": "Voer deze opdracht uit in een privéterminal op de server. Vul de eenmalige code binnen 15 minuten in.",
+      "instructions": "Vraag een eenmalige servercode op om te bevestigen dat je deze server beheert. Vul de code binnen 15 minuten in.",
+      "viaSetting": "Omgevingsvariabele: voeg {code} toe aan de omgeving van de app en maak de app opnieuw aan of rol hem opnieuw uit. De code verschijnt in de logs van de app.",
+      "viaShell": "Shell: open een shell in de app-container en voer {code} uit.",
+      "guide": "Stappen voor Docker Compose, Dockhand, Portainer, Unraid en andere installaties",
       "operator": "Servercode",
       "next": "Doorgaan",
       "choose": "Kies hoe aanmeldmails worden verstuurd",
@@ -71,6 +74,7 @@
       "resume": "Toegang hersteld. De upgrade gaat verder. Meld over enkele minuten aan.",
       "failed": "Code verzenden mislukt. Controleer het adres en de providerinstellingen.",
       "expired": "Code ongeldig of verlopen. Genereer een nieuwe servercode.",
+      "storage": "De server kan herstelcodes niet controleren. Bekijk de logs van de app en probeer het opnieuw.",
       "incorrect": "Verkeerde e-mailcode. Probeer opnieuw.",
       "stale": "Opslaan mislukt. Controleer de instellingen en begin opnieuw met een nieuwe servercode.",
       "limited": "Te veel pogingen. Wacht een minuut.",
@@ -2097,6 +2101,10 @@
         "invalidConfirmation": "Deze bevestiging is verlopen of ongeldig. Voer eerst opnieuw een test uit.",
         "staleConfirmation": "De configuratie is na je test gewijzigd. Voer een nieuwe test uit voordat je opschoont.",
         "lockoutBlocked": "Opschonen is geblokkeerd omdat hierdoor de laatste beheerder-inlogroute zou verdwijnen."
+      },
+      "RecoveryNotice": {
+        "title": "Herstel van beheerderstoegang staat aan",
+        "body": "ADMIN_RECOVERY is ingesteld, dus de app schrijft bij elke start een eenmalige herstelcode naar de logs. Verwijder de instelling zodra je die niet meer nodig hebt en maak de app opnieuw aan of rol hem opnieuw uit."
       }
     },
     "Dashboard": {

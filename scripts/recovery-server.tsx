@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { renderToStaticMarkup } from "react-dom/server";
 import { advance, origin, readForm, sessionCookie, view } from "../lib/recovery/flow";
 import { cookieName, recoveryPath } from "../lib/recovery/grant";
+import { startRecovery } from "../lib/recovery/operator";
 import { Wizard } from "../lib/recovery/Wizard";
 import { APP_SHELL_THEME } from "../lib/theme";
 import { resolveLocale, LOCALE_COOKIE } from "../i18n/config";
@@ -12,14 +13,16 @@ import readiness from "./check-v3-readiness.cjs";
 
 async function main() {
   const result = await readiness.checkV3Readiness();
+  // A normal start prepares recovery in the Next.js server (instrumentation.ts).
   if (result.ok) return;
   if (result.outcome !== 6 || result.reason !== "no_viable_admin_route") {
     process.exitCode = 1;
     return;
   }
   console.log(
-    "[v3-readiness] Upgrade paused. Open the site and run docker compose -f docker-compose.release.yml exec -u nextjs app node --import tsx scripts/admin-recover.ts"
+    "[v3-readiness] Upgrade paused: no administrator can sign in. Open the site and follow Administrator recovery."
   );
+  startRecovery();
   let complete = false;
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");

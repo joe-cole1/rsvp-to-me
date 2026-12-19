@@ -23,6 +23,7 @@ Set deployment variables in the `.env` file alongside `docker-compose.yml`. Conf
    - [OIDC_PRIVATE_ORIGIN](#oidc_private_origin)
    - [Cloudflare Turnstile](#cloudflare-turnstile)
    - [INITIAL_ADMIN_EMAIL](#initial_admin_email)
+   - [ADMIN_RECOVERY](#admin_recovery)
    - [OPEN_REGISTRATION](#open_registration)
    - [HOST_INVITE_CODE](#host_invite_code)
    - [SEED_TEST_DATA](#seed_test_data)
@@ -429,6 +430,25 @@ if you do not want that recovery path.
 
 ---
 
+### ADMIN_RECOVERY
+
+- **Required**: No
+- **Default**: `"false"`
+- **Type**: Boolean string (`"true"` or `"false"`)
+
+**What it does:** Lets you start [Administrator recovery](admin.md#administrator-recovery)
+on any hosting setup. With `"true"`, every app start writes a one-time server code to the
+app's own logs, on a line that starts with `[admin-recovery]`, whatever `LOG_LEVEL` says.
+Enter it at `/auth/recover` within 15 minutes. Restart the app for a new code. Any other
+value, including `"1"` or `"TRUE"`, leaves it off.
+
+This is the one exception to keeping credentials out of logs. Anyone who can read the
+app's logs while it is on can use the code, so remove the setting as soon as you can sign
+in. **Admin → Overview** shows a reminder until you do. If your logs are copied to a
+service other people can read, use the `admin-recover` shell command instead.
+
+---
+
 ### OPEN_REGISTRATION
 
 Compose uses `${OPEN_REGISTRATION:-false}`. It honors `.env` and defaults to `"false"` when the setting is missing or empty.
@@ -790,6 +810,7 @@ a backup tool you already run. See
 | `NEXT_PUBLIC_APP_URL`             | Yes             | _(none)_            | Base URL for accessing the application.                                                                         |
 | `OIDC_PRIVATE_ORIGIN`             | No              | _(none)_            | Exact HTTPS origin of one trusted private OpenID Connect provider.                                              |
 | `INITIAL_ADMIN_EMAIL`             | No              | _(none)_            | Email promoted after verified LOGIN link/code use if no other admins exist.                                     |
+| `ADMIN_RECOVERY`                  | No              | `"false"`           | If `"true"`, writes a one-time administrator recovery code to the app's logs at each start.                     |
 | `OPEN_REGISTRATION`               | No              | `"false"`           | If `"true"`, allows host signups without invite codes.                                                          |
 | `HOST_INVITE_CODE`                | Retired         | Ignored             | Manage database invite codes through the Admin Panel.                                                           |
 | `SEED_TEST_DATA`                  | No              | `"false"`           | If `"true"`, seeds mock test events on first run.                                                               |

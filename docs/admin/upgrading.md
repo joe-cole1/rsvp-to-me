@@ -172,13 +172,9 @@ Outcome 2 recognizes the five finished June 2026 PostgreSQL migrations consolida
 
 If the read-only check reports **no surviving administrator sign-in route** as its only blocker, you can start the candidate in recovery mode. Keep your encryption key and take a verified, independent database and uploads backup with writers stopped. The repair writes to the existing database before the automatic migration snapshot. Keep your pre-repair backup for rollback.
 
-Start the v3 app using the [stack commands](#recreate-the-stack). Open the usual site URL and follow [Administrator recovery](admin.md#administrator-recovery). Run this command in a private terminal on the server.
+Start the v3 app using the [stack commands](#recreate-the-stack) or your container manager. Open the usual site URL and follow [Administrator recovery](admin.md#administrator-recovery). Get its one-time server code either way: set `ADMIN_RECOVERY=true` before starting the app and read the code from its logs, or run `admin-recover` in a shell in the app container. See [Get a server code on your setup](admin.md#get-a-server-code-on-your-setup).
 
-```bash
-docker compose -f docker-compose.release.yml exec -u nextjs app node --import tsx scripts/admin-recover.ts
-```
-
-Replace the Worker with Cloudflare Email API, SMTP or a configured Apprise gateway. An SMS-only administrator can add an email address here too. Confirm the code delivered to the chosen mailbox. Readiness runs again and startup resumes. While paused, `/api/health` reports `maintenance`. Wait for normal health and verify sign-in before reopening traffic. If another administrator retained access or a configured provider turns out to be unreachable, open recovery from the regular sign-in page.
+Replace the Worker with Cloudflare Email API, SMTP or a configured Apprise gateway. An SMS-only administrator can add an email address here too. Confirm the code delivered to the chosen mailbox. Readiness runs again and startup resumes. While paused, `/api/health` reports `maintenance`. Wait for normal health and verify sign-in before reopening traffic. If another administrator retained access or a configured provider turns out to be unreachable, open recovery from the regular sign-in page. Remove `ADMIN_RECOVERY` once you can sign in.
 
 ### Post-upgrade cleanup and external decommission
 
