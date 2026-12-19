@@ -243,6 +243,9 @@ describe("activity feed", () => {
     fireEvent.change(draft, { target: { value: "Me too" } });
     fireEvent.keyDown(draft, { key: "Enter" });
     expect(await screen.findByRole("alert")).toHaveTextContent("Slow down");
+    // The error can show just before the submission settles, and Enter does nothing until it has.
+    const send = within(draft.parentElement!).getByRole("button", { name: "Reply" });
+    await waitFor(() => expect(send).toBeEnabled());
     m.addComment.mockResolvedValueOnce({ success: true, id: "r-new" });
     fireEvent.keyDown(draft, { key: "Enter" });
     await waitFor(() => expect(m.addComment).toHaveBeenCalledTimes(2));
