@@ -29,6 +29,7 @@ const deliveryCategorySchema = z.enum([
   "invitation",
   "event",
   "admin_test",
+  "system_alerts",
   "endpoint_test",
   "host_test",
 ]);

@@ -181,6 +181,7 @@ export function requestErrorFields(error: unknown) {
 }
 
 const context = z.enum([
+  "systemAlerts",
   "addComment",
   "addInfoSection",
   "addPollOption",
@@ -219,6 +220,7 @@ const job = z.enum([
   "process_expired_deletions",
   "process_rate_limit_cleanup",
   "prune_delivery_diagnostics",
+  "probe_apprise",
   "run_backup",
   "sync_backup",
 ]);

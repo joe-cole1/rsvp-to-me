@@ -744,3 +744,5 @@ Shared Dialog renders through a document-body portal, escaping backdrop-filter c
 blocks in event cards.
 
 Personal notification health is recorded by `lib/notifications/endpoint-health.ts`. Generation-guarded updates return the new failure count to claim a single owner notice per streak. Only closed diagnostic reasons cross the transport boundary.
+
+The administrator-only profile row routes through `lib/notifications/system-alerts.ts`. Scheduled jobs and committed role changes produce alerts. Delivery rechecks current administrator status and preferences after queueing.

@@ -18,7 +18,9 @@ const profile = (): Settings => ({
 const event = (): Settings => ({ channels: [], blockedChannels: [], categories: [] });
 describe("notification preference inheritance", () => {
   it.each(CATEGORIES)("checks every channel for %s by default", (category) => {
-    expect(resolvePreference(category, profile())).toEqual({ channels: ["email", "sms"] });
+    expect(resolvePreference(category, profile())).toEqual({
+      channels: category === "system_alerts" ? ["email"] : ["email", "sms"],
+    });
   });
   it("resolves the event row, then the profile row, then the profile default", () => {
     const p = profile();

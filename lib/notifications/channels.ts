@@ -15,6 +15,7 @@ export const NOTIFICATION_OPERATIONS = [
   "updates",
   "reminders",
   "host_alerts",
+  "system_alerts",
 ] as const;
 
 type NotificationOperation = (typeof NOTIFICATION_OPERATIONS)[number];
@@ -33,6 +34,10 @@ const PAYLOAD_FIELDS = [
   "magic_link",
   "one_time_code",
   "next_step_hint",
+  "alert_kind",
+  "occurred_at",
+  "summary",
+  "admin_link",
 ] as const;
 
 type PayloadField = (typeof PAYLOAD_FIELDS)[number];
@@ -65,9 +70,11 @@ const WHATSAPP_ADAPTER_KINDS = [
   "host_alert",
 ] as const satisfies readonly NotificationMessage["kind"][];
 
+const alertFields = ["alert_kind", "occurred_at", "summary", "admin_link"] as const;
 const APPRISE_PRIVATE_PAYLOAD_FIELDS: Readonly<
   Partial<Record<NotificationOperation, readonly PayloadField[]>>
 > = {
+  system_alerts: alertFields,
   login: ["one_time_code"],
   connection_verification: ["one_time_code"],
   confirmation: [
@@ -93,6 +100,7 @@ const APPRISE_PRIVATE_PAYLOAD_FIELDS: Readonly<
 const APPRISE_SHARED_PAYLOAD_FIELDS: Readonly<
   Partial<Record<NotificationOperation, readonly PayloadField[]>>
 > = {
+  system_alerts: alertFields,
   connection_verification: ["one_time_code"],
   confirmation: ["event_title", "dashboard_link"],
   approval: ["event_title", "dashboard_link"],
@@ -121,6 +129,7 @@ export const CHANNEL_REGISTRY = {
     operations: NOTIFICATION_OPERATIONS,
     adapterKinds: ACTIVE_ADAPTER_KINDS,
     payloadFields: {
+      system_alerts: alertFields,
       login: ["magic_link", "one_time_code"],
       rsvp_proof: ["one_time_code"],
       connection_verification: ["one_time_code"],
@@ -162,7 +171,7 @@ export const CHANNEL_REGISTRY = {
     selfStarting: true,
     phoneBudgetGroup: true,
     recipientTier: "private",
-    operations: NOTIFICATION_OPERATIONS,
+    operations: NOTIFICATION_OPERATIONS.filter((op) => op !== "system_alerts"),
     adapterKinds: ACTIVE_ADAPTER_KINDS,
     payloadFields: {
       login: ["magic_link", "one_time_code"],
@@ -190,7 +199,9 @@ export const CHANNEL_REGISTRY = {
     selfStarting: true,
     phoneBudgetGroup: false,
     recipientTier: "private",
-    operations: NOTIFICATION_OPERATIONS.filter((op) => op !== "invitation"),
+    operations: NOTIFICATION_OPERATIONS.filter(
+      (op) => op !== "invitation" && op !== "system_alerts"
+    ),
     adapterKinds: ACTIVE_ADAPTER_KINDS,
     payloadFields: {
       login: ["one_time_code"],
@@ -220,7 +231,9 @@ export const CHANNEL_REGISTRY = {
     selfStarting: true,
     phoneBudgetGroup: true,
     recipientTier: "private",
-    operations: NOTIFICATION_OPERATIONS.filter((op) => op !== "invitation"),
+    operations: NOTIFICATION_OPERATIONS.filter(
+      (op) => op !== "invitation" && op !== "system_alerts"
+    ),
     adapterKinds: ACTIVE_ADAPTER_KINDS,
     payloadFields: {
       login: ["one_time_code"],
@@ -274,6 +287,7 @@ export const CHANNEL_REGISTRY = {
       "updates",
       "reminders",
       "host_alerts",
+      "system_alerts",
     ],
     adapterKinds: ACTIVE_ADAPTER_KINDS,
     payloadFields: APPRISE_SHARED_PAYLOAD_FIELDS,

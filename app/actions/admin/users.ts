@@ -1,4 +1,5 @@
 "use server";
+import { logSafe } from "@/lib/logger";
 
 import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
@@ -82,6 +83,11 @@ export async function getAdminUsers(
   return { items: users.slice(0, ADMIN_PAGE_SIZE), page, hasMore: users.length > ADMIN_PAGE_SIZE };
 }
 
+function notifyRole(kind: "grant" | "revoke") {
+  void import("@/lib/notifications/system-alerts")
+    .then((m) => m.dispatchSystemAlert(kind))
+    .catch(logSafe("systemAlerts"));
+}
 export async function updateUserRole(userId: string, role: "GUEST" | "HOST" | "ADMIN") {
   const tr = await getRequestTranslator();
 
@@ -93,13 +99,18 @@ export async function updateUserRole(userId: string, role: "GUEST" | "HOST" | "A
     throw new Error(tr("Ui.Errors.Admin.youCannotChangeTheRoleOfTheSystemUser"));
   }
 
-  await db.$transaction(async (tx) => {
+  const prior = await db.$transaction(async (tx) => {
     await lockAccount(tx, userId);
-    await tx.user.update({ where: { id: userId }, data: { role } });
+    const current = await tx.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!current) throw new Error("Missing account");
+    await tx.user.update({ where: { id: userId, role: current.role }, data: { role } });
     // Saved recovery codes end with the role and stay dead if it returns.
     if (role !== "ADMIN")
       await tx.adminRecoveryCode.deleteMany({ where: { userId, usedAt: null } });
+    return current.role;
   });
+  if (prior !== role && (prior === "ADMIN" || role === "ADMIN"))
+    notifyRole(role === "ADMIN" ? "grant" : "revoke");
 
   revalidatePath("/admin");
   return { success: true };
@@ -165,6 +176,7 @@ export async function createAdminUser(data: {
     data: { name, email, phone, role },
   });
 
+  if (role === "ADMIN") notifyRole("grant");
   const token = randomBytes(32).toString("hex");
   const hashedToken = hashToken(token);
   await db.welcomeReference.create({

@@ -18,7 +18,13 @@ export {
   type Channel,
   type VerifiableChannel,
 };
-export const CATEGORIES = ["updates", "reminders", "confirmations", "host_alerts"] as const;
+export const CATEGORIES = [
+  "updates",
+  "reminders",
+  "confirmations",
+  "host_alerts",
+  "system_alerts",
+] as const;
 export type Category = (typeof CATEGORIES)[number];
 /** The channels one message type may use, in registry order. */
 export type Policy = { channels: string[] };
@@ -65,6 +71,16 @@ export function resolvePreference(
   profile: Settings,
   event?: Settings | null
 ): Policy {
+  if (category === "system_alerts") {
+    const channels = profile.categories.find((row) => row.category === category)?.channels ?? [
+      "email",
+    ];
+    return {
+      channels: ["email", "apprise"].filter(
+        (c) => channels.includes(c) && !profile.blockedChannels.includes(c)
+      ),
+    };
+  }
   const row =
     event?.categories.find((item) => item.category === category) ??
     profile.categories.find((item) => item.category === category);

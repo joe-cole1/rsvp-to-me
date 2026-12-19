@@ -305,12 +305,13 @@ describe("app/actions/admin", () => {
     });
 
     it("updates user role", async () => {
+      mockUserFindUnique.mockResolvedValueOnce({ role: "HOST" });
       mockUserUpdate.mockResolvedValue({ id: "u-1", role: "ADMIN" });
       const res = await updateUserRole("u-1", "ADMIN");
       expect(res.success).toBe(true);
       expect(mockUserUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: "u-1" },
+          where: { id: "u-1", role: "HOST" },
           data: { role: "ADMIN" },
         })
       );

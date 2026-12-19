@@ -79,7 +79,7 @@ function scopeSettingsId(scope: PushScope, userId: string): string {
 async function lockPush(tx: Tx, userId: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${profile(userId)},0))`;
 }
-function permits(
+export function permits(
   map: Record<string, string>,
   role: string,
   key: string | null,
@@ -556,7 +556,7 @@ export async function changePush(
   });
   if (!ok) throw new Error("invalidProof");
 }
-function decodeEndpoint(
+export function decodeEndpoint(
   row: { destination: string; userId: string; providerKey: string | null },
   server: string
 ) {

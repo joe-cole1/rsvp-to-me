@@ -1,3 +1,4 @@
+import { logSafe } from "./logger";
 import { randomBytes } from "node:crypto";
 import { saveInstallationLocale } from "@/i18n/installation";
 import { writeSessionCookie } from "./session";
@@ -228,7 +229,8 @@ class RollbackResult<T> extends Error {
 
 async function prove(tokenId: string, code?: string) {
   try {
-    return await db.$transaction(async (tx) => {
+    let granted = false;
+    const result = await db.$transaction(async (tx) => {
       const first = await tx.magicToken.findUnique({ where: { id: tokenId } });
       if (!first || first.type !== "LOGIN" || first.originSessionId) return null;
       const { userId } = first;
@@ -281,8 +283,15 @@ async function prove(tokenId: string, code?: string) {
       });
       if (row.destination)
         await claimable(tx, userId, [{ channel: row.channel, destination: row.destination }], true);
-      return newSession(tx, userId, row.methodId);
+      const created = await newSession(tx, userId, row.methodId);
+      granted = user.role !== "ADMIN" && created.user.role === "ADMIN";
+      return created;
     });
+    if (granted)
+      void import("./notifications/system-alerts")
+        .then((m) => m.dispatchSystemAlert("grant"))
+        .catch(logSafe("systemAlerts"));
+    return result;
   } catch (err) {
     if (err instanceof RollbackResult) return err.value;
     throw err;

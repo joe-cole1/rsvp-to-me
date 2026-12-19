@@ -55,6 +55,7 @@ describe("notification channel registry", () => {
           : verifiableKinds;
       expect(descriptor.adapterKinds).toEqual(expectedKinds);
       const supported = NOTIFICATION_OPERATIONS.filter((op) => {
+        if (op === "system_alerts") return channel === "email" || channel === "apprise";
         if (op === "login" || op === "rsvp_proof" || op === "connection_verification") {
           return (
             channel !== "whatsapp" && (channel !== "apprise" || op === "connection_verification")

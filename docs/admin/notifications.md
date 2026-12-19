@@ -112,3 +112,7 @@ Personal pushes carry localized plain-text titles and a severity. Confirmations 
 ### Destination health
 
 A confirmed acceptance resets the failure count. HTTP 424 counts as a sidecar-reported failure, including provider timeouts that the sidecar cannot distinguish. Application timeouts, throttling and invalid acknowledgements appear separately and leave the counter alone. Only the fifth failure in each streak triggers a best-effort email to a verified owner address. Destinations stay active. Health updates and notices do not change delivery fallback.
+
+## System alerts
+
+Administrators can choose verified email (default) and selected personal destinations in Profile. Scheduled backup failures and administrator grants or revocations include a generic summary, time and admin link. Each kind is limited to once per hour across replicas. Two failed five-minute Apprise checks trigger email only. Configure independent email delivery to receive these alerts during an outage.

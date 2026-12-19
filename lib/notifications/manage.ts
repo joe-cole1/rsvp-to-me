@@ -139,12 +139,14 @@ export async function authorizeManagement(raw: unknown) {
 type ContactState = "verified" | "on_file" | "paused" | "missing" | "unverified";
 
 /** The message types each scope controls. */
-function scopeCategories(kind: ManagementScope["kind"]): readonly Category[] {
+function scopeCategories(kind: ManagementScope["kind"], role?: string): readonly Category[] {
   return kind === "organizer"
     ? ["host_alerts"]
     : kind === "rsvp"
       ? ["updates", "reminders", "confirmations"]
-      : CATEGORIES;
+      : role === "ADMIN"
+        ? CATEGORIES
+        : CATEGORIES.filter((k) => k !== "system_alerts");
 }
 
 function contactState(state: RouteStates[Channel]): ContactState {
@@ -192,7 +194,7 @@ export async function readManagement(raw: unknown) {
     telegramConfig?.status === "configured" ? telegramConfig.botUsername : null;
   const base = (profile as Settings | null) ?? defaultSettings();
   const scoped = kind === "profile" ? null : (stored as Settings | null);
-  const categories = scopeCategories(kind);
+  const categories = scopeCategories(kind, context.user?.role);
   // The same resolver producers use, so a checked box is a channel that message may use.
   const rows = categories.map((category) => ({
     category,
@@ -303,9 +305,14 @@ export async function saveManagement(rawScope: unknown, rawData: unknown) {
   const signedIn = await getSessionUser();
   const input = PreferenceInput.parse(rawData);
   const kind = context.scope.kind;
-  const allowed = scopeCategories(kind);
+  const allowed = scopeCategories(kind, context.user?.role);
   if (
-    input.categories.some((row) => !allowed.includes(row.category)) ||
+    input.categories.some(
+      (row) =>
+        !allowed.includes(row.category) ||
+        (row.category === "system_alerts" &&
+          row.channels.some((c) => c !== "email" && c !== "apprise"))
+    ) ||
     (input.categories.length !== allowed.length && (kind === "profile" || input.categories.length))
   )
     throw new Error("invalidPreferences");
@@ -321,6 +328,12 @@ export async function saveManagement(rawScope: unknown, rawData: unknown) {
   });
   await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
+    if (allowed.includes("system_alerts")) {
+      const [owner] = await tx.$queryRaw<
+        Array<{ role: string }>
+      >`SELECT role FROM "User" WHERE id=${context.user!.id} AND "deletedAt" IS NULL AND "deletionScheduledAt" IS NULL FOR SHARE`;
+      if (owner?.role !== "ADMIN") throw new Error("unauthorized");
+    }
     const previous = (await tx.notificationSettings.findUnique({
       where: { id: context.id },
       include,
@@ -341,7 +354,7 @@ export async function saveManagement(rawScope: unknown, rawData: unknown) {
       (
         previous?.categories.find((row) => row.category === category) ??
         base.categories.find((row) => row.category === category)
-      )?.channels ?? base.channels;
+      )?.channels ?? (category === "system_alerts" ? ["email"] : base.channels);
     const categories = input.categories.map((row) => ({
       category: row.category,
       channels: applyTableRow(before(row.category), row.channels, offered),
@@ -365,7 +378,12 @@ export async function saveManagement(rawScope: unknown, rawData: unknown) {
         ...data,
       },
     });
-    await tx.notificationCategoryPreference.deleteMany({ where: { settingsId: context.id } });
+    await tx.notificationCategoryPreference.deleteMany({
+      where: {
+        settingsId: context.id,
+        ...(kind === "profile" ? { category: { in: [...allowed] } } : {}),
+      },
+    });
     await tx.notificationCategoryPreference.createMany({
       data: categories.map((row) => ({ settingsId: context.id, ...row })),
     });

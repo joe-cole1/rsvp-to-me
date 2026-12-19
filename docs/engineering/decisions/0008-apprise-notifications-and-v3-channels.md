@@ -201,3 +201,7 @@ The client-safe CommonJS provider registry owns personal service metadata and el
 Titles share the body projection and privacy guard. Neutralize Discord and Slack mentions before the final check. Keep personal bodies plain text. Omit extra titles on site Telegram, Signal, SMS and WhatsApp. Email retains its subject.
 
 Reject arbitrary URLs, shared configuration tags, streaming results, sidecar reminders and configurable client deadlines. Keep the single-recipient stateless model. Defer rich formatting until escaping is proven and per-user priority or sound until required. WhatsApp authentication awaits button support. Attachments require tested multipart-only submission with URL downloads blocked, one private attachment of at most 1 MB, provider verification and bounded responses.
+
+### System alerts amendment
+
+The system_alerts operation permits email and both personal tiers to receive only kind, time, localized summary and admin link. Apprise degradation requires an independent mail route. No registration, guest data or raw error details are included.

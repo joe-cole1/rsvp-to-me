@@ -36,8 +36,8 @@ export function profileFixture(overrides: Partial<ManagementData> = {}): Managem
     title: null,
     linked: true,
     own: true,
-    categories: [...CATEGORIES],
-    rows: rows(CATEGORIES),
+    categories: CATEGORIES.filter((k) => k !== "system_alerts"),
+    rows: rows(CATEGORIES.filter((k) => k !== "system_alerts")),
     contacts: [],
     ...overrides,
   });
