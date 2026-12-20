@@ -76,7 +76,10 @@ export function PersonalPush({
     });
   }
   // Paused destinations stay in the selection so that they resume when the pause ends.
-  const selected = data.endpoints.filter((e) => e.selected).map((e) => e.id);
+  const selected = data.endpoints.filter((e) => e.selected && !e.pending).map((e) => e.id);
+  const usableSelected = data.endpoints
+    .filter((e) => e.selected && !e.pending && !e.paused && data.allowed.includes(e.provider))
+    .map((e) => e.id);
   const select = (ids: string[], mode = "CUSTOM") =>
     run({ action: "select", mode, ids, revision: data.revision });
   return (
@@ -119,7 +122,7 @@ export function PersonalPush({
           label={t("useProfile")}
           value={data.mode === "INHERIT"}
           disabled={pending}
-          onChange={(on) => select(on ? [] : selected, on ? "INHERIT" : "CUSTOM")}
+          onChange={(on) => select(on ? [] : usableSelected, on ? "INHERIT" : "CUSTOM")}
         />
       )}
       {data.endpoints.map((e) => (
@@ -131,8 +134,7 @@ export function PersonalPush({
                 checked={e.selected}
                 disabled={
                   pending ||
-                  e.paused ||
-                  !data.allowed.includes(e.provider) ||
+                  (!e.selected && (e.paused || !data.allowed.includes(e.provider))) ||
                   (!profile && data.mode === "INHERIT")
                 }
                 onChange={(ev) =>

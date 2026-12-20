@@ -75,7 +75,9 @@ type BindingRow = {
   connectionId: string | null;
   connectionGeneration: number | null;
   connection: {
+    userId?: string;
     revokedAt: Date | null;
+    verifiedAt?: Date | null;
     generation: number;
     botId?: string | null;
     providerKey?: string | null;
@@ -164,7 +166,9 @@ export function rsvpRouteStates(
             b.channel === "apprise" &&
             !b.revokedAt &&
             b.connection &&
-            b.connection.status !== "REVOKED" &&
+            b.connection.userId === row.userId &&
+            b.connection.status === "ACTIVE" &&
+            b.connection.verifiedAt != null &&
             !b.connection.revokedAt &&
             b.connection.generation === b.connectionGeneration &&
             isAllowedProvider(b.connection.providerKey)
@@ -431,18 +435,32 @@ export async function originFilter(
 ) {
   const api = await resolveAppriseConfig(map);
   return function eligible(
-    c: { userId: string; channel: string; providerKey: string | null; destination: string } | null
+    c: {
+      userId: string;
+      channel: string;
+      providerKey: string | null;
+      destination: string;
+      endpointKind?: string | null;
+    } | null
   ) {
-    if (!c || c.channel !== "apprise" || !c.providerKey || !isCustom(c.providerKey)) return true;
-    if (api.status !== "configured") return false;
+    if (!c || c.channel !== "apprise") return true;
+    if (!c.providerKey || api.status !== "configured") return false;
+    if (c.endpointKind !== (isCustom(c.providerKey) ? "admin_custom" : "reviewed_provider")) {
+      return false;
+    }
     try {
       const d = JSON.parse(decryptConfigStrict(c.destination));
-      return (
-        d.userId === c.userId &&
-        d.provider === c.providerKey &&
-        d.server === api.url &&
-        originAllowed(map, roles.get(c.userId) ?? "GUEST", c.providerKey, d.urls)
-      );
+      if (
+        d.userId !== c.userId ||
+        d.provider !== c.providerKey ||
+        d.server !== api.url ||
+        typeof d.urls !== "string"
+      ) {
+        return false;
+      }
+      return isCustom(c.providerKey)
+        ? originAllowed(map, roles.get(c.userId) ?? "GUEST", c.providerKey, d.urls)
+        : true;
     } catch {
       return false;
     }

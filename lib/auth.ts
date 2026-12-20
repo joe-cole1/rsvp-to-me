@@ -15,6 +15,7 @@ import {
   starts,
   type Tx,
   recentMs,
+  resolveLoginServices,
 } from "./login-methods";
 import { isLoginService, LOGIN_SERVICES } from "./notifications/channels";
 import { supportsDestination } from "./delivery-routes";
@@ -71,7 +72,7 @@ export async function requestLogin(
   const identifierHash = digest(source, value);
   const flow = { id, source, target, identifierHash, expiresAt: new Date(Date.now() + recentMs) };
   if (options.decoy) {
-    await db.authFlow.create({ data: flow });
+    await Promise.all([db.authFlow.create({ data: flow }), resolveLoginServices(db)]);
     return empty;
   }
   const owner = await db.accountLoginIdentity.findFirst({
@@ -104,11 +105,16 @@ export async function requestLogin(
   ]);
   const challenge = await db.$transaction(async (tx) => {
     await tx.authFlow.create({ data: flow });
-    if (!owner || !userId || !destination || limits.some((l) => !l.success)) return null;
+    if (!owner || !userId || !destination || limits.some((l) => !l.success)) {
+      await resolveLoginServices(tx);
+      return null;
+    }
     await lockAccount(tx, userId);
+    const resolved = await resolveLoginServices(tx);
     if (
-      !(await eligible(tx, userId, owner, owner.id, source === target)) ||
-      !(await eligible(tx, userId, destination, destination.id, source === target))
+      !(await eligible(tx, userId, owner, owner.id, source === target, resolved)) ||
+      (destination.id !== owner.id &&
+        !(await eligible(tx, userId, destination, destination.id, source === target, resolved)))
     )
       return null;
     const previous =

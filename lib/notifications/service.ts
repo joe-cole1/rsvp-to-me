@@ -223,7 +223,9 @@ function organizerRoute(context: OrganizerContext, user: OrganizerContext["users
               b.channel === "apprise" &&
               !b.revokedAt &&
               b.connection &&
-              b.connection.status !== "REVOKED" &&
+              b.connection.userId === user.id &&
+              b.connection.status === "ACTIVE" &&
+              b.connection.verifiedAt != null &&
               !b.connection.revokedAt &&
               b.connection.generation === b.connectionGeneration &&
               !!b.connection.providerKey &&

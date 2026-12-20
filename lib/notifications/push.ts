@@ -448,7 +448,13 @@ export async function changePush(
   if (scope.kind !== "profile" && input.action !== "select") throw reject();
   if (input.action === "test") return testEndpoint(userId, input.id, locale);
   if (input.action === "begin") return begin(userId, input, locale);
+  const checkedApi =
+    input.action === "select" && input.ids.length > 0
+      ? await resolveAppriseConfig(await getFreshSystemConfigMap())
+      : null;
+  const capabilities = checkedApi ? await getAppriseCapabilitiesQuickly(checkedApi) : null;
   const ok = await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtextextended('telegram:bot-config',0))`;
     await lockPush(tx, userId);
     const user = await account(tx, userId, scope);
     if (input.action === "remove") {
@@ -463,8 +469,8 @@ export async function changePush(
       await removePush(tx, userId, input.id);
       return true;
     }
-    const map = await currentMap(tx);
     if (input.action === "verify") {
+      const map = await currentMap(tx);
       const row = await tx.notificationConnection.findFirst({
         where: {
           id: input.id,
@@ -503,32 +509,50 @@ export async function changePush(
       });
       return true;
     }
+    const isEventScope = scope.kind !== "profile";
+    if (isEventScope && input.mode === "INHERIT" && input.ids.length > 0) throw reject();
     const settingsId = scopeSettingsId(scope, userId);
-    if (scope.kind !== "profile")
+    if (isEventScope)
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${settingsId},0))`;
+    const map = await currentMap(tx);
+    const existing = await tx.notificationSettings.findUnique({ where: { id: settingsId } });
+    if ((existing?.revision ?? 0) !== input.revision) throw new Error("settingsChanged");
     const rows = await tx.notificationConnection.findMany({
       where: { userId, ...active, id: { in: input.ids } },
-      include: { bindings: { where: { settingsId, revokedAt: null }, select: { id: true } } },
+      include: {
+        bindings: {
+          where: { settingsId, revokedAt: null },
+          select: { id: true, connectionGeneration: true },
+        },
+      },
     });
     const api = await resolveAppriseConfig(map);
     const usable = (r: (typeof rows)[number]) =>
       permits(map, user.role, r.providerKey, r.endpointKind) &&
       api.status === "configured" &&
       !!decodeEndpoint(r, api.url, map, user.role);
-    // A paused destination can stay selected, so it resumes when the pause ends, but it
-    // can't be newly selected.
+    const retainedInScope = (r: (typeof rows)[number]) =>
+      isEventScope
+        ? existing?.appriseSelectionMode === "CUSTOM" &&
+          r.bindings.some((b) => b.connectionGeneration === r.generation)
+        : r.selected;
+    const newlySelected = rows.filter((r) => !retainedInScope(r));
+    // A paused destination can stay selected in the same scope so it resumes when the pause ends,
+    // but it can't be newly selected or copied across scopes.
+    if (rows.length !== input.ids.length || newlySelected.some((r) => !usable(r))) throw reject();
+    if (newlySelected.length > 0 && checkedApi) {
+      recheckCapabilities(checkedApi, api);
+    }
     if (
-      rows.length !== input.ids.length ||
-      rows.some((r) => !r.selected && !r.bindings.length && !usable(r))
+      capabilities &&
+      newlySelected.some((r) => !providerAvailable(capabilities, r.providerKey as ProviderKey))
     )
-      throw reject();
+      throw new Error("providerUnavailable");
     const event =
       scope.kind === "organizer"
         ? await tx.event.findUniqueOrThrow({ where: { id: scope.eventId } })
         : null;
-    const existing = await tx.notificationSettings.findUnique({ where: { id: settingsId } });
-    if ((existing?.revision ?? 0) !== input.revision) throw new Error("settingsChanged");
-    const mode = scope.kind !== "profile" ? input.mode : "INHERIT";
+    const mode = isEventScope ? input.mode : "INHERIT";
     const legacyChannels = event && event.hostAlertsEnabled ? ["email"] : [];
     const baseline = defaultSettings();
     await tx.notificationSettings.upsert({
@@ -551,7 +575,7 @@ export async function changePush(
     const offered = { providerKey: { in: allowedProviders(map, user.role) } };
     if (scope.kind === "profile") {
       await tx.notificationConnection.updateMany({
-        where: { userId, ...active, ...offered },
+        where: { userId, ...active },
         data: { selected: false },
       });
       await tx.notificationConnection.updateMany({
