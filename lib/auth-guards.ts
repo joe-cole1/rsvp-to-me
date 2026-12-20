@@ -32,6 +32,7 @@ export async function assertHostOrCohost(eventIdOrSlug: string, isSlug = false) 
       id: true,
       hostId: true,
       slug: true,
+      status: true,
       rsvpEnabled: true,
       coHosts: { select: { userId: true } },
     },

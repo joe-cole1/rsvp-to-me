@@ -198,9 +198,9 @@ export async function createAdminUser(data: {
 
 export async function cancelAccountDeletion(userId: string) {
   await assertAdmin();
-  await cancelUserDeletion(userId);
+  const restored = await cancelUserDeletion(userId);
   revalidatePath("/admin");
-  return { success: true };
+  return { success: restored };
 }
 
 export async function deleteUserAccountImmediately(userId: string) {

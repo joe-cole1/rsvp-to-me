@@ -11,6 +11,7 @@ const {
   mockUserFindUnique,
   mockUserCreate,
   mockUserUpdate,
+  mockUserUpdateMany,
   mockUserDelete,
   mockMagicTokenCreate,
   mockEventFindMany,
@@ -52,6 +53,7 @@ const {
   mockUserFindUnique: vi.fn(),
   mockUserCreate: vi.fn(),
   mockUserUpdate: vi.fn(),
+  mockUserUpdateMany: vi.fn(),
   mockUserDelete: vi.fn(),
   mockMagicTokenCreate: vi.fn(),
   mockEventFindMany: vi.fn(),
@@ -131,6 +133,7 @@ vi.mock("@/lib/db", () => {
       findUnique: mockUserFindUnique,
       create: mockUserCreate,
       update: mockUserUpdate,
+      updateMany: mockUserUpdateMany,
       delete: mockUserDelete,
     },
     welcomeReference: { create: mockMagicTokenCreate, deleteMany: vi.fn() },
@@ -336,14 +339,19 @@ describe("app/actions/admin", () => {
     });
 
     it("schedules user account for deletion", async () => {
+      mockUserFindUnique.mockResolvedValue({
+        role: "HOST",
+        deletedAt: null,
+        deletionScheduledAt: null,
+      });
       mockEventFindMany.mockResolvedValue([]);
-      mockUserUpdate.mockResolvedValue({ id: "u-1" });
+      mockUserUpdateMany.mockResolvedValue({ count: 1 });
 
       const res = await deleteUserAccount("u-1");
       expect(res.success).toBe(true);
-      expect(mockUserUpdate).toHaveBeenCalledWith(
+      expect(mockUserUpdateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: "u-1" },
+          where: { id: "u-1", deletedAt: null },
           data: expect.objectContaining({
             deletionRequestedAt: expect.any(Date),
             deletionScheduledAt: expect.any(Date),
@@ -353,12 +361,29 @@ describe("app/actions/admin", () => {
       expect(mockUserDelete).not.toHaveBeenCalled();
     });
 
+    it("refuses to schedule deletion for an already-deleted account", async () => {
+      mockUserFindUnique.mockResolvedValue({
+        role: "GUEST",
+        deletedAt: new Date("2026-12-01T00:00:00Z"),
+        deletionScheduledAt: null,
+      });
+
+      const res = await deleteUserAccount("u-1");
+      expect(res).toEqual({ success: false });
+      expect(mockUserUpdateMany).not.toHaveBeenCalled();
+    });
+
     it("blocks deletion when user has upcoming published events", async () => {
+      mockUserFindUnique.mockResolvedValue({
+        role: "HOST",
+        deletedAt: null,
+        deletionScheduledAt: null,
+      });
       mockEventFindMany.mockResolvedValue([{ id: "e-1", title: "Big Party", slug: "big-party" }]);
 
       const res = await deleteUserAccount("u-1");
       expect("blocked" in res && res.blocked).toBe(true);
-      expect(mockUserUpdate).not.toHaveBeenCalled();
+      expect(mockUserUpdateMany).not.toHaveBeenCalled();
     });
 
     it("lists events", async () => {
@@ -1170,14 +1195,42 @@ describe("app/actions/admin", () => {
           email: "admin@example.com",
           role: "ADMIN",
         });
-        mockUserUpdate.mockResolvedValue({});
+        const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+        const executeRaw = vi.fn().mockResolvedValue(0);
+        mockTransaction.mockImplementationOnce(async (run: unknown) =>
+          (run as (client: unknown) => Promise<unknown>)({
+            $executeRaw: executeRaw,
+            user: { updateMany },
+          })
+        );
 
         const res = await cancelAccountDeletion("u-1");
         expect(res.success).toBe(true);
-        expect(mockUserUpdate).toHaveBeenCalledWith({
-          where: { id: "u-1" },
+        expect(executeRaw).toHaveBeenCalled();
+        expect(updateMany).toHaveBeenCalledWith({
+          where: { id: "u-1", deletedAt: null },
           data: { deletionRequestedAt: null, deletionScheduledAt: null },
         });
+      });
+
+      it("returns success: false when the account was already deleted before restore", async () => {
+        mockGetSession.mockResolvedValue({
+          userId: "admin-1",
+          email: "admin@example.com",
+          role: "ADMIN",
+        });
+        const updateMany = vi.fn().mockResolvedValue({ count: 0 });
+        const executeRaw = vi.fn().mockResolvedValue(0);
+        mockTransaction.mockImplementationOnce(async (run: unknown) =>
+          (run as (client: unknown) => Promise<unknown>)({
+            $executeRaw: executeRaw,
+            user: { updateMany },
+          })
+        );
+
+        const res = await cancelAccountDeletion("u-1");
+        expect(res.success).toBe(false);
+        expect(executeRaw).toHaveBeenCalled();
       });
     });
 

@@ -11,6 +11,7 @@ const {
   mockEventCoHostCreate,
   mockEventCoHostFindUnique,
   mockEventCoHostDelete,
+  mockEventCoHostDeleteMany,
   mockEventCoHostUpdate,
   mockCoHostInviteCreate,
   mockCoHostInviteDelete,
@@ -18,6 +19,7 @@ const {
   mockCoHostInviteFindFirst,
   mockCoHostInviteFindMany,
   mockGetSession,
+  mockSessionFindUnique,
 } = vi.hoisted(() => ({
   mockEventFindUnique: vi.fn(),
   mockUserFindUnique: vi.fn(),
@@ -25,6 +27,7 @@ const {
   mockEventCoHostCreate: vi.fn(),
   mockEventCoHostFindUnique: vi.fn(),
   mockEventCoHostDelete: vi.fn(),
+  mockEventCoHostDeleteMany: vi.fn(),
   mockEventCoHostUpdate: vi.fn(),
   mockCoHostInviteCreate: vi.fn(),
   mockCoHostInviteDelete: vi.fn(),
@@ -32,20 +35,23 @@ const {
   mockCoHostInviteFindFirst: vi.fn(),
   mockCoHostInviteFindMany: vi.fn(),
   mockGetSession: vi.fn(),
+  mockSessionFindUnique: vi.fn(),
 }));
 
-vi.mock("@/lib/db", () => ({
-  db: {
+vi.mock("@/lib/db", () => {
+  const client = {
     // #984: the site language lookup (i18n/installation.ts).
     systemConfig: { findUnique: vi.fn().mockResolvedValue(null) },
     notificationSettings: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     // #984: findMany answers the event language lookup (i18n/event-locale.ts).
     event: { findUnique: mockEventFindUnique, findMany: vi.fn().mockResolvedValue([]) },
     user: { upsert: vi.fn(), findUnique: mockUserFindUnique, findMany: mockUserFindMany },
+    session: { findUnique: mockSessionFindUnique },
     eventCoHost: {
       create: mockEventCoHostCreate,
       findUnique: mockEventCoHostFindUnique,
       delete: mockEventCoHostDelete,
+      deleteMany: mockEventCoHostDeleteMany,
       update: mockEventCoHostUpdate,
     },
     coHostInvitation: {
@@ -55,8 +61,15 @@ vi.mock("@/lib/db", () => ({
       findFirst: mockCoHostInviteFindFirst,
       findMany: mockCoHostInviteFindMany,
     },
-  },
-}));
+    $executeRaw: vi.fn().mockResolvedValue(1),
+  };
+  return {
+    db: {
+      ...client,
+      $transaction: vi.fn((fn: (tx: typeof client) => unknown) => fn(client)),
+    },
+  };
+});
 
 vi.mock("@/lib/session", () => ({ getSession: mockGetSession }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -76,7 +89,11 @@ const EVENT_ID = "event-1";
 const EVENT_SLUG = "test-event";
 
 function asHost() {
-  mockGetSession.mockResolvedValue({ userId: HOST_ID, email: "host@example.com" });
+  mockGetSession.mockResolvedValue({
+    userId: HOST_ID,
+    sessionId: "sess-host-1",
+    email: "host@example.com",
+  });
 }
 
 function hostEventRow(overrides = {}) {
@@ -167,25 +184,40 @@ describe("removeCoHost", () => {
   beforeEach(() => {
     asHost();
     mockEventCoHostFindUnique.mockResolvedValue({
+      userId: "cohost-1",
       eventId: EVENT_ID,
-      event: { slug: EVENT_SLUG },
+      event: { hostId: HOST_ID, slug: EVENT_SLUG },
     });
     mockEventFindUnique.mockResolvedValue(hostEventRow());
+    mockSessionFindUnique.mockResolvedValue({
+      userId: HOST_ID,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    });
+    mockUserFindUnique.mockResolvedValue({ role: "HOST", deletedAt: null });
     mockEventCoHostDelete.mockResolvedValue({});
+    mockEventCoHostDeleteMany.mockResolvedValue({ count: 1 });
   });
 
-  it("deletes the co-host record", async () => {
+  it("deletes notification settings before the co-host record", async () => {
     await removeCoHost(COHOST_RECORD_ID);
-    expect(mockEventCoHostDelete).toHaveBeenCalledWith({ where: { id: COHOST_RECORD_ID } });
+    expect(mockEventCoHostDeleteMany).toHaveBeenCalledWith({ where: { id: COHOST_RECORD_ID } });
   });
 
   it("throws Forbidden when not the event owner", async () => {
-    mockGetSession.mockResolvedValue({ userId: OTHER_ID, email: "other@example.com" });
+    mockGetSession.mockResolvedValue({
+      userId: OTHER_ID,
+      sessionId: "sess-other",
+      email: "other@example.com",
+    });
     await expect(removeCoHost(COHOST_RECORD_ID)).rejects.toThrow("Forbidden");
   });
 
   it("stays host-only: a co-host cannot remove other co-hosts (SEC-30)", async () => {
-    mockGetSession.mockResolvedValue({ userId: OTHER_ID, email: "cohost@example.com" });
+    mockGetSession.mockResolvedValue({
+      userId: OTHER_ID,
+      sessionId: "sess-other",
+      email: "cohost@example.com",
+    });
     mockEventFindUnique.mockResolvedValue(hostEventRow({ coHosts: [{ userId: OTHER_ID }] }));
     await expect(removeCoHost(COHOST_RECORD_ID)).rejects.toThrow("Forbidden");
   });

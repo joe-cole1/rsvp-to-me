@@ -2237,6 +2237,7 @@
     },
     "Auth": {
       "thatLinkHasExpiredOrAlreadyBeenUsedRequest": "Deze link is verlopen of al gebruikt. Vraag hieronder een nieuwe aan.",
+      "accountDeletionFailed": "Het verwijderen van het account kon niet worden gepland. Je sessie is afgemeld.",
       "rsvp": "RSVP",
       "signInWithAMagicLink": "Log in met een inloglink of code",
       "checkYourTexts": "Bekijk je sms-berichten",

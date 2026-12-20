@@ -67,6 +67,8 @@ export default async function EventRoute(props: PageProps<"/e/[slug]">) {
       admin: searchParams?.admin === "1",
     });
 
+  if (decision === "not-found") notFound();
+
   if (decision === "password") {
     // Password is a valid access path — show the entry form.
     return <PasswordGate slug={slug} />;

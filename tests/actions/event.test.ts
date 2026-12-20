@@ -58,6 +58,7 @@ const {
   mockPlusOneGuestDeleteMany,
   mockThemePresetFindMany,
   mockCheckInDeleteMany,
+  mockSessionFindUnique,
 } = vi.hoisted(() => ({
   mockEventFindUnique: vi.fn(),
   mockEventUpdate: vi.fn(),
@@ -103,6 +104,7 @@ const {
   mockPlusOneGuestDeleteMany: vi.fn(),
   mockThemePresetFindMany: vi.fn(),
   mockCheckInDeleteMany: vi.fn(),
+  mockSessionFindUnique: vi.fn(),
 }));
 
 const notificationMocks = vi.hoisted(() => ({
@@ -198,6 +200,7 @@ vi.mock("@/lib/db", () => ({
     },
     checkIn: { deleteMany: mockCheckInDeleteMany },
     themePreset: { findMany: mockThemePresetFindMany },
+    session: { findUnique: mockSessionFindUnique },
   },
 }));
 
@@ -287,7 +290,11 @@ const EVENT_ID = "event-1";
 const EVENT_SLUG = "test-event";
 
 function asHost() {
-  mockGetSession.mockResolvedValue({ userId: HOST_ID, email: "host@example.com" });
+  mockGetSession.mockResolvedValue({
+    userId: HOST_ID,
+    sessionId: "sess-host-1",
+    email: "host@example.com",
+  });
 }
 
 function hostEventRow(overrides = {}) {
@@ -669,7 +676,12 @@ describe("approveRsvp", () => {
     mockRsvpFindUnique.mockResolvedValue({
       id: RSVP_ID,
       eventId: EVENT_ID,
-      event: { slug: EVENT_SLUG, title: "Test Party", host: { email: "host@example.com" } },
+      event: {
+        slug: EVENT_SLUG,
+        title: "Test Party",
+        status: "PUBLISHED",
+        host: { email: "host@example.com" },
+      },
     });
     // SEC-30: authz goes through assertHostOrCohost, which loads the event itself
     mockEventFindUnique.mockResolvedValue(hostEventRow());
@@ -722,7 +734,12 @@ describe("declineRsvp", () => {
     mockRsvpFindUnique.mockResolvedValue({
       id: RSVP_ID,
       eventId: EVENT_ID,
-      event: { slug: EVENT_SLUG, title: "Test Party", host: { email: "host@example.com" } },
+      event: {
+        slug: EVENT_SLUG,
+        title: "Test Party",
+        status: "PUBLISHED",
+        host: { email: "host@example.com" },
+      },
     });
     // SEC-30: authz goes through assertHostOrCohost, which loads the event itself
     mockEventFindUnique.mockResolvedValue(hostEventRow());
@@ -895,9 +912,12 @@ describe("sendBlast", () => {
   beforeEach(() => {
     asHost();
     // assertHost calls findUnique first, then sendBlast body calls it again
-    mockEventFindUnique
-      .mockResolvedValueOnce(hostEventRow())
-      .mockResolvedValueOnce({ title: "Test Party", slug: EVENT_SLUG, host: { name: "Joe" } });
+    mockEventFindUnique.mockResolvedValueOnce(hostEventRow()).mockResolvedValueOnce({
+      title: "Test Party",
+      slug: EVENT_SLUG,
+      status: "PUBLISHED",
+      host: { name: "Joe" },
+    });
     mockRsvpFindMany.mockResolvedValue([
       { contacts: [{ channel: "email", destination: "alice@example.com" }] },
       { contacts: [{ channel: "email", destination: "bob@example.com" }] },
@@ -984,9 +1004,12 @@ describe("sendBlast", () => {
 describe("sendSmsBlast", () => {
   beforeEach(() => {
     asHost();
-    mockEventFindUnique
-      .mockResolvedValueOnce(hostEventRow())
-      .mockResolvedValueOnce({ title: "Test Party", slug: EVENT_SLUG, host: { name: "Joe" } });
+    mockEventFindUnique.mockResolvedValueOnce(hostEventRow()).mockResolvedValueOnce({
+      title: "Test Party",
+      slug: EVENT_SLUG,
+      status: "PUBLISHED",
+      host: { name: "Joe" },
+    });
     mockRsvpFindMany.mockResolvedValue([
       { contacts: [{ channel: "sms", destination: "+15551234567" }] },
       { contacts: [{ channel: "sms", destination: "+15559876543" }] },
@@ -1117,9 +1140,14 @@ describe("saveEventDates", () => {
     asHost();
     // assertHost → first findUnique; saveEventDates body → second findUnique
     mockEventFindUnique.mockResolvedValueOnce(hostEventRow()).mockResolvedValueOnce({
+      hostId: HOST_ID,
+      status: "PUBLISHED",
       timezone: "America/New_York",
       startAt: daysFromNow(30),
+      coHosts: [],
     });
+    mockUserFindUnique.mockResolvedValue({ role: "HOST", deletedAt: null });
+    mockSessionFindUnique.mockResolvedValue({ userId: HOST_ID, expiresAt: daysFromNow(7) });
     mockEventUpdate.mockResolvedValue({});
   });
 
@@ -1246,6 +1274,7 @@ describe("addEventUpdate", () => {
       success: true,
       id: "update-1",
       createdAt: CREATED_AT,
+      notifyGuests: false,
       notifications: null,
     });
   });
@@ -1769,6 +1798,7 @@ describe("sendGuestInvitations", () => {
       id: EVENT_ID,
       hostId: HOST_ID,
       slug: EVENT_SLUG,
+      status: "PUBLISHED",
       rsvpEnabled: true,
       coHosts: [],
     });
@@ -2028,6 +2058,20 @@ describe("getActiveThemePresets", () => {
     expect(res).toEqual(mockPresets);
     expect(mockThemePresetFindMany).toHaveBeenCalledWith({
       where: { active: true },
+      select: {
+        id: true,
+        name: true,
+        emoji: true,
+        base: true,
+        gradientFrom: true,
+        gradientTo: true,
+        accentColor: true,
+        seasonal: true,
+        month: true,
+        cardOpacity: true,
+        fontId: true,
+        presentation: true,
+      },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     });
   });
@@ -2164,6 +2208,7 @@ describe("approveRsvp / declineRsvp with notification messages", () => {
       event: {
         slug: EVENT_SLUG,
         title: "Title",
+        status: "PUBLISHED",
         host: { email: "host@example.com" },
       },
     });
@@ -2203,6 +2248,7 @@ describe("inviteFriendAsGuest", () => {
       id: EVENT_ID,
       slug: EVENT_SLUG,
       title: "Private Party",
+      status: "PUBLISHED",
       startAt: new Date(),
       locationName: "Alice's House",
       visibility: "PRIVATE",

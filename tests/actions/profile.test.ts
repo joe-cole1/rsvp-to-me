@@ -32,6 +32,8 @@ const {
   mockUserFindFirst,
   mockCancelUserDeletion,
   mockScheduleUserDeletion,
+  mockDestroySession,
+  mockRedirect,
 } = vi.hoisted(() => ({
   mockUserFindUnique: vi.fn(),
   mockUserUpdate: vi.fn(),
@@ -43,6 +45,10 @@ const {
   mockUserFindFirst: vi.fn(),
   mockCancelUserDeletion: vi.fn(),
   mockScheduleUserDeletion: vi.fn(),
+  mockDestroySession: vi.fn(),
+  mockRedirect: vi.fn((url: string) => {
+    throw new Error(`REDIRECT:${url}`);
+  }),
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -60,7 +66,10 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-vi.mock("@/lib/session", () => ({ getSession: mockGetSession }));
+vi.mock("@/lib/session", () => ({
+  getSession: mockGetSession,
+  destroySession: mockDestroySession,
+}));
 vi.mock("@/lib/email", () => ({ sendMagicLinkEmail: mockSendMagicLinkEmail }));
 vi.mock("@/lib/sms", () => ({ sendMagicLinkSms: mockSendMagicLinkSms }));
 vi.mock("@/lib/account-deletion", () => ({
@@ -68,10 +77,12 @@ vi.mock("@/lib/account-deletion", () => ({
   cancelUserDeletion: mockCancelUserDeletion,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/navigation", () => ({ redirect: mockRedirect }));
 
 import {
   updateProfileSettings,
   getUserProfile,
+  requestAccountDeletion,
   cancelMyAccountDeletion,
 } from "@/app/actions/profile";
 
@@ -161,12 +172,62 @@ describe("app/actions/profile.ts", () => {
 
     it("cancels account deletion for the current user", async () => {
       mockGetSession.mockResolvedValue({ userId: USER_ID, email: USER_EMAIL, role: "HOST" });
-      mockCancelUserDeletion.mockResolvedValue(undefined);
+      mockCancelUserDeletion.mockResolvedValue(true);
 
       const res = await cancelMyAccountDeletion();
 
       expect(res.success).toBe(true);
       expect(mockCancelUserDeletion).toHaveBeenCalledWith(USER_ID);
+    });
+
+    it("returns success: false when the account was already deleted", async () => {
+      mockGetSession.mockResolvedValue({ userId: USER_ID, email: USER_EMAIL, role: "HOST" });
+      mockCancelUserDeletion.mockResolvedValue(false);
+
+      const res = await cancelMyAccountDeletion();
+
+      expect(res.success).toBe(false);
+      expect(mockCancelUserDeletion).toHaveBeenCalledWith(USER_ID);
+    });
+  });
+
+  describe("requestAccountDeletion", () => {
+    it("cleans up the stale session and redirects to sign-in with an error when deletion was already finalized", async () => {
+      mockGetSession.mockResolvedValue({ userId: USER_ID, email: USER_EMAIL, role: "HOST" });
+      mockScheduleUserDeletion.mockResolvedValue({ success: false });
+
+      await expect(requestAccountDeletion()).rejects.toThrow(
+        "REDIRECT:/auth/sign-in?error=account-delete-failed"
+      );
+      expect(mockDestroySession).toHaveBeenCalledTimes(1);
+    });
+
+    it("cleans up the session and redirects to sign-in when deletion is scheduled", async () => {
+      mockGetSession.mockResolvedValue({ userId: USER_ID, email: USER_EMAIL, role: "HOST" });
+      mockScheduleUserDeletion.mockResolvedValue({
+        success: true,
+        scheduledAt: new Date("2027-01-20T00:00:00Z"),
+      });
+
+      await expect(requestAccountDeletion()).rejects.toThrow("REDIRECT:/auth/sign-in");
+      expect(mockDestroySession).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the session when deletion is blocked by upcoming published events", async () => {
+      mockGetSession.mockResolvedValue({ userId: USER_ID, email: USER_EMAIL, role: "HOST" });
+      mockScheduleUserDeletion.mockResolvedValue({
+        blocked: true,
+        events: [{ id: "e-1", title: "Party", slug: "party" }],
+      });
+
+      const res = await requestAccountDeletion();
+
+      expect(res).toEqual({
+        blocked: true,
+        events: [{ id: "e-1", title: "Party", slug: "party" }],
+      });
+      expect(mockDestroySession).not.toHaveBeenCalled();
+      expect(mockRedirect).not.toHaveBeenCalled();
     });
   });
 });

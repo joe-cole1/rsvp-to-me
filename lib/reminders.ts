@@ -30,7 +30,7 @@ export async function processReminders(): Promise<void> {
       FROM "NotificationSchedule" s JOIN "Event" e ON e.id = s."eventId"
       WHERE s.enabled = true AND s."consumedAt" IS NULL
         AND e."rsvpEnabled" = true
-        AND e.status NOT IN ('CANCELLED', 'DELETED') AND e."startAt" > ${now}
+        AND e.status = 'PUBLISHED' AND e."startAt" > ${now}
         AND e."startAt" - s."hoursBefore" * INTERVAL '1 hour' <= ${now}
     `;
     for (const candidate of due) {
@@ -44,7 +44,7 @@ export async function processReminders(): Promise<void> {
             AND s.enabled = true AND s."consumedAt" IS NULL
             AND e."rsvpEnabled" = true
             AND e."startAt" = ${candidate.startAt}
-            AND e.status NOT IN ('CANCELLED', 'DELETED') AND e."startAt" > ${now}
+            AND e.status = 'PUBLISHED' AND e."startAt" > ${now}
             AND e."startAt" - s."hoursBefore" * INTERVAL '1 hour' <= ${now}
         `;
         if (!claimed) return null;
@@ -105,7 +105,7 @@ export async function processReminders(): Promise<void> {
               current.rsvpEnabled !== false &&
               current.startAt.getTime() === event.startAt.getTime() &&
               current.startAt.getTime() > Date.now() &&
-              !["CANCELLED", "DELETED"].includes(current.status) &&
+              current.status === "PUBLISHED" &&
               (!canSend || (await canSend(channel, destination, runtime)))
             );
           };

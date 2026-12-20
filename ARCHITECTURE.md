@@ -96,7 +96,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   default). `getRequestEventLocale` reads the event a page request is for from
   the `x-event-slug` header, which only `proxy.ts` sets
   (`i18n/event-slug-header.ts`; it replaces or removes any client value), and
-  ignores missing and cancelled events so their setting is never revealed. API
+  ignores missing, draft, and cancelled events so their setting is never revealed. API
   routes are not proxied and do not use it. New events start with their host's
   saved language.
 - `app/layout.tsx` waits for `connection()` so every document that passes
@@ -251,8 +251,9 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
    belongs to the account must be added there, and credentials, other people's
    data and internal row IDs stay out.
 4. Host and administrator mutations must use guards from `lib/auth-guards.ts`.
-5. Public event visibility/password/token decisions belong in
-   `lib/eventAccess.ts`.
+5. Public event draft/visibility/password/token decisions belong in
+   `lib/eventAccess.ts` (drafts return `"not-found"` to everyone except their
+   host, co-host, or moderating admin).
 6. Guests edit an RSVP through its edit token; do not substitute host sessions
    or publicly visible RSVP fields for that authority.
 7. User-content create/edit mutations call `assertCaptcha()` from `lib/captcha.ts`.

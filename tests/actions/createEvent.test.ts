@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   mockDestroySession: vi.fn(),
   mockUserFindUnique: vi.fn(),
   mockEventCreate: vi.fn(),
+  mockExecuteRaw: vi.fn(),
   mockGenerateUniqueSlug: vi.fn().mockResolvedValue("my-party"),
   mockRedirect: vi.fn(),
 }));
@@ -14,16 +15,19 @@ vi.mock("@/lib/session", () => ({
   destroySession: mocks.mockDestroySession,
 }));
 
-vi.mock("@/lib/db", () => ({
-  db: {
+vi.mock("@/lib/db", () => {
+  const client = {
+    $executeRaw: mocks.mockExecuteRaw,
     user: {
       findUnique: mocks.mockUserFindUnique,
     },
     event: {
       create: mocks.mockEventCreate,
     },
-  },
-}));
+    $transaction: (fn: (tx: unknown) => unknown) => fn(client),
+  };
+  return { db: client };
+});
 
 vi.mock("@/lib/slug", () => ({
   generateUniqueSlug: mocks.mockGenerateUniqueSlug,
@@ -54,6 +58,7 @@ const validInput = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.mockExecuteRaw.mockResolvedValue(0);
   // Set redirect mock implementation to throw an error that we can catch
   mocks.mockRedirect.mockImplementation((url: string) => {
     throw new Error(`REDIRECT:${url}`);

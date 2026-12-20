@@ -91,6 +91,8 @@ export function ActivityFeed({
   // host/guest relationship. On info-only events, any viewer who cleared
   // resolveEventAccess (including password-unlocked PRIVATE) may comment.
   const rsvpEnabled = event.rsvpEnabled !== false;
+  const canNotifyGuests =
+    rsvpEnabled && (event.status === undefined || event.status === "PUBLISHED");
   const isAdmin = sessionUser?.role === "ADMIN";
   const isApprovedGuest = guestRsvp?.approved ?? false;
   const canViewerComment = rsvpEnabled
@@ -256,7 +258,7 @@ export function ActivityFeed({
           {isHost && (
             <UpdateComposer
               eventId={event.id}
-              rsvpEnabled={rsvpEnabled}
+              canNotifyGuests={canNotifyGuests}
               t={t}
               onPosted={(update) => {
                 setEvent((e) => ({ ...e, updates: [update, ...e.updates] }));

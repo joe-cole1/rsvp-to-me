@@ -350,6 +350,7 @@ describe("Phase 5-6 hardening unit regressions", () => {
     };
     mocks.guard.mockResolvedValue({
       id: liveEvent.id,
+      status: "PUBLISHED",
       rsvpEnabled: true,
       visibility: "PUBLIC",
       passwordHash: null,

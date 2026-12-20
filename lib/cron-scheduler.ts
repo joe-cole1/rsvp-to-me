@@ -6,7 +6,7 @@ import { runBackup } from "./backup";
 import { db } from "./db";
 import { runWithCronLock } from "./cron-lock";
 import { pruneDeliveryDiagnostics } from "./delivery-diagnostics";
-import { performImmediateUserDeletion } from "./account-deletion";
+import { performScheduledUserDeletion } from "./account-deletion";
 import { cleanupRateLimits } from "./rateLimit";
 import { purgeNotificationChallenges } from "./notifications/lifecycle";
 import { cleanupOrphanedUploads } from "./uploads";
@@ -23,7 +23,7 @@ async function processExpiredDeletions() {
   await runWithLock("process_expired_deletions", 600, async () => {
     const now = new Date();
     const pending = await db.user.findMany({
-      where: { deletionScheduledAt: { lte: now, not: null } },
+      where: { deletedAt: null, deletionScheduledAt: { lte: now, not: null } },
       select: { id: true },
     });
 
@@ -31,16 +31,18 @@ async function processExpiredDeletions() {
     logger.info("scheduler.deletions", { count: pending.length });
 
     for (const user of pending) {
-      const upcomingEvents = await db.event.count({
-        where: { hostId: user.id, status: "PUBLISHED", startAt: { gt: now } },
-      });
-
-      if (upcomingEvents > 0) {
-        logger.warn("scheduler.deletion_skipped", { upcoming: upcomingEvents });
+      const result = await performScheduledUserDeletion(user.id, now);
+      if (result.status === "skipped") {
+        if (result.reason === "upcoming_events") {
+          logger.warn("scheduler.deletion_skipped", {
+            upcoming: result.upcoming,
+            reason: "upcoming_events",
+          });
+        } else {
+          logger.info("scheduler.deletion_skipped", { reason: "not_due" });
+        }
         continue;
       }
-
-      await performImmediateUserDeletion(user.id);
 
       logger.info("scheduler.deleted");
     }

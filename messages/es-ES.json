@@ -2237,6 +2237,7 @@
     },
     "Auth": {
       "thatLinkHasExpiredOrAlreadyBeenUsedRequest": "Ese enlace ha caducado o ya se ha utilizado. Solicita uno nuevo a continuación.",
+      "accountDeletionFailed": "No se pudo programar la eliminación de la cuenta. Se ha cerrado tu sesión.",
       "rsvp": "RSVP",
       "signInWithAMagicLink": "Inicia sesión con un enlace o código",
       "checkYourTexts": "Revisa tus SMS",

@@ -26,7 +26,11 @@ export async function claimable(
   const where = {
     userId: null,
     contacts: { some: { OR: contacts } },
-    event: { hostId: { not: userId }, rsvpEnabled: true },
+    event: {
+      hostId: { not: userId },
+      rsvpEnabled: true,
+      status: { notIn: ["DRAFT", "DELETED"] as ("DRAFT" | "DELETED")[] },
+    },
   };
   const candidates = await tx.rSVP.findMany({
     where,

@@ -61,6 +61,7 @@ export async function sendBlast(
       select: {
         title: true,
         slug: true,
+        status: true,
         rsvpEnabled: true,
         theme: true,
         hostDisplayName: true,
@@ -68,7 +69,7 @@ export async function sendBlast(
       },
     });
     if (!event) throw new Error("Blast event unavailable");
-    if (event.rsvpEnabled === false) {
+    if (event.rsvpEnabled === false || event.status !== "PUBLISHED") {
       return { success: false, sent: 0, summary };
     }
     const CHUNK_SIZE = 500;
@@ -123,7 +124,8 @@ export async function addEventUpdate(
 ) {
   const event = await assertHostOrCohost(eventId);
   await assertCaptcha("event_update", captchaToken);
-  const effectiveNotify = event.rsvpEnabled === false ? false : notifyGuests;
+  const effectiveNotify =
+    event.rsvpEnabled === false || event.status !== "PUBLISHED" ? false : notifyGuests;
   const update = await db.eventUpdate.create({
     data: { eventId, body, notifyGuests: effectiveNotify },
   });
@@ -142,7 +144,13 @@ export async function addEventUpdate(
     }
   }
   revalidatePath(`/e/${event.slug}`);
-  return { success: true, id: update.id, createdAt: update.createdAt, notifications };
+  return {
+    success: true,
+    id: update.id,
+    createdAt: update.createdAt,
+    notifyGuests: effectiveNotify,
+    notifications,
+  };
 }
 
 export async function deleteEventUpdate(updateId: string) {

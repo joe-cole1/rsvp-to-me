@@ -248,7 +248,8 @@ async function deliverHostInvitation(
     where: { id: eventId },
     include: { theme: true, host: { select: { name: true, email: true } } },
   });
-  if (!event) throw new Error(await eventActionMessage("forbidden"));
+  if (!event || event.status !== "PUBLISHED")
+    throw new Error(await eventActionMessage("forbidden"));
   const t = await getTranslator(locale);
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const rsvpBaseUrl = `${appUrl}/e/${event.slug}/rsvp?token=${rsvp.editToken}`;
@@ -302,8 +303,7 @@ async function deliverHostInvitation(
         return (
           !!live &&
           live.rsvpEnabled &&
-          live.status !== "CANCELLED" &&
-          live.status !== "DELETED" &&
+          live.status === "PUBLISHED" &&
           isWhatsAppInviteAllowedForEvent(live)
         );
       },
@@ -369,6 +369,9 @@ export async function sendGuestInvitations(
   const event = await assertHostOrCohost(eventId);
   if (!event.rsvpEnabled) {
     throw new Error(await eventActionMessage("rsvpsDisabled"));
+  }
+  if (event.status !== "PUBLISHED") {
+    throw new Error(await eventActionMessage("forbidden"));
   }
   const validated = await validateInput(recipients, true);
   await assertCaptcha("host_invite", captchaToken);
@@ -481,6 +484,9 @@ export async function inviteFriendAsGuest(
   }
 
   const event = invitingRsvp.event;
+  if (event.status !== "PUBLISHED") {
+    return { success: false, error: await eventActionMessage("forbidden") };
+  }
   if (event.rsvpEnabled === false) {
     return { success: false, error: await eventActionMessage("rsvpsDisabled") };
   }

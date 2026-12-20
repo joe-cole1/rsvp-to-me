@@ -1,73 +1,108 @@
-import type { Prisma } from "@/app/generated/prisma/client";
 import { removePush } from "./notifications/push";
 import { alertAdminRole } from "./notifications/role-alert";
 import { db } from "./db";
 import { lockAccount, digest } from "./login-methods";
 import { releaseUpload, releaseAccountUploads } from "./uploads";
 
-// An administrator already pending deletion was reported when it was scheduled.
-async function isActiveAdmin(tx: Prisma.TransactionClient, userId: string) {
-  const user = await tx.user.findUnique({
-    where: { id: userId },
-    select: { role: true, deletedAt: true, deletionScheduledAt: true },
-  });
-  return user?.role === "ADMIN" && !user.deletedAt && !user.deletionScheduledAt;
-}
-
 export async function scheduleUserDeletion(userId: string) {
   const now = new Date();
-
-  const upcomingEvents = await db.event.findMany({
-    where: { hostId: userId, status: "PUBLISHED", startAt: { gt: now } },
-    select: { id: true, title: true, slug: true },
-  });
-
-  if (upcomingEvents.length > 0) {
-    return { blocked: true as const, events: upcomingEvents };
-  }
-
   const scheduledAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-  const wasAdmin = await db.$transaction(async (tx) => {
+  const outcome = await db.$transaction(async (tx) => {
     await lockAccount(tx, userId);
-    const admin = await isActiveAdmin(tx, userId);
-    await tx.user.update({
+    const user = await tx.user.findUnique({
       where: { id: userId },
+      select: { role: true, deletedAt: true, deletionScheduledAt: true },
+    });
+    if (!user || user.deletedAt !== null) {
+      return { blocked: false as const, deleted: true as const };
+    }
+    const upcomingEvents = await tx.event.findMany({
+      where: { hostId: userId, status: "PUBLISHED", startAt: { gt: now } },
+      select: { id: true, title: true, slug: true },
+    });
+    if (upcomingEvents.length > 0) {
+      return { blocked: true as const, events: upcomingEvents };
+    }
+    // An administrator already pending deletion was reported when it was scheduled.
+    const wasAdmin = user.role === "ADMIN" && !user.deletionScheduledAt;
+    const updated = await tx.user.updateMany({
+      where: { id: userId, deletedAt: null },
       data: { deletionRequestedAt: now, deletionScheduledAt: scheduledAt },
     });
+    if (updated.count === 0) {
+      return { blocked: false as const, deleted: true as const };
+    }
 
     await tx.session.deleteMany({ where: { userId } });
     await tx.authTransaction.deleteMany({ where: { userId } });
     await tx.magicToken.deleteMany({ where: { userId } });
     await tx.welcomeReference.deleteMany({ where: { userId } });
     await tx.adminRecoveryCode.deleteMany({ where: { userId, usedAt: null } });
-    return admin;
+    return { blocked: false as const, deleted: false as const, wasAdmin };
   });
-  if (wasAdmin) alertAdminRole("revoke");
+  if (outcome.blocked) return { blocked: true as const, events: outcome.events };
+  if (outcome.deleted) return { success: false as const };
+  if (outcome.wasAdmin) alertAdminRole("revoke");
 
   return { success: true as const, scheduledAt };
 }
 
-export async function cancelUserDeletion(userId: string): Promise<void> {
-  await db.user.update({
-    where: { id: userId },
-    data: { deletionRequestedAt: null, deletionScheduledAt: null },
+export type ScheduledDeletionResult =
+  | { status: "deleted" }
+  | { status: "skipped"; reason: "not_due" }
+  | { status: "skipped"; reason: "upcoming_events"; upcoming: number };
+
+export async function cancelUserDeletion(userId: string): Promise<boolean> {
+  return db.$transaction(async (tx) => {
+    await lockAccount(tx, userId);
+    const updated = await tx.user.updateMany({
+      where: { id: userId, deletedAt: null },
+      data: { deletionRequestedAt: null, deletionScheduledAt: null },
+    });
+    return updated.count > 0;
   });
 }
 
-export async function performImmediateUserDeletion(userId: string): Promise<void> {
-  // Create the reassignment target before destructive cleanup, without seeding.
-  await db.user.upsert({
-    where: { id: "system" },
-    create: { id: "system", role: "ADMIN", name: "System", email: null, phone: null },
-    update: {},
-  });
-  const user = await db.user.findUnique({ where: { id: userId }, select: { avatarUrl: true } });
+async function executeUserDeletion(
+  userId: string,
+  scheduledAsOf?: Date
+): Promise<ScheduledDeletionResult> {
   // Delete the user's guest RSVPs (their poll votes and potluck claims cascade with
   // them, #982), and the votes and claims made signed in without an RSVP: each
   // carries the user's name (#969). Then standalone questionnaire submissions.
-  const wasAdmin = await db.$transaction(async (tx) => {
+  const outcome = await db.$transaction(async (tx) => {
     await lockAccount(tx, userId);
-    const admin = await isActiveAdmin(tx, userId);
+    const account = await tx.user.findUnique({
+      where: { id: userId },
+      select: { role: true, deletedAt: true, deletionScheduledAt: true, avatarUrl: true },
+    });
+    if (scheduledAsOf) {
+      // Recheck deletion eligibility under the account lock so a concurrent cancel
+      // or new upcoming published event aborts safely (#1032).
+      if (
+        !account ||
+        account.deletedAt !== null ||
+        account.deletionScheduledAt === null ||
+        account.deletionScheduledAt > scheduledAsOf
+      ) {
+        return { status: "skipped", reason: "not_due" } as const;
+      }
+      const upcoming = await tx.event.count({
+        where: { hostId: userId, status: "PUBLISHED", startAt: { gt: scheduledAsOf } },
+      });
+      if (upcoming > 0) {
+        return { status: "skipped", reason: "upcoming_events", upcoming } as const;
+      }
+    }
+    const wasAdmin =
+      account?.role === "ADMIN" && !account.deletedAt && !account.deletionScheduledAt;
+
+    // Create the reassignment target before destructive cleanup, without seeding.
+    await tx.user.upsert({
+      where: { id: "system" },
+      create: { id: "system", role: "ADMIN", name: "System", email: null, phone: null },
+      update: {},
+    });
     await tx.rSVP.deleteMany({ where: { userId } });
     await tx.pollVote.deleteMany({ where: { userId } });
     await tx.potluckClaim.deleteMany({ where: { userId } });
@@ -119,9 +154,22 @@ export async function performImmediateUserDeletion(userId: string): Promise<void
         deletionScheduledAt: null,
       },
     });
-    return admin;
+    return { status: "deleted" as const, wasAdmin, avatarUrl: account?.avatarUrl ?? null };
   });
-  if (wasAdmin) alertAdminRole("revoke");
-  await releaseUpload(user?.avatarUrl);
+  if (outcome.status !== "deleted") return outcome;
+  if (outcome.wasAdmin) alertAdminRole("revoke");
+  await releaseUpload(outcome.avatarUrl);
   await releaseAccountUploads(userId);
+  return { status: "deleted" };
+}
+
+export async function performImmediateUserDeletion(userId: string): Promise<void> {
+  await executeUserDeletion(userId);
+}
+
+export async function performScheduledUserDeletion(
+  userId: string,
+  now: Date = new Date()
+): Promise<ScheduledDeletionResult> {
+  return executeUserDeletion(userId, now);
 }

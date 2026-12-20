@@ -46,7 +46,9 @@ vi.mock("@/lib/rateLimit", () => ({ cleanupRateLimits: m.cleanup }));
 vi.mock("@/lib/delivery-diagnostics", () => ({ pruneDeliveryDiagnostics: m.prune }));
 vi.mock("@/lib/notifications/lifecycle", () => ({ purgeNotificationChallenges: vi.fn() }));
 vi.mock("@/lib/uploads", () => ({ cleanupOrphanedUploads: vi.fn() }));
-vi.mock("@/lib/account-deletion", () => ({ performImmediateUserDeletion: vi.fn() }));
+vi.mock("@/lib/account-deletion", () => ({
+  performScheduledUserDeletion: vi.fn().mockResolvedValue({ status: "deleted" }),
+}));
 const secret = "PRIVATE_CANARY";
 const pattern = "15 2 * * *";
 const error = () =>

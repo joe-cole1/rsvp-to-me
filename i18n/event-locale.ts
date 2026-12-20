@@ -13,7 +13,7 @@ function eventLocale(event: { uiLocale?: string | null } | null | undefined): Lo
 
 /**
  * The language of the event page being requested, for visitors with no account
- * or browser choice. Events that answer "not found" (missing or cancelled) do
+ * or browser choice. Events that answer "not found" (missing, draft, or cancelled) do
  * not reveal their setting. Any failure falls back to the site default.
  */
 export const getRequestEventLocale = cache(async (): Promise<Locale | null> => {
@@ -29,7 +29,9 @@ export const getRequestEventLocale = cache(async (): Promise<Locale | null> => {
       where: { slug },
       select: { uiLocale: true, status: true },
     });
-    return event && event.status !== "CANCELLED" ? eventLocale(event) : null;
+    return event && event.status !== "CANCELLED" && event.status !== "DRAFT"
+      ? eventLocale(event)
+      : null;
   } catch (error) {
     // Using the site default. The raw error can hold personal data (#981).
     logger.warn("i18n.locale_fallback", { source: "event", ...safeErrorFields(error) });

@@ -109,6 +109,7 @@ const validInvitingRsvp = {
     id: "evt_1",
     slug: "secret-party",
     title: "Secret Party",
+    status: "PUBLISHED",
     visibility: "PRIVATE",
     guestsCanInvite: true,
     maybeEnabled: true,

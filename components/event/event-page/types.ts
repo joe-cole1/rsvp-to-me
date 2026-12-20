@@ -26,6 +26,7 @@ export type EventData = Partial<GuestRsvpDisplayFields> & {
   locationAddress: string | null;
   virtualUrl: string | null;
   rsvpEnabled?: boolean;
+  status?: string;
   commentsEnabled: boolean;
   plusOneAllowed: boolean;
   plusOneMax: number;

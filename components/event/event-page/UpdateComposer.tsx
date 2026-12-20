@@ -14,19 +14,19 @@ import type { EventData } from "./types";
 /** The host's "Post an Update" box at the top of the activity card. */
 export function UpdateComposer({
   eventId,
-  rsvpEnabled,
+  canNotifyGuests,
   t,
   onPosted,
 }: {
   eventId: string;
-  rsvpEnabled: boolean;
+  canNotifyGuests: boolean;
   t: ResolvedTheme;
   onPosted: (update: EventData["updates"][number]) => void;
 }) {
   const translate = useTranslations("Ui.Event.ActivityFeed");
   const { runWithCaptcha } = useCaptcha();
   const [draft, setDraft] = useState("");
-  const [notifyGuests, setNotifyGuests] = useState(true);
+  const [notifyGuests, setNotifyGuests] = useState(canNotifyGuests);
   const [isPosting, setIsPosting] = useState(false);
   const [feedback, setFeedback] = useState<NotificationFeedback>(null);
 
@@ -35,13 +35,19 @@ export function UpdateComposer({
     if (!body || isPosting) return;
     setIsPosting(true);
     setFeedback(null);
+    const requestedNotify = canNotifyGuests ? notifyGuests : false;
     try {
       const result = await runWithCaptcha("event_update", (token) =>
-        addEventUpdate(eventId, body, notifyGuests, token)
+        addEventUpdate(eventId, body, requestedNotify, token)
       );
       if (result.success) {
         setFeedback(result.notifications);
-        onPosted({ id: result.id!, body, notifyGuests, createdAt: result.createdAt! });
+        onPosted({
+          id: result.id!,
+          body,
+          notifyGuests: result.notifyGuests ?? requestedNotify,
+          createdAt: result.createdAt!,
+        });
         setDraft("");
       }
     } finally {
@@ -84,11 +90,11 @@ export function UpdateComposer({
         style={{
           display: "flex",
           alignItems: "center",
-          justifyContent: rsvpEnabled ? "space-between" : "flex-end",
+          justifyContent: canNotifyGuests ? "space-between" : "flex-end",
           gap: "10px",
         }}
       >
-        {rsvpEnabled && (
+        {canNotifyGuests && (
           <label
             style={{
               display: "flex",

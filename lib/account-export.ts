@@ -17,8 +17,21 @@ import { db } from "./db";
 const ACCOUNT_EXPORT_FORMAT = "rsvp-to-me.account-export";
 const ACCOUNT_EXPORT_VERSION = 2;
 
-const EVENT_REF = { select: { title: true, slug: true, startAt: true } } as const;
-const FIELD_LABEL = { select: { label: true } } as const;
+const EVENT_REF = {
+  select: { id: true, status: true, title: true, slug: true, startAt: true },
+} as const;
+const NOTIF_EVENT_REF = {
+  select: { id: true, status: true, title: true, slug: true },
+} as const;
+const FIELD_META = { select: { label: true, fieldType: true } } as const;
+const OPTION_FIELD_TYPES = new Set(["SELECT", "CHECKBOX"]);
+const exportAnswer = (
+  answer: { value: string; rsvpField: { label: string; fieldType: string } },
+  hiddenDraft: boolean
+) => ({
+  question: hiddenDraft ? null : answer.rsvpField.label,
+  value: hiddenDraft && OPTION_FIELD_TYPES.has(answer.rsvpField.fieldType) ? null : answer.value,
+});
 const BINDING = {
   select: { channel: true, destination: true, verifiedAt: true, revokedAt: true },
 } as const;
@@ -57,7 +70,7 @@ export async function buildAccountExport(userId: string) {
       createdAt: true,
       updatedAt: true,
       event: EVENT_REF,
-      answers: { select: { value: true, rsvpField: FIELD_LABEL } },
+      answers: { select: { value: true, rsvpField: FIELD_META } },
       plusOneGuests: { orderBy: { order: "asc" }, select: { name: true } },
       checkIn: { select: { checkedInAt: true } },
       notificationBindings: BINDING,
@@ -84,8 +97,8 @@ export async function buildAccountExport(userId: string) {
       select: {
         channels: true,
         blockedChannels: true,
-        event: { select: { title: true, slug: true } },
-        rsvp: { select: { event: { select: { title: true, slug: true } } } },
+        event: NOTIF_EVENT_REF,
+        rsvp: { select: { event: NOTIF_EVENT_REF } },
         categories: { select: { category: true, channels: true } },
         bindings: BINDING,
       },
@@ -102,7 +115,7 @@ export async function buildAccountExport(userId: string) {
         createdAt: true,
         updatedAt: true,
         event: EVENT_REF,
-        answers: { select: { value: true, rsvpField: FIELD_LABEL } },
+        answers: { select: { value: true, rsvpField: FIELD_META } },
       },
     }),
     db.pollVote.findMany({
@@ -138,6 +151,7 @@ export async function buildAccountExport(userId: string) {
       where: { hostId: userId },
       orderBy: { startAt: "asc" },
       select: {
+        id: true,
         title: true,
         slug: true,
         description: true,
@@ -166,6 +180,29 @@ export async function buildAccountExport(userId: string) {
     }),
   ]);
 
+  const organizerEventIds = new Set([
+    ...hostedEvents.map((event) => event.id),
+    ...coHostedEvents.map((coHost) => coHost.event.id),
+  ]);
+  // Draft events are visible only to organizers (#1042); redact metadata from
+  // non-organizer exports while keeping the guest's own records intact.
+  const isHiddenDraft = (event: { id: string; status: string }) =>
+    event.status === "DRAFT" && !organizerEventIds.has(event.id);
+  const exportEventRef = (event: {
+    id: string;
+    status: string;
+    title: string;
+    slug: string;
+    startAt: Date;
+  }) =>
+    isHiddenDraft(event) ? null : { title: event.title, slug: event.slug, startAt: event.startAt };
+  const exportNotifEventRef = (event: {
+    id: string;
+    status: string;
+    title: string;
+    slug: string;
+  }) => (isHiddenDraft(event) ? null : { title: event.title, slug: event.slug });
+
   return {
     format: ACCOUNT_EXPORT_FORMAT,
     version: ACCOUNT_EXPORT_VERSION,
@@ -186,7 +223,11 @@ export async function buildAccountExport(userId: string) {
     }),
     notifications: {
       settings: notificationSettings.map(({ event, rsvp, categories, bindings, ...settings }) => ({
-        scope: rsvp ? { rsvpFor: rsvp.event } : event ? { event } : "account",
+        scope: rsvp
+          ? { rsvpFor: exportNotifEventRef(rsvp.event) }
+          : event
+            ? { event: exportNotifEventRef(event) }
+            : "account",
         ...settings,
         categories,
         contacts: bindings,
@@ -206,51 +247,68 @@ export async function buildAccountExport(userId: string) {
       ],
     },
     // Internal row IDs stay out; they were only needed to find linked rows.
-    rsvps: rsvps.map((rsvp) => ({
-      event: rsvp.event,
-      guestName: rsvp.guestName,
-      guestEmail: rsvp.contacts.find((c) => c.channel === "email")?.destination ?? null,
-      guestPhone: rsvp.contacts.find((c) => c.channel === "sms")?.destination ?? null,
-      status: rsvp.status,
-      plusOneCount: rsvp.plusOneCount,
-      plusOneNames: rsvp.plusOneGuests.map((guest) => guest.name),
-      approved: rsvp.approved,
-      responded: rsvp.responded,
-      note: rsvp.note,
-      answers: rsvp.answers.map((answer) => ({
-        question: answer.rsvpField.label,
-        value: answer.value,
-      })),
-      checkedInAt: rsvp.checkIn?.checkedInAt ?? null,
-      contacts: rsvp.contacts,
-      notificationContacts: rsvp.notificationBindings,
-      createdAt: rsvp.createdAt,
-      updatedAt: rsvp.updatedAt,
+    rsvps: rsvps.map((rsvp) => {
+      const hiddenDraft = isHiddenDraft(rsvp.event);
+      return {
+        event: exportEventRef(rsvp.event),
+        guestName: rsvp.guestName,
+        guestEmail: rsvp.contacts.find((c) => c.channel === "email")?.destination ?? null,
+        guestPhone: rsvp.contacts.find((c) => c.channel === "sms")?.destination ?? null,
+        status: rsvp.status,
+        plusOneCount: rsvp.plusOneCount,
+        plusOneNames: rsvp.plusOneGuests.map((guest) => guest.name),
+        approved: rsvp.approved,
+        responded: rsvp.responded,
+        note: rsvp.note,
+        answers: rsvp.answers.map((answer) => exportAnswer(answer, hiddenDraft)),
+        checkedInAt: rsvp.checkIn?.checkedInAt ?? null,
+        contacts: rsvp.contacts,
+        notificationContacts: rsvp.notificationBindings,
+        createdAt: rsvp.createdAt,
+        updatedAt: rsvp.updatedAt,
+      };
+    }),
+    questionnaireSubmissions: questionnaireSubmissions.map(({ answers, event, ...submission }) => {
+      const hiddenDraft = isHiddenDraft(event);
+      return {
+        ...submission,
+        event: exportEventRef(event),
+        answers: answers.map((answer) => exportAnswer(answer, hiddenDraft)),
+      };
+    }),
+    pollVotes: pollVotes.map((vote) => {
+      const hiddenDraft = isHiddenDraft(vote.poll.event);
+      return {
+        event: exportEventRef(vote.poll.event),
+        question: hiddenDraft ? null : vote.poll.question,
+        choice: hiddenDraft ? null : vote.option.text,
+        voterName: vote.voterName,
+        createdAt: vote.createdAt,
+      };
+    }),
+    potluckClaims: potluckClaims.map((claim) => {
+      const hiddenDraft = isHiddenDraft(claim.potluckItem.event);
+      return {
+        event: exportEventRef(claim.potluckItem.event),
+        item: hiddenDraft ? null : claim.potluckItem.label,
+        quantity: claim.quantity,
+        guestName: claim.guestName,
+        createdAt: claim.createdAt,
+      };
+    }),
+    comments: comments.map(({ event, ...comment }) => ({
+      ...comment,
+      event: exportEventRef(event),
     })),
-    questionnaireSubmissions: questionnaireSubmissions.map(({ answers, ...submission }) => ({
-      ...submission,
-      answers: answers.map((answer) => ({ question: answer.rsvpField.label, value: answer.value })),
+    coHostedEvents: coHostedEvents.map(({ displayName, event }) => ({
+      displayName,
+      event: { title: event.title, slug: event.slug, startAt: event.startAt },
     })),
-    pollVotes: pollVotes.map((vote) => ({
-      event: vote.poll.event,
-      question: vote.poll.question,
-      choice: vote.option.text,
-      voterName: vote.voterName,
-      createdAt: vote.createdAt,
-    })),
-    potluckClaims: potluckClaims.map((claim) => ({
-      event: claim.potluckItem.event,
-      item: claim.potluckItem.label,
-      quantity: claim.quantity,
-      guestName: claim.guestName,
-      createdAt: claim.createdAt,
-    })),
-    comments,
-    coHostedEvents,
-    hostedEvents: hostedEvents.map(({ _count, ...event }) => ({
-      ...event,
-      responseCount: _count.rsvps,
-    })),
+    hostedEvents: hostedEvents.map(({ _count, ...event }) => {
+      const { id: _id, ...publicEvent } = event;
+      void _id;
+      return { ...publicEvent, responseCount: _count.rsvps };
+    }),
     uploads,
   };
 }

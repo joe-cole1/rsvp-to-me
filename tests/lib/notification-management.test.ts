@@ -167,7 +167,7 @@ describe("notification management authority and serialization", () => {
       expect.objectContaining({
         where: expect.objectContaining({
           editToken: "private-token",
-          event: { slug: "party", status: { not: "DELETED" }, rsvpEnabled: true },
+          event: { slug: "party", status: { notIn: ["DRAFT", "DELETED"] }, rsvpEnabled: true },
         }),
       })
     );

@@ -46,6 +46,7 @@ describe("#962 request event language", () => {
 
   it.each([
     ["a missing event", null, "missing"],
+    ["a draft event", "DRAFT", "draft"],
     ["a cancelled event", "CANCELLED", "cancelled"],
   ] as const)("reveals nothing for %s", async (_label, status, slug) => {
     if (status) await event(slug, { uiLocale: "de-DE", status });
@@ -53,14 +54,11 @@ describe("#962 request event language", () => {
     expect(await getRequestEventLocale()).toBeNull();
   });
 
-  it.each(["DRAFT", "DELETED"] as const)(
-    "applies to a %s event, whose page answers rather than 404s",
-    async (status) => {
-      await event("shown", { uiLocale: "es-ES", status });
-      requestFor("shown");
-      expect(await getRequestEventLocale()).toBe("es-ES");
-    }
-  );
+  it("applies to a DELETED event, whose page answers rather than 404s", async () => {
+    await event("shown", { uiLocale: "es-ES", status: "DELETED" });
+    requestFor("shown");
+    expect(await getRequestEventLocale()).toBe("es-ES");
+  });
 
   it("names no language without a forwarded event or with an unsupported one", async () => {
     await event("plain", { status: "PUBLISHED" });

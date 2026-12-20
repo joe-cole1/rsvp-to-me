@@ -20,7 +20,7 @@ import {
   resolveProvider,
   type ProviderConfig,
 } from "./oidc-config";
-import { rateLimit } from "./rateLimit";
+import { rateLimit, rateLimitPrimaryAndShared } from "./rateLimit";
 import { safeRedirectPath } from "./safe-redirect";
 import { RegisterHostSchema } from "./schemas";
 import { getSession } from "./session";
@@ -99,14 +99,36 @@ export async function startAuthorization(raw: OidcStart) {
   )
     throw new Error("Unexpected session");
   const jar = await cookies();
-  const previous = jar.get(transactionName("rsvp-oidc"))?.value;
-  // A browser cookie is optional and replaceable. Bound anonymous work before
-  // allocating per-browser buckets, discovering endpoints or encrypting state.
-  if (!session?.sessionId && !(await rateLimit(digest("oidc:anonymous", provider), 60, 60)).success)
+  const rawPrevious = jar.get(transactionName("rsvp-oidc"))?.value;
+  // Validate the browser cookie format before any quota lookup so arbitrary values
+  // cannot probe or collide with other rate-limit namespaces (#1030).
+  const previous = rawPrevious && /^[0-9a-f]{64}$/.test(rawPrevious) ? rawPrevious : undefined;
+  if (session?.sessionId) {
+    if (!(await rateLimit(digest("oidc:start:user", session.userId), 20, 600)).success)
+      throw new Error("Slow down");
+  } else if (isTrustedIpConfigured()) {
+    // Check the per-IP limit before the shared anonymous quota so one abusive IP
+    // cannot exhaust anonymous OIDC starts for other visitors (#1030).
+    if (!(await rateLimit(digest("oidc:start:ip", await getClientIp()), 20, 600)).success)
+      throw new Error("Slow down");
+    if (!(await rateLimit(digest("oidc:anonymous", provider), 60, 60)).success)
+      throw new Error("Slow down");
+  } else if (previous) {
+    // Without a trusted IP, atomically check/increment the browser bucket and
+    // charge the shared anonymous cap so concurrent rejections from one browser
+    // never drain shared quota and forged cookies never allocate new rows (#1030).
+    if (
+      !(
+        await rateLimitPrimaryAndShared(
+          { key: digest("oidc:start:browser", previous), limit: 20, windowSeconds: 600 },
+          { key: digest("oidc:anonymous", provider), limit: 60, windowSeconds: 60 }
+        )
+      ).success
+    )
+      throw new Error("Slow down");
+  } else if (!(await rateLimit(digest("oidc:anonymous", provider), 60, 60)).success) {
     throw new Error("Slow down");
-  const limiter = session?.userId ?? (isTrustedIpConfigured() ? await getClientIp() : previous);
-  if (limiter && !(await rateLimit(digest("oidc:start", limiter), 20, 600)).success)
-    throw new Error("Slow down");
+  }
   if (session?.sessionId && purpose === "enroll") {
     await db.$transaction((tx) => requireRecentSession(tx, session.userId, session.sessionId!));
   }
@@ -126,8 +148,7 @@ export async function startAuthorization(raw: OidcStart) {
     code_challenge: await client.calculatePKCECodeChallenge(verifier),
     code_challenge_method: "S256",
   });
-  const browser =
-    previous && /^[0-9a-f]{64}$/.test(previous) ? previous : randomBytes(32).toString("hex");
+  const browser = previous ?? randomBytes(32).toString("hex");
   await db.authTransaction.create({
     data: {
       id: digest("oidc:state", state),

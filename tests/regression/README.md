@@ -112,6 +112,83 @@ also excludes generated fixture tests.
 
 ## Index
 
+- [#1043 admin action authorization](issue-1043-admin-action-authz.test.ts)
+  (and PostgreSQL integration
+  [`issue-1043-theme-presets.integration.ts`](issue-1043-theme-presets.integration.ts),
+  loaded by `tests/integration/actions/theme-presets-authz.test.ts`) —
+  `getThemePresets()` in `app/actions/admin/themePresets.ts` omitted
+  `assertAdmin()`, and `getActiveThemePresets()` returned admin-only
+  `originalSnapshot` and `defaultSnapshot` columns. Dynamically verifies every
+  exported function from all `"use server"` modules under `app/actions/admin/`
+  rejects signed-out, guest, and host callers before touching the database,
+  while `ADMIN` succeeds and `getActiveThemePresets()` selects only the 12
+  active live preset fields without snapshots. Task `69209847`.
+- [#1042 draft event access](issue-1042-draft-event-access.test.tsx)
+  (and PostgreSQL integration
+  [`issue-1042-draft-event-access.integration.ts`](issue-1042-draft-event-access.integration.ts),
+  loaded by `tests/integration/actions/draft-event-access.test.ts`) —
+  `resolveEventAccess()` never checked `event.status`, allowing non-organizers
+  to view `DRAFT` events at `/e/[slug]`, `/e/[slug]/guests`, and
+  `/e/[slug]/rsvp`; `/e/[slug]/settings` metadata and non-organizer draft
+  redirects, guest dashboard queries (`getDashboardInvites`,
+  `getDashboardActivity`), `claimable()`, `inviteFriendAsGuest()`, organizer
+  sends (`sendGuestInvitations`, `deliverHostInvitation`, `sendBlast`,
+  `addEventUpdate`, `notifyEventUpdate`), RSVP notification management
+  (`authorizeManagement`), scheduled reminders (`processReminders`), and
+  non-organizer account exports (`buildAccountExport`), and RSVP approval /
+  decline / confirmation notices (`notifyRsvp`, `moderateRsvp`) also exposed
+  draft details or draft-supplied labels/questions/options. Drafts now return
+  `"not-found"` / `notFound()` (and empty settings metadata for non-organizers),
+  are excluded from guest dashboards/claims/invites/notifications/reminders
+  (selection, claim, and `canSend`), gate guest-facing organizer sends and
+  `notifyRsvp()` on `PUBLISHED` while keeping organizer editing, RSVP
+  moderation, and draft update creation (with the notify-guests checkbox hidden
+  and the persisted `notifyGuests: false` returned) intact, and redact draft
+  event metadata plus draft-supplied question/option/item text (including
+  `SELECT`/`CHECKBOX` answer values) from non-organizer exports while keeping
+  the guest's own free-text responses and activity records intact. Task
+  `69209847`.
+- [#1030 per-IP auth quotas before shared anonymous](issue-1030-ip-before-anonymous-quota.test.ts)
+  (and PostgreSQL integration
+  [`issue-1030-ip-before-anonymous-quota.integration.ts`](issue-1030-ip-before-anonymous-quota.integration.ts),
+  loaded by `tests/integration/auth/issue-1030-ip-before-anonymous-quota.test.ts`) —
+  anonymous OIDC and passkey starts charged the shared site-wide anonymous
+  quota before per-IP limits (and before checking an existing OIDC browser
+  bucket when `TRUSTED_IP_HEADER` is unset, including concurrent rejections),
+  and OIDC reused a single `oidc:start` namespace with an unvalidated cookie
+  value. With `TRUSTED_IP_HEADER` configured, per-IP limits now run first
+  (without minting passkey cookies on rejection); without it, OIDC validates
+  the 64-hex browser cookie before quota lookup, separates `oidc:start:user`,
+  `oidc:start:ip`, and `oidc:start:browser` namespaces, and uses atomic
+  `rateLimitPrimaryAndShared()` (rolling back the shared charge if final
+  primary admission fails) to serialize each existing browser bucket with the
+  shared charge while keeping new bucket allocation behind the shared cap.
+  Task `69209847`.
+- [#1032 scheduled account deletion lock](issue-1032-scheduled-deletion-lock.integration.ts)
+  (loaded by `tests/integration/lib/scheduled-deletion-lock.test.ts`) —
+  `processExpiredDeletions()` selected due accounts up front and called
+  `performImmediateUserDeletion()` without rechecking `deletionScheduledAt` or
+  upcoming published events under `lockAccount()`, `saveEventDates()` /
+  `createEvent()` did not serialize with the host and acting accounts' locks
+  (including `removeCoHost()` and `updateUserRole()` demotion) or recheck live
+  ownership/organizer authority and active session validity (`userId` and
+  `expiresAt`), `removeCoHost()` checked authority outside the target account
+  lock without revalidating the caller inside the transaction and deleted
+  `eventCoHost` before `notificationSettings` (opposite of `deleteEvent()`'s
+  lock order), `scheduleUserDeletion()` wrote a new schedule onto
+  already-deleted accounts without checking `deletedAt: null` (and self-service
+  deletion lost the failure notice during sign-out redirect instead of
+  redirecting to `/auth/sign-in?error=account-delete-failed`, verified in
+  `tests/e2e/account-deletion.e2e.ts`, while `ProfileClient` left `DELETE`
+  armed after a thrown request), and `cancelUserDeletion()` cleared the schedule
+  unconditionally without `deletedAt: null` or propagating the result. Verified
+  with reschedule-first, deletion-first, final-deletion-first vs
+  `scheduleUserDeletion()`, co-host-removal-first, delete-first concurrent
+  `deleteEvent()` + `removeCoHost()`, admin-demotion-first (vs both
+  `saveEventDates()` and `removeCoHost()`), and session-revocation-first
+  (`scheduleUserDeletion()`) `pg_locks` barriers plus cancel-wins and
+  deletion-wins concurrency tests. Task `69209847`.
+
 - [#1003 cross-account RSVP ownership & dashboard guard](issue-1003-rsvp-cross-account-guard.test.ts)
   (and PostgreSQL integration
   [`issue-1003-rsvp-cross-account-guard.integration.ts`](issue-1003-rsvp-cross-account-guard.integration.ts),

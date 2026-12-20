@@ -262,15 +262,28 @@ correct the proxy/header selection rather than raising the limits.
 **Rate-limited surfaces** (windows start at the first attempt; later attempts,
 including blocked retries, do not extend them in PostgreSQL):
 
-| Surface                             | Always enforced                                                                                   | Additional tier when `TRUSTED_IP_HEADER` is set                           |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Magic-link sign-in                  | Per normalized email/phone: 5 per 10 minutes                                                      | Per IP: 20 per 10 minutes                                                 |
-| Host registration                   | Per normalized email: 3 per hour                                                                  | Per IP: 3 per hour                                                        |
-| New RSVP                            | Per supplied normalized email and phone: 15 per 10 minutes overall and 8 per event per 10 minutes | Per IP: 15 per 10 minutes overall and 8 per event per 10 minutes          |
-| Event password                      | Without trusted IP: shared per-event cap of 10 per 10 minutes                                     | With trusted IP: 10 per event + IP per 10 minutes replaces the shared cap |
-| Host guest invitations              | Per host + event: 10 per hour; max 200 recipients per request                                     | Per IP: 15 per hour                                                       |
-| Guest invitations on private events | Per guest token: 10 per 10 minutes; per inviting RSVP: 20 per day                                 | Per IP: 30 per hour                                                       |
-| Notification destination proofs     | Per owner and per normalized destination: 5 per hour; minimum 60 seconds between owner requests   | Per IP: 5 per hour                                                        |
+| Surface                             | Always enforced                                                                                                                     | Additional tier when `TRUSTED_IP_HEADER` is set                                             |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Magic-link sign-in                  | Per normalized email/phone: 5 per 10 minutes                                                                                        | Per IP: 20 per 10 minutes                                                                   |
+| Host registration                   | Per normalized email: 3 per hour                                                                                                    | Per IP: 3 per hour                                                                          |
+| New RSVP                            | Per supplied normalized email and phone: 15 per 10 minutes overall and 8 per event per 10 minutes                                   | Per IP: 15 per 10 minutes overall and 8 per event per 10 minutes                            |
+| Event password                      | Without trusted IP: shared per-event cap of 10 per 10 minutes                                                                       | With trusted IP: 10 per event + IP per 10 minutes replaces the shared cap                   |
+| Host guest invitations              | Per host + event: 10 per hour; max 200 recipients per request                                                                       | Per IP: 15 per hour                                                                         |
+| Guest invitations on private events | Per guest token: 10 per 10 minutes; per inviting RSVP: 20 per day                                                                   | Per IP: 30 per hour                                                                         |
+| Notification destination proofs     | Per owner and per normalized destination: 5 per hour; minimum 60 seconds between owner requests                                     | Per IP: 5 per hour                                                                          |
+| OIDC sign-in starts                 | Signed-in: 20 per 10 minutes per user. Anonymous: 60 per minute per provider shared cap; existing browser cookie: 20 per 10 minutes | With trusted IP: 20 per 10 minutes per IP checked before the shared anonymous cap           |
+| Passkey sign-in and verification    | Signed-in: 30 per minute per user. Anonymous: 300 per minute per step shared cap; per browser: 30 per 10 minutes                    | With trusted IP: 120 per 10 minutes per IP per step checked before the shared anonymous cap |
+
+On anonymous OIDC and passkey starts, per-caller limits are evaluated ahead of
+the shared site-wide anonymous quota whenever a trusted client IP is configured
+so one abusive IP cannot exhaust anonymous sign-ins for other visitors (and
+rejected passkey starts do not mint browser cookies). When `TRUSTED_IP_HEADER`
+is unset, OIDC validates the browser cookie format, separates user, IP, and
+browser quota namespaces, and atomically serializes each existing browser bucket
+with the shared anonymous charge (rolling back the shared charge if final
+browser admission fails) so concurrent rejections from one browser cannot drain
+shared quota or touch another caller's bucket, while keeping new browser bucket
+allocation behind the shared cap so forged cookies cannot fill `RateLimit`.
 
 For sign-in, code verification and registration, PostgreSQL stores a keyed
 digest in each contact and IP bucket. Initial administrator setup shares the

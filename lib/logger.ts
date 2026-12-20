@@ -406,7 +406,10 @@ const events = {
   "scheduler.backup_scheduled": empty,
   "scheduler.backup_invalid": empty,
   "scheduler.deletions": z.object({ count: z.int().nonnegative() }),
-  "scheduler.deletion_skipped": z.object({ upcoming: z.int().nonnegative() }),
+  "scheduler.deletion_skipped": z.object({
+    upcoming: z.int().nonnegative().optional(),
+    reason: z.enum(["not_due", "upcoming_events"]).optional(),
+  }),
   "scheduler.deleted": empty,
   "scheduler.cleanup": empty,
   "reminders.preparation_failed": empty,

@@ -86,6 +86,9 @@ function matchesWhere(row: Record<string, unknown>, where: Record<string, unknow
     if ("in" in op && Array.isArray(op.in)) {
       return op.in.includes(val);
     }
+    if ("notIn" in op && Array.isArray(op.notIn)) {
+      return !op.notIn.includes(val);
+    }
     if ("not" in op) {
       return val !== op.not;
     }

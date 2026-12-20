@@ -2237,6 +2237,7 @@
     },
     "Auth": {
       "thatLinkHasExpiredOrAlreadyBeenUsedRequest": "That link has expired or already been used. Request a new one below.",
+      "accountDeletionFailed": "Could not schedule account deletion. Your session has been signed out.",
       "rsvp": "RSVP",
       "signInWithAMagicLink": "Sign in with a magic link or code",
       "checkYourTexts": "Check your texts",

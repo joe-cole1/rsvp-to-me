@@ -137,20 +137,41 @@ it.each([
   "blocks a denied finish budget (trusted IP %s, rejected %s)",
   async (trusted, scope) => {
     m.trusted.mockReturnValue(trusted);
-    m.limit.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ success: false });
-    expect(await finishPasskeyAction(flowId, response)).toBe(false);
-    expect(m.limit).toHaveBeenCalledWith(digest("passkey", "finish", "anonymous"), 300, 60);
-    if (scope === "ip")
+    if (scope === "ip") {
+      m.limit.mockResolvedValueOnce({ success: false });
+      expect(await finishPasskeyAction(flowId, response)).toBe(false);
+      expect(m.limit).toHaveBeenCalledTimes(1);
       expect(m.limit).toHaveBeenCalledWith(
         digest("passkey", "finish", "ip", "192.0.2.4"),
         120,
         600
       );
-    else expect(m.limit).toHaveBeenCalledWith(digest("passkey", "finish", browser), 30, 600);
+    } else {
+      m.limit.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ success: false });
+      expect(await finishPasskeyAction(flowId, response)).toBe(false);
+      expect(m.limit).toHaveBeenCalledWith(digest("passkey", "finish", "anonymous"), 300, 60);
+      expect(m.limit).toHaveBeenCalledWith(digest("passkey", "finish", browser), 30, 600);
+    }
     expect(m.finish).not.toHaveBeenCalled();
     expect(m.writeSession).not.toHaveBeenCalled();
   }
 );
+
+it("blocks anonymous finish after per-IP passes and before checking browser", async () => {
+  m.trusted.mockReturnValue(true);
+  m.limit.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ success: false });
+  expect(await finishPasskeyAction(flowId, response)).toBe(false);
+  expect(m.limit).toHaveBeenNthCalledWith(
+    1,
+    digest("passkey", "finish", "ip", "192.0.2.4"),
+    120,
+    600
+  );
+  expect(m.limit).toHaveBeenNthCalledWith(2, digest("passkey", "finish", "anonymous"), 300, 60);
+  expect(m.limit).toHaveBeenCalledTimes(2);
+  expect(m.finish).not.toHaveBeenCalled();
+  expect(m.writeSession).not.toHaveBeenCalled();
+});
 
 it("does not create a replacement binding for an unbound finish", async () => {
   m.get.mockReturnValue(undefined);

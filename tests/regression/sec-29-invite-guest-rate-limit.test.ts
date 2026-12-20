@@ -70,6 +70,7 @@ describe("SEC-29: host invitation batch cap + rate limiting", () => {
     mockEventFindUnique.mockResolvedValue({
       hostId: "host-1",
       slug: "party",
+      status: "PUBLISHED",
       rsvpEnabled: true,
       coHosts: [],
     });

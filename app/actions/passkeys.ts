@@ -16,11 +16,24 @@ import { rateLimit } from "@/lib/rateLimit";
 async function requestContext(step: "begin" | "finish", userId?: string) {
   const origin = (await headers()).get("origin");
   if (!origin || passkeyOrigin({})?.origin !== origin) return null;
-  // Bound the shared workload even when a caller discards or rotates cookies.
-  const key = userId
-    ? digest("passkey", step, "user", userId)
-    : digest("passkey", step, "anonymous");
-  if (!(await rateLimit(key, userId ? 30 : 300, 60)).success) return null;
+  if (userId) {
+    if (!(await rateLimit(digest("passkey", step, "user", userId), 30, 60)).success) return null;
+    if (
+      isTrustedIpConfigured() &&
+      !(await rateLimit(digest("passkey", step, "ip", await getClientIp()), 120, 600)).success
+    )
+      return null;
+  } else {
+    // Check per-IP before the shared anonymous quota when TRUSTED_IP_HEADER is
+    // configured so one abusive IP cannot exhaust anonymous starts for other visitors (#1030).
+    if (
+      isTrustedIpConfigured() &&
+      !(await rateLimit(digest("passkey", step, "ip", await getClientIp()), 120, 600)).success
+    )
+      return null;
+    // Bound the shared workload even when a caller discards or rotates cookies.
+    if (!(await rateLimit(digest("passkey", step, "anonymous"), 300, 60)).success) return null;
+  }
   const secure = origin.startsWith("https://");
   const name = secure ? "__Host-rsvp-passkey" : "rsvp-passkey";
   const jar = await cookies();
@@ -31,11 +44,6 @@ async function requestContext(step: "begin" | "finish", userId?: string) {
     jar.set(name, token, { path: "/", httpOnly: true, secure, sameSite: "strict" });
   }
   const browserHash = digest("passkey", token);
-  if (
-    isTrustedIpConfigured() &&
-    !(await rateLimit(digest("passkey", step, "ip", await getClientIp()), 120, 600)).success
-  )
-    return null;
   if (!(await rateLimit(digest("passkey", step, browserHash), 30, 600)).success) return null;
   return { origin, browserHash };
 }

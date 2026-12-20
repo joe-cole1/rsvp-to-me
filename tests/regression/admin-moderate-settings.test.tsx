@@ -117,6 +117,7 @@ const guestsEvent = {
 
 const gateEvent = {
   id: "event-1",
+  status: "PUBLISHED",
   visibility: "PUBLIC",
   passwordHash: null,
   rsvpEnabled: true,

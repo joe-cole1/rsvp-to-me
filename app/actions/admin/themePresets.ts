@@ -33,6 +33,7 @@ async function parsePresentation(
 }
 
 export async function getThemePresets() {
+  await assertAdmin();
   return db.themePreset.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] });
 }
 

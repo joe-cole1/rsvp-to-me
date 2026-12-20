@@ -2237,6 +2237,7 @@
     },
     "Auth": {
       "thatLinkHasExpiredOrAlreadyBeenUsedRequest": "Dieser Link ist abgelaufen oder wurde bereits verwendet. Fordere unten einen neuen an.",
+      "accountDeletionFailed": "Die Kontolöschung konnte nicht geplant werden. Deine Sitzung wurde abgemeldet.",
       "rsvp": "RSVP",
       "signInWithAMagicLink": "Mit Anmeldelink oder Code anmelden",
       "checkYourTexts": "Sieh in deinen SMS nach",

@@ -18,6 +18,7 @@ const m = vi.hoisted(() => ({
   set: vi.fn(),
   session: vi.fn(),
   limit: vi.fn(),
+  primaryAndShared: vi.fn(),
   trusted: vi.fn(),
   recent: vi.fn(),
   resolve: vi.fn(),
@@ -50,7 +51,10 @@ vi.mock("@/lib/clientIp", () => ({
   isTrustedIpConfigured: m.trusted,
   getClientIp: async () => "192.0.2.1",
 }));
-vi.mock("@/lib/rateLimit", () => ({ rateLimit: m.limit }));
+vi.mock("@/lib/rateLimit", () => ({
+  rateLimit: m.limit,
+  rateLimitPrimaryAndShared: m.primaryAndShared,
+}));
 vi.mock("@/lib/apprise/telegram", () => ({
   resolveFreshTelegramAndAppriseConfig: m.bot,
   verifyTelegramPrivateChat: m.chat,
@@ -95,6 +99,7 @@ beforeEach(() => {
   m.set.mockImplementation((key: string, value: string) => m.jar.set(key, value));
   m.db.systemConfig.findMany.mockResolvedValue([]);
   m.limit.mockResolvedValue({ success: true });
+  m.primaryAndShared.mockResolvedValue({ success: true });
   m.resolve.mockReturnValue(provider);
   m.discover.mockResolvedValue(
     new Configuration(
@@ -128,7 +133,8 @@ it("binds state, nonce, PKCE, browser, and canonical callback to the reserved tr
     ...login,
     redirect: "//elsewhere.example.org",
   });
-  expect(m.limit).toHaveBeenCalledWith(digest("oidc:start", "192.0.2.1"), 20, 600);
+  expect(m.limit).toHaveBeenNthCalledWith(1, digest("oidc:start:ip", "192.0.2.1"), 20, 600);
+  expect(m.limit).toHaveBeenNthCalledWith(2, digest("oidc:anonymous", "custom"), 60, 60);
   const callback = "https://events.example.org/auth/oidc/custom/callback";
   expect(Object.fromEntries(url.searchParams)).toMatchObject({
     response_type: "code",
@@ -228,9 +234,15 @@ it("allows a co-host check to return only to its invitation and reuses a valid b
 it("stops before discovery when rate limited or disabled", async () => {
   m.limit.mockResolvedValueOnce({ success: false });
   await expect(startAuthorization(login)).rejects.toThrow();
+  m.primaryAndShared.mockClear();
   m.jar.set("__Host-rsvp-oidc", "invalid");
-  m.limit.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ success: false });
+  m.limit.mockResolvedValueOnce({ success: false });
   await expect(startAuthorization(login)).rejects.toThrow();
+  expect(m.primaryAndShared).not.toHaveBeenCalled();
+  m.jar.set("__Host-rsvp-oidc", "a".repeat(64));
+  m.primaryAndShared.mockResolvedValueOnce({ success: false });
+  await expect(startAuthorization(login)).rejects.toThrow();
+  expect(m.primaryAndShared).toHaveBeenCalledTimes(1);
   m.resolve.mockReturnValue(null);
   await expect(startAuthorization(login)).rejects.toThrow();
   expect(m.discover).not.toHaveBeenCalled();

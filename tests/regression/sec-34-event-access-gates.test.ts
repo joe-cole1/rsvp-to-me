@@ -43,6 +43,7 @@ const SLUG = "party";
 function ev(overrides: Partial<Parameters<typeof resolveEventAccess>[0]> = {}) {
   return {
     id: "event-1",
+    status: "PUBLISHED",
     visibility: "PRIVATE",
     passwordHash: null,
     rsvpEnabled: true,

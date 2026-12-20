@@ -76,10 +76,28 @@ function getSettingsEvent(slug: string) {
   });
 }
 
+function isSettingsOrganizer(
+  event: { hostId: string; coHosts: { userId: string }[] },
+  sessionUser: { id: string; role: string } | null
+) {
+  if (!sessionUser) return false;
+  return (
+    event.hostId === sessionUser.id ||
+    event.coHosts.some((ch) => ch.userId === sessionUser.id) ||
+    sessionUser.role === "ADMIN"
+  );
+}
+
 export async function generateMetadata(props: PageProps<"/e/[slug]/settings">): Promise<Metadata> {
   const { slug } = await props.params;
-  const event = await db.event.findUnique({ where: { slug }, select: { title: true } });
-  if (!event) return {};
+  const [sessionUser, event] = await Promise.all([
+    getSessionUser(),
+    db.event.findUnique({
+      where: { slug },
+      select: { title: true, hostId: true, status: true, coHosts: { select: { userId: true } } },
+    }),
+  ]);
+  if (!event || !isSettingsOrganizer(event, sessionUser)) return {};
   const translate = await getRequestTranslator();
   return { title: translate("Ui.Event.SettingsRoute.metadata", { title: event.title }) };
 }
@@ -100,7 +118,10 @@ export default async function EventSettingsRoute(props: PageProps<"/e/[slug]/set
   const isOwner = event.hostId === sessionUser.id;
   const isCohost = event.coHosts.some((ch) => ch.userId === sessionUser.id);
   const isAdminModerating = sessionUser.role === "ADMIN" && !isOwner && !isCohost;
-  if (!isOwner && !isCohost && !isAdminModerating) redirect(`/e/${slug}`);
+  if (!isOwner && !isCohost && !isAdminModerating) {
+    if (event.status === "DRAFT") notFound();
+    redirect(`/e/${slug}`);
+  }
 
   // #825: seed labels for only the stored mixture's icons (never the catalog).
   const storedIconIds =
