@@ -210,7 +210,9 @@ describe("GuestListFilter attendance controls", () => {
       rsvp: { ...going, id: "walk-1", guestName: "Wil", plusOneCount: 2, createdAt: new Date() },
       checkIn: { checkedInAt: new Date(), checkedInBy: "host@example.com" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add and check in" }));
+    const retryButton = await screen.findByRole("button", { name: "Add and check in" });
+    await waitFor(() => expect(retryButton).toBeEnabled());
+    fireEvent.click(retryButton);
     expect(await screen.findByText("Wil")).toBeVisible();
     await waitFor(() => expect(screen.queryByText("RSVPs are off")).not.toBeInTheDocument());
     expect(screen.getByLabelText("Search guest list")).toHaveValue("Wil");
