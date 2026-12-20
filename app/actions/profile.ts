@@ -8,6 +8,7 @@ import { getSession, destroySession } from "@/lib/session";
 import { getSessionUser } from "@/lib/session-user";
 import { scheduleUserDeletion, cancelUserDeletion } from "@/lib/account-deletion";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { assertCaptcha } from "@/lib/captcha";
 
 export async function updateProfileSettings(
@@ -83,7 +84,10 @@ export async function requestAccountDeletion() {
   if ("blocked" in result) return result;
 
   await destroySession();
-  return result;
+  if (!result.success) {
+    redirect("/auth/sign-in?error=account-delete-failed");
+  }
+  redirect("/auth/sign-in");
 }
 
 export async function cancelMyAccountDeletion() {
@@ -91,8 +95,8 @@ export async function cancelMyAccountDeletion() {
   const session = await getSession();
   if (!session) throw new Error(t("Ui.Errors.Profile.unauthorized"));
 
-  await cancelUserDeletion(session.userId);
+  const cancelled = await cancelUserDeletion(session.userId);
 
   revalidatePath("/profile");
-  return { success: true };
+  return { success: cancelled };
 }

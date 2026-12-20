@@ -3,8 +3,9 @@
 import "@/tests/helpers/english-request-locale";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, truncateAll } from "../helpers/db";
-const m = vi.hoisted(() => ({ guard: vi.fn(), deliver: vi.fn() }));
+const m = vi.hoisted(() => ({ guard: vi.fn(), deliver: vi.fn(), session: vi.fn() }));
 vi.mock("@/app/actions/event/shared", () => ({ assertHostOrCohost: m.guard, assertHost: m.guard }));
+vi.mock("@/lib/session", () => ({ getSession: m.session }));
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: async () => {} }));
 vi.mock("@/lib/activity", () => ({ logActivity: async () => {} }));
 vi.mock("@/lib/notifications/service", () => ({ deliver: m.deliver }));
@@ -13,6 +14,13 @@ import { saveEventDates } from "@/app/actions/event/settings";
 import { processReminders } from "@/lib/reminders";
 async function fixture() {
   const host = await db.user.create({ data: { role: "HOST" } });
+  const session = await db.session.create({
+    data: {
+      userId: host.id,
+      token: "tok-reminder-fixture",
+      expiresAt: new Date(Date.now() + 86_400_000),
+    },
+  });
   const event = await db.event.create({
     data: {
       title: "Party",
@@ -24,6 +32,7 @@ async function fixture() {
     },
   });
   m.guard.mockResolvedValue(event);
+  m.session.mockResolvedValue({ userId: host.id, sessionId: session.id, role: "HOST" });
   return event;
 }
 beforeEach(async () => {

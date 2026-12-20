@@ -87,6 +87,7 @@ async function proveContact(client, eventId, channel, destination, pagePath) {
   );
   if (channel === "email") {
     assert.equal(message.authUser, accounts.smtp.user);
+    assert.equal(message.tls, true, "the email proof delivery did not use TLS");
   } else {
     assert.equal(message.transport, "apprise");
     assert.ok(
@@ -372,6 +373,7 @@ async function functional(check, before) {
       accounts.smtp.user,
       "the converted SMTP credential was not used"
     );
+    assert.equal(signedIn.message.tls, true, "the converted SMTP delivery did not use TLS");
   });
   await check("Sign-in by code", async () => {
     await signInByCode("cohost@test.com", "cohost");

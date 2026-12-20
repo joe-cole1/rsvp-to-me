@@ -1,9 +1,9 @@
 import { logger } from "./logger";
-import { createCipheriv, createDecipheriv, randomBytes, scryptSync, createHmac } from "crypto";
+import { createCipheriv, randomBytes, scryptSync, createHmac } from "crypto";
+import { decryptConfigStrictValue } from "./delivery-policy.cjs";
 
 const ALGORITHM = "aes-256-gcm";
 const AAD = Buffer.from("rsvp-to-me:config:v2");
-const V2_PATTERN = /^v2:([0-9a-f]{32}):([0-9a-f]{24}):([0-9a-f]{32}):((?:[0-9a-f]{2})+)$/;
 
 export function getConfigEncryptionSecret(): string {
   const secret = process.env.ENCRYPTION_KEY || process.env.SESSION_SECRET;
@@ -34,20 +34,7 @@ export function decryptConfigStrict(encryptedData: string): string {
   if (!encryptedData) return "";
 
   try {
-    const match = V2_PATTERN.exec(encryptedData);
-    if (!match) throw new Error();
-    const [, salt, ivHex, tagHex, encryptedText] = match;
-
-    const key = scryptSync(getConfigEncryptionSecret(), Buffer.from(salt, "hex"), 32);
-    const iv = Buffer.from(ivHex, "hex");
-    const tag = Buffer.from(tagHex, "hex");
-    const decipher = createDecipheriv(ALGORITHM, key, iv);
-    decipher.setAAD(AAD);
-    decipher.setAuthTag(tag);
-
-    let decrypted = decipher.update(encryptedText, "hex", "utf8");
-    decrypted += decipher.final("utf8");
-    return decrypted;
+    return decryptConfigStrictValue(encryptedData, getConfigEncryptionSecret());
   } catch {
     throw new Error("Invalid or undecryptable configuration credential.");
   }

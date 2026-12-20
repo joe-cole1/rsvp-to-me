@@ -62,10 +62,15 @@ export async function verifyEventPassword(
 
   const event = await db.event.findUnique({
     where: { slug },
-    select: { passwordHash: true },
+    select: { passwordHash: true, status: true },
   });
 
-  if (!event) {
+  if (
+    !event ||
+    event.status === "DRAFT" ||
+    event.status === "CANCELLED" ||
+    event.status === "DELETED"
+  ) {
     return { success: false, error: await eventActionMessage("eventNotFoundPeriod") };
   }
 
@@ -387,6 +392,7 @@ async function moderateRsvp(rsvpId: string, message?: string, captchaToken?: str
         select: {
           slug: true,
           title: true,
+          status: true,
           rsvpEnabled: true,
           theme: true,
           host: { select: { email: true } },
@@ -402,8 +408,9 @@ async function moderateRsvp(rsvpId: string, message?: string, captchaToken?: str
   }
   return {
     slug: event.slug,
-    notify: (approved: boolean) =>
-      notifyRsvp(rsvp.id, {
+    notify: (approved: boolean) => {
+      if (event.status !== "PUBLISHED") return Promise.resolve(undefined);
+      return notifyRsvp(rsvp.id, {
         kind: "approval",
         id: rsvp.id,
         options: {
@@ -415,7 +422,8 @@ async function moderateRsvp(rsvpId: string, message?: string, captchaToken?: str
           theme: event.theme,
           replyTo: event.host.email || undefined,
         },
-      }),
+      });
+    },
   };
 }
 

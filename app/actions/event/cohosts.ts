@@ -13,6 +13,7 @@ import { randomBytes } from "crypto";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/session";
 import { hashToken } from "@/lib/hash";
+import { lockAccount } from "@/lib/login-methods";
 import { sendCoHostInviteEmail } from "@/lib/email";
 import { assertHost, assertHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
@@ -107,20 +108,65 @@ export async function addCoHost(eventId: string, email: string, captchaToken?: s
 }
 
 export async function removeCoHost(cohostId: string) {
+  const session = await getSession();
+  if (!session || !session.sessionId) throw new Error(await eventActionMessage("unauthorized"));
+  const sessionId = session.sessionId;
   const cohost = await db.eventCoHost.findUnique({
     where: { id: cohostId },
-    select: { userId: true, eventId: true, event: { select: { slug: true } } },
+    select: { userId: true, eventId: true, event: { select: { hostId: true, slug: true } } },
   });
   if (!cohost) throw new Error(await eventActionMessage("forbidden"));
 
-  const session = await getSession();
-  const isRemovingSelf = session && session.userId === cohost.userId;
-  if (!isRemovingSelf) {
+  if (session.userId !== cohost.userId) {
     await assertHost(cohost.eventId);
   }
-  await db.eventCoHost.delete({ where: { id: cohostId } });
-  await db.notificationSettings.deleteMany({
-    where: { eventId: cohost.eventId, userId: cohost.userId },
+  const [unauthorizedMsg, forbiddenMsg] = await Promise.all([
+    eventActionMessage("unauthorized"),
+    eventActionMessage("forbidden"),
+  ]);
+  await db.$transaction(async (tx) => {
+    // Lock target, event owner, and caller in sorted order to match saveEventDates()
+    // and serialize co-host removal with deletion, demotion, and revocation (#1032).
+    for (const accountId of [
+      ...new Set([cohost.userId, cohost.event.hostId, session.userId]),
+    ].sort()) {
+      await lockAccount(tx, accountId);
+    }
+    const now = new Date();
+    const [activeSession, liveCohost, actor] = await Promise.all([
+      tx.session.findUnique({
+        where: { id: sessionId },
+        select: { userId: true, expiresAt: true },
+      }),
+      tx.eventCoHost.findUnique({
+        where: { id: cohostId },
+        select: { userId: true, eventId: true, event: { select: { hostId: true } } },
+      }),
+      tx.user.findUnique({
+        where: { id: session.userId },
+        select: { role: true, deletedAt: true },
+      }),
+    ]);
+    if (
+      !activeSession ||
+      activeSession.userId !== session.userId ||
+      activeSession.expiresAt <= now
+    ) {
+      throw new Error(unauthorizedMsg);
+    }
+    if (!liveCohost) throw new Error(forbiddenMsg);
+    const isSelf = liveCohost.userId === session.userId;
+    const isOwner = liveCohost.event.hostId === session.userId;
+    const isAdmin = actor?.role === "ADMIN";
+    if (!actor || actor.deletedAt !== null || (!isSelf && !isOwner && !isAdmin)) {
+      throw new Error(forbiddenMsg);
+    }
+    // Delete notificationSettings before eventCoHost to match deleteEvent()'s lock order (#1032).
+    // Use deleteMany so a concurrent deleteEvent() completing first avoids P2025.
+    await tx.notificationSettings.deleteMany({
+      where: { eventId: liveCohost.eventId, userId: liveCohost.userId },
+    });
+    await tx.eventCoHost.deleteMany({ where: { id: cohostId } });
   });
   revalidatePath(`/e/${cohost.event.slug}/settings`);
 }

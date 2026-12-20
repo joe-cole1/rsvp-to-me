@@ -45,6 +45,7 @@ const {
   mockEventUpdateCreate,
   mockRsvpFindFirst,
   mockRsvpFindUnique,
+  mockUserFindUnique,
   mockRsvpFindMany,
   mockNotificationScheduleCount,
   mockNotificationScheduleCreateMany,
@@ -183,6 +184,7 @@ const {
     mockEventUpdateCreate,
     mockRsvpFindFirst,
     mockRsvpFindUnique,
+    mockUserFindUnique,
     mockRsvpFindMany,
     mockNotificationScheduleCount,
     mockNotificationScheduleCreateMany,
@@ -308,6 +310,11 @@ describe("Issue #843: info-only events without RSVPs", () => {
     it("creates an info-only event with rsvpEnabled=false and omits reminder schedules", async () => {
       mockGetSession.mockResolvedValue({ userId: "host-1", role: "HOST", email: "h@test.local" });
       mockGetSessionUser.mockResolvedValue({ id: "host-1", role: "HOST", email: "h@test.local" });
+      mockUserFindUnique.mockResolvedValue({
+        id: "host-1",
+        deletedAt: null,
+        deletionScheduledAt: null,
+      });
       mockEventCreate.mockResolvedValue({ slug: "flyer-slug" });
 
       const form = new FormData();
@@ -371,6 +378,7 @@ describe("Issue #843: info-only events without RSVPs", () => {
       mockGetSessionUser.mockResolvedValue({ id: "guest-user", role: "GUEST" });
       const event = {
         id: "evt-priv",
+        status: "PUBLISHED",
         visibility: "PRIVATE",
         passwordHash: "hash-pw",
         rsvpEnabled: false,
@@ -388,6 +396,7 @@ describe("Issue #843: info-only events without RSVPs", () => {
     it("grants access on PRIVATE info-only event when valid password unlock cookie is present", async () => {
       const event = {
         id: "evt-priv",
+        status: "PUBLISHED",
         visibility: "PRIVATE",
         passwordHash: "hash-pw",
         rsvpEnabled: false,
@@ -518,7 +527,13 @@ describe("Issue #843: info-only events without RSVPs", () => {
         eventId: "evt-1",
         status: "GOING",
         guestName: "Pat",
-        event: { id: "evt-1", visibility: "PRIVATE", rsvpEnabled: false, guestsCanInvite: true },
+        event: {
+          id: "evt-1",
+          status: "PUBLISHED",
+          visibility: "PRIVATE",
+          rsvpEnabled: false,
+          guestsCanInvite: true,
+        },
       });
       const friendInvite = await inviteFriendAsGuest("evt-1", "tok-1", "a@example.test");
       expect(friendInvite).toEqual({

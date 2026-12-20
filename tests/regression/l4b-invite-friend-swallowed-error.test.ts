@@ -60,6 +60,7 @@ vi.mock("@/lib/db", () => ({
           id: "evt_1",
           slug: "party",
           title: "Party",
+          status: "PUBLISHED",
           visibility: "PRIVATE",
           guestsCanInvite: true,
           maybeEnabled: true,

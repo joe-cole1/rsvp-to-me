@@ -17,7 +17,14 @@ vi.mock("@/lib/db", () => ({
       findUnique: vi.fn().mockResolvedValue(null),
       findMany: vi.fn().mockResolvedValue([]),
     },
-    event: { findUnique: async () => ({ title: "Party", slug: "party", host: { name: "Host" } }) },
+    event: {
+      findUnique: async () => ({
+        title: "Party",
+        slug: "party",
+        status: "PUBLISHED",
+        host: { name: "Host" },
+      }),
+    },
     rSVP: { findMany: m.guests },
     notificationSettings: { findMany: async () => [] },
     notificationConnection: { findMany: async () => [] },

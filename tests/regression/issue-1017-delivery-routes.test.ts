@@ -46,6 +46,8 @@ it("preserves local console sign-in only outside production and keeps guest emai
   vi.stubEnv("SMTP_PASS", "fixture");
   const db = { ...smtp, smtp_user: "sender" };
   const stored = await deliveryRoutes({ ...db, smtp_pass: encryptConfig("fixture") });
+  expect((await deliveryRoutes(db)).email).toBeUndefined();
+  vi.stubEnv("SMTP_HOST", smtp.smtp_host);
   expect(await deliveryRoutes(db)).toEqual(stored);
   expect((await deliveryRoutes({ ...db, smtp_pass: encryptConfig("other") })).email).not.toBe(
     stored.email

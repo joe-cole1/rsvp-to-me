@@ -39,12 +39,21 @@ This guide explains how to safely pull new versions of **RSVP to Me**, perform d
 
 ### Custom Apprise service names (#1055)
 
-The bundled Apprise sidecar now rejects requests for host names it doesn't know. The
-defaults cover `apprise`, `localhost` and `127.0.0.1`. If `APPRISE_API_URL` uses another
-name for the bundled service, add it to `APPRISE_ALLOWED_HOSTS` before recreating the stack,
-for example `APPRISE_ALLOWED_HOSTS="apprise localhost 127.0.0.1 my-apprise"`. Otherwise all
-Apprise delivery stops after the upgrade. Then run **Check server health** in
-**Admin → Notifications**.
+If your Apprise server URL uses a custom name for the bundled sidecar, configure the
+following before recreating the stack. This applies whether you set the URL in
+`APPRISE_API_URL` or in **Admin → Notifications**.
+
+- Set `APPRISE_ALLOWED_HOSTS="apprise localhost 127.0.0.1 my-apprise"` in the Compose
+  `.env` file. Compose passes this space-separated list to the Apprise sidecar as
+  `ALLOWED_HOSTS`. Keep the default entries and append your service name.
+- If the URL uses HTTP, set `APPRISE_TRUSTED_PLAINTEXT_HOSTS="my-apprise"` in the app
+  service's environment. Compose passes it to the app from the same `.env` file. The
+  app trims spaces and ignores case in this comma-separated list. Each entry must be
+  a single hostname label of 1–63 letters, digits or hyphens, starting and ending
+  with a letter or digit. Enter the service name without dots, a port or a URL scheme.
+
+After recreating the stack, open **Admin → Notifications → Apprise server** and
+select **Check server health**.
 
 ### Canadian time zones (#1035)
 

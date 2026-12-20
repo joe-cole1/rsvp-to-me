@@ -14,6 +14,7 @@
 // event and adding/removing co-hosts deliberately stay host-only. (Also folds
 // in L-1: updateInfoSection no longer force-nulls `title` on every edit.)
 
+import "@/tests/helpers/english-request-locale";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const {
@@ -40,35 +41,40 @@ const {
 
 vi.mock("@/lib/db", () => {
   const mockDeleteMany = vi.fn().mockResolvedValue({ count: 0 });
+  const client = {
+    notificationSettings: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    event: { findUnique: mockEventFindUnique, update: mockEventUpdate },
+    eventInfoSection: {
+      findUnique: mockInfoSectionFindUnique,
+      update: mockInfoSectionUpdate,
+      deleteMany: mockDeleteMany,
+    },
+    eventCoHost: {
+      findUnique: mockEventCoHostFindUnique,
+      delete: mockEventCoHostDelete,
+      update: mockEventCoHostUpdate,
+      deleteMany: mockDeleteMany,
+    },
+    activityEvent: { create: vi.fn().mockResolvedValue({}), deleteMany: mockDeleteMany },
+    rSVPAnswer: { deleteMany: mockDeleteMany },
+    plusOneGuest: { deleteMany: mockDeleteMany },
+    rSVP: { deleteMany: mockDeleteMany },
+    checkIn: { deleteMany: mockDeleteMany },
+    comment: { deleteMany: mockDeleteMany },
+    pollVote: { deleteMany: mockDeleteMany },
+    pollOption: { deleteMany: mockDeleteMany },
+    poll: { deleteMany: mockDeleteMany },
+    potluckClaim: { deleteMany: mockDeleteMany },
+    potluckItem: { deleteMany: mockDeleteMany },
+    invitation: { deleteMany: mockDeleteMany },
+    eventUpdate: { deleteMany: mockDeleteMany },
+    sentReminder: { deleteMany: mockDeleteMany },
+    $executeRaw: vi.fn().mockResolvedValue(1),
+  };
+  mockTransaction.mockImplementation((fn: (tx: typeof client) => unknown) => fn(client));
   return {
     db: {
-      notificationSettings: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
-      event: { findUnique: mockEventFindUnique, update: mockEventUpdate },
-      eventInfoSection: {
-        findUnique: mockInfoSectionFindUnique,
-        update: mockInfoSectionUpdate,
-        deleteMany: mockDeleteMany,
-      },
-      eventCoHost: {
-        findUnique: mockEventCoHostFindUnique,
-        delete: mockEventCoHostDelete,
-        update: mockEventCoHostUpdate,
-        deleteMany: mockDeleteMany,
-      },
-      activityEvent: { create: vi.fn().mockResolvedValue({}), deleteMany: mockDeleteMany },
-      rSVPAnswer: { deleteMany: mockDeleteMany },
-      plusOneGuest: { deleteMany: mockDeleteMany },
-      rSVP: { deleteMany: mockDeleteMany },
-      checkIn: { deleteMany: mockDeleteMany },
-      comment: { deleteMany: mockDeleteMany },
-      pollVote: { deleteMany: mockDeleteMany },
-      pollOption: { deleteMany: mockDeleteMany },
-      poll: { deleteMany: mockDeleteMany },
-      potluckClaim: { deleteMany: mockDeleteMany },
-      potluckItem: { deleteMany: mockDeleteMany },
-      invitation: { deleteMany: mockDeleteMany },
-      eventUpdate: { deleteMany: mockDeleteMany },
-      sentReminder: { deleteMany: mockDeleteMany },
+      ...client,
       $transaction: mockTransaction,
     },
   };
@@ -106,7 +112,11 @@ function eventRow(overrides = {}) {
 }
 
 function asCohost() {
-  mockGetSession.mockResolvedValue({ userId: COHOST_ID, email: "cohost@example.com" });
+  mockGetSession.mockResolvedValue({
+    userId: COHOST_ID,
+    sessionId: "sess-cohost-1",
+    email: "cohost@example.com",
+  });
 }
 
 beforeEach(() => {
@@ -162,7 +172,7 @@ describe("SEC-30: destructive owner actions stay host-only", () => {
     mockEventCoHostFindUnique.mockResolvedValue({
       userId: "another-cohost-user",
       eventId: EVENT_ID,
-      event: { slug: "party" },
+      event: { hostId: HOST_ID, slug: "party" },
     });
     await expect(removeCoHost("ch-1")).rejects.toThrow("Forbidden");
     expect(mockEventCoHostDelete).not.toHaveBeenCalled();
@@ -170,10 +180,34 @@ describe("SEC-30: destructive owner actions stay host-only", () => {
 
   it("co-host can remove themselves", async () => {
     asCohost();
+    mockTransaction.mockImplementationOnce(async (fn: (tx: unknown) => unknown) =>
+      fn({
+        $executeRaw: vi.fn().mockResolvedValue(1),
+        session: {
+          findUnique: vi.fn().mockResolvedValue({
+            userId: COHOST_ID,
+            expiresAt: new Date(Date.now() + 86_400_000),
+          }),
+        },
+        user: {
+          findUnique: vi.fn().mockResolvedValue({ role: "HOST", deletedAt: null }),
+        },
+        eventCoHost: {
+          findUnique: vi.fn().mockResolvedValue({
+            userId: COHOST_ID,
+            eventId: EVENT_ID,
+            event: { hostId: HOST_ID },
+          }),
+          delete: mockEventCoHostDelete,
+          deleteMany: mockEventCoHostDelete,
+        },
+        notificationSettings: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      })
+    );
     mockEventCoHostFindUnique.mockResolvedValue({
       userId: COHOST_ID,
       eventId: EVENT_ID,
-      event: { slug: "party" },
+      event: { hostId: HOST_ID, slug: "party" },
     });
     await removeCoHost("ch-1");
     expect(mockEventCoHostDelete).toHaveBeenCalledWith({ where: { id: "ch-1" } });

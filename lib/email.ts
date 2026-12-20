@@ -4,8 +4,7 @@ import { EmailDeliveryError } from "./delivery-error";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
 import { getTranslator } from "@/i18n/server";
 import { createElement } from "react";
-import nodemailer, { type SMTPTransportOptions } from "nodemailer";
-import { createConnection } from "node:net";
+import { createSmtpTransport, type SmtpTransportConfig } from "./smtp-transport";
 import {
   startEmailDiagnostic,
   type EmailDiagnostic,
@@ -13,6 +12,7 @@ import {
   type EmailDiagnosticReason,
 } from "./delivery-diagnostics";
 import { cloudflareApiSendUrl, emailConfig, configuredCloudflare } from "./delivery-config";
+import { hasCompleteSmtpCredentials, resolveEffectiveDeliveryDetails } from "./delivery-policy.cjs";
 import { getFreshSystemConfigMap, isChannelEnabled, getSystemConfigMap } from "./config";
 import { appShellEmailTheme, resolveEmailTheme, type EmailThemeInput } from "./email-theme";
 import { getEmailTemplateSettings, mergeWithDefaults } from "./email-settings";
@@ -110,11 +110,6 @@ type OutboundMailPayload = {
   text?: string;
 };
 
-async function resolveEmailConfig() {
-  return emailConfig(await getSystemConfigMap());
-}
-
-type SmtpConfig = Awaited<ReturnType<typeof resolveEmailConfig>>["smtp"];
 type CloudflareRequest = (signal: AbortSignal) => Promise<Response | null>;
 type CloudflareSender = {
   provider: "cloudflare_api";
@@ -122,7 +117,7 @@ type CloudflareSender = {
 };
 
 function configuredCloudflareSender(
-  config: Awaited<ReturnType<typeof resolveEmailConfig>>
+  config: ReturnType<typeof emailConfig>
 ): CloudflareSender | null {
   const selected = configuredCloudflare(config);
   if (!selected) return null;
@@ -193,29 +188,12 @@ async function runDiagnosed<T extends AttemptOutcome | AttemptOutcome[]>(
   return { outcome, reason };
 }
 
-function getSmtpTransport(smtpConfig: SmtpConfig, signal?: AbortSignal, requireTls = false) {
-  if (!smtpConfig.host) return null;
-  const options: SMTPTransportOptions = {
-    host: smtpConfig.host,
-    port: smtpConfig.port,
-    secure: smtpConfig.secure,
-    auth: smtpConfig.user ? { user: smtpConfig.user, pass: smtpConfig.pass } : undefined,
-  };
-  if (requireTls) options.requireTLS = !smtpConfig.secure;
-  if (signal) {
-    // Non-pooled Nodemailer.close() does not close an active SMTP connection.
-    // Own its underlying socket so abort also stops DATA and TLS upgrades.
-    // Nodemailer still performs implicit TLS / STARTTLS and certificate checks.
-    options.getSocket = (_options, callback) => {
-      const socket = createConnection({ host: smtpConfig.host!, port: smtpConfig.port, signal });
-      socket.once("error", callback);
-      socket.once("connect", () => {
-        socket.removeListener("error", callback);
-        callback(null, { connection: socket });
-      });
-    };
-  }
-  return nodemailer.createTransport(options);
+function getSmtpTransport(
+  smtpConfig: SmtpTransportConfig,
+  signal?: AbortSignal,
+  requireTls = false
+) {
+  return createSmtpTransport(smtpConfig, { signal, requireTls });
 }
 
 type SmtpFailureReason = "authentication" | "connection" | "tls" | "timeout";
@@ -247,8 +225,11 @@ function isSmtpRejection(error: unknown): boolean {
 }
 
 export async function verifySavedSmtp() {
-  const { smtp } = await resolveEmailConfig();
-  if (!smtp.host || !Number.isInteger(smtp.port) || smtp.port < 1 || smtp.port > 65_535) {
+  const delivery = resolveEffectiveDeliveryDetails(await getSystemConfigMap(), process.env, {
+    allowConsole: false,
+  });
+  const smtp = delivery.smtpValid && delivery.smtpConfig ? delivery.smtpConfig : null;
+  if (!smtp) {
     return "configuration" as const;
   }
   let transport: ReturnType<typeof getSmtpTransport> = null;
@@ -278,10 +259,18 @@ async function send(
   opts: MailOpts,
   guard?: AlertGuard
 ): Promise<AttemptOutcome> {
-  const config = guard ? emailConfig(await getFreshSystemConfigMap()) : await resolveEmailConfig();
+  const configMap = guard ? await getFreshSystemConfigMap() : await getSystemConfigMap();
+  const delivery = resolveEffectiveDeliveryDetails(configMap, process.env, {
+    allowConsole: !guard && process.env.NODE_ENV !== "production",
+  });
+  const config = emailConfig(configMap);
+  const effectiveSmtp =
+    delivery.smtpValid && delivery.smtpConfig
+      ? { ...delivery.smtpConfig, pass: delivery.smtpConfig.pass }
+      : null;
   // An alert about an Apprise outage can't use Apprise, but the SMTP fallback still works.
   const skipApprise = !!guard?.independent && config.provider === "apprise";
-  if (guard && (config.provider === "console" || (skipApprise && !config.smtp.host)))
+  if (guard && (skipApprise ? !effectiveSmtp : !delivery.emailOperational))
     return { status: "skipped", reason: "unavailable" };
   const resolvedTo = opts.to === "FROM" ? config.from : opts.to;
   const mail: OutboundMailPayload = { from: config.from, ...opts, to: resolvedTo };
@@ -332,7 +321,7 @@ async function send(
           category,
           context,
           authorize: guard?.authorize,
-          requireEnabled: !!guard || category === "invitation",
+          requireEnabled: category === "invitation",
         })
       )
     );
@@ -371,7 +360,8 @@ async function send(
     if (outcome.status === "uncertain") throw new EmailDeliveryError(outcome);
   }
 
-  if (config.smtp.host) {
+  const smtp = effectiveSmtp;
+  if (smtp) {
     let transport: ReturnType<typeof getSmtpTransport> = null;
     ({ outcome } = await runDiagnosed(
       context,
@@ -387,7 +377,7 @@ async function send(
         if (guard && !(await guard.authorize()))
           return { status: "skipped", reason: "unavailable" };
         attempt.start();
-        transport = getSmtpTransport(config.smtp, signal)!;
+        transport = getSmtpTransport(smtp, signal)!;
         try {
           const info = await transport.sendMail(mail);
           const destinations = opts.bcc ?? resolvedTo;
@@ -631,9 +621,11 @@ export async function createEmailNotificationAdapter(
   options: { hostAlerts?: boolean } = {}
 ): Promise<NotificationAdapter> {
   const map = await getSystemConfigMap();
+  const delivery = resolveEffectiveDeliveryDetails(map, process.env, { allowConsole: false });
   const config = emailConfig(map);
   const cloudflare = configuredCloudflareSender(config);
-  const smtpReady = !!config.smtp.host;
+  const effectiveSmtp = delivery.smtpValid && delivery.smtpConfig ? delivery.smtpConfig : null;
+  const smtpReady = effectiveSmtp !== null;
   const appriseReady = config.provider === "apprise" && !!(await gatewayConfig("email", map));
   const canAttemptProvider =
     config.provider === "apprise"
@@ -770,7 +762,7 @@ export async function createEmailNotificationAdapter(
                 reason: "unavailable" as const,
               }));
             if (signal.aborted) return pending.map(unconfirmed);
-            transport = getSmtpTransport(config.smtp, signal)!;
+            transport = getSmtpTransport(effectiveSmtp!, signal)!;
             attempt.start();
             try {
               const info: unknown = await transport.sendMail({
@@ -901,13 +893,7 @@ export async function testEmailConfig(
   config: {
     provider: string;
     from: string;
-    smtp: {
-      host?: string;
-      port: number;
-      secure: boolean;
-      user?: string;
-      pass?: string;
-    };
+    smtp?: SmtpTransportConfig | null;
     cloudflare: {
       accountId?: string;
       apiToken?: string;
@@ -1012,8 +998,15 @@ export async function testEmailConfig(
   }
 
   if (config.provider === "smtp") {
-    if (!config.smtp.host) {
+    const smtp = config.smtp;
+    if (!smtp?.host) {
       return { success: false, error: "SMTP Host is not configured." };
+    }
+    if (!hasCompleteSmtpCredentials(smtp.user, smtp.pass)) {
+      return {
+        success: false,
+        error: (await getTranslator(locale))("Ui.Errors.Admin.smtpCredentialsRequired"),
+      };
     }
     // Same time-limited, cancellable transport as every other send (#973).
     let transport: ReturnType<typeof getSmtpTransport> = null;
@@ -1023,8 +1016,7 @@ export async function testEmailConfig(
       "smtp",
       async (signal, attempt): Promise<AttemptOutcome> => {
         attempt.start();
-        const { host, port, secure, user, pass } = config.smtp;
-        transport = getSmtpTransport({ host, port, secure, user, pass }, signal)!;
+        transport = getSmtpTransport(smtp, signal)!;
         let sending = false;
         try {
           await transport.verify();
@@ -1066,6 +1058,12 @@ export async function sendSavedEffectiveEmailTestNoFallback(
   locale: Locale = DEFAULT_LOCALE
 ): Promise<{ success: boolean; error?: string }> {
   const cfg = emailConfig(map);
+  if (cfg.provider === "smtp" && !cfg.smtp) {
+    return {
+      success: false,
+      error: (await getTranslator(locale))("Ui.Admin.LegacyCleanup.replacementRequired"),
+    };
+  }
   if (cfg.provider !== "smtp" && cfg.provider !== "cloudflare_api" && cfg.provider !== "apprise") {
     return {
       success: false,

@@ -43,16 +43,28 @@ export function provider(service: string) {
 export async function config(tx: Tx = db) {
   return Object.fromEntries((await tx.systemConfig.findMany()).map((c) => [c.key, c.value]));
 }
-export async function services(map?: Record<string, string>, role = "ADMIN") {
-  const settings = map ?? (await config());
-  const available = await deliveryRoutes(settings, false);
-  const personal = allowedProviders(settings, role);
+export type ResolvedLoginServices = {
+  map: Record<string, string>;
+  available: Awaited<ReturnType<typeof deliveryRoutes>>;
+};
+export async function resolveLoginServices(tx: Tx = db): Promise<ResolvedLoginServices> {
+  const map = await config(tx);
+  const available = await deliveryRoutes(map, false);
+  return { map, available };
+}
+function servicesFromResolved(resolved: ResolvedLoginServices, role = "ADMIN") {
+  const personal = allowedProviders(resolved.map, role);
   return loginServices.filter(
     (s) =>
       (s !== "barks" || role === "ADMIN") &&
-      available[s] &&
+      resolved.available[s] &&
       (starts(s) || personal.some((p) => p === provider(s)))
   );
+}
+export async function services(map?: Record<string, string>, role = "ADMIN") {
+  const settings = map ?? (await config());
+  const available = await deliveryRoutes(settings, false);
+  return servicesFromResolved({ map: settings, available }, role);
 }
 export function digest(...data: string[]) {
   return createHmac("sha256", getConfigEncryptionSecret())
@@ -73,7 +85,8 @@ export async function eligible(
   userId: string,
   target: Binding,
   methodId: string | null,
-  allowPending = false
+  allowPending = false,
+  resolved?: ResolvedLoginServices
 ) {
   const { channel, destination, botId, connectionId, connectionGeneration } = target;
   if (!isLoginService(channel) || LOGIN_SERVICES[channel].recipientTier !== "private") return false;
@@ -93,8 +106,9 @@ export async function eligible(
     }))
   )
     return false;
-  const map = await config(tx);
-  if (!(await services(map, user.role)).includes(channel)) return false;
+  const current = resolved ?? (await resolveLoginServices(tx));
+  const map = current.map;
+  if (!servicesFromResolved(current, user.role).includes(channel)) return false;
   if (starts(channel) && (!destination || !supportsDestination(map, channel, destination)))
     return false;
   if (channel === "email" || channel === "sms")

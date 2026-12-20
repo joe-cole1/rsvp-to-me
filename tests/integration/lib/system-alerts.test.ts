@@ -1,11 +1,16 @@
-import { it, expect, vi, beforeEach } from "vitest";
+import { it, expect, vi, beforeEach, afterEach } from "vitest";
 import { db, truncateAll } from "../helpers/db";
+import { encryptConfig } from "@/lib/crypto";
 import { dispatchSystemAlert } from "@/lib/notifications/system-alerts";
 import { assertSharedPayloadSafe, projectAppriseTierPayload } from "@/lib/notifications/channels";
 const email = vi.hoisted(() => vi.fn());
+const apprise = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/email", () => ({ sendSystemEmail: email }));
+vi.mock("@/lib/apprise/client", () => ({ sendAppriseNotificationWithSignal: apprise }));
 beforeEach(async () => {
   email.mockReset();
+  apprise.mockReset().mockResolvedValue({ status: "accepted" });
+  vi.stubEnv("ENCRYPTION_KEY", "test-encryption-key-that-is-at-least-32-bytes");
   await truncateAll();
   for (const role of ["ADMIN", "HOST"] as const)
     await db.user.create({
@@ -16,6 +21,7 @@ beforeEach(async () => {
     data: { verifiedAt: new Date() },
   });
 });
+afterEach(() => vi.unstubAllEnvs());
 it("deduplicates alerts and checks for demotion after queueing", async () => {
   await Promise.all([dispatchSystemAlert("backup"), dispatchSystemAlert("backup")]);
   expect(email).toHaveBeenCalledOnce();
@@ -54,3 +60,70 @@ it.each([
   expect(text).not.toMatch(/\dT\d/);
   expect(assertSharedPayloadSafe(text, { isPublicTitle: false }).ok).toBe(true);
 });
+it.each(["https://rsvp.yourdomain.com", "https://notifications.example.com"])(
+  "delivers shared-tier Apprise backup alerts when NEXT_PUBLIC_APP_URL is %s (F-01)",
+  async (appUrl) => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", appUrl);
+    const server = "https://apprise.example.test";
+    await db.systemConfig.createMany({
+      data: [
+        { key: "apprise_api_url", value: server },
+        { key: "push_discord", value: "true" },
+      ],
+    });
+    const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+    await db.notificationSettings.create({
+      data: {
+        id: `profile:${admin.id}`,
+        userId: admin.id,
+        channels: ["email", "apprise"],
+        categories: { create: [{ category: "system_alerts", channels: ["email", "apprise"] }] },
+      },
+    });
+    await db.notificationConnection.create({
+      data: {
+        userId: admin.id,
+        channel: "apprise",
+        providerKey: "discord",
+        endpointKind: "reviewed_provider",
+        status: "ACTIVE",
+        selected: true,
+        verifiedAt: new Date(),
+        destination: encryptConfig(
+          JSON.stringify({
+            userId: admin.id,
+            provider: "discord",
+            server,
+            urls: "discord://123456789012345678/test-token",
+          })
+        ),
+      },
+    });
+    await dispatchSystemAlert("backup");
+    expect(apprise).toHaveBeenCalledOnce();
+    expect(apprise.mock.calls[0][1].body).toContain(`${appUrl}/admin?tab=backups`);
+  }
+);
+it.each(["backup", "grant", "revoke", "degraded"] as const)(
+  "still emails admins for %s alerts when email_enabled is false, respecting per-admin preference (F-02)",
+  async (kind) => {
+    await db.systemConfig.create({ data: { key: "email_enabled", value: "false" } });
+    await dispatchSystemAlert(kind);
+    expect(email).toHaveBeenCalledOnce();
+    expect(await email.mock.calls[0][1].authorize()).toBe(true);
+
+    email.mockReset();
+    await db.rateLimit.deleteMany({ where: { key: `system-alert:${kind}` } });
+    const admin = await db.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+    await db.notificationSettings.create({
+      data: {
+        id: `profile:${admin.id}`,
+        userId: admin.id,
+        channels: ["email", "apprise"],
+        categories: { create: [{ category: "system_alerts", channels: [] }] },
+      },
+    });
+    await dispatchSystemAlert(kind);
+    expect(email).not.toHaveBeenCalled();
+  }
+);

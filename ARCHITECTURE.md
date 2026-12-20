@@ -96,7 +96,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   default). `getRequestEventLocale` reads the event a page request is for from
   the `x-event-slug` header, which only `proxy.ts` sets
   (`i18n/event-slug-header.ts`; it replaces or removes any client value), and
-  ignores missing and cancelled events so their setting is never revealed. API
+  ignores missing, draft, and cancelled events so their setting is never revealed. API
   routes are not proxied and do not use it. New events start with their host's
   saved language.
 - `app/layout.tsx` waits for `connection()` so every document that passes
@@ -251,8 +251,9 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
    belongs to the account must be added there, and credentials, other people's
    data and internal row IDs stay out.
 4. Host and administrator mutations must use guards from `lib/auth-guards.ts`.
-5. Public event visibility/password/token decisions belong in
-   `lib/eventAccess.ts`.
+5. Public event draft/visibility/password/token decisions belong in
+   `lib/eventAccess.ts` (drafts return `"not-found"` to everyone except their
+   host, co-host, or moderating admin).
 6. Guests edit an RSVP through its edit token; do not substitute host sessions
    or publicly visible RSVP fields for that authority.
 7. User-content create/edit mutations call `assertCaptcha()` from `lib/captcha.ts`.
@@ -486,6 +487,9 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   explicitly; background work does not depend on request cookies. Default copy
   is localized before existing administrator overrides are applied. Host-written
   content and administrator overrides remain verbatim.
+- `lib/smtp-transport.ts` owns the SMTP connection boundary for delivery, admin tests and
+  recovery. It requires TLS and an advertised password authentication mechanism before
+  authenticating. Explicit anonymous relays can submit without authentication.
 - `lib/delivery-diagnostics.ts` records bounded, best-effort provider outcomes
   in PostgreSQL (`DeliveryDiagnostic`, 24-hour / 200-row window, fire-and-forget
   `750ms`/`250ms` transaction timeouts, hourly pruning, `AT TIME ZONE 'UTC'`
@@ -500,6 +504,9 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   and admin continuity rules across both Next.js runtime code and standalone CLI
   scripts (`scripts/check-v3-readiness.cjs`). It builds on `lib/gateway-policy.cjs`
   (Apprise gateway validation) and `lib/network-policy.cjs`, which the runtime uses too.
+  Its SMTP policy validates credential pairs and limits inherited credentials to their
+  configured relay. Delivery settings save the host with database credentials under the
+  login configuration lock.
 - `lib/network-policy.cjs` enforces public unicast IP checks for outbound HTTPS
   endpoints (`lib/oidc-network.ts`). Neither Cloudflare Email REST API sends nor
   OIDC fetches follow redirects to private addresses.
@@ -517,7 +524,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   `TransportContext` with `X-Apprise-Log-Level: error`, `redirect: "error"`,
   a 64 KiB notify response cap, strict response envelope validation, and
   conservative ADR 0008 outcome mapping;
-  `capabilities.ts` caches server schema support for configuration and enrollment only. Delivery never depends on that cache.
+  `capabilities.ts` caches server schema support for configuration, enrollment, and new personal-destination selection (rechecked under the shared configuration lock against live sidecar identity; existing same-scope selections remain retained). Delivery never depends on that cache.
   `provider-registry.cjs` owns personal service schemas, fields, recipient keys, privacy tiers, roles and sign-in aliases across browser, runtime and readiness checks.
   `builders.ts` provides structural single-recipient builders for Telegram
   (`tgram://`) and the eight reviewed fixed-origin personal providers (`discord`,

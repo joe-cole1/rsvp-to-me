@@ -98,6 +98,7 @@ beforeEach(() => {
   m.event.mockResolvedValue({
     title: "Party",
     slug: "party",
+    status: "PUBLISHED",
     hostDisplayName: "Organizer",
     host: { name: "Host", email: "host@example.test" },
     theme: { baseTheme: "DARK", accentColor: "#fe00fe" },

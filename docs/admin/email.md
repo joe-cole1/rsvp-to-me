@@ -98,9 +98,10 @@ undo the saved update. Results are not persisted and do not automatically retry.
 Recipient preferences add database migrations and profile/event settings, with no new dependencies, sender credentials, or environment variables. Current email templates, locale, themes, `Reply-To`, and BCC privacy remain in use. Automatic reminders, RSVP confirmations/decisions and organizer alerts also enforce recipient preferences. Initial invitations and authentication remain separate. See [Notification Preferences](../host/notification-preferences.md).
 
 Manual host blasts also use the shared dispatcher. They apply the **Event updates**
-preference for the current RSVP contact, including event overrides and paused contacts,
-limited to the channel the host selected. They retain the existing audience filters,
-500-row pages, CAPTCHA and per-event/channel quotas. Email keeps locale grouping,
+preferences for each RSVP recipient, including event overrides and paused contacts.
+The host filters the audience by RSVP status. The dispatcher uses the same channel
+and fallback rules as posted updates. Blasts use 500-row pages, CAPTCHA and a
+per-event send limit. Email keeps locale grouping,
 theme, `Reply-To`, and BCC privacy. The host sees accepted/skipped/failed/uncertain counts;
 disabled or unconfigured services and development console handling are skipped, never
 accepted. Completed processing counts survive a later preparation error.
@@ -338,7 +339,7 @@ If you prefer Cloudflare's HTTPS sending API over SMTP:
 
 ## Option C: Apprise Email Gateway
 
-1. Run the [Apprise sidecar](notifications.md#apprise-sidecar) (`docker compose --profile apprise up -d`).
+1. Run the [Apprise sidecar](notifications.md#apprise-sidecar) (`docker compose -f docker-compose.release.yml --profile apprise up -d`).
 2. Save your `apprise_email_url` (`mailtos://USER:PASSWORD@smtp.example.org:587?mode=starttls`) in **Admin → Notifications** (or `EMAIL_PROVIDER="apprise"` + `APPRISE_EMAIL_URL`).
 3. Leave **Email Provider** set to **Apprise** and run **Send test email**.
 
@@ -346,11 +347,11 @@ If you prefer Cloudflare's HTTPS sending API over SMTP:
 
 ## Testing Your Email Configuration
 
-Open **Admin → Email**:
+Open **Admin → Notifications**.
 
-- **Email Setup** — choose a provider and click **Send test email** to send a styled message to your administrator address. Check the inbox and spam folder to confirm delivery and rendering. Like every other send, the test stops after 30 seconds if the provider or SMTP server does not answer, and reports a connection failure.
+- **Email Setup** — choose a provider and click **Send test email** to send a styled message to your administrator address. While the masked placeholder is unchanged, the test reuses the saved database or `.env` credential only when it matches the configured SMTP host or Cloudflare Account ID; re-enter the password or API token to test a different host or account, or if a saved database credential has no matching saved host or account. Check the inbox and spam folder to confirm delivery and rendering. Like every other send, the test stops after 30 seconds if the provider or SMTP server does not answer, and reports a connection failure.
 - **Verify saved SMTP settings** — with SMTP selected, save the settings first, then run this check. It uses the effective saved SMTP configuration, including environment defaults. It requires implicit TLS or STARTTLS and verifies authentication when configured. The check sends no message and reports connection, TLS, authentication, or timeout failures.
-- **Email diagnostics** — open the section or click **Refresh** to see up to 200 provider attempts from the past 24 hours. Each row shows the time, provider, broad email category, outcome, safe reason when available, and duration. Fallback providers get their own rows. The viewer includes sign-in and verification attempts and labels admin and host test sends.
+- **Recent delivery attempts** shows up to 200 provider attempts across all channels from the past 24 hours. Click **Refresh** to reload. Each row shows the time, channel, provider, category, outcome, safe reason when available, and duration. Fallback providers get their own rows. The viewer includes sign-in and verification attempts and labels admin and host test sends.
 - **Email Templates** — see [Editing Template Copy & Content Blocks](#editing-template-copy--content-blocks).
 
 Acceptance means that the provider acknowledged the send. Check the receiving
@@ -392,7 +393,7 @@ All event-related emails are rendered from the event's own theme, so an invite f
 
 ## Editing Template Copy & Content Blocks
 
-Under **Admin Panel → Email → Email Templates**, admins can customize each email without touching code. Pick a template from the dropdown to edit it; a **live preview** renders beside the editor, and **Send test to me** delivers a sample to your admin address. For event emails, the **Sample theme** list above the preview picks the theme both use: the Dark, Soft or Bold defaults, or any active preset (built-in or one you created), with its heading font.
+Under **Admin → Notifications → Email Templates**, admins can customize each email without touching code. Pick a template from the dropdown to edit it; a **live preview** renders beside the editor, and **Send test to me** delivers a sample to your admin address. For event emails, the **Sample theme** list above the preview picks the theme both use: the Dark, Soft or Bold defaults, or any active preset (built-in or one you created), with its heading font.
 
 **What you can edit per template:**
 
@@ -472,4 +473,4 @@ Log in to the dashboard of the company where you purchased your domain (e.g. Clo
 
 Sign-in and host registration emails include both a magic link and a 6-digit code. The code appears in a themed box and in the plain-text part, even when an administrator overrides the email body. Both expire together after 15 minutes; using either invalidates both. Five incorrect code attempts retire the pair. **Resend** issues a new pair and invalidates earlier tokens. SMS sign-in includes the same link and code.
 
-Administrator-created accounts retain the link-only **Account welcome** email and its 48-hour expiry. Profile contact-change verification also remains link-only. The `magicLink` default subject, preview and body mention both sign-in methods; existing administrator overrides stay as written. Development fallback logging includes both credentials only outside production. Code-verification limits are documented under [TRUSTED_IP_HEADER](configuration.md#trusted_ip_header).
+For administrator-created accounts, the **Account welcome** email contains a sign-in link that expires after 48 hours. When you add or change an email address in **Profile → Contact methods**, enter the eight-digit verification code sent to the new address. The `magicLink` default subject, preview and body mention both sign-in methods; existing administrator overrides stay as written. Development fallback logging includes both credentials only outside production. Code-verification limits are documented under [TRUSTED_IP_HEADER](configuration.md#trusted_ip_header).

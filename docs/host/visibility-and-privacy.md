@@ -111,6 +111,23 @@ Privacy and password protection cover the **whole event**, not just the main pag
   as the page. An RSVP link does not get a guest past a password or into a
   cancelled event. Guests can still remove their own votes and claims (see
   [Polls, Potluck & Comments](polls-potluck-comments.md)).
+- **Draft events.** A draft event is visible only to its host, co-hosts, and
+  moderating administrators. Everyone else, including RSVP link holders and
+  anyone with the event password, gets the same "not found" response as for a
+  missing event on the event page, guest list, RSVP form and calendar download.
+  On `/e/[slug]/settings`, signed-out visitors are redirected to sign-in for both
+  draft and missing events. Signed-in visitors without organizer or administrator
+  access get "not found" in both cases. The settings page title reveals no draft
+  details to those without access.
+  Drafts are also excluded from guest dashboards, guest activity feeds,
+  guest-sent invitations, host invitations/blasts/event-update notifications,
+  and RSVP approval/decline notices (organizers can still edit drafts, moderate
+  RSVPs, and post updates with notifications turned off), guest
+  notification-preference links, scheduled reminders, non-organizer account
+  exports (your own RSVP and activity records remain in the export without the
+  draft's event metadata, draft-supplied questionnaire labels or `SELECT` /
+  `CHECKBOX` option values, poll questions/options, or potluck item names),
+  and page language or link-preview hints.
 
 Link previews follow the same privacy boundary. Published Public and Unlisted events can show their title, description, date, cover, and theme when their link is shared to social or messaging apps. Private, password-protected, draft, cancelled, or deleted events expose only a generic event-invitation preview. Unlisted previews work for people who receive the direct link, but remain excluded from search indexing.
 

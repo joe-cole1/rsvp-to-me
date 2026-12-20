@@ -118,8 +118,11 @@ export async function notifyRsvp(
   message: ConfirmationMessage | ApprovalMessage,
   browserLocale?: Locale | null
 ) {
-  const row = await db.rSVP.findUnique({ where: { id: rsvpId }, select: recipientSelect });
-  if (!row) return;
+  const row = await db.rSVP.findUnique({
+    where: { id: rsvpId },
+    select: { ...recipientSelect, event: { select: { status: true } } },
+  });
+  if (!row || row.event.status !== "PUBLISHED") return;
   return deliver(
     message,
     await resolveRecipients("confirmations", [row], undefined, true, browserLocale)
@@ -223,7 +226,9 @@ function organizerRoute(context: OrganizerContext, user: OrganizerContext["users
               b.channel === "apprise" &&
               !b.revokedAt &&
               b.connection &&
-              b.connection.status !== "REVOKED" &&
+              b.connection.userId === user.id &&
+              b.connection.status === "ACTIVE" &&
+              b.connection.verifiedAt != null &&
               !b.connection.revokedAt &&
               b.connection.generation === b.connectionGeneration &&
               !!b.connection.providerKey &&

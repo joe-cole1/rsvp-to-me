@@ -3,9 +3,71 @@
 import { revalidatePath } from "next/cache";
 import { getRequestLocale, getRequestTranslator } from "@/i18n/server";
 import { assertAdmin } from "@/lib/auth-guards";
-import { decryptConfig } from "@/lib/crypto";
+import { decryptConfigStrict } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import type { DeliveryDiagnosticChannel } from "@/lib/delivery-diagnostics";
+import { hasCompleteSmtpCredentials, resolveSmtpPassword } from "@/lib/delivery-policy.cjs";
+
+async function resolveMaskedSecret(opts: {
+  submittedSecret: string;
+  submittedDestination: string;
+  secretKey: string;
+  destinationKey: string;
+  envSecret: string | undefined;
+  envDestination: string | undefined;
+}): Promise<{ value: string; rejected: boolean }> {
+  if (opts.submittedSecret !== "••••••••") {
+    return { value: opts.submittedSecret, rejected: false };
+  }
+  const rows = await db.systemConfig.findMany({
+    where: { key: { in: [opts.secretKey, opts.destinationKey] } },
+    select: { key: true, value: true },
+  });
+  const rowMap = new Map(rows.map((row) => [row.key, row.value]));
+  const hasSecretRow = rowMap.has(opts.secretKey);
+  const secretRowValue = rowMap.get(opts.secretKey) ?? "";
+  const hasDestRow = rowMap.has(opts.destinationKey);
+  const destRowValue = rowMap.get(opts.destinationKey) ?? "";
+  const submittedDest = opts.submittedDestination.trim().toLowerCase();
+
+  if (hasSecretRow) {
+    if (!secretRowValue) {
+      return { value: "", rejected: false };
+    }
+    const dbDest = hasDestRow ? destRowValue.trim().toLowerCase() : "";
+    if (!dbDest || submittedDest !== dbDest) {
+      return { value: "", rejected: true };
+    }
+    try {
+      return { value: decryptConfigStrict(secretRowValue), rejected: false };
+    } catch {
+      return { value: "", rejected: true };
+    }
+  }
+
+  const envDest = (opts.envDestination || "").trim().toLowerCase();
+  if (hasDestRow) {
+    const dbDest = destRowValue.trim().toLowerCase();
+    if (opts.envSecret && dbDest && envDest && dbDest === envDest && submittedDest === envDest) {
+      return { value: opts.envSecret, rejected: false };
+    }
+    return { value: "", rejected: Boolean(opts.envSecret) };
+  }
+
+  if (opts.envSecret && envDest && submittedDest === envDest) {
+    return { value: opts.envSecret, rejected: false };
+  }
+  return { value: "", rejected: Boolean(opts.envSecret) };
+}
+
+async function resolveMaskedSmtpSecret(host: string) {
+  const rows = await db.systemConfig.findMany({
+    where: { key: { in: ["smtp_pass", "smtp_host", "smtp_auth_mode"] } },
+    select: { key: true, value: true },
+  });
+  const map = Object.fromEntries(rows.map((row) => [row.key, row.value]));
+  return resolveSmtpPassword(map, host);
+}
 
 export async function testEmailConfigAction(data: {
   provider: string;
@@ -13,6 +75,7 @@ export async function testEmailConfigAction(data: {
   smtpHost?: string;
   smtpPort?: string;
   smtpSecure?: boolean;
+  smtpAuthMode?: "none" | "credentials";
   smtpUser?: string;
   smtpPass?: string;
   cfAccountId?: string;
@@ -25,16 +88,50 @@ export async function testEmailConfigAction(data: {
     throw new Error(tr("Ui.Errors.Admin.adminEmailIsRequiredToSendTestEmail"));
   }
 
-  let finalSmtpPass = data.smtpPass || "";
-  if (finalSmtpPass === "••••••••") {
-    const existing = await db.systemConfig.findUnique({ where: { key: "smtp_pass" } });
-    finalSmtpPass = existing ? decryptConfig(existing.value) : "";
-  }
+  const smtpHost = (data.smtpHost || "").trim();
+  const smtpUser = (data.smtpUser || "").trim();
+  const rawSmtpPass = data.smtpPass || "";
+  const cfAccountId = (data.cfAccountId || "").trim();
 
-  let finalCfApiToken = data.cfApiToken || "";
-  if (finalCfApiToken === "••••••••") {
-    const existing = await db.systemConfig.findUnique({ where: { key: "cloudflare_api_token" } });
-    finalCfApiToken = existing ? decryptConfig(existing.value) : "";
+  let smtpPass = "";
+  let cfApiToken = "";
+
+  if (data.provider === "smtp") {
+    if (
+      !hasCompleteSmtpCredentials(smtpUser, rawSmtpPass) ||
+      (data.smtpAuthMode === "none" && smtpUser) ||
+      (data.smtpAuthMode === "credentials" && !smtpUser)
+    ) {
+      return { success: false, error: tr("Ui.Errors.Admin.smtpCredentialsRequired") };
+    }
+    if (rawSmtpPass === "••••••••") {
+      const resolved = await resolveMaskedSmtpSecret(smtpHost);
+      if (!resolved) {
+        return {
+          success: false,
+          error: tr("Ui.Errors.Admin.reenterSmtpPasswordForDifferentHost"),
+        };
+      }
+      smtpPass = resolved;
+    } else {
+      smtpPass = rawSmtpPass;
+    }
+  } else if (data.provider === "cloudflare_api") {
+    const resolved = await resolveMaskedSecret({
+      submittedSecret: data.cfApiToken || "",
+      submittedDestination: cfAccountId,
+      secretKey: "cloudflare_api_token",
+      destinationKey: "cloudflare_account_id",
+      envSecret: process.env.CLOUDFLARE_API_TOKEN,
+      envDestination: process.env.CLOUDFLARE_ACCOUNT_ID,
+    });
+    if (resolved.rejected) {
+      return {
+        success: false,
+        error: tr("Ui.Errors.Admin.reenterCloudflareApiTokenForDifferentAccount"),
+      };
+    }
+    cfApiToken = resolved.value;
   }
 
   const { testEmailConfig } = await import("@/lib/email");
@@ -45,15 +142,15 @@ export async function testEmailConfigAction(data: {
       provider: data.provider,
       from: (data.from || "").trim(),
       smtp: {
-        host: (data.smtpHost || "").trim(),
+        host: smtpHost,
         port: parseInt((data.smtpPort || "").trim() || "587", 10),
         secure: !!data.smtpSecure,
-        user: (data.smtpUser || "").trim(),
-        pass: finalSmtpPass,
+        user: smtpUser,
+        pass: smtpPass,
       },
       cloudflare: {
-        accountId: (data.cfAccountId || "").trim(),
-        apiToken: finalCfApiToken,
+        accountId: cfAccountId,
+        apiToken: cfApiToken,
       },
     },
     await getRequestLocale()

@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "fs";
+import { createRequire } from "node:module";
 import { join } from "path";
 
 const REPO_ROOT = join(__dirname, "..", "..");
@@ -67,6 +68,19 @@ describe("Docker bind-mount bootstrap", () => {
     expect(compose).not.toMatch(/^\s+redis:/m);
     expect(compose).not.toContain("REDIS_URL");
     expect(compose).not.toContain("REDIS_PASSWORD");
+  });
+
+  // F-14: the release and GitHub build Compose files lost the app's shutdown grace period.
+  it("gives the app the same shutdown grace period in every Compose variant", () => {
+    const { load } = createRequire(import.meta.url)("js-yaml") as {
+      load: (yaml: string) => { services: { app: { stop_grace_period?: string } } };
+    };
+    const [baseline, ...variants] = composeFiles.map((filename) => {
+      const compose = load(readFileSync(join(REPO_ROOT, filename), "utf8"));
+      return compose.services.app.stop_grace_period;
+    });
+    expect(baseline).toBeDefined();
+    expect(variants).toEqual([baseline, baseline]);
   });
 
   it("installs and invokes the entrypoint in the production image", () => {

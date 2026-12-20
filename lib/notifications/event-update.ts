@@ -18,17 +18,19 @@ export async function notifyEventUpdate(
     select: recipientSelect,
   });
   if (!rows.length) return { accepted: 0, skipped: 0, failed: 0, uncertain: 0 };
-  const recipients = await resolveRecipients("updates", rows);
   const event = await db.event.findUnique({
     where: { id: eventId },
     select: {
       title: true,
+      status: true,
       theme: true,
       hostDisplayName: true,
       host: { select: { name: true, email: true } },
     },
   });
   if (!event) throw new Error("Notification event unavailable");
+  if (event.status !== "PUBLISHED") return { accepted: 0, skipped: 0, failed: 0, uncertain: 0 };
+  const recipients = await resolveRecipients("updates", rows);
   const report = await deliver(
     {
       kind: "event_update",

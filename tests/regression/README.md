@@ -112,6 +112,146 @@ also excludes generated fixture tests.
 
 ## Index
 
+- [F-07 / V3-QC-05 recovery shell, redirects & anonymous SMTP](admin-recovery.test.ts)
+  (PostgreSQL + `EHLO AUTH`-advertising TCP SMTP capture integration
+  [`v3-anonymous-smtp-recovery.integration.ts`](v3-anonymous-smtp-recovery.integration.ts),
+  loaded by `tests/integration/lib/anonymous-smtp-recovery.test.ts`, and E2E
+  [`tests/e2e/admin-recovery.e2e.ts`](../e2e/admin-recovery.e2e.ts)) —
+  `/auth/recover` lacked the dark `AppShell` wrapper, `InlineAlert` status
+  banners, and readable sidecar hint; `POST /auth/recover/submit` and
+  `scripts/recovery-server.tsx` rejected `application/x-www-form-urlencoded;
+charset=UTF-8` and dropped `?provider=` on failed redirects; and recovery SMTP
+  rejected anonymous relays. Recovery and gateway saves now enforce a 3-state
+  `smtp_auth_mode` (`"none"`, `"credentials"`, or unmarked legacy `.env`
+  fallback) under `lockLoginConfig(tx)`, add an explicit **SMTP authentication**
+  toggle in `EmailTab`, surface inherited `.env` credentials in
+  `getSystemConfig()` for unmarked legacy empty rows, bind inherited SMTP credentials
+  to `SMTP_HOST` across saving, Test Email, readiness and delivery, and persist the
+  confirmed host with new or retained database passwords. The integration suite
+  covers environment host rotation and rejects a mismatched relay or either incomplete
+  credential pair before opening a connection. The app validates the requested `smtpAuthMode` and
+  credential pair before connecting, enforce TLS plus an advertised
+  password-compatible `AUTH` mechanism (`PLAIN`, `LOGIN`, or `CRAM-MD5` —
+  rejecting `XOAUTH2`-only relays) and completed login via shared
+  `lib/smtp-transport.ts` across Test Email, saved mail delivery, and recovery
+  (sending zero `AUTH` or credential bytes over plaintext or when no password
+  mechanism is advertised, while keeping anonymous mode working on plaintext
+  relays), extract pure `components/ui/InlineAlert.tsx` (no `next-intl` dependency) and copy it into the Docker runtime image and
+  verify `scripts/recovery-server.tsx` imports in `scripts/container-smoke.sh`,
+  enable `STARTTLS` in the upgrade rehearsal SMTP capture fixture with SANs for
+  `smtp-capture`, preserve leading/trailing
+  whitespace in `smtp_pass` on Test Email and Save, reject moving masked DB or
+  `.env` passwords to a changed host, scope email saves strictly to the selected
+  provider so stale SMTP/Cloudflare payloads cannot overwrite the other
+  provider's settings, reject blank Cloudflare token account changes when
+  `CLOUDFLARE_API_TOKEN` is set, require a complete pair across readiness,
+  `deliveryRoutes()`, `verifySavedSmtp()`, `sendMagicLinkEmail()`, and
+  `createEmailNotificationAdapter()` for authenticated SMTP, including unmarked legacy settings,
+  skip decoding dormant `smtp_pass` values in anonymous mode, use non-optional
+  localized labels for required SMTP credentials when authentication is on,
+  prove zero `AUTH` commands against an `AUTH`-advertising relay (with a
+  negative control for leaked credentials), and render in the dark `AppShell`
+  with `InlineAlert`. Task `69209847`.
+- [V3-QC-11 Create-user welcome email delivery feedback](v3-create-user-delivery-feedback.test.tsx) —
+  `CreateUserModal` always closed with a success toast claiming the welcome
+  email was sent even when `sendWelcomeEmail()` failed or fulfilled with
+  `status: "skipped"` (e.g. dev console transport) or `welcomeReference.create`
+  failed after user creation. `createAdminUser()` now keeps
+  `welcomeReference` creation inside the non-blocking welcome `try/catch` and
+  sets `welcomeEmailSent` only when `outcome.status === "accepted"` while
+  keeping the account created, and `CreateUserModal` stays open with a localized warning
+  `InlineAlert` (all 4 locales), moves focus to the warning **Close** button,
+  keeps in-flight tracking across dismissal so pending drafts cannot be
+  resubmitted, catches rejected actions with localized error feedback while
+  preserving the draft, tracks submission sessions so dismissed requests route
+  to a persistent warning/success `Toast` without overwriting a reopened second
+  draft, refreshes the list, and points to **Admin → Notifications** or direct
+  sign-in at `/auth/sign-in`. Task `69209847`.
+- [#1044 / F-10 Admin Docs & Help mobile/tablet overflow](../e2e/docs-responsive.e2e.ts) —
+  `.docs-panel` kept `align-items: flex-start` under `@media (max-width: 768px)`,
+  letting wide markdown tables and code blocks widen the column past the
+  viewport. Now stretches `.docs-panel` and bounds `.docs-panel-main`,
+  `.md-body`, `pre`, `table`, and inline code; verified by Chromium geometry
+  checks across every admin and host guide at `375px`, `390px`, and `768px`.
+  Task `69209847`.
+
+- [#1043 admin action authorization](issue-1043-admin-action-authz.test.ts)
+  (and PostgreSQL integration
+  [`issue-1043-theme-presets.integration.ts`](issue-1043-theme-presets.integration.ts),
+  loaded by `tests/integration/actions/theme-presets-authz.test.ts`) —
+  `getThemePresets()` in `app/actions/admin/themePresets.ts` omitted
+  `assertAdmin()`, and `getActiveThemePresets()` returned admin-only
+  `originalSnapshot` and `defaultSnapshot` columns. Dynamically verifies every
+  exported function from all `"use server"` modules under `app/actions/admin/`
+  rejects signed-out, guest, and host callers before touching the database,
+  while `ADMIN` succeeds and `getActiveThemePresets()` selects only the 12
+  active live preset fields without snapshots. Task `69209847`.
+- [#1042 draft event access](issue-1042-draft-event-access.test.tsx)
+  (and PostgreSQL integration
+  [`issue-1042-draft-event-access.integration.ts`](issue-1042-draft-event-access.integration.ts),
+  loaded by `tests/integration/actions/draft-event-access.test.ts`) —
+  `resolveEventAccess()` never checked `event.status`, allowing non-organizers
+  to view `DRAFT` events at `/e/[slug]`, `/e/[slug]/guests`, and
+  `/e/[slug]/rsvp`; `/e/[slug]/settings` metadata and non-organizer draft
+  redirects, guest dashboard queries (`getDashboardInvites`,
+  `getDashboardActivity`), `claimable()`, `inviteFriendAsGuest()`, organizer
+  sends (`sendGuestInvitations`, `deliverHostInvitation`, `sendBlast`,
+  `addEventUpdate`, `notifyEventUpdate`), RSVP notification management
+  (`authorizeManagement`), scheduled reminders (`processReminders`), and
+  non-organizer account exports (`buildAccountExport`), and RSVP approval /
+  decline / confirmation notices (`notifyRsvp`, `moderateRsvp`) also exposed
+  draft details or draft-supplied labels/questions/options. Drafts now return
+  `"not-found"` / `notFound()` (and empty settings metadata for non-organizers),
+  are excluded from guest dashboards/claims/invites/notifications/reminders
+  (selection, claim, and `canSend`), gate guest-facing organizer sends and
+  `notifyRsvp()` on `PUBLISHED` while keeping organizer editing, RSVP
+  moderation, and draft update creation (with the notify-guests checkbox hidden
+  and the persisted `notifyGuests: false` returned) intact, and redact draft
+  event metadata plus draft-supplied question/option/item text (including
+  `SELECT`/`CHECKBOX` answer values) from non-organizer exports while keeping
+  the guest's own free-text responses and activity records intact. Task
+  `69209847`.
+- [#1030 per-IP auth quotas before shared anonymous](issue-1030-ip-before-anonymous-quota.test.ts)
+  (and PostgreSQL integration
+  [`issue-1030-ip-before-anonymous-quota.integration.ts`](issue-1030-ip-before-anonymous-quota.integration.ts),
+  loaded by `tests/integration/auth/issue-1030-ip-before-anonymous-quota.test.ts`) —
+  anonymous OIDC and passkey starts charged the shared site-wide anonymous
+  quota before per-IP limits (and before checking an existing OIDC browser
+  bucket when `TRUSTED_IP_HEADER` is unset, including concurrent rejections),
+  and OIDC reused a single `oidc:start` namespace with an unvalidated cookie
+  value. With `TRUSTED_IP_HEADER` configured, per-IP limits now run first
+  (without minting passkey cookies on rejection); without it, OIDC validates
+  the 64-hex browser cookie before quota lookup, separates `oidc:start:user`,
+  `oidc:start:ip`, and `oidc:start:browser` namespaces, and uses atomic
+  `rateLimitPrimaryAndShared()` (rolling back the shared charge if final
+  primary admission fails) to serialize each existing browser bucket with the
+  shared charge while keeping new bucket allocation behind the shared cap.
+  Task `69209847`.
+- [#1032 scheduled account deletion lock](issue-1032-scheduled-deletion-lock.integration.ts)
+  (loaded by `tests/integration/lib/scheduled-deletion-lock.test.ts`) —
+  `processExpiredDeletions()` selected due accounts up front and called
+  `performImmediateUserDeletion()` without rechecking `deletionScheduledAt` or
+  upcoming published events under `lockAccount()`, `saveEventDates()` /
+  `createEvent()` did not serialize with the host and acting accounts' locks
+  (including `removeCoHost()` and `updateUserRole()` demotion) or recheck live
+  ownership/organizer authority and active session validity (`userId` and
+  `expiresAt`), `removeCoHost()` checked authority outside the target account
+  lock without revalidating the caller inside the transaction and deleted
+  `eventCoHost` before `notificationSettings` (opposite of `deleteEvent()`'s
+  lock order), `scheduleUserDeletion()` wrote a new schedule onto
+  already-deleted accounts without checking `deletedAt: null` (and self-service
+  deletion lost the failure notice during sign-out redirect instead of
+  redirecting to `/auth/sign-in?error=account-delete-failed`, verified in
+  `tests/e2e/account-deletion.e2e.ts`, while `ProfileClient` left `DELETE`
+  armed after a thrown request), and `cancelUserDeletion()` cleared the schedule
+  unconditionally without `deletedAt: null` or propagating the result. Verified
+  with reschedule-first, deletion-first, final-deletion-first vs
+  `scheduleUserDeletion()`, co-host-removal-first, delete-first concurrent
+  `deleteEvent()` + `removeCoHost()`, admin-demotion-first (vs both
+  `saveEventDates()` and `removeCoHost()`), and session-revocation-first
+  (`scheduleUserDeletion()`) `pg_locks` barriers plus cancel-wins and
+  deletion-wins concurrency tests. Task `69209847`.
+
 - [#1003 cross-account RSVP ownership & dashboard guard](issue-1003-rsvp-cross-account-guard.test.ts)
   (and PostgreSQL integration
   [`issue-1003-rsvp-cross-account-guard.integration.ts`](issue-1003-rsvp-cross-account-guard.integration.ts),
@@ -530,6 +670,8 @@ Task `01a197b1` (PR #777 report) adds `download-cache-policy.test.ts` for exact 
 | `guest-check-in-all-statuses.test.tsx`                            | Invited/declined guests had no check-in control, and existing-RSVP walk-ins were not checked in                                                                                                                                                     | 033460e0                       |
 | `orphaned-invitation-removal.test.tsx`                            | An unlinked invitation could outlive a manual RSVP as an undeletable unanswered guest-list card                                                                                                                                                     | 019f62a4                       |
 | `docker-runtime-hardening.test.ts`                                | Production image ran as root, used floating bases, included curl, and deployed migrations twice                                                                                                                                                     | 019f869e                       |
+| `docker-bind-mount-bootstrap.test.ts`                             | Release and GitHub build Compose variants omitted the app shutdown grace period configured in the local build                                                                                                                                       | F-14                           |
+| `../lib/i18n-catalogs.test.ts`                                    | The Apprise transport error omitted the app environment variable for trusted internal HTTP service names                                                                                                                                            | F-09 / V3-QC-10                |
 | `docker-bind-mount-bootstrap.test.ts`                             | Bind-mount repair traversed sibling storage instead of only app-owned storage, and Compose files must omit removed Redis mounts/services                                                                                                            | 019f869e                       |
 | `docker-runtime-hardening.test.ts`                                | Docker dependency stage must match `package.json` `file:` inputs and avoid stale `.npmrc` or deleted `vendor/` COPY entries before `npm ci`                                                                                                         | 3eb8bbf7                       |
 | `ghsa-f88m-g3jw-g9cj-sharp-libvips.test.ts`                       | Next.js, React Email UI, and Miniflare constrained Sharp to vulnerable 0.34.x after the patched 0.35 release                                                                                                                                        | 019f869e                       |
@@ -790,3 +932,13 @@ conditional recovery guidance, transient retries, and database URL privacy.
 - `apprise-outage-alert-fallback.test.ts` (#1055): an Apprise outage alert uses the configured SMTP fallback instead of being skipped.
 - `personal-push-form.test.tsx` (#1055): a bad paste or a test of another destination keeps typed credentials, paused destinations stay in the selection, and an invalid approved origin is named.
 - `apprise-review-fixes.integration.ts` (loaded by `tests/integration/lib/apprise-review-fixes.test.ts`, #1055): paused destinations keep their selection, enrollment doesn't block sign-ins, and deleting an administrator sends one revocation alert.
+
+## v3.0.0 pre-release remediation (69209847)
+
+- `v3-system-alerts-and-test-email.test.ts` (Batch 1.1: `F-01`, `F-02`, `F-03`): `assertSharedPayloadSafe()` allows `rsvp.*`, `notifications.*`, and port-qualified IPv6 hostnames in admin alert links while keeping them in the full privacy scan (no admin-URL exemption, `allowDashboardUrl: false` for system alerts), checks canonical URL paths (including backslash separators, scheme-relative links, and root-relative traversal paths), preserves benign `//` prose (including `(//)`) and links wrapped inside paired prose delimiters (`(...)`/`[...]`), rejects malformed extra-bracket IPv6 authorities, and still fails closed on `/e/`, `/rsvp`, `/notifications`, traversal/encoded paths, `token=`, userinfo URLs, and `/dashboard`; `sendSystemEmail()` delivers when `email_enabled = "false"` across SMTP, Cloudflare REST API, Apprise email gateway, and Apprise-outage SMTP fallback while requiring `resolveEffectiveDeliveryDetails` `emailOperational` for ordinary guarded sends (distinguishing local Apprise validation failure from provider rejection) and `smtpValid` across every guarded SMTP entry point, and keeping guest invitations blocked by fresh Apprise and SMTP fallback toggle checks; `testEmailConfigAction()` reads only the selected provider's secret/destination pair in one `findMany` query, distinguishes absent rows from empty overrides, refuses DB secrets lacking a matching DB destination row (no `.env` rebinding), fails closed on corrupt ciphertext, and returns localized errors.
+- `tests/integration/lib/system-alerts.test.ts` (Batch 1.1: `F-01`, `F-02`): verifies end-to-end PostgreSQL `dispatchSystemAlert("backup")` delivers to a shared-tier Discord endpoint when `NEXT_PUBLIC_APP_URL` is `https://rsvp.yourdomain.com` or `https://notifications.example.com`, and confirms `backup`, `grant`, `revoke`, and `degraded` emails still deliver with `email_enabled = "false"` while honoring per-admin `system_alerts` preferences.
+- `tests/integration/actions/test-email-config.test.ts` (Batch 1.1: `F-03`): verifies PostgreSQL paired `SystemConfig` reads, case-insensitive DB-over-env precedence, provider isolation across `smtp`/`cloudflare_api`/`apprise` switching, refusal of DB secrets with missing or empty DB destination rows, and pure `.env` fallback/rejection.
+- `v3-scrypt-key-cache.test.ts` (Batch 1.2: `#1031` / `F-08`): spies on `crypto.scryptSync` to verify zero derivations on warm `resolveEffectiveAuthRoutesSync()` calls, immediate secret-rotation misses, failed-decrypt immunity, exact 256-entry LRU eviction/recency, and shared caching with `lib/crypto.ts#decryptConfigStrict`.
+- `issue-1031-signin-service-resolution.integration.ts` (loaded by `tests/integration/auth/issue-1031-signin-service-resolution.test.ts`, Batch 1.2: `#1031`): verifies `requestLogin()` resolves `deliveryRoutes()` exactly once for known same-channel, cross-channel, unknown, and decoy requests, and reflects live provider changes immediately between requests.
+- `personal-push-form.test.tsx` (Batch 1.2: `V3-QC-02` / `F-06`): verifies toggling Event `INHERIT -> CUSTOM` copies only usable destinations (excluding origin-paused and sidecar-unavailable items), Profile allows unchecking paused disabled-provider items while keeping unselected ones disabled, and Event `CUSTOM` preserves visible origin-paused bindings across unrelated saves.
+- `v3-paused-push-and-custom-routes.integration.ts` (loaded by `tests/integration/lib/paused-push-and-custom-routes.test.ts`, Batch 1.2: `V3-QC-02` / `F-06`, `F-05`): verifies PostgreSQL paused-selection scoping across Profile/Organizer/RSVP scopes (positive send control + zero sends while paused + send resume, sidecar-unavailable scheme blocking on new selections with same-scope retention, explicit rejection of non-empty `ids` on Event `INHERIT`, Profile deselection + preserved omitted event bindings across disabled-provider toggle, and origin remove/restore) and `CUSTOM` route resolution (exact owner, `ACTIVE`, non-nullish `verifiedAt`, exact `endpointKind`, and server match across all personal Apprise providers with origin checks scoped to custom providers only).

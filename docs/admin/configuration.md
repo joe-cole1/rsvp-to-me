@@ -262,15 +262,28 @@ correct the proxy/header selection rather than raising the limits.
 **Rate-limited surfaces** (windows start at the first attempt; later attempts,
 including blocked retries, do not extend them in PostgreSQL):
 
-| Surface                             | Always enforced                                                                                   | Additional tier when `TRUSTED_IP_HEADER` is set                           |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Magic-link sign-in                  | Per normalized email/phone: 5 per 10 minutes                                                      | Per IP: 20 per 10 minutes                                                 |
-| Host registration                   | Per normalized email: 3 per hour                                                                  | Per IP: 3 per hour                                                        |
-| New RSVP                            | Per supplied normalized email and phone: 15 per 10 minutes overall and 8 per event per 10 minutes | Per IP: 15 per 10 minutes overall and 8 per event per 10 minutes          |
-| Event password                      | Without trusted IP: shared per-event cap of 10 per 10 minutes                                     | With trusted IP: 10 per event + IP per 10 minutes replaces the shared cap |
-| Host guest invitations              | Per host + event: 10 per hour; max 200 recipients per request                                     | Per IP: 15 per hour                                                       |
-| Guest invitations on private events | Per guest token: 10 per 10 minutes; per inviting RSVP: 20 per day                                 | Per IP: 30 per hour                                                       |
-| Notification destination proofs     | Per owner and per normalized destination: 5 per hour; minimum 60 seconds between owner requests   | Per IP: 5 per hour                                                        |
+| Surface                             | Always enforced                                                                                                                     | Additional tier when `TRUSTED_IP_HEADER` is set                                             |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Magic-link sign-in                  | Per normalized email/phone: 5 per 10 minutes                                                                                        | Per IP: 20 per 10 minutes                                                                   |
+| Host registration                   | Per normalized email: 3 per hour                                                                                                    | Per IP: 3 per hour                                                                          |
+| New RSVP                            | Per supplied normalized email and phone: 15 per 10 minutes overall and 8 per event per 10 minutes                                   | Per IP: 15 per 10 minutes overall and 8 per event per 10 minutes                            |
+| Event password                      | Without trusted IP: shared per-event cap of 10 per 10 minutes                                                                       | With trusted IP: 10 per event + IP per 10 minutes replaces the shared cap                   |
+| Host guest invitations              | Per host + event: 10 per hour; max 200 recipients per request                                                                       | Per IP: 15 per hour                                                                         |
+| Guest invitations on private events | Per guest token: 10 per 10 minutes; per inviting RSVP: 20 per day                                                                   | Per IP: 30 per hour                                                                         |
+| Notification destination proofs     | Per owner and per normalized destination: 5 per hour; minimum 60 seconds between owner requests                                     | Per IP: 5 per hour                                                                          |
+| OIDC sign-in starts                 | Signed-in: 20 per 10 minutes per user. Anonymous: 60 per minute per provider shared cap; existing browser cookie: 20 per 10 minutes | With trusted IP: 20 per 10 minutes per IP checked before the shared anonymous cap           |
+| Passkey sign-in and verification    | Signed-in: 30 per minute per user. Anonymous: 300 per minute per step shared cap; per browser: 30 per 10 minutes                    | With trusted IP: 120 per 10 minutes per IP per step checked before the shared anonymous cap |
+
+On anonymous OIDC and passkey starts, per-caller limits are evaluated ahead of
+the shared site-wide anonymous quota whenever a trusted client IP is configured
+so one abusive IP cannot exhaust anonymous sign-ins for other visitors (and
+rejected passkey starts do not mint browser cookies). When `TRUSTED_IP_HEADER`
+is unset, OIDC validates the browser cookie format, separates user, IP, and
+browser quota namespaces, and atomically serializes each existing browser bucket
+with the shared anonymous charge (rolling back the shared charge if final
+browser admission fails) so concurrent rejections from one browser cannot drain
+shared quota or touch another caller's bucket, while keeping new browser bucket
+allocation behind the shared cap so forged cookies cannot fill `RateLimit`.
 
 For sign-in, code verification and registration, PostgreSQL stores a keyed
 digest in each contact and IP bucket. Initial administrator setup shares the
@@ -630,17 +643,22 @@ _Format:_ `"Display Name <email@domain.com>"` (e.g. `"Sarah's Birthday <rsvp@sar
 - **Required**: No
 - **Default**: `"false"`
 - **Type**: Boolean string (`"true"` or `"false"`)
-- **Use case:** Set `"true"` when using port `465` (implicit TLS), or `"false"` when using port `587` (STARTTLS).
+- **Use case:** Set `"true"` when using port `465` (implicit TLS), or `"false"` when using port `587` (`STARTTLS`).
+- **TLS requirement:** Whenever SMTP authentication is enabled (`SMTP_USER` and `SMTP_PASS` are set), RSVP to Me requires TLS before sending credentials — either implicit TLS (`SMTP_SECURE="true"`) or a successful `STARTTLS` upgrade (`SMTP_SECURE="false"`) — plus an advertised password authentication mechanism (`PLAIN`, `LOGIN`, or `CRAM-MD5`). Plaintext-only relays and relays that do not advertise one of those mechanisms are rejected without sending credentials.
 
 #### SMTP_USER
 
-- **Required**: Yes (if using SMTP)
+- **Required**: Only for authenticated relays (omit together with `SMTP_PASS` for anonymous local/internal relays)
 - **Type**: String (usually your email address)
 
 #### SMTP_PASS
 
-- **Required**: Yes (if using SMTP)
-- **Type**: String (regular password or provider App Password)
+- **Required**: Only for authenticated relays (omit together with `SMTP_USER` for anonymous local/internal relays)
+- **Type**: String (regular password or provider App Password; leading and trailing spaces are preserved verbatim)
+
+- Set `SMTP_USER` and `SMTP_PASS` together. Leave both empty only for relays that intentionally accept unauthenticated submission. When the database overrides the SMTP host, the environment credentials apply only if the saved hostname matches `SMTP_HOST`.
+- A password saved in the database requires a saved SMTP host. If an older installation inherited its host while storing the password in the database, confirm the host and save **Admin → Notifications → Email** to bind the password before sending. Enter the password again when changing hosts.
+
 - **Gmail App Passwords:** Create a 16-character App Password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) if 2-Step Verification is active.
 
 ---
@@ -662,7 +680,7 @@ _Format:_ `"Display Name <email@domain.com>"` (e.g. `"Sarah's Birthday <rsvp@sar
 
 ## SMS Configuration (Apprise)
 
-Direct Twilio REST credentials (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`) and the inbound SMS webhook (`/api/webhooks/twilio`) are retired in `v3.0.0`. Outbound SMS, sign-in codes, and link-based invitations now run through the Apprise sidecar (`SMS_PROVIDER=apprise`, `APPRISE_API_URL`, and `APPRISE_SMS_URL`, which supports `twilio://` and `msgbird://` gateways).
+Direct Twilio REST credentials (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`) and the inbound SMS webhook (`/api/webhooks/twilio`) are retired in `v3.0.0`. Outbound SMS, sign-in codes, and link-based invitations now run through the Apprise sidecar (`SMS_PROVIDER=apprise`, `APPRISE_API_URL`, and `APPRISE_SMS_URL`, which supports `twilio://`, `msgbird://`, `vonage://` and `telnyx://` gateways).
 
 ### SMS_PROVIDER
 
@@ -680,7 +698,7 @@ Direct Twilio REST credentials (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWIL
 
 ## Apprise Notification Sidecar
 
-An optional, digest-pinned `caronc/apprise` API sidecar can be enabled with Docker Compose profile `apprise` (`docker compose --profile apprise up -d`). The sidecar runs stateless (`APPRISE_STATEFUL_MODE=disabled`, `APPRISE_API_ONLY=yes`), disables HTTP redirects (`APPRISE_HTTP_REDIRECTS=no`), publishes no host ports in production Compose files, and is attached only to an isolated `notify` Docker network so notification URLs cannot reach `postgres`.
+An optional, digest-pinned `caronc/apprise` API sidecar can be enabled with Docker Compose profile `apprise` (`docker compose -f docker-compose.release.yml --profile apprise up -d`). The sidecar runs stateless (`APPRISE_STATEFUL_MODE=disabled`, `APPRISE_API_ONLY=yes`), disables HTTP redirects (`APPRISE_HTTP_REDIRECTS=no`), publishes no host ports in production Compose files, and is attached only to an isolated `notify` Docker network so notification URLs cannot reach `postgres`.
 
 ### Email and SMS bootstrap
 
@@ -822,8 +840,8 @@ a backup tool you already run. See
 | `SMTP_HOST`                       | Yes (if SMTP)   | _(none)_                      | Outgoing SMTP mail server hostname.                                                                                                                 |
 | `SMTP_PORT`                       | No              | `"587"`                       | Outgoing SMTP mail server port (`465` for implicit TLS / Cloudflare Email Sending SMTP).                                                            |
 | `SMTP_SECURE`                     | No              | `"false"`                     | Set `"true"` for port 465 implicit TLS, `"false"` for port 587 STARTTLS.                                                                            |
-| `SMTP_USER`                       | Yes (if SMTP)   | _(none)_                      | Outgoing SMTP username (e.g. `"api_token"` for Cloudflare Email Sending SMTP).                                                                      |
-| `SMTP_PASS`                       | Yes (if SMTP)   | _(none)_                      | Outgoing SMTP password, App Password, or Cloudflare API Token.                                                                                      |
+| `SMTP_USER`                       | If SMTP auth    | _(none)_                      | Outgoing SMTP username (e.g. `"api_token"` for Cloudflare Email Sending SMTP).                                                                      |
+| `SMTP_PASS`                       | If SMTP auth    | _(none)_                      | Outgoing SMTP password, App Password, or Cloudflare API Token.                                                                                      |
 | `CLOUDFLARE_ACCOUNT_ID`           | Yes (if CF API) | _(none)_                      | Cloudflare Account ID (32-character hexadecimal).                                                                                                   |
 | `CLOUDFLARE_API_TOKEN`            | Yes (if CF API) | _(none)_                      | Cloudflare API Token with Email Sending: Edit permission.                                                                                           |
 | `SMS_PROVIDER`                    | No              | _(none)_                      | Explicit SMS transport selector (`apprise`).                                                                                                        |

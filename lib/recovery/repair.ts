@@ -53,23 +53,23 @@ export function replacement(form: URLSearchParams, map: Settings): Settings {
     const host = field("host"),
       port = Number(field("port")),
       user = field("user"),
-      pass = form.get("pass");
+      pass = form.get("pass") ?? "";
     if (
       !host ||
       /[\s\/\\@]/.test(host) ||
       !Number.isInteger(port) ||
       port < 1 ||
       port > 65535 ||
-      !user ||
-      !pass
+      Boolean(user) !== Boolean(pass)
     )
       throw Error("smtp");
     Object.assign(changes, {
       smtp_host: host,
       smtp_port: String(port),
       smtp_secure: field("secure") === "true" ? "true" : "false",
+      smtp_auth_mode: user ? "credentials" : "none",
       smtp_user: user,
-      smtp_pass: encryptConfig(pass),
+      smtp_pass: pass ? encryptConfig(pass) : "",
     });
   } else if (provider === "cloudflare_api") {
     if (!field("token") || !field("account")) throw Error("credentials");

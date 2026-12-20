@@ -69,7 +69,7 @@ export interface AdminThemePreset extends ThemePresetFields {
 
 export type ThemePresetFormState = ThemePresetFields & { id?: string };
 
-export type AdminFeedback = { type: "success" | "error"; message: string };
+export type AdminFeedback = { type: "success" | "warning" | "error"; message: string };
 export type SetAdminFeedback = Dispatch<SetStateAction<AdminFeedback | null>>;
 export type Confirm = ReturnType<typeof useConfirm>["confirm"];
 export type SystemConfig = Record<string, string>;

@@ -57,6 +57,23 @@ export async function getSystemConfig() {
   configMap[INSTALLATION_LOCALE_KEY] = await getInstallationLocale();
 
   Object.assign(configMap, serverSources(configMap, delivery.appriseApi));
+  if (!configMap.smtp_host && process.env.SMTP_HOST) {
+    configMap.smtp_host = process.env.SMTP_HOST;
+  }
+  if (configMap.smtp_auth_mode === "none") {
+    configMap.smtp_user = "";
+    configMap.smtp_pass = "";
+  } else if (configMap.smtp_auth_mode === "credentials") {
+    configMap.smtp_user ??= "";
+    configMap.smtp_pass ??= "";
+  } else {
+    if (!configMap.smtp_user && process.env.SMTP_USER) {
+      configMap.smtp_user = process.env.SMTP_USER;
+    }
+    if (!configMap.smtp_pass && process.env.SMTP_PASS) {
+      configMap.smtp_pass = process.env.SMTP_PASS;
+    }
+  }
   for (const [key, fallback, env] of UNSET_DEFAULTS) {
     if (!Object.hasOwn(configMap, key)) {
       configMap[key] = (env ? process.env[env] : undefined) ?? fallback;

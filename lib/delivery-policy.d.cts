@@ -137,6 +137,23 @@ export function resolveEffectiveSmsProvider(
   env?: Record<string, string | undefined>,
   options?: PolicyOptions
 ): EffectiveSmsProvider;
+export function matchesEnvironmentSmtpHost(
+  map: Record<string, string>,
+  host: string,
+  env?: Record<string, string | undefined>
+): boolean;
+export function hasCompleteSmtpCredentials(user?: string, pass?: string): boolean;
+export function resolveSmtpPassword(
+  map: Record<string, string>,
+  host: string,
+  env?: Record<string, string | undefined>,
+  decodeStrict?: (value: string) => string
+): string | null;
+export function resolveSmtpConfig(
+  map: Record<string, string>,
+  env?: Record<string, string | undefined>,
+  decodeStrict?: (value: string) => string
+): { host: string; port: number; secure: boolean; user: string; pass?: string } | null;
 export function resolveEffectiveDeliveryDetails(
   map: Record<string, string>,
   env?: Record<string, string | undefined>,
@@ -146,7 +163,7 @@ export function resolveEffectiveDeliveryDetails(
   smsSelection: EffectiveSmsProvider;
   from: string;
   smtpValid: boolean;
-  smtpConfig: { host: string; port: number; secure: boolean; user: string; pass?: string } | null;
+  smtpConfig: ReturnType<typeof resolveSmtpConfig>;
   cloudflareApiValid: boolean;
   cloudflareApiConfig: { accountId: string; apiToken: string } | null;
   appriseApi: ReturnType<typeof resolveAppriseConfigSync>;

@@ -93,3 +93,158 @@ it("names an invalid approved origin and saves the normalized list", async () =>
   );
   expect(input.value).toBe("https://a.example");
 });
+
+it("copies only usable inherited destinations when toggling event INHERIT to CUSTOM (V3-QC-02 / F-06)", async () => {
+  render(
+    <PersonalPush
+      theme={APP_SHELL_THEME}
+      scope={{ kind: "organizer", eventId: "evt-1" }}
+      data={{
+        allowed: ["ntfy"],
+        revision: 2,
+        mode: "INHERIT",
+        endpoints: [
+          { ...endpoint, id: "usable", label: "Usable", provider: "ntfy", selected: true },
+          {
+            ...endpoint,
+            id: "paused",
+            label: "Paused",
+            provider: "ntfy",
+            selected: true,
+            paused: true,
+            pauseReason: "origin",
+          },
+          {
+            ...endpoint,
+            id: "unavailable",
+            label: "Unavailable",
+            provider: "ntfy",
+            selected: true,
+            paused: true,
+            pauseReason: "unavailable",
+          },
+        ],
+      }}
+      onSaved={vi.fn()}
+    />
+  );
+  fireEvent.click(screen.getByRole("switch"));
+  await waitFor(() =>
+    expect(updatePush).toHaveBeenCalledWith(
+      { kind: "organizer", eventId: "evt-1" },
+      { action: "select", mode: "CUSTOM", ids: ["usable"], revision: 2 }
+    )
+  );
+});
+
+it("allows unchecking a paused disabled-provider item on Profile while keeping unselected ones disabled (V3-QC-02 / F-06)", async () => {
+  render(
+    <PersonalPush
+      theme={APP_SHELL_THEME}
+      scope={{ kind: "profile" }}
+      data={{
+        allowed: ["ntfy"],
+        revision: 3,
+        mode: "INHERIT",
+        endpoints: [
+          {
+            ...endpoint,
+            id: "selected-disabled",
+            label: "SelectedDisabled",
+            provider: "ntfys",
+            selected: true,
+            paused: true,
+            pauseReason: "disabled",
+          },
+          {
+            ...endpoint,
+            id: "unselected-disabled",
+            label: "UnselectedDisabled",
+            provider: "ntfys",
+            selected: false,
+            paused: true,
+            pauseReason: "disabled",
+          },
+        ],
+      }}
+      onSaved={vi.fn()}
+    />
+  );
+
+  const selectedBox = screen.getByRole("checkbox", {
+    name: /SelectedDisabled/,
+  }) as HTMLInputElement;
+  const unselectedBox = screen.getByRole("checkbox", {
+    name: /UnselectedDisabled/,
+  }) as HTMLInputElement;
+  expect(selectedBox.disabled).toBe(false);
+  expect(unselectedBox.disabled).toBe(true);
+
+  fireEvent.click(selectedBox);
+  await waitFor(() =>
+    expect(updatePush).toHaveBeenCalledWith(
+      { kind: "profile" },
+      { action: "select", mode: "CUSTOM", ids: [], revision: 3 }
+    )
+  );
+});
+
+it("preserves visible paused origin bindings on event CUSTOM saves and allows unchecking them (V3-QC-02 / F-06)", async () => {
+  render(
+    <PersonalPush
+      theme={APP_SHELL_THEME}
+      scope={{ kind: "organizer", eventId: "evt-1" }}
+      data={{
+        allowed: ["ntfy", "ntfys"],
+        revision: 4,
+        mode: "CUSTOM",
+        endpoints: [
+          { ...endpoint, id: "usable", label: "Usable", provider: "ntfy", selected: false },
+          {
+            ...endpoint,
+            id: "bound-paused",
+            label: "BoundPaused",
+            provider: "ntfys",
+            selected: true,
+            paused: true,
+            pauseReason: "origin",
+          },
+          {
+            ...endpoint,
+            id: "unbound-paused",
+            label: "UnboundPaused",
+            provider: "ntfys",
+            selected: false,
+            paused: true,
+            pauseReason: "origin",
+          },
+        ],
+      }}
+      onSaved={vi.fn()}
+    />
+  );
+
+  const boundCheckbox = screen.getByRole("checkbox", { name: /BoundPaused/ }) as HTMLInputElement;
+  const unboundCheckbox = screen.getByRole("checkbox", {
+    name: /UnboundPaused/,
+  }) as HTMLInputElement;
+  expect(boundCheckbox.disabled).toBe(false);
+  expect(unboundCheckbox.disabled).toBe(true);
+
+  fireEvent.click(screen.getByRole("checkbox", { name: /Usable/ }));
+  await waitFor(() =>
+    expect(updatePush).toHaveBeenCalledWith(
+      { kind: "organizer", eventId: "evt-1" },
+      { action: "select", mode: "CUSTOM", ids: ["bound-paused", "usable"], revision: 4 }
+    )
+  );
+
+  updatePush.mockClear();
+  fireEvent.click(boundCheckbox);
+  await waitFor(() =>
+    expect(updatePush).toHaveBeenCalledWith(
+      { kind: "organizer", eventId: "evt-1" },
+      { action: "select", mode: "CUSTOM", ids: [], revision: 4 }
+    )
+  );
+});

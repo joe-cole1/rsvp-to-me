@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
+import { lockAccount } from "@/lib/login-methods";
 import { getSession, destroySession } from "@/lib/session";
 import { getSessionUser } from "@/lib/session-user";
 import { generateUniqueSlug } from "@/lib/slug";
@@ -46,36 +47,48 @@ export async function createEvent(formData: FormData) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const slug = await generateUniqueSlug(parsed.title, parsed.visibility);
     try {
-      event = await db.event.create({
-        data: {
-          title: parsed.title,
-          description: parsed.description,
-          slug,
-          slugRandomCode: parsed.visibility === "PUBLIC" ? null : slug,
-          startAt,
-          timezone: parsed.timezone,
-          locationType: parsed.locationType,
-          locationName: parsed.locationName,
-          locationAddress: parsed.locationAddress,
-          virtualUrl: parsed.virtualUrl,
-          visibility: parsed.visibility,
-          rsvpEnabled: parsed.rsvpEnabled,
-          hostId: sessionUser.id,
-          // New events start in the host's own language; without one they
-          // follow the site default. Hosts change it under Settings → Language.
-          uiLocale: isLocale(sessionUser.preferredLocale) ? sessionUser.preferredLocale : null,
-          status: "PUBLISHED",
-          ...(parsed.rsvpEnabled
-            ? {
-                notificationSchedule: {
-                  create: [
-                    { kind: "reminder", hoursBefore: 24 },
-                    { kind: "nudge", hoursBefore: 72 },
-                  ],
-                },
-              }
-            : {}),
-        },
+      event = await db.$transaction(async (tx) => {
+        // Lock the creator's account before inserting a published event so account
+        // deletion eligibility checks cannot race with event creation (#1032).
+        await lockAccount(tx, sessionUser.id);
+        const owner = await tx.user.findUnique({
+          where: { id: sessionUser.id },
+          select: { deletedAt: true, deletionScheduledAt: true },
+        });
+        if (!owner || owner.deletedAt || owner.deletionScheduledAt) {
+          throw new Error("Unauthorized");
+        }
+        return tx.event.create({
+          data: {
+            title: parsed.title,
+            description: parsed.description,
+            slug,
+            slugRandomCode: parsed.visibility === "PUBLIC" ? null : slug,
+            startAt,
+            timezone: parsed.timezone,
+            locationType: parsed.locationType,
+            locationName: parsed.locationName,
+            locationAddress: parsed.locationAddress,
+            virtualUrl: parsed.virtualUrl,
+            visibility: parsed.visibility,
+            rsvpEnabled: parsed.rsvpEnabled,
+            hostId: sessionUser.id,
+            // New events start in the host's own language; without one they
+            // follow the site default. Hosts change it under Settings → Language.
+            uiLocale: isLocale(sessionUser.preferredLocale) ? sessionUser.preferredLocale : null,
+            status: "PUBLISHED",
+            ...(parsed.rsvpEnabled
+              ? {
+                  notificationSchedule: {
+                    create: [
+                      { kind: "reminder", hoursBefore: 24 },
+                      { kind: "nudge", hoursBefore: 72 },
+                    ],
+                  },
+                }
+              : {}),
+          },
+        });
       });
       break;
     } catch (error) {

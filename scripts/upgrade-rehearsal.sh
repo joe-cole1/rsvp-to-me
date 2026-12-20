@@ -250,7 +250,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=Upgrade rehearsal C
   -keyout "$tls/ca.key" -out "$tls/ca.crt" 2>/dev/null
 openssl req -newkey rsa:2048 -nodes -subj "/CN=api.twilio.com" \
   -keyout "$tls/server.key" -out "$tls/server.csr" 2>/dev/null
-printf 'subjectAltName=DNS:api.twilio.com\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n' > "$tls/ext.cnf"
+printf 'subjectAltName=DNS:api.twilio.com,DNS:smtp-capture,DNS:capture\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n' > "$tls/ext.cnf"
 openssl x509 -req -days 1 -in "$tls/server.csr" -CA "$tls/ca.crt" -CAkey "$tls/ca.key" \
   -CAcreateserial -extfile "$tls/ext.cnf" -out "$tls/server.crt" 2>/dev/null
 rm -f "$tls/ca.key" "$tls/server.csr"

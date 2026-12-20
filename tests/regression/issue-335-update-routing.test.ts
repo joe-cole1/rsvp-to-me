@@ -72,11 +72,12 @@ const guest = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.settings.mockResolvedValue([]);
-  mocks.guard.mockResolvedValue({ id: "event-1", slug: "party" });
+  mocks.guard.mockResolvedValue({ id: "event-1", slug: "party", status: "PUBLISHED" });
   mocks.captcha.mockResolvedValue(undefined);
   mocks.create.mockResolvedValue({ id: "update-1", createdAt: new Date("2026-11-03") });
   mocks.event.mockResolvedValue({
     title: "Party",
+    status: "PUBLISHED",
     theme: null,
     host: { name: "Host", email: "host@example.com" },
   });

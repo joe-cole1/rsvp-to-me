@@ -25,7 +25,7 @@ vi.mock("@/lib/backup", () => ({ runBackup: async () => {} }));
 vi.mock("@/lib/rateLimit", () => ({ cleanupRateLimits: async () => {} }));
 vi.mock("@/lib/delivery-diagnostics", () => ({ pruneDeliveryDiagnostics: m.prune }));
 vi.mock("@/lib/notifications/lifecycle", () => ({ purgeNotificationChallenges: async () => {} }));
-vi.mock("@/lib/account-deletion", () => ({ performImmediateUserDeletion: m.deleted }));
+vi.mock("@/lib/account-deletion", () => ({ performScheduledUserDeletion: m.deleted }));
 vi.mock("@/lib/db", () => ({
   db: {
     $queryRaw: m.queryRaw,
@@ -43,6 +43,7 @@ beforeEach(() => {
   m.executeRaw.mockResolvedValue(1);
   m.prune.mockResolvedValue(0);
   m.user.mockResolvedValue([]);
+  m.deleted.mockResolvedValue({ status: "deleted" });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -72,7 +73,7 @@ describe("#849 scheduler safety", () => {
     ]);
     const { startInProcessCron, stopInProcessCron } = await import("@/lib/cron-scheduler");
     await startInProcessCron();
-    await vi.waitFor(() => expect(m.deleted).toHaveBeenCalledWith("erased-user"));
+    await vi.waitFor(() => expect(m.deleted).toHaveBeenCalledWith("erased-user", expect.any(Date)));
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/erased@example|Erased Person|erased-user/);
     expect(m.user).toHaveBeenCalledWith(expect.objectContaining({ select: { id: true } }));
     expect(m.queryRaw).toHaveBeenCalledWith(

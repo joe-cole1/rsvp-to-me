@@ -110,10 +110,11 @@ export async function getDashboardInvites(): Promise<DashboardInvite[]> {
   const rsvps = await db.rSVP.findMany({
     where: {
       userId: session.userId,
-      // Exclude events they host themselves or events that have RSVPs disabled
+      // Exclude events they host themselves, drafts, deleted events, or RSVPs-disabled events
       event: {
         hostId: { not: session.userId },
         rsvpEnabled: true,
+        status: { notIn: ["DRAFT", "DELETED"] },
       },
     },
     select: { status: true, editToken: true, event: { include: CARD_INCLUDE } },
@@ -141,7 +142,7 @@ export async function getDashboardActivity(eventIds: string[]): Promise<Dashboar
       OR: [
         { hostId: session.userId },
         { coHosts: { some: { userId: session.userId } } },
-        { rsvps: { some: { userId: session.userId } } },
+        { status: { notIn: ["DRAFT", "DELETED"] }, rsvps: { some: { userId: session.userId } } },
       ],
     },
     select: { id: true, hostId: true, guestListVis: true, coHosts: { select: { userId: true } } },

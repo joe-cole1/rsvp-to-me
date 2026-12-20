@@ -19,6 +19,25 @@ import { deliver } from "./delivery";
 import { logger } from "../logger";
 
 export { origin };
+const RECOVERY_PROVIDERS = new Set(["keep", "smtp", "cloudflare_api", "apprise"]);
+
+export function isFormContentType(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const mediaType = value.split(";", 1)[0]?.trim().toLowerCase();
+  return mediaType === "application/x-www-form-urlencoded";
+}
+
+export function recoveryRedirectLocation(status: string, form?: URLSearchParams): string {
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (status === "failed") {
+    const provider = form?.get("provider")?.trim() ?? "";
+    if (RECOVERY_PROVIDERS.has(provider)) params.set("provider", provider);
+  }
+  const query = params.toString();
+  return recoveryPath + (query ? "?" + query : "");
+}
+
 export function sessionCookie(token: string) {
   return (
     cookieName +

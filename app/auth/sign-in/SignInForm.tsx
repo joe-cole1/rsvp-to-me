@@ -27,6 +27,12 @@ function TokenError() {
   const searchParams = useSearchParams();
   if (searchParams.get("error") === "oidc")
     return <InlineAlert theme={T}>{options("providerError")}</InlineAlert>;
+  if (searchParams.get("error") === "account-delete-failed")
+    return (
+      <InlineAlert theme={T} style={{ marginBottom: "20px" }}>
+        {tr("accountDeletionFailed")}
+      </InlineAlert>
+    );
   if (searchParams.get("error") !== "invalid-token") return null;
   return (
     <InlineAlert theme={T} style={{ marginBottom: "20px" }}>

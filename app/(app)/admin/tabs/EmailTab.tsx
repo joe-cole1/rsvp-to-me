@@ -104,6 +104,15 @@ export function useEmailSettings({
     smtpHost: config.smtp_host || "",
     smtpPort: config.smtp_port || "587",
     smtpSecure: config.smtp_secure === "true",
+    smtpAuthEnabled:
+      config.smtp_auth_mode === "none"
+        ? false
+        : Boolean(
+            config.smtp_user ||
+            config.smtp_pass ||
+            config.smtp_auth_mode === "credentials" ||
+            !config.smtp_host
+          ),
     smtpUser: config.smtp_user || "",
     smtpPass: config.smtp_pass || "",
     cfAccountId: config.cloudflare_account_id || "",
@@ -116,7 +125,12 @@ export function useEmailSettings({
     setFeedback(null);
     setIsTesting(true);
     try {
-      const res = await testEmailConfigAction(draft);
+      const res = await testEmailConfigAction({
+        ...draft,
+        smtpAuthMode: draft.smtpAuthEnabled ? "credentials" : "none",
+        smtpUser: draft.smtpAuthEnabled ? draft.smtpUser : "",
+        smtpPass: draft.smtpAuthEnabled ? draft.smtpPass : "",
+      });
       if (res.success) {
         setFeedback({
           type: "success",
@@ -147,16 +161,27 @@ export function useEmailSettings({
         setFeedback({ type: "error", message: tr("emailProviderRequired") });
         return;
       }
+      const isSmtp = draft.provider === "smtp";
+      const isCloudflare = draft.provider === "cloudflare_api";
       const values = {
         email_provider: draft.provider,
         email_from: draft.from.trim(),
-        smtp_host: draft.smtpHost.trim(),
-        smtp_port: draft.smtpPort.trim(),
-        smtp_secure: draft.smtpSecure ? "true" : "false",
-        smtp_user: draft.smtpUser.trim(),
-        smtp_pass: draft.smtpPass.trim(),
-        cloudflare_account_id: draft.cfAccountId.trim(),
-        cloudflare_api_token: draft.cfApiToken.trim(),
+        smtp_host: isSmtp ? draft.smtpHost.trim() : "",
+        smtp_port: isSmtp ? draft.smtpPort.trim() : "587",
+        smtp_secure: isSmtp && draft.smtpSecure ? "true" : "false",
+        ...(isSmtp
+          ? {
+              smtp_auth_mode: (draft.smtpAuthEnabled ? "credentials" : "none") as
+                "none" | "credentials",
+              smtp_user: draft.smtpAuthEnabled ? draft.smtpUser.trim() : "",
+              smtp_pass: draft.smtpAuthEnabled ? draft.smtpPass : "",
+            }
+          : {
+              smtp_user: "",
+              smtp_pass: "",
+            }),
+        cloudflare_account_id: isCloudflare ? draft.cfAccountId.trim() : "",
+        cloudflare_api_token: isCloudflare ? draft.cfApiToken.trim() : "",
       };
       if (
         !(await saveDelivery({ type: "email", values }, (message) =>
@@ -164,10 +189,42 @@ export function useEmailSettings({
         ))
       )
         return;
-      if (values.smtp_pass) values.smtp_pass = MASKED_SECRET;
-      if (values.cloudflare_api_token) values.cloudflare_api_token = MASKED_SECRET;
-      change({ smtpPass: values.smtp_pass, cfApiToken: values.cloudflare_api_token });
-      setConfig((prev) => ({ ...prev, ...values }));
+      if (isSmtp) {
+        const nextPass = values.smtp_pass ? MASKED_SECRET : "";
+        change({ smtpUser: values.smtp_user, smtpPass: nextPass });
+        setConfig((prev) => ({
+          ...prev,
+          email_provider: values.email_provider,
+          email_from: values.email_from,
+          smtp_host: values.smtp_host,
+          smtp_port: values.smtp_port,
+          smtp_secure: values.smtp_secure,
+          smtp_auth_mode: draft.smtpAuthEnabled
+            ? prev.smtp_auth_mode === "none" ||
+              (Boolean(values.smtp_pass) && values.smtp_pass !== MASKED_SECRET)
+              ? "credentials"
+              : prev.smtp_auth_mode
+            : "none",
+          smtp_user: values.smtp_user,
+          smtp_pass: nextPass,
+        }));
+      } else {
+        const nextToken = values.cloudflare_api_token ? MASKED_SECRET : "";
+        if (isCloudflare) {
+          change({ cfApiToken: nextToken });
+        }
+        setConfig((prev) => ({
+          ...prev,
+          email_provider: values.email_provider,
+          email_from: values.email_from,
+          ...(isCloudflare
+            ? {
+                cloudflare_account_id: values.cloudflare_account_id,
+                cloudflare_api_token: nextToken,
+              }
+            : {}),
+        }));
+      }
       await refreshLegacyStatus();
       setFeedback({
         type: "success",
@@ -321,25 +378,46 @@ export function EmailTab({
                   style={{ marginBottom: "16px" }}
                 />
 
-                <Field theme={T} label={tr("smtpUsernameOptional")}>
-                  <Input
-                    theme={T}
-                    type="text"
-                    placeholder={tr("eGUserGmailCom")}
-                    value={draft.smtpUser}
-                    onChange={(e) => change({ smtpUser: e.target.value })}
-                  />
-                </Field>
+                <Toggle
+                  theme={T}
+                  label={tr("smtpAuthentication")}
+                  description={tr("smtpAuthenticationDescription")}
+                  value={draft.smtpAuthEnabled}
+                  onChange={(smtpAuthEnabled) =>
+                    change(
+                      smtpAuthEnabled
+                        ? { smtpAuthEnabled: true }
+                        : { smtpAuthEnabled: false, smtpUser: "", smtpPass: "" }
+                    )
+                  }
+                  style={{ marginBottom: "16px" }}
+                />
 
-                <Field theme={T} label={tr("smtpPasswordOptional")}>
-                  <Input
-                    theme={T}
-                    type="password"
-                    placeholder={tr("password")}
-                    value={draft.smtpPass}
-                    onChange={(e) => change({ smtpPass: e.target.value })}
-                  />
-                </Field>
+                {draft.smtpAuthEnabled && (
+                  <>
+                    <Field theme={T} label={tr("smtpUsername")}>
+                      <Input
+                        theme={T}
+                        type="text"
+                        required
+                        placeholder={tr("eGUserGmailCom")}
+                        value={draft.smtpUser}
+                        onChange={(e) => change({ smtpUser: e.target.value })}
+                      />
+                    </Field>
+
+                    <Field theme={T} label={tr("smtpPassword")}>
+                      <Input
+                        theme={T}
+                        type="password"
+                        required
+                        placeholder={tr("password")}
+                        value={draft.smtpPass}
+                        onChange={(e) => change({ smtpPass: e.target.value })}
+                      />
+                    </Field>
+                  </>
+                )}
               </div>
             )}
 

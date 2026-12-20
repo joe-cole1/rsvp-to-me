@@ -105,6 +105,7 @@ describe("SEC-46: host invitations write an attributed activity-log entry", () =
       id: EVENT_ID,
       hostId: "host-1",
       slug: "party",
+      status: "PUBLISHED",
       rsvpEnabled: true,
       coHosts: [],
       title: "Party",

@@ -50,6 +50,12 @@ export default async function RsvpPage({ params, searchParams }: Props) {
   });
 
   if (!event || event.status === "CANCELLED" || event.status === "DELETED") notFound();
+
+  // Enforce the draft/visibility/password gate before any redirect so a DRAFT
+  // event returns 404 to non-organizers without revealing event flags (#1042).
+  const { decision } = await resolveEventAccess(event, slug, { token, admin: !!organizerRsvp });
+  if (decision === "not-found") notFound();
+
   if (event.rsvpEnabled === false) redirect(`/e/${slug}`);
 
   // Gate RSVPs after deadline
@@ -76,7 +82,6 @@ export default async function RsvpPage({ params, searchParams }: Props) {
   // Enforce the visibility/password gate before rendering the RSVP flow — a
   // valid token, host session, or unlock cookie is required for PRIVATE or
   // password-protected events. New guests reach public events normally.
-  const { decision } = await resolveEventAccess(event, slug, { token, admin: !!organizerRsvp });
   if (decision !== "granted") redirect(`/e/${slug}`);
 
   // Edit flow — token provided

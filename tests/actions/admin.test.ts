@@ -11,6 +11,7 @@ const {
   mockUserFindUnique,
   mockUserCreate,
   mockUserUpdate,
+  mockUserUpdateMany,
   mockUserDelete,
   mockMagicTokenCreate,
   mockEventFindMany,
@@ -52,6 +53,7 @@ const {
   mockUserFindUnique: vi.fn(),
   mockUserCreate: vi.fn(),
   mockUserUpdate: vi.fn(),
+  mockUserUpdateMany: vi.fn(),
   mockUserDelete: vi.fn(),
   mockMagicTokenCreate: vi.fn(),
   mockEventFindMany: vi.fn(),
@@ -131,6 +133,7 @@ vi.mock("@/lib/db", () => {
       findUnique: mockUserFindUnique,
       create: mockUserCreate,
       update: mockUserUpdate,
+      updateMany: mockUserUpdateMany,
       delete: mockUserDelete,
     },
     welcomeReference: { create: mockMagicTokenCreate, deleteMany: vi.fn() },
@@ -336,14 +339,19 @@ describe("app/actions/admin", () => {
     });
 
     it("schedules user account for deletion", async () => {
+      mockUserFindUnique.mockResolvedValue({
+        role: "HOST",
+        deletedAt: null,
+        deletionScheduledAt: null,
+      });
       mockEventFindMany.mockResolvedValue([]);
-      mockUserUpdate.mockResolvedValue({ id: "u-1" });
+      mockUserUpdateMany.mockResolvedValue({ count: 1 });
 
       const res = await deleteUserAccount("u-1");
       expect(res.success).toBe(true);
-      expect(mockUserUpdate).toHaveBeenCalledWith(
+      expect(mockUserUpdateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: "u-1" },
+          where: { id: "u-1", deletedAt: null },
           data: expect.objectContaining({
             deletionRequestedAt: expect.any(Date),
             deletionScheduledAt: expect.any(Date),
@@ -353,12 +361,29 @@ describe("app/actions/admin", () => {
       expect(mockUserDelete).not.toHaveBeenCalled();
     });
 
+    it("refuses to schedule deletion for an already-deleted account", async () => {
+      mockUserFindUnique.mockResolvedValue({
+        role: "GUEST",
+        deletedAt: new Date("2026-12-01T00:00:00Z"),
+        deletionScheduledAt: null,
+      });
+
+      const res = await deleteUserAccount("u-1");
+      expect(res).toEqual({ success: false });
+      expect(mockUserUpdateMany).not.toHaveBeenCalled();
+    });
+
     it("blocks deletion when user has upcoming published events", async () => {
+      mockUserFindUnique.mockResolvedValue({
+        role: "HOST",
+        deletedAt: null,
+        deletionScheduledAt: null,
+      });
       mockEventFindMany.mockResolvedValue([{ id: "e-1", title: "Big Party", slug: "big-party" }]);
 
       const res = await deleteUserAccount("u-1");
       expect("blocked" in res && res.blocked).toBe(true);
-      expect(mockUserUpdate).not.toHaveBeenCalled();
+      expect(mockUserUpdateMany).not.toHaveBeenCalled();
     });
 
     it("lists events", async () => {
@@ -710,19 +735,22 @@ describe("app/actions/admin", () => {
       expect(mockSystemConfigUpsert).not.toHaveBeenCalled();
     });
 
-    it("runs testEmailConfigAction successfully, resolving masked passwords from database", async () => {
+    it("runs testEmailConfigAction successfully, resolving only the selected provider's masked secret in one query", async () => {
       mockTestEmailConfig.mockResolvedValue({ success: true });
-      const mockFindUnique = vi.fn().mockImplementation(({ where }) => {
-        if (where.key === "smtp_pass")
-          return Promise.resolve({ value: encryptConfig("actual-smtp-password") });
-        if (where.key === "cloudflare_api_token")
-          return Promise.resolve({ value: encryptConfig("actual-cf-api-token") });
-        return Promise.resolve(null);
-      });
-      const { db } = await import("@/lib/db");
-      db.systemConfig.findUnique = mockFindUnique;
+      const rows = [
+        { key: "smtp_pass", value: encryptConfig("actual-smtp-password") },
+        { key: "smtp_host", value: "smtp.example.com" },
+        { key: "cloudflare_api_token", value: encryptConfig("actual-cf-api-token") },
+        { key: "cloudflare_account_id", value: "cf-account-id" },
+      ];
+      mockSystemConfigFindMany.mockImplementation(
+        async ({ where }: { where: { key: { in: string[] } } }) =>
+          rows.filter((row) => where.key.in.includes(row.key))
+      );
 
-      const res = await testEmailConfigAction({
+      mockSystemConfigFindMany.mockClear();
+      mockTestEmailConfig.mockClear();
+      const smtpRes = await testEmailConfigAction({
         provider: "smtp",
         from: "noreply@example.com",
         smtpHost: "smtp.example.com",
@@ -734,7 +762,12 @@ describe("app/actions/admin", () => {
         cfApiToken: "••••••••",
       });
 
-      expect(res.success).toBe(true);
+      expect(smtpRes.success).toBe(true);
+      expect(mockSystemConfigFindMany).toHaveBeenCalledTimes(1);
+      expect(mockSystemConfigFindMany).toHaveBeenCalledWith({
+        where: { key: { in: ["smtp_pass", "smtp_host", "smtp_auth_mode"] } },
+        select: { key: true, value: true },
+      });
       expect(mockTestEmailConfig).toHaveBeenCalledWith(
         "admin@example.com",
         expect.objectContaining({
@@ -742,6 +775,42 @@ describe("app/actions/admin", () => {
           smtp: expect.objectContaining({
             host: "smtp.example.com",
             pass: "actual-smtp-password",
+          }),
+          cloudflare: expect.objectContaining({
+            accountId: "cf-account-id",
+            apiToken: "",
+          }),
+        }),
+        "en-US"
+      );
+
+      mockSystemConfigFindMany.mockClear();
+      mockTestEmailConfig.mockClear();
+      const cfRes = await testEmailConfigAction({
+        provider: "cloudflare_api",
+        from: "noreply@example.com",
+        smtpHost: "smtp.example.com",
+        smtpPort: "587",
+        smtpSecure: false,
+        smtpUser: "user",
+        smtpPass: "••••••••",
+        cfAccountId: "cf-account-id",
+        cfApiToken: "••••••••",
+      });
+
+      expect(cfRes.success).toBe(true);
+      expect(mockSystemConfigFindMany).toHaveBeenCalledTimes(1);
+      expect(mockSystemConfigFindMany).toHaveBeenCalledWith({
+        where: { key: { in: ["cloudflare_api_token", "cloudflare_account_id"] } },
+        select: { key: true, value: true },
+      });
+      expect(mockTestEmailConfig).toHaveBeenCalledWith(
+        "admin@example.com",
+        expect.objectContaining({
+          provider: "cloudflare_api",
+          smtp: expect.objectContaining({
+            host: "smtp.example.com",
+            pass: "",
           }),
           cloudflare: expect.objectContaining({
             accountId: "cf-account-id",
@@ -995,7 +1064,7 @@ describe("app/actions/admin", () => {
           email: "admin@example.com",
           role: "ADMIN",
         });
-        mockSendWelcomeEmail.mockResolvedValue(undefined);
+        mockSendWelcomeEmail.mockResolvedValue({ status: "accepted" });
         mockMagicTokenCreate.mockResolvedValue({});
       });
 
@@ -1050,7 +1119,7 @@ describe("app/actions/admin", () => {
           role: "HOST",
         });
 
-        expect(res).toEqual({ success: true });
+        expect(res).toEqual({ success: true, welcomeEmailSent: true });
         expect(mockUserCreate).toHaveBeenCalledWith({
           data: {
             name: "Jane Smith",
@@ -1072,13 +1141,34 @@ describe("app/actions/admin", () => {
         expect(revalidatePath).toHaveBeenCalledWith("/admin");
       });
 
-      it("still returns success if welcome email fails", async () => {
+      it("still returns success with welcomeEmailSent: false if welcome email fails", async () => {
         mockUserFindUnique.mockResolvedValue(null);
         mockUserCreate.mockResolvedValue({ id: "new-user-2", email: "fail@example.com" });
         mockSendWelcomeEmail.mockRejectedValue(new Error("SMTP down"));
 
         const res = await createAdminUser({ email: "fail@example.com", role: "GUEST" });
-        expect(res).toEqual({ success: true });
+        expect(res).toEqual({ success: true, welcomeEmailSent: false });
+      });
+
+      it("returns success with welcomeEmailSent: false when welcome email is skipped", async () => {
+        mockUserFindUnique.mockResolvedValue(null);
+        mockUserCreate.mockResolvedValue({ id: "new-user-skip", email: "skip@example.com" });
+        mockSendWelcomeEmail.mockResolvedValue({ status: "skipped", reason: "unavailable" });
+
+        const res = await createAdminUser({ email: "skip@example.com", role: "GUEST" });
+        expect(res).toEqual({ success: true, welcomeEmailSent: false });
+      });
+
+      it("returns success with welcomeEmailSent: false when welcomeReference creation fails", async () => {
+        const { revalidatePath } = await import("next/cache");
+        mockUserFindUnique.mockResolvedValue(null);
+        mockUserCreate.mockResolvedValue({ id: "new-user-ref-fail", email: "ref@example.com" });
+        mockMagicTokenCreate.mockRejectedValueOnce(new Error("DB write error"));
+
+        const res = await createAdminUser({ email: "ref@example.com", role: "GUEST" });
+        expect(res).toEqual({ success: true, welcomeEmailSent: false });
+        expect(mockSendWelcomeEmail).not.toHaveBeenCalled();
+        expect(revalidatePath).toHaveBeenCalledWith("/admin");
       });
 
       it("trims and lowercases email before saving", async () => {
@@ -1126,14 +1216,42 @@ describe("app/actions/admin", () => {
           email: "admin@example.com",
           role: "ADMIN",
         });
-        mockUserUpdate.mockResolvedValue({});
+        const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+        const executeRaw = vi.fn().mockResolvedValue(0);
+        mockTransaction.mockImplementationOnce(async (run: unknown) =>
+          (run as (client: unknown) => Promise<unknown>)({
+            $executeRaw: executeRaw,
+            user: { updateMany },
+          })
+        );
 
         const res = await cancelAccountDeletion("u-1");
         expect(res.success).toBe(true);
-        expect(mockUserUpdate).toHaveBeenCalledWith({
-          where: { id: "u-1" },
+        expect(executeRaw).toHaveBeenCalled();
+        expect(updateMany).toHaveBeenCalledWith({
+          where: { id: "u-1", deletedAt: null },
           data: { deletionRequestedAt: null, deletionScheduledAt: null },
         });
+      });
+
+      it("returns success: false when the account was already deleted before restore", async () => {
+        mockGetSession.mockResolvedValue({
+          userId: "admin-1",
+          email: "admin@example.com",
+          role: "ADMIN",
+        });
+        const updateMany = vi.fn().mockResolvedValue({ count: 0 });
+        const executeRaw = vi.fn().mockResolvedValue(0);
+        mockTransaction.mockImplementationOnce(async (run: unknown) =>
+          (run as (client: unknown) => Promise<unknown>)({
+            $executeRaw: executeRaw,
+            user: { updateMany },
+          })
+        );
+
+        const res = await cancelAccountDeletion("u-1");
+        expect(res.success).toBe(false);
+        expect(executeRaw).toHaveBeenCalled();
       });
     });
 

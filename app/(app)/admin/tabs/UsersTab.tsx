@@ -92,6 +92,8 @@ export function UsersTab({
             value1: scheduledAt.toLocaleDateString(locale),
           }),
         });
+      } else {
+        setFeedback({ type: "error", message: tr("failedToScheduleDeletion") });
       }
     }, tr("failedToScheduleDeletion"));
   };
@@ -105,6 +107,8 @@ export function UsersTab({
           type: "success",
           message: tr("value0SAccountHasBeenRestoredMessage", { value0: name }),
         });
+      } else {
+        setFeedback({ type: "error", message: tr("failedToCancelDeletion") });
       }
     }, tr("failedToCancelDeletion"));
 

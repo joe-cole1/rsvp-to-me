@@ -41,7 +41,7 @@ You can access the Admin Panel in two ways:
 
 The Admin Panel is strictly gated to users with the `ADMIN` role. If you attempt to access `/admin` with a lower-privilege account, the app redirects you to the main dashboard.
 
-The sidebar includes **Overview**, **User management**, **Event moderation**, **Host settings**, **Sign-in methods**, **Notifications**, **Theme presets**, **Database backups**, and **Documentation**. On phones and small tablets the sidebar is replaced by a hamburger button (☰) in the top-left of the page — tap it to open a slide-in drawer with the same tabs. The active tab is reflected in the URL (e.g. `/admin?tab=backups`), so you can bookmark or refresh without losing your place.
+The sidebar includes **Overview**, **User management**, **Event moderation**, **Defaults**, **Host settings**, **Sign-in methods**, **Notifications**, **Theme presets**, **Database backups**, and **Documentation**. On phones and small tablets the sidebar is replaced by a hamburger button (☰) in the top-left of the page — tap it to open a slide-in drawer with the same tabs. The active tab is reflected in the URL (e.g. `/admin?tab=backups`), so you can bookmark or refresh without losing your place.
 
 > **Tip:** All of these admin guides — this one plus installation, configuration, email, SMS, and upgrading — are also readable inside the app in the **Documentation** tab at the bottom of the Admin Panel menu.
 
@@ -60,7 +60,7 @@ If you can still use another method, sign in normally and update Profile or Admi
    [Get a server code on your setup](#get-a-server-code-on-your-setup) lists the steps for common setups.
 
 2. Enter the server code within 15 minutes. A newer code replaces the previous one. Never put codes in tickets or URLs.
-3. Select an **existing administrator**. Keep the provider for a lost mailbox or mistyped address. To fix delivery, select Cloudflare Email API, authenticated SMTP or an email gateway on an already configured Apprise sidecar. See [email setup](email.md). This changes outgoing mail for the whole site. No dormant credentials are selected automatically.
+3. Select an **existing administrator**. Keep the provider for a lost mailbox or mistyped address. To fix delivery, select Cloudflare Email API, SMTP (authenticated or anonymous relay) or an email gateway on an already configured Apprise sidecar. See [email setup](email.md). This changes outgoing mail for the whole site. No dormant credentials are selected automatically.
 4. Leave the new address blank to use the listed mailbox, or enter a new address you control that belongs to no other account. Request the eight-digit confirmation code. Check spam and the sender domain if it does not arrive. You can change the details and retry. Five sends or five incorrect guesses exhaust the recovery budget. Start again if the code expires or settings change.
 5. Review the provider and address, enter the emailed code and confirm. This ends the selected administrator's sessions and pending sign-ins. It preserves other sign-in methods and the administrator's role. A replaced address loses its account notification verification. Event contacts stay unchanged. Sign in normally, review Profile, remove lost methods, add a backup method and check notification settings. Review the `admin.recovery.completed` log event.
 6. If you used the environment setting, remove `ADMIN_RECOVERY` and recreate or redeploy the app the same way. Until then, every start writes a new code to the logs and **Admin → Overview** shows a reminder.
@@ -192,7 +192,7 @@ Click **+ Create User** to open the creation modal and fill in:
 - **Name**, **Email**, and (optionally) **Phone** — email and phone must be unique.
 - **Role** — `GUEST`, `HOST`, or `ADMIN`.
 
-The welcome email contains a link valid for 48 hours. It prefills the sign-in form so the user can request a fresh link or code. Opening the welcome link does not start a session. If email delivery fails, the account is still created — the email step is non-blocking.
+The welcome email contains a link valid for 48 hours. It prefills the sign-in form so the user can request a fresh link or code. Opening the welcome link does not start a session. If email delivery fails, the account is still created — the dialog stays open with a warning directing you to check **Admin → Notifications** or tell the user to sign in directly at `/auth/sign-in`.
 
 ### User Roles
 
@@ -343,7 +343,7 @@ Go to `/admin` > **Notifications** to configure outbound email. Settings saved h
 
 - **Guest Email Notifications toggle:** when off, no emails are sent to guests (RSVP confirmations, blast updates, reminders, invites). Host sign-in links and admin emails are always sent regardless of this setting.
 - **Email Provider:** choose **SMTP**, **Cloudflare REST API**, **Apprise**, or (in development) **Console**.
-- **Provider fields:** enter the credentials for the selected provider (SMTP host/port/secure/username/password, or the relevant Cloudflare REST API fields) plus the **From Address**. Token and secret fields are hidden as you type; the eye button inside the field shows or hides the value, and it starts hidden each time the page loads.
+- **Provider fields:** enter the credentials for the selected provider (SMTP host/port/secure/authentication/username/password, or the relevant Cloudflare REST API fields) plus the **From Address**. Token and secret fields are hidden as you type; the eye button inside the field shows or hides the value, and it starts hidden each time the page loads. Inherited `.env` SMTP credentials stay active when the relay matches `SMTP_HOST`. Turn off **SMTP authentication** explicitly to switch to an anonymous relay. Changing the **SMTP Host** requires re-entering the SMTP password. If an older configuration stored the password without a host, confirm the displayed host and save before sending. Saving a different primary provider leaves saved SMTP settings untouched.
 - **Send Test Email:** enter an address and send a test to verify your settings.
 
 See the [Email Setup Guide](email.md) and [Notifications & Apprise](notifications.md) for provider-by-provider walkthroughs.
@@ -352,7 +352,7 @@ See the [Email Setup Guide](email.md) and [Notifications & Apprise](notification
 
 ## SMS Settings
 
-Go to `/admin` > **Notifications** to configure [Apprise SMS](notifications.md). Direct Twilio REST credentials are retired in `v3.0.0` (configure `twilio://` or `msgbird://` gateways via Apprise instead).
+Go to `/admin` > **Notifications** to configure [Apprise SMS](notifications.md). Apprise supports `twilio://`, `msgbird://`, `vonage://` and `telnyx://` gateways. Direct Twilio REST credentials were retired in `v3.0.0`.
 
 - **SMS Notifications toggle:** when on, guests receive SMS confirmations, blast updates, reminders, and link-based invites once an active Apprise SMS gateway is configured.
 - **Test gateway:** send a test SMS through your configured Apprise SMS gateway to verify delivery.
@@ -447,7 +447,7 @@ Go to `/admin` > **Theme presets** to manage the preset themes hosts can choose 
   text color at a very low card opacity, the card is shown slightly more opaque. Emails made
   from the preset get the same treatment on their own surfaces; see
   [Themed Email Templates](email.md#themed-email-templates). To check a preset's emails, pick
-  it as the **Sample theme** under **Email → Email Templates**.
+  it as the **Sample theme** under **Admin → Notifications → Email Templates**.
 
 These presets populate the theme picker that hosts see when customizing an event page.
 

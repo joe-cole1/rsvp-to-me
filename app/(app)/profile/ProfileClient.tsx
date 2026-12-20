@@ -226,6 +226,11 @@ export default function ProfileClient({
 
   const displayName = name || initialProfile.email?.split("@")[0] || t("user");
   const initials = displayName.slice(0, 2).toUpperCase();
+  const closeDeleteModal = () => {
+    setShowDeleteModal(false);
+    setDeleteConfirmText("");
+    setBlockedEvents(null);
+  };
 
   return (
     <AppShell>
@@ -466,6 +471,12 @@ export default function ProfileClient({
                           message: t("cancelled"),
                         });
                         router.refresh();
+                      } else {
+                        setFeedback({
+                          tone: "error",
+                          message: t("cancelFailed"),
+                        });
+                        router.refresh();
                       }
                     } catch (err) {
                       setFeedback({
@@ -495,11 +506,7 @@ export default function ProfileClient({
       {/* Delete Account Modal */}
       <Dialog
         open={showDeleteModal}
-        onClose={() => {
-          setShowDeleteModal(false);
-          setDeleteConfirmText("");
-          setBlockedEvents(null);
-        }}
+        onClose={closeDeleteModal}
         titleId="delete-account-dialog-title"
         closeOnBackdrop={!isDeletingAccount}
         panelStyle={{
@@ -614,15 +621,7 @@ export default function ProfileClient({
         )}
 
         <div style={{ display: "flex", gap: "12px", justifyContent: "flex-end" }}>
-          <Button
-            theme={T}
-            variant="secondary"
-            onClick={() => {
-              setShowDeleteModal(false);
-              setDeleteConfirmText("");
-              setBlockedEvents(null);
-            }}
-          >
+          <Button theme={T} variant="secondary" onClick={closeDeleteModal}>
             {t("cancel")}
           </Button>
           {(!blockedEvents || blockedEvents.length === 0) && (
@@ -635,13 +634,29 @@ export default function ProfileClient({
                 setIsDeletingAccount(true);
                 try {
                   const result = await requestAccountDeletion();
+                  if (!result) return;
                   if ("blocked" in result && result.blocked) {
                     setBlockedEvents(result.events ?? []);
                     setDeleteConfirmText("");
+                    setIsDeletingAccount(false);
+                  } else if ("success" in result && !result.success) {
+                    closeDeleteModal();
+                    setIsDeletingAccount(false);
+                    router.push("/auth/sign-in?error=account-delete-failed");
                   } else {
                     router.push("/auth/sign-in");
                   }
-                } catch {
+                } catch (err) {
+                  if (
+                    typeof err === "object" &&
+                    err !== null &&
+                    "digest" in err &&
+                    typeof (err as { digest?: unknown }).digest === "string" &&
+                    (err as { digest: string }).digest.startsWith("NEXT_REDIRECT")
+                  ) {
+                    throw err;
+                  }
+                  closeDeleteModal();
                   setFeedback({
                     tone: "error",
                     message: t("deleteFailed"),

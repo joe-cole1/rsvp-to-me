@@ -40,7 +40,7 @@ import { createTransportContext } from "@/lib/notifications/transport";
 import { rateLimit } from "@/lib/rateLimit";
 import { logger, safeErrorFields } from "@/lib/logger";
 import { configDigest, encryptConfig } from "@/lib/crypto";
-import { CONFIG_SECRET_KEYS } from "@/lib/config-secret-migration";
+import { hasCompleteSmtpCredentials, matchesEnvironmentSmtpHost } from "@/lib/delivery-policy.cjs";
 
 const field = z.string().trim().max(2048);
 const templateField = z
@@ -87,27 +87,197 @@ const operation = z.discriminatedUnion("type", [
       smtp_host: field,
       smtp_port: field,
       smtp_secure: z.enum(["true", "false"]),
+      smtp_auth_mode: z.enum(["none", "credentials"]).optional(),
       smtp_user: field,
-      smtp_pass: field,
+      smtp_pass: z.string().max(2048),
       cloudflare_account_id: field,
       cloudflare_api_token: field,
     }),
   }),
 ]);
 type Change = z.infer<typeof operation>;
+type EmailValues = Extract<Change, { type: "email" }>["values"];
 type Settings = Record<string, string>;
 type Admin = Awaited<ReturnType<typeof assertAdmin>>;
+
+function applySmtpEmailConfig(before: Settings, after: Settings, values: EmailValues) {
+  const submittedHost = values.smtp_host.trim().toLowerCase();
+  const beforeHost = (before.smtp_host || "").trim().toLowerCase();
+  const envHost = (process.env.SMTP_HOST || "").trim().toLowerCase();
+  const envUser = (process.env.SMTP_USER || "").trim();
+  const effectiveBeforeHost = beforeHost || envHost;
+  const effectiveAfterHost = submittedHost || envHost;
+  const sameEffectiveHost =
+    Boolean(effectiveBeforeHost) && effectiveAfterHost === effectiveBeforeHost;
+  const envHostMatches = matchesEnvironmentSmtpHost(before, effectiveAfterHost);
+  const preserveKey = (key: "smtp_host" | "smtp_user" | "smtp_pass") => {
+    if (before[key] === undefined) delete after[key];
+    else after[key] = before[key];
+  };
+  const setSmtpHost = () => {
+    if (!beforeHost && effectiveAfterHost === envHost) preserveKey("smtp_host");
+    else after.smtp_host = values.smtp_host;
+  };
+
+  setSmtpHost();
+  after.smtp_port = values.smtp_port;
+  after.smtp_secure = values.smtp_secure;
+
+  const mode = values.smtp_auth_mode;
+  const user = values.smtp_user;
+  const rawPass = values.smtp_pass;
+
+  if (mode === "none") {
+    if (user || rawPass) throw new Error("incompleteSmtpAuth");
+    after.smtp_auth_mode = "none";
+    after.smtp_user = "";
+    after.smtp_pass = "";
+    return;
+  }
+
+  if (!user && !rawPass) {
+    if (mode === "credentials") throw new Error("incompleteSmtpAuth");
+    if (before.smtp_auth_mode === "none") {
+      after.smtp_auth_mode = "none";
+      after.smtp_user = "";
+      after.smtp_pass = "";
+      return;
+    }
+    if (
+      !before.smtp_auth_mode &&
+      !before.smtp_user &&
+      !before.smtp_pass &&
+      Boolean(process.env.SMTP_USER || process.env.SMTP_PASS)
+    ) {
+      if (!hasCompleteSmtpCredentials(envUser, process.env.SMTP_PASS)) {
+        throw new Error("incompleteSmtpAuth");
+      }
+      if (!envHostMatches) {
+        throw new Error("reenterSmtpPassword");
+      }
+      delete after.smtp_auth_mode;
+      preserveKey("smtp_user");
+      preserveKey("smtp_pass");
+      return;
+    }
+    if (before.smtp_auth_mode === "credentials" || before.smtp_user || before.smtp_pass) {
+      throw new Error("incompleteSmtpAuth");
+    }
+    after.smtp_auth_mode = "none";
+    after.smtp_user = "";
+    after.smtp_pass = "";
+    return;
+  }
+
+  if (!hasCompleteSmtpCredentials(user, rawPass)) {
+    throw new Error("incompleteSmtpAuth");
+  }
+
+  if (rawPass !== mask) {
+    if (!submittedHost) {
+      throw new Error("reenterSmtpPassword");
+    }
+    after.smtp_host = values.smtp_host;
+    after.smtp_auth_mode = "credentials";
+    after.smtp_user = user;
+    after.smtp_pass = encryptConfig(rawPass);
+    return;
+  }
+
+  // Pin the confirmed host with the retained DB credentials so SMTP_HOST cannot move them.
+  if (before.smtp_auth_mode !== "none" && before.smtp_pass) {
+    if (!sameEffectiveHost || (!beforeHost && !submittedHost)) {
+      throw new Error("reenterSmtpPassword");
+    }
+    after.smtp_host = values.smtp_host || before.smtp_host;
+    after.smtp_auth_mode = "credentials";
+    after.smtp_user = user;
+    after.smtp_pass = before.smtp_pass;
+    return;
+  }
+
+  if (!before.smtp_auth_mode && Boolean(process.env.SMTP_PASS)) {
+    if (!envHostMatches) {
+      throw new Error("reenterSmtpPassword");
+    }
+    delete after.smtp_auth_mode;
+    if (!before.smtp_user && user === envUser) preserveKey("smtp_user");
+    else after.smtp_user = user;
+    preserveKey("smtp_pass");
+    return;
+  }
+
+  throw new Error("incompleteSmtpAuth");
+}
+
+function applyCloudflareEmailConfig(before: Settings, after: Settings, values: EmailValues) {
+  const beforeAccount = (before.cloudflare_account_id || "").trim().toLowerCase();
+  const envAccount = (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim().toLowerCase();
+  const submittedAccount = values.cloudflare_account_id.trim().toLowerCase();
+  const effectiveBeforeAccount = beforeAccount || envAccount;
+  const effectiveAfterAccount = submittedAccount || envAccount;
+  const sameEffectiveAccount =
+    Boolean(effectiveBeforeAccount) && effectiveAfterAccount === effectiveBeforeAccount;
+
+  if (!beforeAccount && effectiveAfterAccount === envAccount) {
+    if (before.cloudflare_account_id === undefined) delete after.cloudflare_account_id;
+    else after.cloudflare_account_id = before.cloudflare_account_id;
+  } else {
+    after.cloudflare_account_id = values.cloudflare_account_id;
+  }
+
+  if (values.cloudflare_api_token === "") {
+    if (process.env.CLOUDFLARE_API_TOKEN) {
+      if (before.cloudflare_api_token) {
+        if (!envAccount || effectiveAfterAccount !== envAccount) {
+          throw new Error("reenterCloudflareApiToken");
+        }
+        after.cloudflare_api_token = "";
+      } else {
+        if (!sameEffectiveAccount) {
+          throw new Error("reenterCloudflareApiToken");
+        }
+        if (before.cloudflare_api_token === undefined) delete after.cloudflare_api_token;
+        else after.cloudflare_api_token = before.cloudflare_api_token;
+      }
+      return;
+    }
+    after.cloudflare_api_token = "";
+    return;
+  }
+
+  if (values.cloudflare_api_token !== mask) {
+    if (!submittedAccount) {
+      throw new Error("reenterCloudflareApiToken");
+    }
+    after.cloudflare_account_id = values.cloudflare_account_id;
+    after.cloudflare_api_token = encryptConfig(values.cloudflare_api_token);
+    return;
+  }
+
+  const hasSecret =
+    Boolean(before.cloudflare_api_token) || Boolean(process.env.CLOUDFLARE_API_TOKEN);
+  if (!hasSecret || !sameEffectiveAccount) {
+    throw new Error("reenterCloudflareApiToken");
+  }
+  if (before.cloudflare_api_token === undefined) delete after.cloudflare_api_token;
+  else after.cloudflare_api_token = before.cloudflare_api_token;
+}
 
 async function proposed(before: Settings, op: Change) {
   const after = { ...before };
   switch (op.type) {
-    case "email":
-      for (const [key, value] of Object.entries(op.values)) {
-        if ((CONFIG_SECRET_KEYS as readonly string[]).includes(key)) {
-          if (value !== mask) after[key] = encryptConfig(value);
-        } else after[key] = value;
+    case "email": {
+      after.email_provider = op.values.email_provider;
+      after.email_from = op.values.email_from;
+
+      if (op.values.email_provider === "smtp") {
+        applySmtpEmailConfig(before, after, op.values);
+      } else if (op.values.email_provider === "cloudflare_api") {
+        applyCloudflareEmailConfig(before, after, op.values);
       }
       break;
+    }
     case "sms":
       after.sms_provider = op.value;
       break;

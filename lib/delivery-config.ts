@@ -4,6 +4,7 @@ import {
   cloudflareApiSendUrl as policyCloudflareApiSendUrl,
   resolveEffectiveEmailProvider,
   resolveEffectiveSmsProvider,
+  resolveSmtpConfig,
 } from "./delivery-policy.cjs";
 
 export const cloudflareApiSendUrl = policyCloudflareApiSendUrl;
@@ -16,11 +17,7 @@ export function emailConfig(configMap: Record<string, string>) {
   ).trim();
   const selection = resolveEffectiveEmailProvider(configMap, process.env);
 
-  const smtpHost = configMap.smtp_host || process.env.SMTP_HOST;
-  const smtpPort = parseInt(configMap.smtp_port || process.env.SMTP_PORT || "587", 10);
-  const smtpSecure = (configMap.smtp_secure || process.env.SMTP_SECURE) === "true";
-  const smtpUser = configMap.smtp_user || process.env.SMTP_USER;
-  const smtpPass = configMap.smtp_pass ? decryptConfig(configMap.smtp_pass) : process.env.SMTP_PASS;
+  const smtp = resolveSmtpConfig(configMap);
 
   const cfAccountId = configMap.cloudflare_account_id || process.env.CLOUDFLARE_ACCOUNT_ID;
   const cfApiToken = configMap.cloudflare_api_token
@@ -31,13 +28,7 @@ export function emailConfig(configMap: Record<string, string>) {
     provider: selection.provider,
     selection,
     from,
-    smtp: {
-      host: smtpHost,
-      port: smtpPort,
-      secure: smtpSecure,
-      user: smtpUser,
-      pass: smtpPass,
-    },
+    smtp,
     cloudflare: {
       accountId: cfAccountId,
       apiToken: cfApiToken,

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@/tests/components/render";
 import { EventPage } from "@/components/event/EventPage";
+import { UpdateComposer } from "@/components/event/event-page/UpdateComposer";
 import { NotificationDeliveryFeedback } from "@/components/event/event-page/NotificationDeliveryFeedback";
 import type { EventData } from "@/components/event/event-page/types";
 import { testTheme } from "./helpers/theme";
@@ -139,5 +140,61 @@ describe("event-update delivery feedback", () => {
       "Retrying could send duplicate notifications"
     );
     expect(screen.getByRole("status")).not.toHaveTextContent("delivery is confirmed");
+  });
+
+  it("hides the notify-guests checkbox on DRAFT events and posts notifyGuests: false", async () => {
+    mocks.post.mockResolvedValue({
+      success: true,
+      id: "update-draft",
+      createdAt: new Date(),
+      notifyGuests: false,
+      notifications: null,
+    });
+    render(<EventPage event={{ ...event, status: "DRAFT" }} isHost theme={testTheme} />);
+    expect(screen.queryByRole("checkbox", { name: "Notify guests of update" })).toBeNull();
+    fireEvent.change(
+      screen.getByPlaceholderText("Changed start time, new location, what to bring…"),
+      { target: { value: "Internal draft note" } }
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Post" }));
+    await waitFor(() => expect(screen.getByText("Internal draft note")).toBeVisible());
+    expect(mocks.post).toHaveBeenCalledWith(
+      "event-1",
+      "Internal draft note",
+      false,
+      "fixture-captcha"
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("propagates the server-persisted notifyGuests flag to onPosted", async () => {
+    const onPosted = vi.fn();
+    mocks.post.mockResolvedValue({
+      success: true,
+      id: "update-persisted",
+      createdAt: new Date("2026-12-01T18:00:00Z"),
+      notifyGuests: false,
+      notifications: null,
+    });
+    render(<UpdateComposer eventId="event-1" canNotifyGuests t={testTheme} onPosted={onPosted} />);
+    fireEvent.change(
+      screen.getByPlaceholderText("Changed start time, new location, what to bring…"),
+      { target: { value: "Check persisted flag" } }
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Post" }));
+    await waitFor(() => expect(onPosted).toHaveBeenCalledTimes(1));
+    expect(mocks.post).toHaveBeenCalledWith(
+      "event-1",
+      "Check persisted flag",
+      true,
+      "fixture-captcha"
+    );
+    expect(onPosted).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "update-persisted",
+        body: "Check persisted flag",
+        notifyGuests: false,
+      })
+    );
   });
 });

@@ -23,6 +23,7 @@ function props(provider: string): ComponentProps<typeof EmailTab> {
         smtpHost: "",
         smtpPort: "587",
         smtpSecure: false,
+        smtpAuthEnabled: false,
         smtpUser: "",
         smtpPass: "",
         cfAccountId: "",

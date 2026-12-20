@@ -108,5 +108,6 @@ docker run --rm --network none -e CHECKPOINT_DISABLE=1 "$image" sh -c '
   test "$(id -u):$(id -g)" = 10001:10001
   prisma --version >/dev/null
   tsx --version >/dev/null
+  DATABASE_URL=postgresql://smoke:smoke@127.0.0.1:5432/smoke node --import tsx -e "import(\"./scripts/recovery-server.tsx\")"
 '
 echo "Runtime image has no package manager; prisma and tsx run as 10001:10001."

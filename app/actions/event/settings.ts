@@ -4,6 +4,7 @@ import { eventActionMessage } from "./localization";
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
+import { lockAccount } from "@/lib/login-methods";
 import { withUploadLock, assertUploadExists, releaseUpload } from "@/lib/uploads";
 import type { BaseTheme } from "@/lib/theme";
 import { isValidFontId } from "@/lib/fonts";
@@ -339,24 +340,72 @@ export async function saveEventDates(
   endAt: string | null,
   captchaToken?: string | null
 ) {
+  const session = await getSession();
+  if (!session || !session.sessionId) throw new Error("Unauthorized");
+  const sessionId = session.sessionId;
   const event = await assertHostOrCohost(eventId);
   await assertCaptcha("event_edit", captchaToken);
   ({ startAt, endAt } = EventDatesSchema.parse({ startAt, endAt }));
   await db.$transaction(async (tx) => {
+    // Lock the host and acting accounts in sorted order before the event schedule
+    // lock so rescheduling serializes with account deletion, co-host removal, and
+    // admin demotion in one deadlock-free lock order (#1032).
+    for (const accountId of [...new Set([event.hostId, session.userId])].sort()) {
+      await lockAccount(tx, accountId);
+    }
     // Schedule edits and scheduler claims use this same lock.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`schedule:${eventId}`}, 0))`;
-    const evt = await tx.event.findUnique({
-      where: { id: eventId },
-      select: { timezone: true, startAt: true },
-    });
-    if (!evt) throw new Error(await eventActionMessage("eventNotFound"));
+    const now = new Date();
+    const [activeSession, evt, actor] = await Promise.all([
+      tx.session.findUnique({
+        where: { id: sessionId },
+        select: { userId: true, expiresAt: true },
+      }),
+      tx.event.findUnique({
+        where: { id: eventId },
+        select: {
+          hostId: true,
+          status: true,
+          timezone: true,
+          startAt: true,
+          coHosts: { select: { userId: true } },
+        },
+      }),
+      tx.user.findUnique({
+        where: { id: session.userId },
+        select: { role: true, deletedAt: true },
+      }),
+    ]);
+    // Recheck the session row under the actor's account lock so a concurrent
+    // scheduleUserDeletion() revocation cannot be bypassed by a waiting edit (#1032).
+    if (
+      !activeSession ||
+      activeSession.userId !== session.userId ||
+      activeSession.expiresAt <= now
+    ) {
+      throw new Error("Unauthorized");
+    }
+    if (!evt || evt.status === "DELETED")
+      throw new Error(await eventActionMessage("eventNotFound"));
+    // Recheck ownership and organizer authority inside the locked transaction so a
+    // concurrent account deletion/reassignment or demotion cannot be bypassed (#1032).
+    const isOwner = evt.hostId === session.userId;
+    const isCohost = evt.coHosts.some((ch) => ch.userId === session.userId);
+    const isAdmin = actor?.role === "ADMIN";
+    if (
+      !actor ||
+      actor.deletedAt !== null ||
+      evt.hostId !== event.hostId ||
+      (!isOwner && !isCohost && !isAdmin)
+    ) {
+      throw new Error("Forbidden");
+    }
     const nextStart = tzLocalToUtc(startAt, evt.timezone);
     await tx.event.update({
       where: { id: eventId },
       data: { startAt: nextStart, endAt: endAt ? tzLocalToUtc(endAt, evt.timezone) : null },
     });
     if (evt.startAt.getTime() !== nextStart.getTime()) {
-      const now = new Date();
       // A new event date creates new occurrences, but never catch up elapsed offsets.
       await tx.$executeRaw`
         UPDATE "NotificationSchedule"
@@ -435,6 +484,20 @@ export async function removeCoverImage(eventId: string) {
 export async function getActiveThemePresets() {
   return db.themePreset.findMany({
     where: { active: true },
+    select: {
+      id: true,
+      name: true,
+      emoji: true,
+      base: true,
+      gradientFrom: true,
+      gradientTo: true,
+      accentColor: true,
+      seasonal: true,
+      month: true,
+      cardOpacity: true,
+      fontId: true,
+      presentation: true,
+    },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
 }

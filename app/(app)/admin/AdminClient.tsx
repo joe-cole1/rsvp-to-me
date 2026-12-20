@@ -109,7 +109,7 @@ export default function AdminClient({
   const [feedback, setFeedback] = useState<AdminFeedback | null>(null);
 
   useEffect(() => {
-    if (feedback) {
+    if (feedback && feedback.type !== "warning") {
       const timer = setTimeout(() => setFeedback(null), 3000);
       return () => clearTimeout(timer);
     }

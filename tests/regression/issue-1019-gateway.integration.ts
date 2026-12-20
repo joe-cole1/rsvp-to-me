@@ -251,7 +251,16 @@ it("binds the entire SMTP form to the preview and rolls back blocked changes", a
   const secret = await db.systemConfig.findUniqueOrThrow({ where: { key: "smtp_pass" } });
   expect(decryptConfigStrict(secret.value)).toBe(values.smtp_pass);
   expect(
-    await save({ ...op, values: { ...values, smtp_pass: "", smtp_host: "updated.example.test" } })
+    await previewDelivery({
+      ...op,
+      values: { ...values, smtp_pass: "", smtp_host: "updated.example.test" },
+    })
+  ).toBeNull();
+  expect(
+    await save({
+      ...op,
+      values: { ...values, smtp_port: "99999", smtp_host: "updated.example.test" },
+    })
   ).toBe(false);
   expect((await db.systemConfig.findUniqueOrThrow({ where: { key: "smtp_host" } })).value).toBe(
     values.smtp_host

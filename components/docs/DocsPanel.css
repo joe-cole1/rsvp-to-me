@@ -5,6 +5,7 @@
   color: rgba(255, 255, 255, 0.85);
   font-size: 15px;
   line-height: 1.7;
+  max-width: 100%;
   word-wrap: break-word;
 }
 
@@ -78,12 +79,17 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+.md-body :not(pre) > code {
+  overflow-wrap: anywhere;
+}
+
 /* Code blocks */
 .md-body pre {
   background: #0d1117;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
   padding: 16px;
+  max-width: 100%;
   overflow-x: auto;
   margin: 0 0 18px;
 }
@@ -98,6 +104,7 @@
 
 .md-body table {
   width: 100%;
+  max-width: 100%;
   border-collapse: collapse;
   margin: 0 0 18px;
   font-size: 14px;
@@ -160,9 +167,14 @@
 @media (max-width: 768px) {
   .docs-panel {
     flex-direction: column;
+    align-items: stretch;
   }
   .docs-panel-sidebar {
     width: 100%;
     position: static;
+  }
+  .docs-panel-main {
+    width: 100%;
+    max-width: 100%;
   }
 }

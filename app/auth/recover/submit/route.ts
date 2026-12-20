@@ -1,12 +1,19 @@
 import { type NextRequest } from "next/server";
-import { advance, origin, sessionCookie, readForm } from "@/lib/recovery/flow";
-import { cookieName, recoveryPath } from "@/lib/recovery/grant";
+import {
+  advance,
+  isFormContentType,
+  origin,
+  readForm,
+  recoveryRedirectLocation,
+  sessionCookie,
+} from "@/lib/recovery/flow";
+import { cookieName } from "@/lib/recovery/grant";
 import { savedCodes } from "@/lib/recovery/saved-codes";
 
 export async function POST(request: NextRequest) {
   if (
     request.headers.get("origin") !== origin() ||
-    request.headers.get("content-type") !== "application/x-www-form-urlencoded" ||
+    !isFormContentType(request.headers.get("content-type")) ||
     !request.body
   )
     return new Response(null, { status: 403 });
@@ -23,7 +30,7 @@ export async function POST(request: NextRequest) {
       headers: {
         "Cache-Control": "no-store",
         "Set-Cookie": sessionCookie(token),
-        Location: recoveryPath + (status ? "?status=" + status : ""),
+        Location: recoveryRedirectLocation(status, form),
       },
     });
   } catch {

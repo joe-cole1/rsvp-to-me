@@ -61,14 +61,16 @@ export default async function GuestListPage(props: PageProps<"/e/[slug]/guests">
   });
 
   if (!event || event.status === "CANCELLED" || event.status === "DELETED") notFound();
-  if (event.rsvpEnabled === false) redirect(`/e/${slug}`);
 
-  // Enforce the same visibility/password gate as the event page — a PRIVATE or
-  // password-protected event must not expose its guest list to anonymous visitors.
+  // Enforce the same draft/visibility/password gate as the event page — a DRAFT
+  // event returns 404 before any rsvpEnabled redirect so existence never leaks (#1042),
+  // and a PRIVATE or password-protected event must not expose its guest list.
   // The guest list is a host tool, so an ADMIN always gets it as a moderator (the
   // check-in and resend actions behind it already accept the ADMIN role).
   const { isHost, isAdminModerating, isLoggedInGuest, hasValidToken, decision } =
     await resolveEventAccess(event, slug, { token, admin: true });
+  if (decision === "not-found") notFound();
+  if (event.rsvpEnabled === false) redirect(`/e/${slug}`);
   if (decision !== "granted") redirect(`/e/${slug}`);
 
   // SEC-33: layer the guest-list-visibility setting on top of the access gate.

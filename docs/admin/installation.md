@@ -388,7 +388,7 @@ The tool can then connect with `postgresql://postgres:<POSTGRES_PASSWORD>@postgr
 
 Manage your containers using these CLI commands:
 
-- **`docker compose -f docker-compose.release.yml stop`**: Gracefully stops the running application. Your data remains perfectly safe.
+- **`docker compose -f docker-compose.release.yml stop`**: Stops the stack and gives the app 30 seconds to shut down gracefully.
 - **`docker compose -f docker-compose.release.yml start`**: Starts the stopped application.
 - **`docker compose -f docker-compose.release.yml restart`**: Restarts the containers. It does not load changed `.env` values; recreate the app with `docker compose -f docker-compose.release.yml up -d --force-recreate app` for that.
 - **`docker compose -f docker-compose.release.yml down`**: Stops and removes the application container. The `./data` directory on the host remains intact.
@@ -479,7 +479,7 @@ Run `docker compose -f docker-compose.release.yml logs app` to inspect the logs,
 
 1. Configure SMTP, Cloudflare Email REST API, or Apprise using the [Email Setup Guide](./email.md). Production images do not print sign-in links or codes in logs; check provider credentials and delivery logs if a sign-in email is missing.
 2. Check your spam folder.
-3. If configured, go to `/admin` > **System Configuration** > **Send Test Email** to check for configuration errors.
+3. If configured, go to **Admin → Notifications → Email Setup → Send test email** to check for configuration errors.
 
 ### I lost my administrator access
 

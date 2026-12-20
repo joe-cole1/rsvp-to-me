@@ -10,6 +10,7 @@ import { getUnlockSignature } from "@/lib/crypto";
  */
 export type GateEvent = {
   id: string;
+  status: string;
   visibility: string;
   passwordHash: string | null;
   rsvpEnabled: boolean;
@@ -31,7 +32,7 @@ type LoggedInUserRsvp = {
   _count: { answers: number };
 };
 
-type EventAccessDecision = "granted" | "password" | "private-blocked";
+type EventAccessDecision = "granted" | "password" | "private-blocked" | "not-found";
 
 type EventAccess = {
   sessionUser: SessionUser | null;
@@ -66,6 +67,7 @@ type ResolveEventAccessOptions = {
  *   - "granted"         → render/serve the resource
  *   - "password"        → offer the PasswordGate (a valid access path exists)
  *   - "private-blocked" → PRIVATE with no password path; deny outright
+ *   - "not-found"       → DRAFT event for anyone other than its host, co-host, or moderating admin
  */
 export async function resolveEventAccess(
   event: GateEvent,
@@ -80,6 +82,21 @@ export async function resolveEventAccess(
   const isAdminModerating =
     !isPreview && sessionUser?.role === "ADMIN" && admin && !isHostOwner && !isCohost;
   const isHost = !isPreview && (isHostOwner || isCohost || isAdminModerating);
+
+  // Draft events are visible only to organizers (hosts, co-hosts, moderating admins).
+  // Return before reading unlock cookies or RSVP tokens so neither can open a draft (#1042).
+  if (event.status === "DRAFT" && !isHost) {
+    return {
+      sessionUser,
+      isHost: false,
+      isAdminModerating: false,
+      isUnlocked: false,
+      hasValidToken: false,
+      isLoggedInGuest: false,
+      loggedInUserRsvp: null,
+      decision: "not-found",
+    };
+  }
 
   // Signed unlock cookie set after the guest enters the event password.
   const unlockedCookie = (await cookies()).get(`rsvp-unlocked-${slug}`)?.value;
@@ -142,7 +159,7 @@ export async function resolveEventAccess(
 }
 
 /** The event fields `canGuestParticipate` reads. */
-export type ParticipationEvent = GateEvent & { slug: string; status: string };
+export type ParticipationEvent = GateEvent & { slug: string };
 
 /**
  * #979: the one rule for a guest action that adds participation (a vote, a

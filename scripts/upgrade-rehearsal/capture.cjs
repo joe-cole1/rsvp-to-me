@@ -9,6 +9,7 @@
 //   the configured test account SID and token.
 // - HTTP on :8025 returns everything captured as JSON for the rehearsal checks.
 const net = require("node:net");
+const tls = require("node:tls");
 const http = require("node:http");
 const https = require("node:https");
 const fs = require("node:fs");
@@ -86,6 +87,7 @@ function storeEmail(session, raw) {
     id: emails.length + 1,
     receivedAt: new Date().toISOString(),
     authUser: session.user,
+    tls: session.tls,
     from: session.from,
     to: session.to,
     subject: decodeWords(headers.subject || ""),
@@ -93,11 +95,17 @@ function storeEmail(session, raw) {
   });
 }
 
+const smtpTls = {
+  key: fs.readFileSync("/capture-tls/server.key"),
+  cert: fs.readFileSync("/capture-tls/server.crt"),
+};
+
 net
   .createServer((socket) => {
-    const session = { user: null, from: null, to: [], data: null, login: null };
+    const session = { user: null, tls: false, from: null, to: [], data: null, login: null };
+    let activeSocket = socket;
     let buffer = "";
-    const reply = (line) => socket.write(`${line}\r\n`);
+    const reply = (line) => activeSocket.write(`${line}\r\n`);
     const authenticate = (user, pass) => {
       if (Object.hasOwn(smtpAccounts, user) && smtpAccounts[user] === pass) {
         session.user = user;
@@ -107,9 +115,7 @@ net
         reply("535 5.7.8 Authentication credentials invalid");
       }
     };
-    reply("220 capture ESMTP rehearsal");
-    socket.on("error", () => {});
-    socket.on("data", (chunk) => {
+    const handleData = (chunk) => {
       buffer += chunk.toString("latin1");
       for (;;) {
         if (session.data !== null) {
@@ -146,7 +152,30 @@ net
         const argument = rest.join(" ");
         switch (verb.toUpperCase()) {
           case "EHLO":
-            socket.write("250-capture\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n");
+            activeSocket.write(
+              session.tls
+                ? "250-capture\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n"
+                : "250-capture\r\n250-STARTTLS\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n"
+            );
+            break;
+          case "STARTTLS":
+            if (session.tls) {
+              reply("503 5.5.1 TLS already active");
+            } else {
+              reply("220 2.0.0 Ready to start TLS");
+              activeSocket.removeListener("data", handleData);
+              const tlsSocket = new tls.TLSSocket(socket, {
+                isServer: true,
+                key: smtpTls.key,
+                cert: smtpTls.cert,
+              });
+              tlsSocket.on("error", () => {});
+              tlsSocket.on("data", handleData);
+              activeSocket = tlsSocket;
+              session.tls = true;
+              session.user = null;
+              buffer = "";
+            }
             break;
           case "HELO":
             reply("250 capture");
@@ -187,13 +216,16 @@ net
             break;
           case "QUIT":
             reply("221 2.0.0 Bye");
-            socket.end();
+            activeSocket.end();
             return;
           default:
             reply("502 5.5.2 Command not recognized");
         }
       }
-    });
+    };
+    socket.on("error", () => {});
+    socket.on("data", handleData);
+    reply("220 capture ESMTP rehearsal");
   })
   .listen(2525);
 
