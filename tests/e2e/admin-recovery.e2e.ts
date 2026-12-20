@@ -51,10 +51,34 @@ test("an administrator saves recovery codes and uses one to open recovery", asyn
 
     await context.clearCookies();
     await page.goto("/auth/recover");
+    const pageBg = await page.evaluate(() => {
+      const card = document.querySelector("section");
+      const wrapper = card?.parentElement;
+      return wrapper ? getComputedStyle(wrapper).backgroundImage : "";
+    });
+    expect(pageBg).toContain("linear-gradient");
     await page.getByLabel("Recovery code or server code").fill(code.toLowerCase());
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("combobox", { name: "Administrator" })).toBeVisible();
     expect(page.url()).not.toContain(code);
+
+    // Choosing SMTP shows optional username/password fields and preserves ?provider=smtp on POST failure.
+    await page.getByRole("link", { name: "SMTP", exact: true }).click();
+    await expect(page).toHaveURL(/\/auth\/recover\?provider=smtp/);
+    await expect(page.getByLabel("Username (optional)")).toBeVisible();
+    await expect(page.getByLabel("Password (optional)")).toBeVisible();
+    await page.getByRole("combobox", { name: "Administrator" }).selectOption(userId);
+    await page.getByLabel("From address").fill("sender@example.test");
+    await page.getByLabel("SMTP host").fill("smtp.example.test");
+    await page.getByLabel("Port").fill("587");
+    await page.getByLabel("Username (optional)").fill("only-user");
+    await page.getByRole("button", { name: "Send confirmation code" }).click();
+    await expect(page).toHaveURL(/\/auth\/recover\?status=failed&provider=smtp/);
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Could not send a code" })
+    ).toBeVisible();
+    await expect(page.getByLabel("Username (optional)")).toBeVisible();
+
     // Recovery is not a sign-in.
     await page.goto("/admin");
     await expect(page).toHaveURL(/\/auth\/sign-in/);

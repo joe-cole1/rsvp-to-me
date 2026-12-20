@@ -6,6 +6,7 @@ import { assertAdmin } from "@/lib/auth-guards";
 import { decryptConfigStrict } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import type { DeliveryDiagnosticChannel } from "@/lib/delivery-diagnostics";
+import { hasCompleteSmtpCredentials, resolveSmtpPassword } from "@/lib/delivery-policy.cjs";
 
 async function resolveMaskedSecret(opts: {
   submittedSecret: string;
@@ -59,12 +60,22 @@ async function resolveMaskedSecret(opts: {
   return { value: "", rejected: Boolean(opts.envSecret) };
 }
 
+async function resolveMaskedSmtpSecret(host: string) {
+  const rows = await db.systemConfig.findMany({
+    where: { key: { in: ["smtp_pass", "smtp_host", "smtp_auth_mode"] } },
+    select: { key: true, value: true },
+  });
+  const map = Object.fromEntries(rows.map((row) => [row.key, row.value]));
+  return resolveSmtpPassword(map, host);
+}
+
 export async function testEmailConfigAction(data: {
   provider: string;
   from: string;
   smtpHost?: string;
   smtpPort?: string;
   smtpSecure?: boolean;
+  smtpAuthMode?: "none" | "credentials";
   smtpUser?: string;
   smtpPass?: string;
   cfAccountId?: string;
@@ -78,27 +89,33 @@ export async function testEmailConfigAction(data: {
   }
 
   const smtpHost = (data.smtpHost || "").trim();
+  const smtpUser = (data.smtpUser || "").trim();
+  const rawSmtpPass = data.smtpPass || "";
   const cfAccountId = (data.cfAccountId || "").trim();
 
   let smtpPass = "";
   let cfApiToken = "";
 
   if (data.provider === "smtp") {
-    const resolved = await resolveMaskedSecret({
-      submittedSecret: data.smtpPass || "",
-      submittedDestination: smtpHost,
-      secretKey: "smtp_pass",
-      destinationKey: "smtp_host",
-      envSecret: process.env.SMTP_PASS,
-      envDestination: process.env.SMTP_HOST,
-    });
-    if (resolved.rejected) {
-      return {
-        success: false,
-        error: tr("Ui.Errors.Admin.reenterSmtpPasswordForDifferentHost"),
-      };
+    if (
+      !hasCompleteSmtpCredentials(smtpUser, rawSmtpPass) ||
+      (data.smtpAuthMode === "none" && smtpUser) ||
+      (data.smtpAuthMode === "credentials" && !smtpUser)
+    ) {
+      return { success: false, error: tr("Ui.Errors.Admin.smtpCredentialsRequired") };
     }
-    smtpPass = resolved.value;
+    if (rawSmtpPass === "••••••••") {
+      const resolved = await resolveMaskedSmtpSecret(smtpHost);
+      if (!resolved) {
+        return {
+          success: false,
+          error: tr("Ui.Errors.Admin.reenterSmtpPasswordForDifferentHost"),
+        };
+      }
+      smtpPass = resolved;
+    } else {
+      smtpPass = rawSmtpPass;
+    }
   } else if (data.provider === "cloudflare_api") {
     const resolved = await resolveMaskedSecret({
       submittedSecret: data.cfApiToken || "",
@@ -128,7 +145,7 @@ export async function testEmailConfigAction(data: {
         host: smtpHost,
         port: parseInt((data.smtpPort || "").trim() || "587", 10),
         secure: !!data.smtpSecure,
-        user: (data.smtpUser || "").trim(),
+        user: smtpUser,
         pass: smtpPass,
       },
       cloudflare: {

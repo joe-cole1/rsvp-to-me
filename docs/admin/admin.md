@@ -60,7 +60,7 @@ If you can still use another method, sign in normally and update Profile or Admi
    [Get a server code on your setup](#get-a-server-code-on-your-setup) lists the steps for common setups.
 
 2. Enter the server code within 15 minutes. A newer code replaces the previous one. Never put codes in tickets or URLs.
-3. Select an **existing administrator**. Keep the provider for a lost mailbox or mistyped address. To fix delivery, select Cloudflare Email API, authenticated SMTP or an email gateway on an already configured Apprise sidecar. See [email setup](email.md). This changes outgoing mail for the whole site. No dormant credentials are selected automatically.
+3. Select an **existing administrator**. Keep the provider for a lost mailbox or mistyped address. To fix delivery, select Cloudflare Email API, SMTP (authenticated or anonymous relay) or an email gateway on an already configured Apprise sidecar. See [email setup](email.md). This changes outgoing mail for the whole site. No dormant credentials are selected automatically.
 4. Leave the new address blank to use the listed mailbox, or enter a new address you control that belongs to no other account. Request the eight-digit confirmation code. Check spam and the sender domain if it does not arrive. You can change the details and retry. Five sends or five incorrect guesses exhaust the recovery budget. Start again if the code expires or settings change.
 5. Review the provider and address, enter the emailed code and confirm. This ends the selected administrator's sessions and pending sign-ins. It preserves other sign-in methods and the administrator's role. A replaced address loses its account notification verification. Event contacts stay unchanged. Sign in normally, review Profile, remove lost methods, add a backup method and check notification settings. Review the `admin.recovery.completed` log event.
 6. If you used the environment setting, remove `ADMIN_RECOVERY` and recreate or redeploy the app the same way. Until then, every start writes a new code to the logs and **Admin → Overview** shows a reminder.
@@ -192,7 +192,7 @@ Click **+ Create User** to open the creation modal and fill in:
 - **Name**, **Email**, and (optionally) **Phone** — email and phone must be unique.
 - **Role** — `GUEST`, `HOST`, or `ADMIN`.
 
-The welcome email contains a link valid for 48 hours. It prefills the sign-in form so the user can request a fresh link or code. Opening the welcome link does not start a session. If email delivery fails, the account is still created — the email step is non-blocking.
+The welcome email contains a link valid for 48 hours. It prefills the sign-in form so the user can request a fresh link or code. Opening the welcome link does not start a session. If email delivery fails, the account is still created — the dialog stays open with a warning directing you to check **Admin → Notifications** or tell the user to sign in directly at `/auth/sign-in`.
 
 ### User Roles
 
@@ -343,7 +343,7 @@ Go to `/admin` > **Notifications** to configure outbound email. Settings saved h
 
 - **Guest Email Notifications toggle:** when off, no emails are sent to guests (RSVP confirmations, blast updates, reminders, invites). Host sign-in links and admin emails are always sent regardless of this setting.
 - **Email Provider:** choose **SMTP**, **Cloudflare REST API**, **Apprise**, or (in development) **Console**.
-- **Provider fields:** enter the credentials for the selected provider (SMTP host/port/secure/username/password, or the relevant Cloudflare REST API fields) plus the **From Address**. Token and secret fields are hidden as you type; the eye button inside the field shows or hides the value, and it starts hidden each time the page loads.
+- **Provider fields:** enter the credentials for the selected provider (SMTP host/port/secure/authentication/username/password, or the relevant Cloudflare REST API fields) plus the **From Address**. Token and secret fields are hidden as you type; the eye button inside the field shows or hides the value, and it starts hidden each time the page loads. Inherited `.env` SMTP credentials stay active when the relay matches `SMTP_HOST`. Turn off **SMTP authentication** explicitly to switch to an anonymous relay. Changing the **SMTP Host** requires re-entering the SMTP password. If an older configuration stored the password without a host, confirm the displayed host and save before sending. Saving a different primary provider leaves saved SMTP settings untouched.
 - **Send Test Email:** enter an address and send a test to verify your settings.
 
 See the [Email Setup Guide](email.md) and [Notifications & Apprise](notifications.md) for provider-by-provider walkthroughs.

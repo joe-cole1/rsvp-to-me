@@ -1,7 +1,7 @@
 import "@/tests/helpers/english-request-locale";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { configureGateway, previewDelivery, testGateway } from "@/app/actions/gateways";
-import { decryptConfigStrict } from "@/lib/crypto";
+import { decryptConfigStrict, encryptConfig } from "@/lib/crypto";
 import { gatewayConfig, sealGateway } from "@/lib/apprise/gateways";
 
 // Keep the real policy, credential encryption, route selection and revision
@@ -93,8 +93,279 @@ async function save(op: object) {
   return preview!;
 }
 
-it("locks before reading and saves an entire email form, preserving masked secrets", async () => {
-  const values = {
+it("enforces explicit 3-state SMTP auth mode under lock and blocks incomplete or .env-leaking edits", async () => {
+  vi.stubEnv("SMTP_HOST", "env.example.test");
+  vi.stubEnv("SMTP_USER", "env-user");
+  vi.stubEnv("SMTP_PASS", "env-pass");
+  const base = {
+    email_provider: "smtp",
+    email_from: "sender@example.test",
+    smtp_host: "mail.example.test",
+    smtp_port: "587",
+    smtp_secure: "false",
+    smtp_user: "",
+    smtp_pass: "",
+    cloudflare_account_id: "",
+    cloudflare_api_token: "",
+  };
+
+  // Explicit anonymous mode saves as anonymous SMTP.
+  await save({ type: "email", values: { ...base, smtp_auth_mode: "none" } });
+  expect(map).toMatchObject({ smtp_auth_mode: "none", smtp_user: "", smtp_pass: "" });
+
+  // Incomplete pairs (username-only, password-only, masked password after anonymous, credentials with blanks) are rejected.
+  for (const invalid of [
+    { ...base, smtp_user: "only-user", smtp_pass: "" },
+    { ...base, smtp_user: "", smtp_pass: "only-pass" },
+    { ...base, smtp_user: "only-user", smtp_pass: mask },
+    { ...base, smtp_auth_mode: "credentials", smtp_user: "", smtp_pass: "" },
+    { ...base, smtp_auth_mode: "none", smtp_user: "user", smtp_pass: "" },
+  ]) {
+    expect(await previewDelivery({ type: "email", values: invalid })).toBeNull();
+  }
+
+  // Saving explicit credentials switches mode to "credentials".
+  await save({ type: "email", values: { ...base, smtp_user: "db-user", smtp_pass: "db-pass" } });
+  expect(map.smtp_auth_mode).toBe("credentials");
+
+  // Host change with masked DB password is rejected until password is re-entered.
+  expect(
+    await previewDelivery({
+      type: "email",
+      values: {
+        ...base,
+        smtp_host: "other.example.test",
+        smtp_auth_mode: "credentials",
+        smtp_user: "db-user",
+        smtp_pass: mask,
+      },
+    })
+  ).toBeNull();
+
+  // Clearing both fields without explicit smtp_auth_mode="none" is rejected after "credentials".
+  expect(await previewDelivery({ type: "email", values: base })).toBeNull();
+
+  // Saving a different primary provider with blank SMTP fields preserves authenticated SMTP fallback.
+  await save({
+    type: "email",
+    values: {
+      ...base,
+      email_provider: "cloudflare_api",
+      smtp_host: "",
+      smtp_user: "",
+      smtp_pass: "",
+      cloudflare_account_id: "a".repeat(32),
+      cloudflare_api_token: "cf-token",
+    },
+  });
+  expect(map.smtp_auth_mode).toBe("credentials");
+  expect(map.smtp_host).toBe("mail.example.test");
+  expect(map.smtp_user).toBe("db-user");
+  expect(decryptConfigStrict(map.smtp_pass)).toBe("db-pass");
+
+  // Stale Cloudflare save carrying old hidden SMTP fields ignores SMTP completely and preserves active fallback.
+  await save({
+    type: "email",
+    values: {
+      ...base,
+      email_provider: "cloudflare_api",
+      smtp_host: "stale-fallback.example.test",
+      smtp_user: "stale-user",
+      smtp_pass: "",
+      cloudflare_account_id: "a".repeat(32),
+      cloudflare_api_token: mask,
+    },
+  });
+  expect(map.smtp_auth_mode).toBe("credentials");
+  expect(map.smtp_host).toBe("mail.example.test");
+  expect(map.smtp_user).toBe("db-user");
+  expect(decryptConfigStrict(map.smtp_pass)).toBe("db-pass");
+
+  // Explicit anonymous mode transitions back to "none" instead of restoring .env.
+  await save({ type: "email", values: { ...base, smtp_auth_mode: "none" } });
+  expect(map).toMatchObject({ smtp_auth_mode: "none", smtp_user: "", smtp_pass: "" });
+});
+
+it("preserves legacy unmarked .env SMTP authentication on From-address edits and blocks host changes with masked .env password", async () => {
+  vi.stubEnv("SMTP_HOST", "env.example.test");
+  vi.stubEnv("SMTP_USER", "env-user");
+  vi.stubEnv("SMTP_PASS", "env-pass");
+  map.email_provider = "smtp";
+  map.email_from = "old@example.test";
+  map.smtp_host = "env.example.test";
+  map.smtp_port = "587";
+  map.smtp_secure = "false";
+  map.smtp_user = "";
+  map.smtp_pass = "";
+
+  // Editing only From address using the displayed legacy form values keeps inherited .env auth without pinning smtp_user.
+  await save({
+    type: "email",
+    values: {
+      email_provider: "smtp",
+      email_from: "new@example.test",
+      smtp_host: "env.example.test",
+      smtp_port: "587",
+      smtp_secure: "false",
+      smtp_auth_mode: "credentials",
+      smtp_user: "env-user",
+      smtp_pass: mask,
+      cloudflare_account_id: "",
+      cloudflare_api_token: "",
+    },
+  });
+  expect(map.email_from).toBe("new@example.test");
+  expect(map.smtp_auth_mode).toBeUndefined();
+  expect(map.smtp_user).toBe("");
+
+  // Inherited .env password must not cross onto a DB host differing from SMTP_HOST.
+  map.smtp_host = "custom.example.test";
+  expect(
+    await previewDelivery({
+      type: "email",
+      values: {
+        email_provider: "smtp",
+        email_from: "custom-from@example.test",
+        smtp_host: "custom.example.test",
+        smtp_port: "587",
+        smtp_secure: "false",
+        smtp_auth_mode: "credentials",
+        smtp_user: "env-user",
+        smtp_pass: mask,
+        cloudflare_account_id: "",
+        cloudflare_api_token: "",
+      },
+    })
+  ).toBeNull();
+  map.smtp_host = "env.example.test";
+
+  // Saving a NEW DB password persists smtp_host even when it matches SMTP_HOST.
+  delete map.smtp_host;
+  await save({
+    type: "email",
+    values: {
+      email_provider: "smtp",
+      email_from: "pinned@example.test",
+      smtp_host: "env.example.test",
+      smtp_port: "587",
+      smtp_secure: "false",
+      smtp_auth_mode: "credentials",
+      smtp_user: "new-db-user",
+      smtp_pass: "new-db-pass",
+      cloudflare_account_id: "",
+      cloudflare_api_token: "",
+    },
+  });
+  expect(map.smtp_host).toBe("env.example.test");
+  expect(decryptConfigStrict(map.smtp_pass)).toBe("new-db-pass");
+  map.smtp_user = "";
+  map.smtp_pass = "";
+  delete map.smtp_auth_mode;
+
+  // Host change with masked .env password is rejected.
+  expect(
+    await previewDelivery({
+      type: "email",
+      values: {
+        email_provider: "smtp",
+        email_from: "new@example.test",
+        smtp_host: "evil.example.test",
+        smtp_port: "587",
+        smtp_secure: "false",
+        smtp_user: "env-user",
+        smtp_pass: mask,
+        cloudflare_account_id: "",
+        cloudflare_api_token: "",
+      },
+    })
+  ).toBeNull();
+  expect(map.smtp_host).toBe("env.example.test");
+
+  // Blank host save cannot silently rebind a configured relay to SMTP_HOST.
+  map.smtp_host = "custom.example.test";
+  map.smtp_user = "";
+  map.smtp_pass = "";
+  expect(
+    await previewDelivery({
+      type: "email",
+      values: {
+        email_provider: "smtp",
+        email_from: "new@example.test",
+        smtp_host: "",
+        smtp_port: "587",
+        smtp_secure: "false",
+        smtp_user: "",
+        smtp_pass: "",
+        cloudflare_account_id: "",
+        cloudflare_api_token: "",
+      },
+    })
+  ).toBeNull();
+  expect(map.smtp_host).toBe("custom.example.test");
+
+  // Confirming the inherited host pins it with the saved DB password.
+  delete map.smtp_host;
+  delete map.smtp_auth_mode;
+  map.smtp_user = "db-user";
+  map.smtp_pass = encryptConfig("db-pass");
+  await save({
+    type: "email",
+    values: {
+      email_provider: "smtp",
+      email_from: "inherited-host@example.test",
+      smtp_host: "env.example.test",
+      smtp_port: "587",
+      smtp_secure: "false",
+      smtp_auth_mode: "credentials",
+      smtp_user: "db-user",
+      smtp_pass: mask,
+      cloudflare_account_id: "",
+      cloudflare_api_token: "",
+    },
+  });
+  expect(map.email_from).toBe("inherited-host@example.test");
+  expect(map.smtp_host).toBe("env.example.test");
+  expect(decryptConfigStrict(map.smtp_pass)).toBe("db-pass");
+  // A different host requires a new password even after SMTP_HOST changes.
+  expect(
+    await previewDelivery({
+      type: "email",
+      values: {
+        email_provider: "smtp",
+        email_from: "inherited-host@example.test",
+        smtp_host: "other.example.test",
+        smtp_port: "587",
+        smtp_secure: "false",
+        smtp_auth_mode: "credentials",
+        smtp_user: "db-user",
+        smtp_pass: mask,
+        cloudflare_account_id: "",
+        cloudflare_api_token: "",
+      },
+    })
+  ).toBeNull();
+  vi.stubEnv("SMTP_HOST", "rotated.example.test");
+  await save({
+    type: "email",
+    values: {
+      email_provider: "smtp",
+      email_from: "pinned-host@example.test",
+      smtp_host: "env.example.test",
+      smtp_port: "587",
+      smtp_secure: "false",
+      smtp_auth_mode: "credentials",
+      smtp_user: "db-user",
+      smtp_pass: mask,
+      cloudflare_account_id: "",
+      cloudflare_api_token: "",
+    },
+  });
+  expect(map.smtp_host).toBe("env.example.test");
+  expect(decryptConfigStrict(map.smtp_pass)).toBe("db-pass");
+});
+
+it("locks before reading, scopes saves to the selected provider, and preserves masked secrets", async () => {
+  const smtpValues = {
     email_provider: "smtp",
     email_from: "sender@example.test",
     smtp_host: " mail.example.test ",
@@ -102,26 +373,111 @@ it("locks before reading and saves an entire email form, preserving masked secre
     smtp_secure: "true",
     smtp_user: "sender",
     smtp_pass: "smtp-fixture",
-    cloudflare_account_id: "a".repeat(32),
-    cloudflare_api_token: "api-fixture",
+    cloudflare_account_id: "b".repeat(32),
+    cloudflare_api_token: "stale-cf-fixture",
   };
-  const op = { type: "email", values };
-  const preview = await save(op);
+  const smtpOp = { type: "email", values: smtpValues };
+  const smtpPreview = await save(smtpOp);
   expect(fixture.transaction).toHaveBeenCalledTimes(2);
   expect(tx.$executeRaw).toHaveBeenCalledBefore(tx.session.findFirst);
   expect(tx.session.findFirst).toHaveBeenCalledBefore(tx.systemConfig.findMany);
   expect(map.smtp_host).toBe("mail.example.test");
-  const masked = { ...values };
-  for (const key of ["smtp_pass", "cloudflare_api_token"] as const) {
-    expect(JSON.stringify(preview)).not.toContain(values[key]);
-    expect(decryptConfigStrict(map[key])).toBe(values[key]);
-    masked[key] = mask;
-  }
+  expect(map.cloudflare_account_id).toBeUndefined();
+  expect(map.cloudflare_api_token).toBeUndefined();
+  expect(JSON.stringify(smtpPreview)).not.toContain(smtpValues.smtp_pass);
+  expect(decryptConfigStrict(map.smtp_pass)).toBe(smtpValues.smtp_pass);
   tx.systemConfig.upsert.mockClear();
   tx.magicToken.deleteMany.mockClear();
-  await save({ ...op, values: masked });
+  await save({ ...smtpOp, values: { ...smtpValues, smtp_pass: mask } });
   expect(tx.systemConfig.upsert).not.toHaveBeenCalled();
   expect(tx.magicToken.deleteMany).not.toHaveBeenCalled();
+
+  const cfValues = {
+    email_provider: "cloudflare_api",
+    email_from: "sender@example.test",
+    smtp_host: "stale.example.test",
+    smtp_port: "587",
+    smtp_secure: "false",
+    smtp_user: "stale-user",
+    smtp_pass: "",
+    cloudflare_account_id: "a".repeat(32),
+    cloudflare_api_token: "api-fixture",
+  };
+  const cfPreview = await save({ type: "email", values: cfValues });
+  expect(JSON.stringify(cfPreview)).not.toContain(cfValues.cloudflare_api_token);
+  expect(decryptConfigStrict(map.cloudflare_api_token)).toBe(cfValues.cloudflare_api_token);
+  expect(map.smtp_host).toBe("mail.example.test");
+  expect(map.smtp_user).toBe("sender");
+
+  tx.systemConfig.upsert.mockClear();
+  tx.magicToken.deleteMany.mockClear();
+  await save({ type: "email", values: { ...cfValues, cloudflare_api_token: mask } });
+  expect(tx.systemConfig.upsert).not.toHaveBeenCalled();
+  expect(tx.magicToken.deleteMany).not.toHaveBeenCalled();
+
+  // Re-saving SMTP with an older Cloudflare account ID and masked token leaves Cloudflare untouched.
+  await save({
+    type: "email",
+    values: {
+      ...smtpValues,
+      smtp_pass: mask,
+      cloudflare_account_id: "c".repeat(32),
+      cloudflare_api_token: mask,
+    },
+  });
+  expect(map.cloudflare_account_id).toBe("a".repeat(32));
+  expect(decryptConfigStrict(map.cloudflare_api_token)).toBe(cfValues.cloudflare_api_token);
+
+  // Leading and trailing spaces in SMTP passwords are preserved verbatim on Save.
+  await save({
+    type: "email",
+    values: {
+      ...smtpValues,
+      smtp_pass: "  spaced pass  ",
+    },
+  });
+  expect(decryptConfigStrict(map.smtp_pass)).toBe("  spaced pass  ");
+});
+
+it("blocks blank Cloudflare token saves that change account when CLOUDFLARE_API_TOKEN is set", async () => {
+  vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "a".repeat(32));
+  vi.stubEnv("CLOUDFLARE_API_TOKEN", "env-cf-token");
+  map.email_provider = "cloudflare_api";
+  map.email_from = "sender@example.test";
+
+  const base = {
+    email_provider: "cloudflare_api",
+    email_from: "sender@example.test",
+    smtp_host: "",
+    smtp_port: "587",
+    smtp_secure: "false",
+    smtp_user: "",
+    smtp_pass: "",
+    cloudflare_account_id: "a".repeat(32),
+    cloudflare_api_token: "",
+  };
+
+  // Same effective account keeps .env token inheritance without failing.
+  await save({ type: "email", values: base });
+  expect(map.cloudflare_api_token).toBeUndefined();
+
+  // Changed account with blank token is rejected instead of inheriting .env token for the new account.
+  expect(
+    await previewDelivery({
+      type: "email",
+      values: { ...base, cloudflare_account_id: "b".repeat(32), cloudflare_api_token: "" },
+    })
+  ).toBeNull();
+
+  // Same check applies when clearing a stored DB token while .env token exists.
+  map.cloudflare_account_id = "a".repeat(32);
+  map.cloudflare_api_token = encryptConfig("db-cf-token");
+  expect(
+    await previewDelivery({
+      type: "email",
+      values: { ...base, cloudflare_account_id: "b".repeat(32), cloudflare_api_token: "" },
+    })
+  ).toBeNull();
 });
 
 it("changes the selected SMS provider and retires only its affected proofs", async () => {

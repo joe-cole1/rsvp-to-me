@@ -1,7 +1,7 @@
 import "server-only";
 import { configDigest } from "./crypto";
 import { configuredCloudflare, emailConfig, smsConfig } from "./delivery-config";
-import { supportsDestinationSync } from "./delivery-policy.cjs";
+import { resolveEffectiveDeliveryDetails, supportsDestinationSync } from "./delivery-policy.cjs";
 import { gatewayConfig, gatewayRequest } from "./apprise/gateways";
 import { resolveFreshTelegramAndAppriseConfig } from "./apprise/telegram";
 import { allowedProviders } from "./apprise/personal-providers";
@@ -27,16 +27,12 @@ export async function deliveryRoutes(
   const routes: Settings = {};
   const { telegramConfig: bot, appriseConfig: api } =
     await resolveFreshTelegramAndAppriseConfig(map);
+  const delivery = resolveEffectiveDeliveryDetails(map, process.env, {
+    allowConsole: process.env.NODE_ENV !== "production",
+  });
   const mail = emailConfig(map);
-  const { smtp, from } = mail;
-  const fallback =
-    smtp.host?.trim() &&
-    Number.isInteger(smtp.port) &&
-    smtp.port > 0 &&
-    smtp.port <= 65535 &&
-    (!smtp.user || smtp.pass)
-      ? { ...smtp, pass: smtp.user ? smtp.pass : undefined }
-      : null;
+  const { from } = mail;
+  const fallback = delivery.smtpValid && delivery.smtpConfig ? delivery.smtpConfig : null;
 
   // Account mail is independent of the guest notification toggle.
   // Retired/invalid selections stay unavailable and never auto-promote dormant fallback SMTP.

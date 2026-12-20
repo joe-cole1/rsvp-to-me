@@ -169,7 +169,10 @@ it("reports one safe backup result and keeps authorization outside operational c
 });
 it("keeps welcome delivery best-effort", async () => {
   m.welcome.mockRejectedValueOnce(failure());
-  expect(await createAdminUser({ email, role: "GUEST" })).toEqual({ success: true });
+  expect(await createAdminUser({ email, role: "GUEST" })).toEqual({
+    success: true,
+    welcomeEmailSent: false,
+  });
   expect(events()).toEqual(["admin.welcome_failed"]);
 });
 it("retains registration fallback and covers email and SMS sign-in failures", async () => {

@@ -112,6 +112,69 @@ also excludes generated fixture tests.
 
 ## Index
 
+- [F-07 / V3-QC-05 recovery shell, redirects & anonymous SMTP](admin-recovery.test.ts)
+  (PostgreSQL + `EHLO AUTH`-advertising TCP SMTP capture integration
+  [`v3-anonymous-smtp-recovery.integration.ts`](v3-anonymous-smtp-recovery.integration.ts),
+  loaded by `tests/integration/lib/anonymous-smtp-recovery.test.ts`, and E2E
+  [`tests/e2e/admin-recovery.e2e.ts`](../e2e/admin-recovery.e2e.ts)) —
+  `/auth/recover` lacked the dark `AppShell` wrapper, `InlineAlert` status
+  banners, and readable sidecar hint; `POST /auth/recover/submit` and
+  `scripts/recovery-server.tsx` rejected `application/x-www-form-urlencoded;
+charset=UTF-8` and dropped `?provider=` on failed redirects; and recovery SMTP
+  rejected anonymous relays. Recovery and gateway saves now enforce a 3-state
+  `smtp_auth_mode` (`"none"`, `"credentials"`, or unmarked legacy `.env`
+  fallback) under `lockLoginConfig(tx)`, add an explicit **SMTP authentication**
+  toggle in `EmailTab`, surface inherited `.env` credentials in
+  `getSystemConfig()` for unmarked legacy empty rows, bind inherited SMTP credentials
+  to `SMTP_HOST` across saving, Test Email, readiness and delivery, and persist the
+  confirmed host with new or retained database passwords. The integration suite
+  covers environment host rotation and rejects a mismatched relay or either incomplete
+  credential pair before opening a connection. The app validates the requested `smtpAuthMode` and
+  credential pair before connecting, enforce TLS plus an advertised
+  password-compatible `AUTH` mechanism (`PLAIN`, `LOGIN`, or `CRAM-MD5` —
+  rejecting `XOAUTH2`-only relays) and completed login via shared
+  `lib/smtp-transport.ts` across Test Email, saved mail delivery, and recovery
+  (sending zero `AUTH` or credential bytes over plaintext or when no password
+  mechanism is advertised, while keeping anonymous mode working on plaintext
+  relays), extract pure `components/ui/InlineAlert.tsx` (no `next-intl` dependency) and copy it into the Docker runtime image and
+  verify `scripts/recovery-server.tsx` imports in `scripts/container-smoke.sh`,
+  enable `STARTTLS` in the upgrade rehearsal SMTP capture fixture with SANs for
+  `smtp-capture`, preserve leading/trailing
+  whitespace in `smtp_pass` on Test Email and Save, reject moving masked DB or
+  `.env` passwords to a changed host, scope email saves strictly to the selected
+  provider so stale SMTP/Cloudflare payloads cannot overwrite the other
+  provider's settings, reject blank Cloudflare token account changes when
+  `CLOUDFLARE_API_TOKEN` is set, require a complete pair across readiness,
+  `deliveryRoutes()`, `verifySavedSmtp()`, `sendMagicLinkEmail()`, and
+  `createEmailNotificationAdapter()` for authenticated SMTP, including unmarked legacy settings,
+  skip decoding dormant `smtp_pass` values in anonymous mode, use non-optional
+  localized labels for required SMTP credentials when authentication is on,
+  prove zero `AUTH` commands against an `AUTH`-advertising relay (with a
+  negative control for leaked credentials), and render in the dark `AppShell`
+  with `InlineAlert`. Task `69209847`.
+- [V3-QC-11 Create-user welcome email delivery feedback](v3-create-user-delivery-feedback.test.tsx) —
+  `CreateUserModal` always closed with a success toast claiming the welcome
+  email was sent even when `sendWelcomeEmail()` failed or fulfilled with
+  `status: "skipped"` (e.g. dev console transport) or `welcomeReference.create`
+  failed after user creation. `createAdminUser()` now keeps
+  `welcomeReference` creation inside the non-blocking welcome `try/catch` and
+  sets `welcomeEmailSent` only when `outcome.status === "accepted"` while
+  keeping the account created, and `CreateUserModal` stays open with a localized warning
+  `InlineAlert` (all 4 locales), moves focus to the warning **Close** button,
+  keeps in-flight tracking across dismissal so pending drafts cannot be
+  resubmitted, catches rejected actions with localized error feedback while
+  preserving the draft, tracks submission sessions so dismissed requests route
+  to a persistent warning/success `Toast` without overwriting a reopened second
+  draft, refreshes the list, and points to **Admin → Notifications** or direct
+  sign-in at `/auth/sign-in`. Task `69209847`.
+- [#1044 / F-10 Admin Docs & Help mobile/tablet overflow](../e2e/docs-responsive.e2e.ts) —
+  `.docs-panel` kept `align-items: flex-start` under `@media (max-width: 768px)`,
+  letting wide markdown tables and code blocks widen the column past the
+  viewport. Now stretches `.docs-panel` and bounds `.docs-panel-main`,
+  `.md-body`, `pre`, `table`, and inline code; verified by Chromium geometry
+  checks across every admin and host guide at `375px`, `390px`, and `768px`.
+  Task `69209847`.
+
 - [#1043 admin action authorization](issue-1043-admin-action-authz.test.ts)
   (and PostgreSQL integration
   [`issue-1043-theme-presets.integration.ts`](issue-1043-theme-presets.integration.ts),

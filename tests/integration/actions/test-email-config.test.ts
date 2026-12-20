@@ -182,7 +182,7 @@ it("isolates the active provider when switching across smtp, cloudflare_api, and
   );
 });
 
-it("refuses DB secret with missing or empty DB destination row instead of rebinding to .env", async () => {
+it("requires a DB host binding before using a masked DB password", async () => {
   vi.stubEnv("SMTP_HOST", "smtp.env.example.test");
   await db.systemConfig.create({
     data: { key: "smtp_pass", value: encryptConfig("db-smtp-pass") },
@@ -194,6 +194,7 @@ it("refuses DB secret with missing or empty DB destination row instead of rebind
       from: "noreply@example.test",
       smtpHost: "smtp.env.example.test",
       smtpPort: "587",
+      smtpAuthMode: "credentials",
       smtpUser: "mailer",
       smtpPass: "••••••••",
     })
@@ -208,8 +209,26 @@ it("refuses DB secret with missing or empty DB destination row instead of rebind
     await testEmailConfigAction({
       provider: "smtp",
       from: "noreply@example.test",
+      smtpHost: "smtp.other.example.test",
+      smtpPort: "587",
+      smtpAuthMode: "credentials",
+      smtpUser: "mailer",
+      smtpPass: "••••••••",
+    })
+  ).toEqual({
+    success: false,
+    error: "Ui.Errors.Admin.reenterSmtpPasswordForDifferentHost",
+  });
+  expect(mocks.createTransport).not.toHaveBeenCalled();
+
+  vi.stubEnv("SMTP_HOST", "");
+  expect(
+    await testEmailConfigAction({
+      provider: "smtp",
+      from: "noreply@example.test",
       smtpHost: "smtp.env.example.test",
       smtpPort: "587",
+      smtpAuthMode: "credentials",
       smtpUser: "mailer",
       smtpPass: "••••••••",
     })

@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import { createSmtpTransport } from "../smtp-transport";
 import { cloudflareApiSendUrl, type resolveEffectiveDeliveryDetails } from "../delivery-policy.cjs";
 import { sendAppriseNotificationWithSignal } from "../apprise/transport";
 
@@ -18,20 +18,16 @@ export async function deliver(
   const signal = AbortSignal.timeout(15000);
   const provider = details.emailSelection.provider;
   if (provider === "smtp" && details.smtpConfig) {
-    const { host, port, secure, user, pass } = details.smtpConfig;
-    await nodemailer
-      .createTransport({
-        host,
-        port,
-        secure,
-        auth: user ? { user, pass } : undefined,
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        socketTimeout: 15000,
-        disableFileAccess: true,
-        disableUrlAccess: true,
-      })
-      .sendMail(mail);
+    const transport = createSmtpTransport(details.smtpConfig, {
+      signal,
+      timeouts: true,
+      disableExternalAccess: true,
+    })!;
+    try {
+      await transport.sendMail(mail);
+    } finally {
+      transport.close();
+    }
     return;
   }
   if (provider === "cloudflare_api" && details.cloudflareApiConfig) {

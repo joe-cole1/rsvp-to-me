@@ -643,17 +643,22 @@ _Format:_ `"Display Name <email@domain.com>"` (e.g. `"Sarah's Birthday <rsvp@sar
 - **Required**: No
 - **Default**: `"false"`
 - **Type**: Boolean string (`"true"` or `"false"`)
-- **Use case:** Set `"true"` when using port `465` (implicit TLS), or `"false"` when using port `587` (STARTTLS).
+- **Use case:** Set `"true"` when using port `465` (implicit TLS), or `"false"` when using port `587` (`STARTTLS`).
+- **TLS requirement:** Whenever SMTP authentication is enabled (`SMTP_USER` and `SMTP_PASS` are set), RSVP to Me requires TLS before sending credentials — either implicit TLS (`SMTP_SECURE="true"`) or a successful `STARTTLS` upgrade (`SMTP_SECURE="false"`) — plus an advertised password authentication mechanism (`PLAIN`, `LOGIN`, or `CRAM-MD5`). Plaintext-only relays and relays that do not advertise one of those mechanisms are rejected without sending credentials.
 
 #### SMTP_USER
 
-- **Required**: Yes (if using SMTP)
+- **Required**: Only for authenticated relays (omit together with `SMTP_PASS` for anonymous local/internal relays)
 - **Type**: String (usually your email address)
 
 #### SMTP_PASS
 
-- **Required**: Yes (if using SMTP)
-- **Type**: String (regular password or provider App Password)
+- **Required**: Only for authenticated relays (omit together with `SMTP_USER` for anonymous local/internal relays)
+- **Type**: String (regular password or provider App Password; leading and trailing spaces are preserved verbatim)
+
+- Set `SMTP_USER` and `SMTP_PASS` together. Leave both empty only for relays that intentionally accept unauthenticated submission. When the database overrides the SMTP host, the environment credentials apply only if the saved hostname matches `SMTP_HOST`.
+- A password saved in the database requires a saved SMTP host. If an older installation inherited its host while storing the password in the database, confirm the host and save **Admin → Notifications → Email** to bind the password before sending. Enter the password again when changing hosts.
+
 - **Gmail App Passwords:** Create a 16-character App Password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) if 2-Step Verification is active.
 
 ---
@@ -835,8 +840,8 @@ a backup tool you already run. See
 | `SMTP_HOST`                       | Yes (if SMTP)   | _(none)_                      | Outgoing SMTP mail server hostname.                                                                                                                 |
 | `SMTP_PORT`                       | No              | `"587"`                       | Outgoing SMTP mail server port (`465` for implicit TLS / Cloudflare Email Sending SMTP).                                                            |
 | `SMTP_SECURE`                     | No              | `"false"`                     | Set `"true"` for port 465 implicit TLS, `"false"` for port 587 STARTTLS.                                                                            |
-| `SMTP_USER`                       | Yes (if SMTP)   | _(none)_                      | Outgoing SMTP username (e.g. `"api_token"` for Cloudflare Email Sending SMTP).                                                                      |
-| `SMTP_PASS`                       | Yes (if SMTP)   | _(none)_                      | Outgoing SMTP password, App Password, or Cloudflare API Token.                                                                                      |
+| `SMTP_USER`                       | If SMTP auth    | _(none)_                      | Outgoing SMTP username (e.g. `"api_token"` for Cloudflare Email Sending SMTP).                                                                      |
+| `SMTP_PASS`                       | If SMTP auth    | _(none)_                      | Outgoing SMTP password, App Password, or Cloudflare API Token.                                                                                      |
 | `CLOUDFLARE_ACCOUNT_ID`           | Yes (if CF API) | _(none)_                      | Cloudflare Account ID (32-character hexadecimal).                                                                                                   |
 | `CLOUDFLARE_API_TOKEN`            | Yes (if CF API) | _(none)_                      | Cloudflare API Token with Email Sending: Edit permission.                                                                                           |
 | `SMS_PROVIDER`                    | No              | _(none)_                      | Explicit SMS transport selector (`apprise`).                                                                                                        |

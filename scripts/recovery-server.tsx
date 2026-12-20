@@ -1,30 +1,31 @@
 /* eslint-disable @next/next/no-head-element -- Standalone HTML served before Next.js starts. */
 import "dotenv/config";
-import { createServer } from "node:http";
+import { realpathSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
-import { advance, origin, readForm, sessionCookie, view } from "../lib/recovery/flow";
+import {
+  advance,
+  isFormContentType,
+  origin,
+  readForm,
+  recoveryRedirectLocation,
+  sessionCookie,
+  view,
+} from "../lib/recovery/flow";
 import { cookieName, recoveryPath } from "../lib/recovery/grant";
 import { startRecovery } from "../lib/recovery/operator";
 import { Wizard } from "../lib/recovery/Wizard";
-import { APP_SHELL_THEME } from "../lib/theme";
+import { APP_SHELL, APP_SHELL_THEME } from "../lib/theme";
 import { resolveLocale, LOCALE_COOKIE } from "../i18n/config";
 import { db } from "../lib/db";
 import readiness from "./check-v3-readiness.cjs";
 
-async function main() {
-  const result = await readiness.checkV3Readiness();
-  // A normal start prepares recovery in the Next.js server (instrumentation.ts).
-  if (result.ok) return;
-  if (result.outcome !== 6 || result.reason !== "no_viable_admin_route") {
-    process.exitCode = 1;
-    return;
-  }
-  console.log(
-    "[v3-readiness] Upgrade paused: no administrator can sign in. Open the site and follow Administrator recovery."
-  );
-  startRecovery();
+export function createRecoveryRequestHandler(options?: {
+  onComplete?: () => Promise<void> | void;
+}): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   let complete = false;
-  const server = createServer(async (req, res) => {
+  return async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader("Cache-Control", "no-store");
     // A no-referrer POST carries Origin: null even from our own form.
     res.setHeader("Referrer-Policy", "same-origin");
@@ -48,10 +49,7 @@ async function main() {
         return;
       }
       if (req.method === "POST" && url.pathname === recoveryPath + "/submit" && !complete) {
-        if (
-          req.headers.origin !== origin() ||
-          req.headers["content-type"] !== "application/x-www-form-urlencoded"
-        ) {
+        if (req.headers.origin !== origin() || !isFormContentType(req.headers["content-type"])) {
           res.writeHead(403).end();
           return;
         }
@@ -61,7 +59,7 @@ async function main() {
         if (next.status !== "done") {
           res
             .writeHead(303, {
-              Location: recoveryPath + (next.status ? "?status=" + next.status : ""),
+              Location: recoveryRedirectLocation(next.status, form),
             })
             .end();
           return;
@@ -90,8 +88,10 @@ async function main() {
                 <title>RSVP to Me</title>
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
                 <style>
-                  {"body{font:16px system-ui;min-height:100vh;background:" +
-                    APP_SHELL_THEME.pageBg +
+                  {"body{margin:0;padding:20px;box-sizing:border-box;font:16px Arial,Helvetica,sans-serif;min-height:100vh;background:" +
+                    APP_SHELL.pageBg +
+                    ";color:" +
+                    APP_SHELL_THEME.textPrimary +
                     "}a,button{cursor:pointer} :focus-visible{outline:3px solid white;outline-offset:3px}"}
                 </style>
               </head>
@@ -102,16 +102,53 @@ async function main() {
     } catch {
       res.writeHead(400).end("Recovery unavailable. Please retry.");
     }
-    if (complete && server.listening) {
-      server.close();
-      await db.$disconnect();
-      if (!(await readiness.checkV3Readiness()).ok) process.exitCode = 1;
-    }
-  });
+    if (complete) await options?.onComplete?.();
+  };
+}
+
+async function main() {
+  const result = await readiness.checkV3Readiness();
+  // A normal start prepares recovery in the Next.js server (instrumentation.ts).
+  if (result.ok) return;
+  if (result.outcome !== 6 || result.reason !== "no_viable_admin_route") {
+    process.exitCode = 1;
+    return;
+  }
+  console.log(
+    "[v3-readiness] Upgrade paused: no administrator can sign in. Open the site and follow Administrator recovery."
+  );
+  startRecovery();
+  const server = createServer(
+    createRecoveryRequestHandler({
+      onComplete: async () => {
+        if (server.listening) {
+          server.close();
+          await db.$disconnect();
+          if (!(await readiness.checkV3Readiness()).ok) process.exitCode = 1;
+        }
+      },
+    })
+  );
   server.requestTimeout = 30000;
   server.listen(Number(process.env.PORT || 3000), "0.0.0.0");
 }
-main().catch(() => {
-  console.error("[v3-readiness] Could not start recovery.");
-  process.exitCode = 1;
-});
+
+function isDirectEntrypoint() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return (
+      pathToFileURL(realpathSync(entry)).href ===
+      pathToFileURL(realpathSync(fileURLToPath(import.meta.url))).href
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (isDirectEntrypoint()) {
+  main().catch(() => {
+    console.error("[v3-readiness] Could not start recovery.");
+    process.exitCode = 1;
+  });
+}

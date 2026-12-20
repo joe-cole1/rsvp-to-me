@@ -12,7 +12,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { encryptConfig } from "@/lib/crypto";
 import { assertSharedPayloadSafe } from "@/lib/notifications/channels";
-import { sendEventInviteEmail, sendSystemEmail } from "@/lib/email";
+import {
+  createEmailNotificationAdapter,
+  sendEventInviteEmail,
+  sendMagicLinkEmail,
+  sendSystemEmail,
+  verifySavedSmtp,
+} from "@/lib/email";
 import { testEmailConfigAction } from "@/app/actions/admin/delivery";
 
 const mocks = vi.hoisted(() => ({
@@ -585,7 +591,7 @@ describe("F-03: testEmailConfigAction uses single paired read, strict binding, a
     expect(res).toEqual({ success: true });
     expect(mocks.findMany).toHaveBeenCalledTimes(1);
     expect(mocks.findMany).toHaveBeenCalledWith({
-      where: { key: { in: ["smtp_pass", "smtp_host"] } },
+      where: { key: { in: ["smtp_pass", "smtp_host", "smtp_auth_mode"] } },
       select: { key: true, value: true },
     });
     expect(mocks.createTransport).toHaveBeenCalledWith(
@@ -614,45 +620,87 @@ describe("F-03: testEmailConfigAction uses single paired read, strict binding, a
     expect(mocks.findMany).not.toHaveBeenCalled();
   });
 
-  it("rejects DB secret without a matching DB destination row instead of rebinding to .env", async () => {
+  it("rejects an unbound DB password even when SMTP_HOST matches the test destination", async () => {
     vi.stubEnv("SMTP_HOST", "smtp.env.example.test");
     mocks.dbRows.set("smtp_pass", encryptConfig("db-smtp-secret"));
-    const missingRes = await testEmailConfigAction({
+    const matchingRes = await testEmailConfigAction({
       provider: "smtp",
       from: "noreply@example.test",
       smtpHost: "smtp.env.example.test",
       smtpPort: "587",
+      smtpAuthMode: "credentials",
       smtpUser: "mailer",
       smtpPass: "••••••••",
     });
-    expect(missingRes).toEqual({
+    expect(matchingRes).toEqual({
       success: false,
       error: "Ui.Errors.Admin.reenterSmtpPasswordForDifferentHost",
     });
     expect(mocks.createTransport).not.toHaveBeenCalled();
 
     mocks.dbRows.set("smtp_host", "");
-    const emptyRes = await testEmailConfigAction({
+    const changedHostRes = await testEmailConfigAction({
+      provider: "smtp",
+      from: "noreply@example.test",
+      smtpHost: "smtp.other.example.test",
+      smtpPort: "587",
+      smtpAuthMode: "credentials",
+      smtpUser: "mailer",
+      smtpPass: "••••••••",
+    });
+    expect(changedHostRes).toEqual({
+      success: false,
+      error: "Ui.Errors.Admin.reenterSmtpPasswordForDifferentHost",
+    });
+    expect(mocks.createTransport).not.toHaveBeenCalled();
+
+    vi.stubEnv("SMTP_HOST", "");
+    const noHostRes = await testEmailConfigAction({
       provider: "smtp",
       from: "noreply@example.test",
       smtpHost: "smtp.env.example.test",
       smtpPort: "587",
+      smtpAuthMode: "credentials",
       smtpUser: "mailer",
       smtpPass: "••••••••",
     });
-    expect(emptyRes).toEqual({
+    expect(noHostRes).toEqual({
       success: false,
       error: "Ui.Errors.Admin.reenterSmtpPasswordForDifferentHost",
     });
     expect(mocks.createTransport).not.toHaveBeenCalled();
   });
 
-  it("honors explicit empty DB smtp_host override and blocks .env SMTP_PASS reuse", async () => {
+  it("validates requested smtpAuthMode and credential pairs before connecting", async () => {
+    for (const invalid of [
+      { smtpAuthMode: "credentials" as const, smtpUser: "", smtpPass: "" },
+      { smtpAuthMode: "credentials" as const, smtpUser: "mailer", smtpPass: "" },
+      { smtpAuthMode: "none" as const, smtpUser: "mailer", smtpPass: "secret" },
+      { smtpUser: "mailer", smtpPass: "" },
+      { smtpUser: "", smtpPass: "secret" },
+    ]) {
+      const res = await testEmailConfigAction({
+        provider: "smtp",
+        from: "noreply@example.test",
+        smtpHost: "smtp.example.test",
+        smtpPort: "587",
+        ...invalid,
+      });
+      expect(res).toEqual({
+        success: false,
+        error: "Ui.Errors.Admin.smtpCredentialsRequired",
+      });
+    }
+    expect(mocks.createTransport).not.toHaveBeenCalled();
+  });
+
+  it("inherits .env SMTP_PASS for unmarked legacy empty DB rows and blocks fallback for explicit smtp_auth_mode", async () => {
     vi.stubEnv("SMTP_HOST", "smtp.env.example.test");
     vi.stubEnv("SMTP_PASS", "env-smtp-secret");
     mocks.dbRows.set("smtp_host", "");
+    mocks.dbRows.set("smtp_pass", "");
 
-    const res = await testEmailConfigAction({
+    const legacyRes = await testEmailConfigAction({
       provider: "smtp",
       from: "noreply@example.test",
       smtpHost: "smtp.env.example.test",
@@ -660,7 +708,40 @@ describe("F-03: testEmailConfigAction uses single paired read, strict binding, a
       smtpUser: "mailer",
       smtpPass: "••••••••",
     });
-    expect(res).toEqual({
+    expect(legacyRes).toEqual({ success: true });
+    expect(mocks.createTransport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        auth: { user: "mailer", pass: "env-smtp-secret" },
+      })
+    );
+
+    mocks.createTransport.mockClear();
+    mocks.dbRows.set("smtp_host", "smtp.env.example.test");
+    mocks.dbRows.set("smtp_auth_mode", "credentials");
+    const explicitCredsRes = await testEmailConfigAction({
+      provider: "smtp",
+      from: "noreply@example.test",
+      smtpHost: "smtp.env.example.test",
+      smtpPort: "587",
+      smtpUser: "mailer",
+      smtpPass: "••••••••",
+    });
+    expect(explicitCredsRes).toEqual({
+      success: false,
+      error: "Ui.Errors.Admin.reenterSmtpPasswordForDifferentHost",
+    });
+    expect(mocks.createTransport).not.toHaveBeenCalled();
+
+    mocks.dbRows.set("smtp_auth_mode", "none");
+    const anonWithUserRes = await testEmailConfigAction({
+      provider: "smtp",
+      from: "noreply@example.test",
+      smtpHost: "smtp.env.example.test",
+      smtpPort: "587",
+      smtpUser: "mailer",
+      smtpPass: "••••••••",
+    });
+    expect(anonWithUserRes).toEqual({
       success: false,
       error: "Ui.Errors.Admin.reenterSmtpPasswordForDifferentHost",
     });
@@ -686,13 +767,13 @@ describe("F-03: testEmailConfigAction uses single paired read, strict binding, a
     expect(mocks.createTransport).not.toHaveBeenCalled();
   });
 
-  it("does not fall back to .env when DB explicitly stores an empty secret", async () => {
-    vi.stubEnv("SMTP_HOST", "smtp.example.test");
+  it("refuses .env SMTP_PASS when DB smtp_host differs from SMTP_HOST and succeeds when they match", async () => {
+    vi.stubEnv("SMTP_HOST", "other-env.example.test");
     vi.stubEnv("SMTP_PASS", "env-smtp-secret");
     mocks.dbRows.set("smtp_host", "smtp.example.test");
     mocks.dbRows.set("smtp_pass", "");
 
-    const res = await testEmailConfigAction({
+    const differingHostRes = await testEmailConfigAction({
       provider: "smtp",
       from: "noreply@example.test",
       smtpHost: "smtp.example.test",
@@ -700,13 +781,66 @@ describe("F-03: testEmailConfigAction uses single paired read, strict binding, a
       smtpUser: "mailer",
       smtpPass: "••••••••",
     });
+    expect(differingHostRes).toEqual({
+      success: false,
+      error: "Ui.Errors.Admin.reenterSmtpPasswordForDifferentHost",
+    });
+    expect(mocks.createTransport).not.toHaveBeenCalled();
 
-    expect(res).toEqual({ success: true });
+    const mismatchRes = await testEmailConfigAction({
+      provider: "smtp",
+      from: "noreply@example.test",
+      smtpHost: "other-env.example.test",
+      smtpPort: "587",
+      smtpUser: "mailer",
+      smtpPass: "••••••••",
+    });
+    expect(mismatchRes).toEqual({
+      success: false,
+      error: "Ui.Errors.Admin.reenterSmtpPasswordForDifferentHost",
+    });
+    expect(mocks.createTransport).not.toHaveBeenCalled();
+
+    mocks.dbRows.set("smtp_host", "other-env.example.test");
+    const matchingRes = await testEmailConfigAction({
+      provider: "smtp",
+      from: "noreply@example.test",
+      smtpHost: "other-env.example.test",
+      smtpPort: "587",
+      smtpUser: "mailer",
+      smtpPass: "••••••••",
+    });
+    expect(matchingRes).toEqual({ success: true });
     expect(mocks.createTransport).toHaveBeenCalledWith(
       expect.objectContaining({
-        auth: { user: "mailer", pass: "" },
+        auth: { user: "mailer", pass: "env-smtp-secret" },
       })
     );
+  });
+
+  it("rejects incomplete explicit credentials across verifySavedSmtp, sendMagicLinkEmail, and notification adapter", async () => {
+    vi.stubEnv("SMTP_HOST", "env.example.test");
+    vi.stubEnv("SMTP_USER", "env-user");
+    vi.stubEnv("SMTP_PASS", "env-pass");
+    mocks.config = {
+      email_provider: "smtp",
+      email_from: "noreply@example.test",
+      email_enabled: "true",
+      smtp_host: "smtp.example.test",
+      smtp_port: "587",
+      smtp_secure: "false",
+      smtp_auth_mode: "credentials",
+      smtp_user: "",
+      smtp_pass: "",
+    };
+
+    expect(await verifySavedSmtp()).toBe("configuration");
+    await expect(
+      sendMagicLinkEmail("user@example.test", "https://example.test/auth", "en-US")
+    ).rejects.toThrow();
+    const adapter = await createEmailNotificationAdapter();
+    expect(adapter.available).toBe(false);
+    expect(mocks.createTransport).not.toHaveBeenCalled();
   });
 
   it("returns localized errors when smtpHost or cfAccountId changes with masked secrets", async () => {

@@ -765,7 +765,7 @@ describe("app/actions/admin", () => {
       expect(smtpRes.success).toBe(true);
       expect(mockSystemConfigFindMany).toHaveBeenCalledTimes(1);
       expect(mockSystemConfigFindMany).toHaveBeenCalledWith({
-        where: { key: { in: ["smtp_pass", "smtp_host"] } },
+        where: { key: { in: ["smtp_pass", "smtp_host", "smtp_auth_mode"] } },
         select: { key: true, value: true },
       });
       expect(mockTestEmailConfig).toHaveBeenCalledWith(
@@ -1064,7 +1064,7 @@ describe("app/actions/admin", () => {
           email: "admin@example.com",
           role: "ADMIN",
         });
-        mockSendWelcomeEmail.mockResolvedValue(undefined);
+        mockSendWelcomeEmail.mockResolvedValue({ status: "accepted" });
         mockMagicTokenCreate.mockResolvedValue({});
       });
 
@@ -1119,7 +1119,7 @@ describe("app/actions/admin", () => {
           role: "HOST",
         });
 
-        expect(res).toEqual({ success: true });
+        expect(res).toEqual({ success: true, welcomeEmailSent: true });
         expect(mockUserCreate).toHaveBeenCalledWith({
           data: {
             name: "Jane Smith",
@@ -1141,13 +1141,34 @@ describe("app/actions/admin", () => {
         expect(revalidatePath).toHaveBeenCalledWith("/admin");
       });
 
-      it("still returns success if welcome email fails", async () => {
+      it("still returns success with welcomeEmailSent: false if welcome email fails", async () => {
         mockUserFindUnique.mockResolvedValue(null);
         mockUserCreate.mockResolvedValue({ id: "new-user-2", email: "fail@example.com" });
         mockSendWelcomeEmail.mockRejectedValue(new Error("SMTP down"));
 
         const res = await createAdminUser({ email: "fail@example.com", role: "GUEST" });
-        expect(res).toEqual({ success: true });
+        expect(res).toEqual({ success: true, welcomeEmailSent: false });
+      });
+
+      it("returns success with welcomeEmailSent: false when welcome email is skipped", async () => {
+        mockUserFindUnique.mockResolvedValue(null);
+        mockUserCreate.mockResolvedValue({ id: "new-user-skip", email: "skip@example.com" });
+        mockSendWelcomeEmail.mockResolvedValue({ status: "skipped", reason: "unavailable" });
+
+        const res = await createAdminUser({ email: "skip@example.com", role: "GUEST" });
+        expect(res).toEqual({ success: true, welcomeEmailSent: false });
+      });
+
+      it("returns success with welcomeEmailSent: false when welcomeReference creation fails", async () => {
+        const { revalidatePath } = await import("next/cache");
+        mockUserFindUnique.mockResolvedValue(null);
+        mockUserCreate.mockResolvedValue({ id: "new-user-ref-fail", email: "ref@example.com" });
+        mockMagicTokenCreate.mockRejectedValueOnce(new Error("DB write error"));
+
+        const res = await createAdminUser({ email: "ref@example.com", role: "GUEST" });
+        expect(res).toEqual({ success: true, welcomeEmailSent: false });
+        expect(mockSendWelcomeEmail).not.toHaveBeenCalled();
+        expect(revalidatePath).toHaveBeenCalledWith("/admin");
       });
 
       it("trims and lowercases email before saving", async () => {

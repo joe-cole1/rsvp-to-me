@@ -205,6 +205,7 @@ describe("email operations", () => {
       smtp_secure: "false",
       smtp_user: "fixture-user",
     });
+    vi.stubEnv("SMTP_HOST", address.address);
     vi.stubEnv("SMTP_PASS", "fixture-password");
     try {
       expect(await verifySavedSmtp()).toBe("tls");

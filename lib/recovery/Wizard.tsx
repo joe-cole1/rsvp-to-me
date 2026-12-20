@@ -1,6 +1,7 @@
 import { Button, buttonProps } from "@/components/ui/Button";
+import { InlineAlert } from "@/components/ui/InlineAlert";
 import { Field, Input, Select } from "@/components/ui/Field";
-import { APP_SHELL_THEME as t } from "../theme";
+import { APP_SHELL, APP_SHELL_THEME as t } from "../theme";
 import type { Locale } from "@/i18n/config";
 import { loadMessages } from "@/i18n/catalogs";
 import type { View } from "./flow";
@@ -22,13 +23,19 @@ export async function Wizard({
   provider?: string;
 }) {
   const m = (await loadMessages(locale)).Ui.Recovery;
-  const input = (label: string, name: string, type = "text", value?: string) => (
-    <Field label={label} theme={t}>
+  const input = (
+    label: string,
+    name: string,
+    type = "text",
+    value?: string,
+    options?: { required?: boolean; hint?: string }
+  ) => (
+    <Field label={label} hint={options?.hint} theme={t}>
       <Input
         theme={t}
         name={name}
         type={type}
-        required
+        required={options?.required ?? true}
         defaultValue={value}
         spellCheck={false}
         autoComplete={type === "password" ? "new-password" : "off"}
@@ -63,23 +70,29 @@ export async function Wizard({
   };
   const chosen =
     state?.stage === "choose"
-      ? provider && Object.hasOwn(providers, provider)
-        ? provider
-        : state.available
-          ? "keep"
-          : "cloudflare_api"
+      ? provider === "keep" && state.available
+        ? "keep"
+        : provider &&
+            Object.hasOwn(providers, provider) &&
+            (provider !== "apprise" || state.apprise)
+          ? provider
+          : state.available
+            ? "keep"
+            : "cloudflare_api"
       : "";
   const done = !state && status === "done";
   return (
     <section
       lang={locale}
       style={{
+        width: "100%",
         maxWidth: 520,
-        margin: "5vh auto",
+        margin: upgrade ? "5vh auto" : 0,
         padding: 24,
+        boxSizing: "border-box",
         background: t.cardBg,
         border: "1px solid " + t.cardBorder,
-        borderRadius: 20,
+        borderRadius: APP_SHELL.cardRadius,
         color: t.textPrimary,
         overflowWrap: "anywhere",
         lineHeight: 1.55,
@@ -88,12 +101,14 @@ export async function Wizard({
       <h1 style={{ fontSize: 24, marginTop: 0 }}>{m.title}</h1>
       {upgrade && !done && <p>{m.wait}</p>}
       {alert && (
-        <p role="alert">
+        <InlineAlert theme={t} tone={alert === "cancelled" ? "info" : "error"}>
           {alert === "expired" && !upgrade ? m.expiredSaved : m[alert as keyof typeof m]}
-        </p>
+        </InlineAlert>
       )}
       {done ? (
-        <p role="status">{upgrade ? m.resume : m.done}</p>
+        <InlineAlert theme={t} tone="success">
+          {upgrade ? m.resume : m.done}
+        </InlineAlert>
       ) : (
         <form action={recoveryPath + "/submit"} method="post" style={{ display: "grid", gap: 16 }}>
           {!state ? (
@@ -136,7 +151,11 @@ export async function Wizard({
                     </a>
                   ))}
               </nav>
-              {!state.apprise && <small>{m.sidecar}</small>}
+              {!state.apprise && (
+                <p style={{ margin: 0, fontSize: 13, lineHeight: "19px", color: t.textSecondary }}>
+                  {m.sidecar}
+                </p>
+              )}
               <Field theme={t} label={m.admin}>
                 <Select
                   theme={t}
@@ -187,8 +206,11 @@ export async function Wizard({
                       <option value="true">TLS</option>
                     </Select>
                   </Field>
-                  {input(m.user, "user")}
-                  {input(m.password, "pass", "password")}
+                  {input(m.userOptional, "user", "text", undefined, { required: false })}
+                  {input(m.passwordOptional, "pass", "password", undefined, {
+                    required: false,
+                    hint: m.smtpAuthHint,
+                  })}
                 </>
               )}
               {chosen === "apprise" && input(m.gateway, "gateway", "password")}

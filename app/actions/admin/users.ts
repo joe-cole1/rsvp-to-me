@@ -133,7 +133,7 @@ export async function createAdminUser(data: {
   email: string;
   phone?: string;
   role: "GUEST" | "HOST" | "ADMIN";
-}): Promise<{ success: true } | { success: false; error: string }> {
+}): Promise<{ success: true; welcomeEmailSent: boolean } | { success: false; error: string }> {
   const tr = await getRequestTranslator();
 
   await assertAdmin();
@@ -172,28 +172,31 @@ export async function createAdminUser(data: {
   });
 
   if (role === "ADMIN") alertAdminRole("grant");
-  const token = randomBytes(32).toString("hex");
-  const hashedToken = hashToken(token);
-  await db.welcomeReference.create({
-    data: {
-      userId: newUser.id,
-      hash: hashedToken,
-      expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
-    },
-  });
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  const magicLink = `${appUrl}/auth/sign-in?welcome=${token}`;
-
+  let welcomeEmailSent = false;
   try {
+    const token = randomBytes(32).toString("hex");
+    const hashedToken = hashToken(token);
+    await db.welcomeReference.create({
+      data: {
+        userId: newUser.id,
+        hash: hashedToken,
+        expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
+      },
+    });
+
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+    const magicLink = `${appUrl}/auth/sign-in?welcome=${token}`;
+
     // A new account has no saved language yet.
-    await sendWelcomeEmail(email, magicLink, await getInstallationLocale());
+    const outcome = await sendWelcomeEmail(email, magicLink, await getInstallationLocale());
+    welcomeEmailSent = outcome?.status === "accepted";
   } catch (err) {
     logger.error("admin.welcome_failed", deliveryErrorFields(err));
   }
 
   revalidatePath("/admin");
-  return { success: true };
+  return { success: true, welcomeEmailSent };
 }
 
 export async function cancelAccountDeletion(userId: string) {
