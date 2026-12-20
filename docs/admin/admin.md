@@ -41,7 +41,7 @@ You can access the Admin Panel in two ways:
 
 The Admin Panel is strictly gated to users with the `ADMIN` role. If you attempt to access `/admin` with a lower-privilege account, the app redirects you to the main dashboard.
 
-The sidebar includes **Overview**, **User management**, **Event moderation**, **Host settings**, **Sign-in methods**, **Notifications**, **Theme presets**, **Database backups**, and **Documentation**. On phones and small tablets the sidebar is replaced by a hamburger button (☰) in the top-left of the page — tap it to open a slide-in drawer with the same tabs. The active tab is reflected in the URL (e.g. `/admin?tab=backups`), so you can bookmark or refresh without losing your place.
+The sidebar includes **Overview**, **User management**, **Event moderation**, **Defaults**, **Host settings**, **Sign-in methods**, **Notifications**, **Theme presets**, **Database backups**, and **Documentation**. On phones and small tablets the sidebar is replaced by a hamburger button (☰) in the top-left of the page — tap it to open a slide-in drawer with the same tabs. The active tab is reflected in the URL (e.g. `/admin?tab=backups`), so you can bookmark or refresh without losing your place.
 
 > **Tip:** All of these admin guides — this one plus installation, configuration, email, SMS, and upgrading — are also readable inside the app in the **Documentation** tab at the bottom of the Admin Panel menu.
 
@@ -352,7 +352,7 @@ See the [Email Setup Guide](email.md) and [Notifications & Apprise](notification
 
 ## SMS Settings
 
-Go to `/admin` > **Notifications** to configure [Apprise SMS](notifications.md). Direct Twilio REST credentials are retired in `v3.0.0` (configure `twilio://` or `msgbird://` gateways via Apprise instead).
+Go to `/admin` > **Notifications** to configure [Apprise SMS](notifications.md). Apprise supports `twilio://`, `msgbird://`, `vonage://` and `telnyx://` gateways. Direct Twilio REST credentials were retired in `v3.0.0`.
 
 - **SMS Notifications toggle:** when on, guests receive SMS confirmations, blast updates, reminders, and link-based invites once an active Apprise SMS gateway is configured.
 - **Test gateway:** send a test SMS through your configured Apprise SMS gateway to verify delivery.
@@ -447,7 +447,7 @@ Go to `/admin` > **Theme presets** to manage the preset themes hosts can choose 
   text color at a very low card opacity, the card is shown slightly more opaque. Emails made
   from the preset get the same treatment on their own surfaces; see
   [Themed Email Templates](email.md#themed-email-templates). To check a preset's emails, pick
-  it as the **Sample theme** under **Email → Email Templates**.
+  it as the **Sample theme** under **Admin → Notifications → Email Templates**.
 
 These presets populate the theme picker that hosts see when customizing an event page.
 

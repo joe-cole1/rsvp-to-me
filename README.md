@@ -51,12 +51,12 @@ Explore [guest management](docs/host/guest-list.md#guest-management-preview) and
 
 ## Before You Install
 
-| Requirement               | What to expect                                                                                                                       |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Docker and Docker Compose | The release Compose file runs the app with PostgreSQL; you do not need to install Node.js on the host.                               |
-| A reachable app URL       | Use localhost for a local trial, or a stable URL reachable by your guests for a shared deployment.                                   |
-| Email delivery            | Configure SMTP, Cloudflare Email REST API, or Apprise before production sign-in. Production images do not print magic links in logs. |
-| SMS (optional)            | Connect an Apprise sidecar SMS gateway (`twilio://` or `msgbird://`) for text-message sign-in, invitations, or updates.              |
+| Requirement               | What to expect                                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Docker and Docker Compose | The release Compose file runs the app with PostgreSQL; you do not need to install Node.js on the host.                                            |
+| A reachable app URL       | Use localhost for a local trial, or a stable URL reachable by your guests for a shared deployment.                                                |
+| Email delivery            | Configure SMTP, Cloudflare Email REST API, or Apprise before production sign-in. Production images do not print magic links in logs.              |
+| SMS (optional)            | Connect an Apprise sidecar SMS gateway (`twilio://`, `msgbird://`, `vonage://` or `telnyx://`) for text-message sign-in, invitations, or updates. |
 
 For a populated local test instance, see [Sample Data and Screenshots](docs/admin/sample-data.md). It explains the seeded accounts and development sign-in workflow.
 

@@ -680,7 +680,7 @@ _Format:_ `"Display Name <email@domain.com>"` (e.g. `"Sarah's Birthday <rsvp@sar
 
 ## SMS Configuration (Apprise)
 
-Direct Twilio REST credentials (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`) and the inbound SMS webhook (`/api/webhooks/twilio`) are retired in `v3.0.0`. Outbound SMS, sign-in codes, and link-based invitations now run through the Apprise sidecar (`SMS_PROVIDER=apprise`, `APPRISE_API_URL`, and `APPRISE_SMS_URL`, which supports `twilio://` and `msgbird://` gateways).
+Direct Twilio REST credentials (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`) and the inbound SMS webhook (`/api/webhooks/twilio`) are retired in `v3.0.0`. Outbound SMS, sign-in codes, and link-based invitations now run through the Apprise sidecar (`SMS_PROVIDER=apprise`, `APPRISE_API_URL`, and `APPRISE_SMS_URL`, which supports `twilio://`, `msgbird://`, `vonage://` and `telnyx://` gateways).
 
 ### SMS_PROVIDER
 
@@ -698,7 +698,7 @@ Direct Twilio REST credentials (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWIL
 
 ## Apprise Notification Sidecar
 
-An optional, digest-pinned `caronc/apprise` API sidecar can be enabled with Docker Compose profile `apprise` (`docker compose --profile apprise up -d`). The sidecar runs stateless (`APPRISE_STATEFUL_MODE=disabled`, `APPRISE_API_ONLY=yes`), disables HTTP redirects (`APPRISE_HTTP_REDIRECTS=no`), publishes no host ports in production Compose files, and is attached only to an isolated `notify` Docker network so notification URLs cannot reach `postgres`.
+An optional, digest-pinned `caronc/apprise` API sidecar can be enabled with Docker Compose profile `apprise` (`docker compose -f docker-compose.release.yml --profile apprise up -d`). The sidecar runs stateless (`APPRISE_STATEFUL_MODE=disabled`, `APPRISE_API_ONLY=yes`), disables HTTP redirects (`APPRISE_HTTP_REDIRECTS=no`), publishes no host ports in production Compose files, and is attached only to an isolated `notify` Docker network so notification URLs cannot reach `postgres`.
 
 ### Email and SMS bootstrap
 

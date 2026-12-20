@@ -70,6 +70,21 @@ describe("registered ICU message catalogs", () => {
     for (const [key, value] of Object.entries(english))
       expect.soft(() => parse(value), key).not.toThrow();
   });
+  // F-09 / V3-QC-10: the error only suggested HTTPS for custom internal Apprise hosts.
+  it.each(Object.keys(locales))(
+    "identifies the app setting for internal Apprise HTTP in %s",
+    (locale) => {
+      const catalog = flatten(
+        JSON.parse(
+          readFileSync(new URL("../../messages/" + locale + ".json", import.meta.url), "utf8")
+        )
+      );
+      expect(catalog["Ui.Admin.Notifications.healthErrors.insecure_url"]).toContain(
+        "APPRISE_TRUSTED_PLAINTEXT_HOSTS"
+      );
+    }
+  );
+
   it("checks completeness for every registered translation", () => {
     expect(translatedLocales).toEqual(expect.arrayContaining(["de-DE", "es-ES", "nl-NL"]));
   });

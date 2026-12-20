@@ -2002,7 +2002,7 @@
         "healthErrors": {
           "unconfigured": "Konfiguriere zuerst eine Apprise-API-URL.",
           "invalid_url": "Die Apprise-API-URL ist ungültig.",
-          "insecure_url": "Externe Apprise-Server müssen https:// verwenden.",
+          "insecure_url": "Externe Apprise-Server müssen https:// verwenden. Für HTTP bei einem benutzerdefinierten internen Dienst füge dessen einteiligen Hostnamen zur App-Umgebungsvariable APPRISE_TRUSTED_PLAINTEXT_HOSTS hinzu.",
           "invalid_auth": "Die Apprise-Zugangsdaten sind ungültig oder nicht entschlüsselbar.",
           "auth_rejected": "Apprise hat die konfigurierten Basic-Auth-Zugangsdaten abgelehnt.",
           "http_error": "Apprise hat einen unerwarteten HTTP-Status zurückgegeben.",

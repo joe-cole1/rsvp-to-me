@@ -39,11 +39,10 @@ How many messages arrive depends on whether the address is verified:
 So if you check multiple channels and verify each of them, each verified channel
 gets its own copy. If you verify none, you get one message, as before.
 
-For a manual host message, the host also chooses which channels to send. You receive
-only channels both you and the host selected; we never switch to an unselected channel.
-Each selected and permitted channel is submitted separately, including contacts marked
-**On file**. Uncheck every **Event updates** box to stop manual host messages and
-posted-update notifications.
+For a manual message, the host chooses who to send it to by RSVP status. Your
+**Event updates** settings determine which channels you receive it on, using the
+same verified-address and fallback rules as posted updates. Uncheck every
+**Event updates** box to stop both kinds of message.
 
 Only the channels this site offers appear. For example, if the site does not send
 text messages, there is no **Text** column. If the administrator adds a service
@@ -54,7 +53,7 @@ underneath.
 
 ## Contact methods
 
-**Contact info** lists your verified addresses under each offered channel (**Email**,
+**Contact methods** lists your verified addresses under each offered channel (**Email**,
 **Text**, **Telegram**, **Signal**).
 
 To add one, select **+ Add** at the top of the card. Choose the channel if more than
@@ -95,7 +94,7 @@ Turn it off to change the boxes for this event only; it starts from your profile
 choices. Turn it back on to follow your profile again.
 
 If a checked channel can't be used for the event (for example, there is no phone
-number, or a contact is paused), the page says so under the table. **Contact info**
+number, or a contact is paused), the page says so under the table. **Contact methods**
 below it shows each contact for the event and whether it is **Verified**, **On
 file**, **Paused** or **Not verified**.
 

@@ -23,6 +23,7 @@ services:
       - ./data/uploads:/app/data/uploads
       - ./data/backups:/app/data/backups
     restart: unless-stopped
+    stop_grace_period: 30s
     depends_on:
       postgres:
         condition: service_healthy

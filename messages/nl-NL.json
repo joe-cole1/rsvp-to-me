@@ -2002,7 +2002,7 @@
         "healthErrors": {
           "unconfigured": "Stel eerst een Apprise API-URL in.",
           "invalid_url": "De Apprise API-URL is ongeldig.",
-          "insecure_url": "Externe Apprise-servers moeten https:// gebruiken.",
+          "insecure_url": "Externe Apprise-servers moeten https:// gebruiken. Als een aangepaste interne service HTTP gebruikt, voeg dan de hostnaam met één label toe aan APPRISE_TRUSTED_PLAINTEXT_HOSTS in de app-omgeving.",
           "invalid_auth": "De Apprise-inloggegevens zijn ongeldig of kunnen niet worden ontsleuteld.",
           "auth_rejected": "Apprise heeft de ingestelde Basic Auth-gegevens geweigerd.",
           "http_error": "Apprise gaf een onverwachte HTTP-status terug.",

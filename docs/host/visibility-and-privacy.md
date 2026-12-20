@@ -112,10 +112,13 @@ Privacy and password protection cover the **whole event**, not just the main pag
   cancelled event. Guests can still remove their own votes and claims (see
   [Polls, Potluck & Comments](polls-potluck-comments.md)).
 - **Draft events.** A draft event is visible only to its host, co-hosts, and
-  moderating administrators. Everyone else — including signed-in guests, RSVP
-  link holders, and anyone with the event password — gets the same "not found"
-  response as for a missing event across the event page, guest list, RSVP form,
-  settings page (including its page title metadata), and calendar download.
+  moderating administrators. Everyone else, including RSVP link holders and
+  anyone with the event password, gets the same "not found" response as for a
+  missing event on the event page, guest list, RSVP form and calendar download.
+  On `/e/[slug]/settings`, signed-out visitors are redirected to sign-in for both
+  draft and missing events. Signed-in visitors without organizer or administrator
+  access get "not found" in both cases. The settings page title reveals no draft
+  details to those without access.
   Drafts are also excluded from guest dashboards, guest activity feeds,
   guest-sent invitations, host invitations/blasts/event-update notifications,
   and RSVP approval/decline notices (organizers can still edit drafts, moderate

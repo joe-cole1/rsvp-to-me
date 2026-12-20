@@ -17,7 +17,7 @@ RSVP to Me supports optional Telegram, Signal, email, SMS and personal alerts de
 The Apprise container is opt-in and runs under the `apprise` Compose profile on a dedicated `notify` Docker network with no route to PostgreSQL:
 
 ```bash
-docker compose --profile apprise up -d
+docker compose -f docker-compose.release.yml --profile apprise up -d
 ```
 
 - **Sidecar URL (`apprise_api_url` / `APPRISE_API_URL`):** Use `http://apprise:8000` when running the bundled Compose sidecar. External servers must use `https://` unless their literal hostname is `localhost`, `apprise`, a private IP literal (loopback / RFC 1918 / ULA), or a single-label service name listed in `APPRISE_TRUSTED_PLAINTEXT_HOSTS`.
