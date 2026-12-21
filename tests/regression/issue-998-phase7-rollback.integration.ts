@@ -149,21 +149,14 @@ describe("v3 upgrade failing-invariant migration rollback (#998)", () => {
   it("rolls back the entire atomic migration on invariant violation and triggers Outcome 2 + P3009", async () => {
     const { schemaName, dbUrl, prismaBin } = await createFloorSchema("phase7_rollback");
 
-    // Inject a violating EventReminderSettings row (out-of-range emailHoursBefore = 9999)
+    const violation =
+      "v3 upgrade invariant failed: EventReminderSettings slot rb-evt:reminder:1 missing from NotificationSchedule";
     const client = new Client({ connectionString: dbUrl });
     await client.connect();
     try {
-      await client.query(`
-        INSERT INTO "User" (id, email, role) VALUES ('rb-host', 'rb@example.test', 'HOST')
-      `);
-      await client.query(`
-        INSERT INTO "Event" (id, slug, title, "startAt", "hostId", status, visibility, "hostAlertEmail", "hostAlertSms", "updatedAt")
-        VALUES ('rb-evt', 'rb-evt', 'Rollback Event', '2099-01-01', 'rb-host', 'PUBLISHED', 'PUBLIC', true, false, NOW())
-      `);
-      await client.query(`
-        INSERT INTO "EventReminderSettings" (id, "eventId", "emailHoursBefore")
-        VALUES ('rb-rs', 'rb-evt', 9999)
-      `);
+      await client.query(
+        fs.readFileSync("scripts/upgrade-rehearsal/invalid-reminder-schedule.sql", "utf8")
+      );
     } finally {
       await client.end();
     }
@@ -174,7 +167,7 @@ describe("v3 upgrade failing-invariant migration rollback (#998)", () => {
       env: { ...process.env, DATABASE_URL: dbUrl },
     });
     expect(deployRes.status).not.toBe(0);
-    expect(deployRes.stdout + deployRes.stderr).toContain("v3 upgrade invariant failed");
+    expect(deployRes.stdout + deployRes.stderr).toContain(violation);
 
     // Verify full transactional rollback & failed _prisma_migrations row
     const verify = new Client({ connectionString: dbUrl });
@@ -187,7 +180,7 @@ describe("v3 upgrade failing-invariant migration rollback (#998)", () => {
       expect(failedRows.rows).toHaveLength(1);
       expect(failedRows.rows[0].finished_at).toBeNull();
       expect(failedRows.rows[0].rolled_back_at).toBeNull();
-      expect(failedRows.rows[0].logs ?? "").toContain("v3 upgrade invariant failed");
+      expect(failedRows.rows[0].logs ?? "").toContain(violation);
 
       // Event.hostAlertsEnabled must NOT be left behind
       const newCol = await verify.query(

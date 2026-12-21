@@ -70,6 +70,40 @@ afterAll(async () => {
   }
 });
 
+async function createFloorSchema() {
+  const schemaName = `phase7_equiv_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  tempSchemas.push(schemaName);
+  const admin = new Client({ connectionString: baseUrl });
+  await admin.connect();
+  try {
+    await admin.query(`CREATE SCHEMA "${schemaName}"`);
+  } finally {
+    await admin.end();
+  }
+
+  const preMigrationsDir = copyMigrationsUpTo(FLOOR_MIGRATION);
+  tempDirs.push(preMigrationsDir);
+  const tempUrl = withSchema(baseUrl, schemaName);
+
+  const schemaTmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsvp-p7-schema-"));
+  tempDirs.push(schemaTmp);
+  fs.writeFileSync(
+    path.join(schemaTmp, "schema.prisma"),
+    `datasource db {\n  provider = "postgresql"\n}\n`
+  );
+  fs.writeFileSync(
+    path.join(schemaTmp, "prisma.config.mjs"),
+    `export default {\n  schema: "schema.prisma",\n  migrations: { path: ${JSON.stringify(preMigrationsDir)} },\n  datasource: { url: ${JSON.stringify(tempUrl)} },\n};\n`
+  );
+
+  execFileSync(
+    path.join(process.cwd(), "node_modules", ".bin", "prisma"),
+    ["migrate", "deploy", "--config", path.join(schemaTmp, "prisma.config.mjs")],
+    { stdio: "pipe", env: { ...process.env, DATABASE_URL: tempUrl } }
+  );
+  return { schemaName, tempUrl };
+}
+
 describe("v3 upgrade verified backfill & behavioral route equivalence (#998)", () => {
   beforeEach(async () => {
     await truncateAll();
@@ -82,37 +116,7 @@ describe("v3 upgrade verified backfill & behavioral route equivalence (#998)", (
   });
 
   it("backfills all 4 (hostAlertEmail, hostAlertSms) combinations, preserves existing v2 rows & consumedAt, and drops legacy schema cleanly", async () => {
-    const schemaName = `phase7_equiv_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
-    tempSchemas.push(schemaName);
-    const admin = new Client({ connectionString: baseUrl });
-    await admin.connect();
-    try {
-      await admin.query(`CREATE SCHEMA "${schemaName}"`);
-    } finally {
-      await admin.end();
-    }
-
-    const preMigrationsDir = copyMigrationsUpTo(FLOOR_MIGRATION);
-    tempDirs.push(preMigrationsDir);
-    const tempUrl = withSchema(baseUrl, schemaName);
-
-    const schemaTmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsvp-p7-schema-"));
-    tempDirs.push(schemaTmp);
-    fs.writeFileSync(
-      path.join(schemaTmp, "schema.prisma"),
-      `datasource db {\n  provider = "postgresql"\n}\n`
-    );
-    fs.writeFileSync(
-      path.join(schemaTmp, "prisma.config.mjs"),
-      `export default {\n  schema: "schema.prisma",\n  migrations: { path: ${JSON.stringify(preMigrationsDir)} },\n  datasource: { url: ${JSON.stringify(tempUrl)} },\n};\n`
-    );
-
-    execFileSync(
-      path.join(process.cwd(), "node_modules", ".bin", "prisma"),
-      ["migrate", "deploy", "--config", path.join(schemaTmp, "prisma.config.mjs")],
-      { stdio: "pipe", env: { ...process.env, DATABASE_URL: tempUrl } }
-    );
-
+    const { schemaName, tempUrl } = await createFloorSchema();
     const client = new Client({ connectionString: tempUrl });
     await client.connect();
     try {
@@ -231,6 +235,68 @@ describe("v3 upgrade verified backfill & behavioral route equivalence (#998)", (
         [schemaName]
       );
       expect(droppedCols.rows).toEqual([]);
+    } finally {
+      await client.end();
+    }
+  });
+
+  // Root cause (#1059): backfill skipped offsets above 8760 but the drop
+  // invariant still required them. Capping before grouping can also merge
+  // a sent legacy reminder into an existing, unconsumed v2 occurrence.
+  it("caps legacy email and SMS intervals and preserves occurrence state (#1059)", async () => {
+    const { tempUrl } = await createFloorSchema();
+    const client = new Client({ connectionString: tempUrl });
+    await client.connect();
+    try {
+      await client.query(
+        fs.readFileSync("scripts/upgrade-rehearsal/legacy-reminder-cap.sql", "utf8")
+      );
+      const existing = (await client.query(`SELECT * FROM "NotificationSchedule" ORDER BY id`))
+        .rows;
+
+      await client.query(
+        fs.readFileSync(`prisma/postgres-migrations/${UPGRADE_MIGRATION}/migration.sql`, "utf8")
+      );
+
+      const schedules = (
+        await client.query(`
+          SELECT "eventId", kind, "hoursBefore", "legacyChannels", "recipientRouting",
+            "consumedAt" IS NOT NULL AS consumed
+          FROM "NotificationSchedule"
+          ORDER BY "eventId"
+        `)
+      ).rows;
+      expect(schedules).toEqual(
+        [
+          { fixture: "at-limit", channels: ["email"], consumed: false },
+          { fixture: "elapsed", channels: ["email"], consumed: true },
+          { fixture: "email-over", channels: ["email"], consumed: true },
+          { fixture: "existing-consumed", channels: ["email"], consumed: true },
+          { fixture: "existing-future", channels: [], consumed: false, recipientRouting: true },
+          { fixture: "existing-sent", channels: ["email", "sms"], consumed: true },
+          { fixture: "merged", channels: ["email", "sms"], consumed: false },
+          { fixture: "merged-sent", channels: ["email", "sms"], consumed: true },
+          { fixture: "sms-over", channels: ["sms"], consumed: false },
+        ].map(({ fixture, channels, consumed, recipientRouting = false }) => ({
+          eventId: `reminder-cap-${fixture}`,
+          kind: "reminder",
+          hoursBefore: 8760,
+          legacyChannels: channels,
+          recipientRouting,
+          consumed,
+        }))
+      );
+
+      const preserved = (
+        await client.query(
+          `SELECT * FROM "NotificationSchedule" WHERE id LIKE 'cap-existing-%' ORDER BY id`
+        )
+      ).rows;
+      expect(preserved).toEqual(
+        existing.map((row) =>
+          row.id === "cap-existing-sent" ? { ...row, consumedAt: expect.any(Date) } : row
+        )
+      );
     } finally {
       await client.end();
     }

@@ -25,6 +25,6 @@ it("preserves the v2.2.1 history and deploys the immutable upgrade immediately a
     "eed23d851135d430a4cdfe63d88dfef207f00360f2d0127c9ea24d8ff2312bfd"
   );
   expect(digest([V3_UPGRADE])).toBe(
-    "b7a1401e35c2a0ba597477c5162f057e55a847fa4cd0553efe578ea4376caab6"
+    "e25060f9eb56938af8051f376d7bc629d825164ca6bdfa3ad09cc97ecaebdab2"
   );
 });

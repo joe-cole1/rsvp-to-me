@@ -93,6 +93,8 @@ Offsets already elapsed at the time of the edit are skipped, preventing stale
 “in a week” messages when an event moves closer. Changing only the end time leaves
 sent markers intact. A message already submitted to a provider cannot be recalled.
 
+If your site upgraded from v2 to v3.0.0, any email or SMS reminder interval longer than one year was shortened to 8,760 hours. If that merged it with an already-sent reminder, the merged occurrence is skipped.
+
 Times already sent show **already sent or skipped**, and times already over show **time has passed**; neither sends. Old email/SMS timings merge where equal and keep their channel limits, named in a notice, until a host chooses **Let each guest's settings decide**. Already consumed reminders are never replayed when a schedule is saved, disabled or restored. There is no automatic retry; a crash after claiming an occurrence can lose it. Current same-event invitation contacts determine nudge eligibility, so historical addresses cannot bypass opt-outs.
 
 ---
