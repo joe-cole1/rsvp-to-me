@@ -171,6 +171,10 @@ set -e
 baseline_migrations=$(list_migrations "$from_tree")
 candidate_migrations=$(list_migrations "$to_tree")
 expected=$(printf '%s\n---\n%s\n' "$baseline_migrations" "$candidate_migrations" | node_cli migrations)
+v3_upgrade=false
+if [[ $'\n'"$expected"$'\n' == *$'\n'20261206120001_v3_0_0_upgrade$'\n'* ]]; then
+  v3_upgrade=true
+fi
 
 if [ -z "$from_image" ] && [ -z "$from_ref" ]; then
   from_image="$(release_repository "$to_tree"):${from_version#v}"
@@ -298,6 +302,9 @@ if [ -n "$redis" ]; then
 fi
 
 pg_sql() { docker exec "$postgres" psql -q -U postgres -v ON_ERROR_STOP=1 "$@"; }
+pg_fixture() {
+  docker exec -i "$postgres" psql -q -U postgres -v ON_ERROR_STOP=1 -d "$1" < "$harness/$2"
+}
 
 # A sidecar runs rehearsal code with the given app image's own modules.
 sidecar() {
@@ -401,6 +408,10 @@ app_logs() { echo "--- $1 application log (last 40 lines)"; docker logs --tail 4
 sidecar "$from_image" "$database" seed || { app_logs baseline; echo "Baseline seeding failed." >&2; exit 1; }
 sidecar "$from_image" "$database" smoke baseline || { app_logs baseline; echo "Baseline control checks failed." >&2; exit 1; }
 stop_app
+
+if [ "$v3_upgrade" = true ] && [ "$(node_cli supported "$from_version")" = true ]; then
+  pg_fixture "$database" legacy-reminder-cap.sql
+fi
 
 mounts=(-v "$uploads:/uploads")
 sidecar "$from_image" "$database" backdate-uploads 48 >/dev/null
@@ -565,7 +576,7 @@ else
   record "R3b restore-startup-snapshot" fail blocking "Automatic pre-migration snapshot exists"
 fi
 
-if [[ $'\n'"$expected"$'\n' == *$'\n'20261206120001_v3_0_0_upgrade$'\n'* ]]; then
+if [ "$v3_upgrade" = true ]; then
   echo "== P7: v3 upgrade failed-invariant rollback"
   pg_sql -c "CREATE DATABASE probe_p7_fail"
   pg_sql -d probe_p7_fail -f /operator/pre-upgrade.sql >/dev/null
@@ -582,10 +593,7 @@ if [[ $'\n'"$expected"$'\n' == *$'\n'20261206120001_v3_0_0_upgrade$'\n'* ]]; the
   else
     record "P7 backup" fail blocking "Read-only snapshot storage prevents v3 upgrade deployment" "exit $p7_backup_status"
   fi
-  p7_updated=$(pg_sql -d probe_p7_fail -tA -c 'WITH upd AS (UPDATE "EventReminderSettings" SET "emailHoursBefore" = 9999 WHERE id = (SELECT id FROM "EventReminderSettings" LIMIT 1) RETURNING id) SELECT count(*) FROM upd;')
-  if [ "${p7_updated:-0}" -lt 1 ]; then
-    pg_sql -d probe_p7_fail -c 'INSERT INTO "EventReminderSettings" (id, "eventId", "emailHoursBefore") SELECT '\''p7-fail-rs'\'', id, 9999 FROM "Event" LIMIT 1;'
-  fi
+  pg_fixture probe_p7_fail invalid-reminder-schedule.sql
   clone_storage p7fail
   p7_fail_app=$(docker run -d --name "$prefix-p7-fail" --network "$network" \
     -e DATABASE_URL="postgresql://postgres:$pg_password@postgres:5432/probe_p7_fail" \
@@ -600,7 +608,7 @@ if [[ $'\n'"$expected"$'\n' == *$'\n'20261206120001_v3_0_0_upgrade$'\n'* ]]; the
   containers+=("$p7_fail_app")
   p7_exit1=$(timeout 120 docker wait "$p7_fail_app" || echo 124)
   p7_logs1=$(docker logs "$p7_fail_app" 2>&1 || true)
-  if [ "$p7_exit1" -ne 0 ] && [ "$p7_exit1" -ne 124 ] && [[ "$p7_logs1" == *"v3 upgrade invariant failed"* ]]; then
+  if [ "$p7_exit1" -ne 0 ] && [ "$p7_exit1" -ne 124 ] && [[ "$p7_logs1" == *"v3 upgrade invariant failed: EventReminderSettings slot rb-evt:reminder:1 missing from NotificationSchedule"* ]]; then
     record "P7 invariant-rollback" ok blocking "Candidate halts on v3 upgrade invariant violation" "exit $p7_exit1"
   else
     printf '%s\n' "$p7_logs1" | tail -n 30 >&2

@@ -1018,6 +1018,7 @@ rehearsal:
      exist and hold the pre-conversion credentials;
    - all four secrets converted to v2 and still decrypt;
    - the startup sweep keeps old referenced uploads and removes the stale one;
+   - legacy email and SMS reminder offsets of 8,760, 8,761 and 9,999 hours resolve to one-year occurrences, preserving sent and future state when offsets merge;
    - every existing row and column is unchanged except the declared rewrites
      below. Vote counts, potluck quantities, display settings and event URLs are
      also compared directly;
@@ -1189,6 +1190,8 @@ docker compose -f docker-compose.release.yml run --rm --no-deps app node scripts
 Source checkouts can use `npm run db:check-v3-readiness` and `npm run db:check-login-identities`. The app image contains no npm.
 
 **Legacy SMS warning.** The guard counts non-admin accounts whose only sign-in route is SMS with a non-E.164 number. This warning does not block migration. Apprise requires a leading `+` and country code. Privately verify ownership with each affected person on v2.2.1, then have them verify their full international number or add a verified email or another sign-in method. Never infer country codes, publish contacts or merge accounts. Rerun the check.
+
+**Legacy reminder intervals.** During the v3.0.0 upgrade, any v2 email or SMS reminder interval longer than one year (8,760 hours) is automatically shortened to 8,760 hours. If an already-sent reminder falls at the same offset after shortening, the merged occurrence is treated as already sent and will be skipped. Review the new timing in **Event settings → Auto-Reminders** after upgrading.
 
 ### Recreate the stack
 

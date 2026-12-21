@@ -292,6 +292,34 @@ async function preservation(check, before, after, expected) {
     return `${rows(before, "Event").length} events × ${fields.length} fields; ${hidden} count(s) hidden with their names`;
   });
   if (expected.includes("20261206120001_v3_0_0_upgrade")) {
+    await check("Legacy reminders cap at one year and preserve delivery state", () => {
+      const schedules = rows(after, "NotificationSchedule").filter((row) =>
+        row.eventId.startsWith("reminder-cap-")
+      );
+      const cases = [
+        ["at-limit", ["email"], false],
+        ["email-over", ["email"], true],
+        ["sms-over", ["sms"], false],
+        ["merged", ["email", "sms"], false],
+        ["merged-sent", ["email", "sms"], true],
+        ["existing-sent", ["email", "sms"], true],
+        ["existing-future", [], false],
+        ["existing-consumed", ["email"], true],
+        ["elapsed", ["email"], true],
+      ];
+      assert.equal(schedules.length, cases.length);
+      for (const [fixture, channels, consumed] of cases) {
+        const eventId = `reminder-cap-${fixture}`;
+        const matches = schedules.filter((row) => row.eventId === eventId);
+        assert.equal(matches.length, 1, eventId);
+        const [schedule] = matches;
+        assert.equal(schedule.kind, "reminder", eventId);
+        assert.equal(schedule.hoursBefore, 8760, eventId);
+        assert.deepEqual(schedule.legacyChannels, channels, eventId);
+        assert.equal(schedule.consumedAt !== null, consumed, eventId);
+      }
+      return `${schedules.length} single occurrences at 8,760 hours, with sent, elapsed and future state verified`;
+    });
     await check("v3 upgrade drops retired schema and preserves host-alert eligibility", () => {
       assert.equal(
         after.tables.EventReminderSettings,

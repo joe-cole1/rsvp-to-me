@@ -512,8 +512,20 @@ CROSS JOIN LATERAL (VALUES
 WHERE legacy.channels IS DISTINCT FROM ARRAY['email', 'sms']
 ON CONFLICT DO NOTHING;
 
--- 4. Safety-backfill any EventReminderSettings / SentReminder rows missing from NotificationSchedule
--- and preserve consumedAt markers for SentReminder rows.
+-- 4. Backfill missing reminder schedules, capping legacy custom offsets at one year.
+-- A sent custom offset above the cap can collapse into an existing one-year
+-- occurrence. Consume that occurrence once without replacing its v2 settings.
+UPDATE "NotificationSchedule" ns
+SET "consumedAt" = CURRENT_TIMESTAMP
+FROM "EventReminderSettings" rs
+WHERE ns."eventId" = rs."eventId"
+  AND ns."kind" = 'reminder' AND ns."hoursBefore" = 8760 AND ns."consumedAt" IS NULL
+  AND EXISTS (
+    SELECT 1 FROM "SentReminder" s WHERE s."eventId" = rs."eventId"
+      AND ((rs."emailHoursBefore" > 8760 AND s."type" = 'email_hours')
+        OR (rs."smsHoursBefore" > 8760 AND s."type" = 'sms_hours'))
+  );
+
 INSERT INTO "NotificationSchedule" ("id", "eventId", "kind", "hoursBefore", "legacyChannels", "recipientRouting", "consumedAt")
 SELECT
   'legacy:' || rs."eventId" || ':' || slot.kind || ':' || slot.hours,
@@ -532,19 +544,19 @@ JOIN "Event" e ON e."id" = rs."eventId"
 CROSS JOIN LATERAL (VALUES
   ('reminder', 168, 'email', rs."emailWeekBefore", 'email_week'),
   ('reminder', 24, 'email', rs."emailDayBefore", 'email_day'),
-  ('reminder', rs."emailHoursBefore", 'email', rs."emailHoursBefore" > 0, 'email_hours'),
+  ('reminder', LEAST(rs."emailHoursBefore", 8760), 'email', rs."emailHoursBefore" > 0, 'email_hours'),
   ('reminder', 168, 'sms', rs."smsWeekBefore", 'sms_week'),
   ('reminder', 24, 'sms', rs."smsDayBefore", 'sms_day'),
-  ('reminder', rs."smsHoursBefore", 'sms', rs."smsHoursBefore" > 0, 'sms_hours'),
+  ('reminder', LEAST(rs."smsHoursBefore", 8760), 'sms', rs."smsHoursBefore" > 0, 'sms_hours'),
   ('nudge', 72, 'email', rs."nudgeUnresponded", 'nudge_email'),
   ('nudge', 72, 'sms', rs."nudgeUnresponded", 'nudge_sms')
 ) slot(kind, hours, channel, enabled, marker)
-WHERE slot.enabled AND slot.hours > 0 AND slot.hours <= 8760
+WHERE slot.enabled AND slot.hours > 0
 GROUP BY rs."eventId", slot.kind, slot.hours, e."startAt"
 ON CONFLICT DO NOTHING;
 
--- Existing v2 schedules may have been re-armed after postponement. Only
--- the missing slots inserted above inherit historical sent markers.
+-- A v2 schedule may have been re-armed after postponement. Apart from the
+-- capped collision above, only missing slots inherit historical sent markers.
 
 -- 5. Verify invariants inside the same atomic block immediately before any DROP.
   EXECUTE 'SELECT e."id" FROM "Event" e WHERE e."hostAlertsEnabled" IS DISTINCT FROM (e."hostAlertEmail" OR e."hostAlertSms") LIMIT 1'
@@ -599,10 +611,10 @@ ON CONFLICT DO NOTHING;
   CROSS JOIN LATERAL (VALUES
     ('reminder', 168, rs."emailWeekBefore"),
     ('reminder', 24, rs."emailDayBefore"),
-    ('reminder', rs."emailHoursBefore", rs."emailHoursBefore" > 0),
+    ('reminder', LEAST(rs."emailHoursBefore", 8760), rs."emailHoursBefore" > 0),
     ('reminder', 168, rs."smsWeekBefore"),
     ('reminder', 24, rs."smsDayBefore"),
-    ('reminder', rs."smsHoursBefore", rs."smsHoursBefore" > 0),
+    ('reminder', LEAST(rs."smsHoursBefore", 8760), rs."smsHoursBefore" > 0),
     ('nudge', 72, rs."nudgeUnresponded")
   ) slot(kind, hours, enabled)
   WHERE slot.enabled AND slot.hours > 0
