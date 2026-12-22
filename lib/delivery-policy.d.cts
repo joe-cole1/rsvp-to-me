@@ -57,7 +57,6 @@ export const SURVIVING_EMAIL_PROVIDERS: readonly ("smtp" | "cloudflare_api" | "a
 export const SURVIVING_SMS_PROVIDERS: readonly ["apprise"];
 export const CONFIG_SECRET_KEYS: readonly string[];
 
-export function isPublicAddress(address: string): boolean;
 export function getConfigEncryptionSecret(
   env?: NodeJS.ProcessEnv | Record<string, string | undefined>
 ): string;
@@ -124,10 +123,6 @@ export function passkeyOriginSync(
   map: Record<string, string>,
   env?: NodeJS.ProcessEnv | Record<string, string | undefined>
 ): { origin: string; rpID: string } | null;
-export function safeOidcEndpoint(
-  url: URL,
-  env?: NodeJS.ProcessEnv | Record<string, string | undefined>
-): boolean;
 export function resolveEffectiveEmailProvider(
   map: Record<string, string>,
   env?: Record<string, string | undefined>

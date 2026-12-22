@@ -1,4 +1,3 @@
-import { publicMethods } from "@/lib/oidc-config";
 import { config, services, starts } from "@/lib/login-methods";
 import { getRequestTranslator } from "@/i18n/server";
 import type { Metadata } from "next";
@@ -30,7 +29,6 @@ export default async function RegisterPage() {
       nonce={nonce}
     >
       <RegisterForm
-        options={publicMethods(map)}
         enabled={(await services(map)).filter(starts)}
         openRegistration={openRegistration}
       />

@@ -3,13 +3,11 @@
 // 1. assertSharedPayloadSafe() missed truncated >60-char notes, case-folded/percent-encoded
 //    tokens/paths, duplicate title==slug copies, reminder body, and non-public counts in
 //    submitPush, while unanchored 4+ char substring scans false-positived on common words.
-// 2. delivery-policy.cjs safeOidcEndpoint rejected OIDC_PRIVATE_ORIGIN IP literals allowed at runtime.
-// 3. emailConfig() did not trim email_from/EMAIL_FROM like delivery-policy.cjs.
-// 4. maskPII() omitted Phase 5B OIDC secret keys and canonical Cloudflare/Twilio DB keys.
+// 2. emailConfig() did not trim email_from/EMAIL_FROM like delivery-policy.cjs.
+// 3. maskPII() omitted Phase 5B OIDC secret keys and canonical Cloudflare/Twilio DB keys.
 
 import "@/tests/helpers/english-request-locale";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRequire } from "node:module";
 
 const mocks = vi.hoisted(() => ({
   eventFindUnique: vi.fn(),
@@ -97,9 +95,6 @@ import { renderPersonalAppriseBody } from "@/lib/notifications/personal-apprise-
 import { emailConfig } from "@/lib/delivery-config";
 import { maskPII } from "@/lib/logger";
 import { sendGuestInvitations } from "@/app/actions/event/invites";
-
-const require = createRequire(import.meta.url);
-const deliveryPolicy = require("../../lib/delivery-policy.cjs");
 
 describe("Phase 5-6 hardening unit regressions", () => {
   beforeEach(() => {
@@ -267,17 +262,6 @@ describe("Phase 5-6 hardening unit regressions", () => {
         expectedDashboardUrl: "https://rsvp.example.org/dashboard",
       })
     ).toEqual({ ok: false, violation: "private_url_or_token" });
-  });
-
-  it("matches OIDC_PRIVATE_ORIGIN IP literals between delivery-policy.cjs and runtime", () => {
-    const env = { OIDC_PRIVATE_ORIGIN: "https://10.0.0.5:8443" };
-    expect(deliveryPolicy.safeOidcEndpoint(new URL("https://10.0.0.5:8443"), env)).toBe(true);
-    expect(deliveryPolicy.safeOidcEndpoint(new URL("https://10.0.0.6:8443"), env)).toBe(false);
-    expect(
-      deliveryPolicy.safeOidcEndpoint(new URL("https://[::ffff:10.0.0.5]:8443"), {
-        OIDC_PRIVATE_ORIGIN: "https://[::ffff:10.0.0.5]:8443",
-      })
-    ).toBe(false);
   });
 
   it("trims email_from / EMAIL_FROM in emailConfig", () => {

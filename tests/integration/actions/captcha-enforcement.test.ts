@@ -38,18 +38,12 @@ import {
   saveNotificationSchedule,
 } from "@/app/actions/notification-schedule";
 import { beginNotificationProof, updatePush } from "@/app/actions/notifications";
-import { finishOidc } from "@/app/actions/oidc";
 import { updateProfileSettings } from "@/app/actions/profile";
 import { POST } from "@/app/api/upload/route";
 import { CaptchaVerificationError } from "@/lib/captcha";
 import { CAPTCHA_RESPONSE_FIELD, type CaptchaAction } from "@/lib/captcha-types";
-import { encryptConfig } from "@/lib/crypto";
 import { logger } from "@/lib/logger";
-import { digest } from "@/lib/login-methods";
 import { hashToken } from "@/lib/hash";
-import { finishCookie } from "@/lib/oidc";
-import { formReceipt } from "@/lib/oidc-account";
-import { resolveProvider } from "@/lib/oidc-config";
 import { POLL_VOTER_COOKIE } from "@/lib/poll-voter-token";
 import { COOKIE_NAME, sealSession } from "@/lib/session";
 
@@ -177,54 +171,6 @@ const cases: Record<string, Case> = {
     "anonymous",
     ["MagicToken", "User"],
     (_, t) => registerHostAction("new@example.test", "New host", "", t)
-  ),
-  finishOidc: row(
-    "actions/oidc.ts#finishOidc",
-    "register",
-    "anonymous",
-    ["AuthTransaction", "FederatedIdentity", "Session", "User"],
-    (_, t) =>
-      finishOidc(
-        formReceipt(digest("oidc:pending", "pending-key")),
-        { name: "New host", inviteCode: "" },
-        t
-      ),
-    {
-      returns: { url: "/" },
-      prepare: async () => {
-        const settings = {
-          open_registration: "true",
-          oidc_google_enabled: "true",
-          oidc_google_client_id: "client",
-          oidc_google_secret: encryptConfig(
-            JSON.stringify(["google", "https://accounts.google.com", "client", "secret"])
-          ),
-        };
-        await configure(settings);
-        m.cookies.set(finishCookie(), "pending-key");
-        await db.authTransaction.create({
-          data: {
-            id: digest("oidc:pending", "pending-key"),
-            browserHash: digest("oidc:finish", "pending-key"),
-            purpose: "oidc:finish",
-            provider: "google",
-            revision: resolveProvider("google", settings)!.revision,
-            expiresAt: new Date(Date.now() + 60_000),
-            data: encryptConfig(
-              JSON.stringify({
-                issuer: "https://accounts.google.com",
-                subject: "subject",
-                email: null,
-                name: "New host",
-                chatId: null,
-                redirect: "/",
-                register: true,
-              })
-            ),
-          },
-        });
-      },
-    }
   ),
   updateProfileSettings: row(
     "actions/profile.ts#updateProfileSettings",

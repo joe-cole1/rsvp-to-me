@@ -42,12 +42,11 @@ Every bug fix gets a regression case here. Add it to the suite that owns the beh
 
 - `issue-1035-canadian-timezones.test.tsx` checks that the new-event timezone menu offers British Columbia, Alberta and Manitoba with each locale's own labels, and that their zones store 7 PM at one UTC offset in winter and summer while the US zones still fall back.
 
-## #1017 · Passkeys and federated sign-in
+## #1017 · Passkeys and sign-in methods
 
-- `issue-1017-auth.integration.ts` exercises anonymous workload limits, passkey cookies and origins, Telegram private-chat identity, bot lifecycle and administrator session binding.
-- `issue-1017-oidc.integration.ts` exercises signed-in switching, callback errors, cancellation, pending account ownership, guest-registration linking promotion, and optional provider claims.
+- `issue-1017-auth.integration.ts` exercises anonymous workload limits, passkey cookies and origins, Telegram bot lifecycle and administrator session binding.
 
-- `issue-1017-security-methods.integration.ts` covers session-bound identity checks, OIDC link continuation prechecks, passkey management, sole-method protection, the one-time offer, export and deletion.
+- `issue-1017-security-methods.integration.ts` covers session-bound identity checks, passkey management, sole-method protection, the one-time offer, export and deletion.
 - `issue-1017-delivery-routes.test.ts` checks effective transport selection and presence-only route checks. The #1019 gateway cases exercise confirmation races, and the #996 login cases cover activation and switching delivery without carrying registration intent.
 
 ## #996 · Service-qualified sign-in
@@ -229,17 +228,10 @@ charset=UTF-8` and dropped `?provider=` on failed redirects; and recovery SMTP
   (and PostgreSQL integration
   [`issue-1030-ip-before-anonymous-quota.integration.ts`](issue-1030-ip-before-anonymous-quota.integration.ts),
   loaded by `tests/integration/auth/issue-1030-ip-before-anonymous-quota.test.ts`) —
-  anonymous OIDC and passkey starts charged the shared site-wide anonymous
-  quota before per-IP limits (and before checking an existing OIDC browser
-  bucket when `TRUSTED_IP_HEADER` is unset, including concurrent rejections),
-  and OIDC reused a single `oidc:start` namespace with an unvalidated cookie
-  value. With `TRUSTED_IP_HEADER` configured, per-IP limits now run first
-  (without minting passkey cookies on rejection); without it, OIDC validates
-  the 64-hex browser cookie before quota lookup, separates `oidc:start:user`,
-  `oidc:start:ip`, and `oidc:start:browser` namespaces, and uses atomic
-  `rateLimitPrimaryAndShared()` (rolling back the shared charge if final
-  primary admission fails) to serialize each existing browser bucket with the
-  shared charge while keeping new bucket allocation behind the shared cap.
+  anonymous passkey starts charged the shared site-wide anonymous quota before
+  per-IP limits. With `TRUSTED_IP_HEADER` configured, per-IP limits now run
+  first, without minting passkey cookies on rejection. Without it, the shared
+  cap still runs before per-browser checks.
   Task `69209847`.
 - [#1032 scheduled account deletion lock](issue-1032-scheduled-deletion-lock.integration.ts)
   (loaded by `tests/integration/lib/scheduled-deletion-lock.test.ts`) —
@@ -663,7 +655,6 @@ Task `01a197b1` (PR #777 report) adds `download-cache-policy.test.ts` for exact 
 | `sec-34-event-access-gates.test.ts`                               | PRIVATE/password gate bypass on calendar.ics / guests / rsvp routes + guest RSVP editToken/PII leak in RSC payload                                                                                                                                  | SEC-34                         |
 | `cohost-invite-reorder.test.ts`                                   | Test co-host invitation flow and event info section widget reordering actions                                                                                                                                                                       | CH-REORD                       |
 | `sec-14-admin-error-sanitization.test.ts`                         | Surfacing raw SMTP/Twilio configuration errors to the admin UI (information disclosure)                                                                                                                                                             | SEC-14                         |
-| `sec-7-ssrf-ip-hardening.test.ts`                                 | SSRF URL validation bypasses via loopback and private subnets                                                                                                                                                                                       | SEC-7                          |
 | `sec-32-33-host-only-event-data-leak.test.ts`                     | Host/co-host emails + hidden guest list shipped in event-page RSC payload; GUESTS_ONLY guest list reachable by anyone                                                                                                                               | SEC-32/33                      |
 | `sec-35-email-console-fallback-prod-leak.test.ts`                 | Email console fallback logged magic-link/edit tokens + recipient in production                                                                                                                                                                      | SEC-35                         |
 | `sec-40-45-signin-enumeration-shared-ip.test.ts`                  | Sign-in leaked account existence (success vs. auth_failed) + shared loopback IP bucket locked out all sign-ins                                                                                                                                      | SEC-40/45                      |
@@ -916,7 +907,7 @@ conditional recovery guidance, transient retries, and database URL privacy.
 ## #998 Phase 7 — Legacy schema drop & Phase 5–6 hardening
 
 - `issue-998-verify-locale.test.ts` renders `GET /auth/verify` across all supported locales (`en-US`, `de-DE`, `es-ES`, `nl-NL`) to ensure `<html lang="...">` matches the active translator locale.
-- `issue-998-hardening.test.ts` verifies shared-tier Apprise payload leak checks (`NFKC`, nested & >8-layer percent-decoding fail-closed `encoded_payload`, case-insensitive tokens, exact bounded `expectedDashboardUrl` stripping rejecting unexpected/duplicate `/dashboard` URLs, `allowedBoilerplate` exemption for documented `rsvp.*` hostnames and private `"Event"` titles), OIDC SSRF private-range filtering in `delivery-policy.cjs`, trimmed `EMAIL_FROM`, and `KEYS_TO_MASK` secret redaction across Phase 5B/legacy credentials.
+- `issue-998-hardening.test.ts` verifies shared-tier Apprise payload leak checks (`NFKC`, nested & >8-layer percent-decoding fail-closed `encoded_payload`, case-insensitive tokens, exact bounded `expectedDashboardUrl` stripping rejecting unexpected/duplicate `/dashboard` URLs, `allowedBoilerplate` exemption for documented `rsvp.*` hostnames and private `"Event"` titles), trimmed `EMAIL_FROM`, and `KEYS_TO_MASK` secret redaction across Phase 5B/legacy credentials.
 - `issue-998-backup-permissions.test.ts` verifies `runBackup()` pre-creates `.partial` SQL dumps with mode `0600` (`wx`), enforces `0600` after `pg_dump`, atomically renames to UUID-suffixed `.sql` names on success, cleans up `.partial` files on failure, and preserves pre-existing completed backups under fixed clocks.
 - `issue-998-auth-and-cleanup.integration.ts` (loaded by `tests/integration/lib/phase7-auth-and-cleanup.test.ts`) exercises PostgreSQL transactional `registerHost` disabled-SMS refusal, decoy `AuthFlow` creation when `INITIAL_ADMIN_EMAIL` mismatches, atomic `IDENTITY_CHECK` + `METHOD_CHANGE` issuance and `AuthTransaction` rollback on post-`consume()` failure or throttling, concurrent two-connection placeholder reclamation lock-ordering without deadlocks, lockout preservation of real unactivated `HOST`s while reclaiming empty `GUEST` placeholders, and `clearLegacyNotificationConfigAction` TOCTOU/token failure handling.
 - `issue-998-route-equivalence.integration.ts` (loaded by `tests/integration/lib/phase7-route-equivalence.test.ts`) executes `20261206120001_v3_0_0_upgrade` against a pre-drop schema across all 4 `(hostAlertEmail, hostAlertSms)` combinations, missing/existing `profile:<id>` rows, existing `organizer:<eventId>:<userId>` overrides, and `SentReminder` `consumedAt` markers, then verifies runtime route equivalence across legacy combinations, `CUSTOM` personal Apprise overrides, revoked bindings, disabled channels, and newly added post-upgrade co-hosts across `evt-tt`, `evt-tf`, `evt-ft`, and `evt-ff`.
@@ -929,7 +920,6 @@ conditional recovery guidance, transient retries, and database URL privacy.
 - `issue-997-v3-readiness.integration.ts` accepts the five finished June 2026 migrations squashed in `8f7a584aa` only on supported upgrade histories. It rejects unresolved attempts, unknown future migrations and older floors. It also covers pending-deletion recovery, aggregate legacy SMS warnings and Docker identity diagnostics.
 - `issue-1000-migrate-db.test.ts` and `issue-998-phase7-rollback.integration.ts` block destructive upgrades without a snapshot while retaining ordinary startup and direct P3009 coverage.
 - `issue-851-migration-backups.test.ts` checks the nine-minute timeout, decoded PostgreSQL arguments and regular-file restrictions.
-- `issue-1017-oidc.integration.ts` and the OIDC suites cover localhost continuation, HTTPS host-only cookies and rejection of unprefixed state.
 - `v3-legacy-actions.test.ts` checks that the cleanup module exports only administrator-guarded actions.
 
 ## Codebase simplification & audit fixes (d2b41b29)

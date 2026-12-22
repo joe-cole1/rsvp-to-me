@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { editSecurityMethod, type securityMethods } from "@/app/actions/security-methods";
-import { startOidc } from "@/app/actions/oidc";
 import { Section } from "@/components/event/settings-page/ui";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { InlineAlert, StatusChip } from "@/components/ui/Feedback";
@@ -19,61 +18,21 @@ type Method = SecurityView["methods"][number];
 const row = { display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" } as const;
 const hint = { fontSize: 13, lineHeight: "19px", color: theme.textSecondary } as const;
 
-export function SecurityMethods({
-  view,
-  providerError,
-}: {
-  view: SecurityView;
-  providerError: boolean;
-}) {
+export function SecurityMethods({ view }: { view: SecurityView }) {
   const t = useTranslations("Ui.SecurityMethods");
   const login = useTranslations("Ui.Login");
   const common = useTranslations("Ui.Common");
   const format = useFormatter();
   const { confirm, dialog } = useConfirm(theme);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<"unavailable" | "last" | null>(
-    providerError ? "unavailable" : null
-  );
+  const [error, setError] = useState<"unavailable" | "last" | null>(null);
   const [editing, setEditing] = useState<string>();
   const [name, setName] = useState("");
   const [check, setCheck] = useState<{ excludeId?: string }>();
   const [hideBackup, setHideBackup] = useState(false);
-  const managed = view.methods.filter((m) => !m.delivery);
+  const managed = view.methods.filter((m) => m.passkey);
   const current = view.methods.find((m) => m.current && m.delivery);
   const date = (value: Date) => format.dateTime(value, { dateStyle: "medium" });
-
-  async function connect(provider: SecurityView["addProviders"][number]) {
-    if (provider.requiresCheck) return setCheck({});
-    if (
-      provider.replaceMethodId &&
-      !(await confirm({
-        title: t("replace", { provider: provider.label }),
-        message: t("replaceHint"),
-        confirmLabel: t("connect", { provider: provider.label }),
-      }))
-    )
-      return;
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await startOidc({
-        provider: provider.id,
-        purpose: "enroll",
-        redirect: "/profile",
-        replaceMethodId: provider.replaceMethodId,
-      });
-      if ("url" in result) {
-        window.location.assign(result.url);
-        return;
-      }
-      setError("unavailable");
-      setBusy(false);
-    } catch {
-      setError("unavailable");
-      setBusy(false);
-    }
-  }
 
   async function change(method: Method, type: "remove" | "rename") {
     setError(null);
@@ -84,7 +43,7 @@ export function SecurityMethods({
         !(await confirm({
           title: t("confirm", { name: method.label }),
           message: t("sessions"),
-          confirmLabel: method.passkey ? common("remove") : t("disconnect"),
+          confirmLabel: common("remove"),
         }))
       )
         return;
@@ -187,33 +146,29 @@ export function SecurityMethods({
                   </form>
                 ) : (
                   <div style={row}>
-                    {method.passkey && (
-                      <Button
-                        type="button"
-                        theme={theme}
-                        variant="link"
-                        disabled={busy}
-                        aria-label={t("renameNamed", { name: method.label })}
-                        onClick={() => {
-                          setName(method.label);
-                          setEditing(method.id);
-                        }}
-                      >
-                        {t("rename")}
-                      </Button>
-                    )}
+                    <Button
+                      type="button"
+                      theme={theme}
+                      variant="link"
+                      disabled={busy}
+                      aria-label={t("renameNamed", { name: method.label })}
+                      onClick={() => {
+                        setName(method.label);
+                        setEditing(method.id);
+                      }}
+                    >
+                      {t("rename")}
+                    </Button>
                     {!method.last && (
                       <Button
                         type="button"
                         theme={theme}
                         variant="destructive"
                         disabled={busy}
-                        aria-label={t(method.passkey ? "removeNamed" : "disconnectNamed", {
-                          name: method.label,
-                        })}
+                        aria-label={t("removeNamed", { name: method.label })}
                         onClick={() => void change(method, "remove")}
                       >
-                        {method.passkey ? common("remove") : t("disconnect")}
+                        {common("remove")}
                       </Button>
                     )}
                   </div>
@@ -234,20 +189,7 @@ export function SecurityMethods({
             <>
               <p style={hint}>{t("sessions")}</p>
               {view.recent && (
-                <div style={row}>
-                  {view.passkeys && <PasskeyButton purpose="enroll" />}
-                  {view.addProviders.map((provider) => (
-                    <Button
-                      key={provider.id}
-                      type="button"
-                      disabled={busy}
-                      theme={theme}
-                      onClick={() => void connect(provider)}
-                    >
-                      {t("connect", { provider: provider.label })}
-                    </Button>
-                  ))}
-                </div>
+                <div style={row}>{view.passkeys && <PasskeyButton purpose="enroll" />}</div>
               )}
               {!view.recent && <p style={hint}>{t("stale")}</p>}
               <Button

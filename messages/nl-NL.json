@@ -1,9 +1,6 @@
 {
   "Ui": {
     "SecurityMethods": {
-      "previous": "Vorige aanmeldprovider",
-      "replace": "Je vorige aanmeldprovider vervangen door {provider}?",
-      "replaceHint": "Je vorige koppeling wordt verwijderd en je wordt op andere apparaten afgemeld.",
       "title": "Aanmeldmethoden",
       "current": "Huidige methode",
       "paused": "Niet beschikbaar",
@@ -17,27 +14,10 @@
       "rename": "Naam wijzigen",
       "renameNamed": "Naam van {name} wijzigen",
       "removeNamed": "{name} verwijderen",
-      "disconnect": "Ontkoppelen",
-      "disconnectNamed": "{name} ontkoppelen",
       "confirm": "{name} als aanmeldmethode verwijderen?",
       "sessions": "Als je een aanmeldmethode toevoegt of verwijdert, worden je andere sessies beëindigd.",
       "survivor": "Bevestig je identiteit met een andere methode en kom terug om deze methode te verwijderen.",
-      "stale": "Bevestig je identiteit om je aanmeldmethoden te beheren.",
-      "connect": "{provider} koppelen"
-    },
-    "Oidc": {
-      "metadataTitle": "Aanmelding voltooien",
-      "wrong": "Je bent aangemeld met een ander account. Meld je aan met het juiste account om deze aanbieder te koppelen.",
-      "replace": "Koppeling vervangen",
-      "cancelError": "We konden dit verzoek niet annuleren. Vernieuw de pagina en probeer het opnieuw.",
-      "title": "Doorgaan met {provider}",
-      "existing": "Meld je aan bij je bestaande account voordat je deze aanbieder koppelt.",
-      "confirm": "Wil je {provider} koppelen aan dit account? Je wordt dan afgemeld op andere apparaten.",
-      "link": "Account koppelen",
-      "signIn": "Aanmelden bij een bestaand account",
-      "cancel": "Annuleren",
-      "signupError": "Je account kon niet worden gemaakt. Controleer je gegevens of probeer je aan te melden.",
-      "linkError": "Dit account kon niet worden gekoppeld. Meld je opnieuw aan en probeer het via je profiel."
+      "stale": "Bevestig je identiteit om je aanmeldmethoden te beheren."
     },
     "Recovery": {
       "retired": "Cloudflare Email Worker is beëindigd. Kies Cloudflare Email API met een nieuw token of een andere provider.",
@@ -93,7 +73,6 @@
       "recovery": "Beheerderstoegang herstellen",
       "method": "Methode",
       "sms": "SMS",
-      "orRegisterWith": "Of registreer je met",
       "signInUnavailable": "Aanmelden is niet beschikbaar. Neem contact op met de sitebeheerder.",
       "registerUnavailable": "Registreren is niet beschikbaar. Neem contact op met de sitebeheerder.",
       "sendEmail": "Code per e-mail verzenden",
@@ -103,9 +82,6 @@
       "sendAnother": "Code op een andere manier verzenden",
       "sendVia": "Code via {method} verzenden",
       "useExisting": "Kies een methode die je al hebt ingesteld.",
-      "orSignInWith": "Of log in met",
-      "continueWith": "Doorgaan met {provider}",
-      "providerError": "Inloggen is mislukt. Probeer het opnieuw.",
       "phoneNumber": "Telefoonnummer",
       "codeOnlyExpiry": "De code verloopt over 15 minuten.",
       "resendNotice": "Als je op deze manier kunt inloggen, ontvang je binnenkort een nieuwe code."
@@ -1534,29 +1510,15 @@
     },
     "ProviderSettings": {
       "title": "Aanmeldmethoden",
-      "description": "Beheer passkeys en externe aanmeldproviders.",
+      "description": "Bepaal of aanmelden met passkeys mogelijk is.",
       "loading": "Aanmeldinstellingen laden…",
       "passkeys": "Passkeys toestaan",
       "domain": "Passkeys zijn gekoppeld aan {domain}. Na een domeinwijziging werkt aanmelden mogelijk niet meer.",
       "origin": "Stel een vast HTTPS-domein in om passkeys te gebruiken.",
-      "custom": "Eigen OpenID Connect-provider",
-      "telegram": "Gebruik de client-ID uit BotFather die overeenkomt met de numerieke ID van je actieve bot.",
-      "callback": "Terugkoppelings-URL",
-      "label": "Weergavenaam",
-      "issuer": "URL van de uitgever",
-      "scopes": "Scopes (inclusief openid)",
-      "client": "Client-ID",
-      "secret": "Clientgeheim",
-      "keep": "Laat leeg om het opgeslagen geheim te behouden.",
-      "enable": "Aanmelden met deze provider toestaan",
-      "test": "Verbinding testen",
-      "testSuccess": "Metadata en ondertekeningssleutels zijn bereikbaar. Meld je aan om de clientgegevens te controleren.",
-      "testFailed": "Verbindingstest mislukt. Controleer de providerinstellingen en HTTPS-toegang.",
       "confirm": "Deze aanmeldinstellingen opslaan?",
       "saved": "Aanmeldinstellingen opgeslagen.",
-      "invalid": "Aanmeldinstellingen zijn niet beschikbaar of onvolledig. Controleer het domein en de gegevens.",
-      "stale": "De instellingen zijn gewijzigd. Laad de pagina opnieuw en controleer ze.",
-      "apple": "Inloggen met Apple is pas beschikbaar als ondersteuning voor PKCE S256 is bevestigd."
+      "invalid": "Aanmeldinstellingen zijn niet beschikbaar. Controleer het domein.",
+      "stale": "De instellingen zijn gewijzigd. Laad de pagina opnieuw en controleer ze."
     },
     "Admin": {
       "searchUsersByNameEmailOrPhone": "Zoek gebruikers op naam, e-mailadres of telefoonnummer...",

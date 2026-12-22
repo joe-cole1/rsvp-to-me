@@ -24,7 +24,6 @@ vi.mock("@/app/actions/security-methods", () => ({
   editSecurityMethod: m.edit,
   checkSecurityCode: m.code,
 }));
-vi.mock("@/app/actions/oidc", () => ({ startOidc: vi.fn() }));
 vi.mock("@/app/actions/passkeys", () => ({
   startPasskeyAction: m.start,
   finishPasskeyAction: m.finish,
@@ -178,7 +177,6 @@ const key = {
   current: true,
   available: true,
   delivery: null,
-  provider: null,
   passkey: true,
   label: "Travel key",
   createdAt: new Date("2026-12-01T12:00:00Z"),
@@ -187,8 +185,6 @@ const key = {
 };
 const view: SecurityView = {
   passkeys: true,
-  providers: [],
-  addProviders: [],
   recent: true,
   recoveryHint: false,
   methods: [
@@ -200,7 +196,7 @@ const view: SecurityView = {
 function renderSettings(settings: SecurityView) {
   render(
     <NextIntlClientProvider locale="en-US" timeZone="UTC">
-      <SecurityMethods view={settings} providerError={false} />
+      <SecurityMethods view={settings} />
     </NextIntlClientProvider>
   );
 }

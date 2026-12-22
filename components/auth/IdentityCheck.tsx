@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { checkSecurityCode, securityMethods } from "@/app/actions/security-methods";
-import { startOidc } from "@/app/actions/oidc";
 import { APP_SHELL_THEME as theme } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
@@ -11,24 +10,16 @@ import { InlineAlert } from "@/components/ui/Feedback";
 import { PasskeyButton } from "./PasskeyButton";
 
 type Props = {
-  invite?: string;
   excludeId?: string;
   excludeService?: string;
   onSuccess: () => void;
   onCancel: () => void;
 };
 
-export default function IdentityCheck({
-  invite,
-  excludeId,
-  excludeService,
-  onSuccess,
-  onCancel,
-}: Props) {
+export default function IdentityCheck({ excludeId, excludeService, onSuccess, onCancel }: Props) {
   const t = useTranslations("Ui.Login");
   const auth = useTranslations("Ui.Auth");
   const common = useTranslations("Ui.Common");
-  const s = useTranslations("Ui.SignInOptions");
   const [methods, setMethods] =
     useState<NonNullable<Awaited<ReturnType<typeof securityMethods>>>["methods"]>();
   const [selected, setSelected] = useState("");
@@ -63,21 +54,6 @@ export default function IdentityCheck({
     setPending(true);
     setError(false);
     try {
-      if (current.provider) {
-        const result = await startOidc({
-          provider: current.provider,
-          purpose: "check",
-          methodId: current.id,
-          redirect: invite ? `/auth/accept-cohost?token=${encodeURIComponent(invite)}` : "/profile",
-        });
-        if ("url" in result) {
-          window.location.assign(result.url);
-          return;
-        }
-        setError(true);
-        setPending(false);
-        return;
-      }
       const result = await checkSecurityCode(flow ? { flow, code } : { methodId: current.id });
       if (result.state === "done") onSuccess();
       else if (result.state === "code") setFlow(result.flow);
@@ -139,11 +115,7 @@ export default function IdentityCheck({
           <PasskeyButton methodId={current.id} purpose="check" onSuccess={onSuccess} />
         ) : (
           <Button type="submit" theme={theme} disabled={pending}>
-            {flow
-              ? t("verify")
-              : current.provider
-                ? s("continueWith", { provider: current.label })
-                : t("send")}
+            {flow ? t("verify") : t("send")}
           </Button>
         ))}
       <Button type="button" theme={theme} disabled={pending} variant="link" onClick={onCancel}>

@@ -52,10 +52,12 @@ describe("#1031 / F-08: bounded scrypt key cache for v2 config secrets", () => {
       telegram_bot_username: "example_bot",
       telegram_server: server,
       telegram_bot_token: encryptConfigValue("123456789:AAExampleBotTokenValueHere12345", SECRET_A),
-      oidc_google_enabled: "true",
-      oidc_google_client_id: "google-client-id",
-      oidc_google_secret: encryptConfigValue(
-        JSON.stringify(["google", "https://accounts.google.com", "google-client-id", "g-secret"]),
+      apprise_signal_url: encryptConfigValue(
+        JSON.stringify({
+          server,
+          channel: "signal",
+          raw: "signals://signal.example.test/+14155550100",
+        }),
         SECRET_A
       ),
     };

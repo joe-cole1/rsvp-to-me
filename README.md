@@ -45,7 +45,7 @@ Explore [guest management](docs/host/guest-list.md#guest-management-preview) and
 
 ### Give hosts the tools they need
 
-- **Passwordless access:** Email and SMS offer magic links and codes. Signal and Telegram use six-digit codes only. Hosts can also use passkeys or OpenID Connect and invite co-hosts.
+- **Passwordless access:** Email and SMS offer magic links and codes. Signal and Telegram use six-digit codes only. Hosts can also use passkeys and invite co-hosts.
 - **Guest management:** Search and filter responses, check in parties, add walk-ins, and export the guest list and questionnaire answers to CSV.
 - **Administration:** Manage users, events, host invite codes, and system configuration from the Admin Control Panel.
 

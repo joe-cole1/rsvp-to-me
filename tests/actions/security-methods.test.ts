@@ -7,7 +7,6 @@ import {
   checkSecurityCode,
 } from "@/app/actions/security-methods";
 import { contactMethods, changeMethod } from "@/app/actions/login-methods";
-import { providerPatch } from "@/lib/oidc-config";
 
 const m = vi.hoisted(() => ({
   session: vi.fn(),
@@ -156,48 +155,21 @@ it("limits the invitation to a fresh eligible browser claim", async () => {
   expect(await claimPasskeyOffer()).toBe(false);
 });
 
-it("displays a rotated custom provider separately and never emits issuer, subject or credential material", async () => {
-  const options = providerPatch(
-    {
-      id: "custom",
-      issuer: "https://new.example.org",
-      enabled: true,
-      clientId: "client",
-      secret: "fixture",
-      scopes: "openid",
-      label: "New IdP",
-    },
-    {}
-  );
-  m.config.mockResolvedValue(options);
+it("marks the last usable method and paused deliveries without emitting credential material", async () => {
   m.usable.mockResolvedValue(["key"]);
-  const old = {
-    id: "old",
-    service: "oidc:custom",
-    federated: { provider: "custom", issuer: "https://old.example.org", subject: "hidden" },
-  };
   tx.signInMethod.findMany.mockResolvedValue([
     key,
-    old,
     email,
     { id: "other", service: "personal_telegram", delivery: { channel: "personal_telegram" } },
   ]);
   const view = await securityMethods();
   expect(view?.methods).toMatchObject([
     { label: "My key", last: true, current: true },
-    { label: "Previous sign-in provider", available: false },
     { delivery: "email", available: false },
     { delivery: "personal_telegram", available: true },
   ]);
-  expect(view?.addProviders).toEqual([
-    { id: "custom", label: "New IdP", replaceMethodId: expect.any(String), requiresCheck: false },
-  ]);
   expect(view?.recoveryHint).toBe(true);
-  expect(JSON.stringify(view)).not.toMatch(/hidden|example.org|credentialId/);
-  tx.signInMethod.findMany.mockResolvedValue([
-    { ...old, federated: { ...old.federated, issuer: options.oidc_custom_issuer } },
-  ]);
-  expect((await securityMethods())?.addProviders).toEqual([]);
+  expect(JSON.stringify(view)).not.toMatch(/hidden|credentialId/);
 });
 
 it("issues a session-bound delivery proof without authority for a pending contact edit", async () => {
@@ -252,14 +224,16 @@ it("restricts label updates to an owned passkey with recent identity proof", asy
   expect(await editSecurityMethod({ ...rename, name: "hidden\u200b" })).toEqual(error);
   m.recent.mockRejectedValueOnce(new Error("Identity check required"));
   expect(await editSecurityMethod(rename)).toEqual({ state: "identity" });
-  tx.signInMethod.findFirst
-    .mockResolvedValueOnce(null)
-    .mockResolvedValueOnce({ kind: "federated" });
-  expect(await editSecurityMethod(rename)).toEqual(error);
+  tx.signInMethod.findFirst.mockResolvedValueOnce(null);
   expect(await editSecurityMethod(rename)).toEqual(error);
   expect(await editSecurityMethod(rename)).toEqual({ state: "renamed" });
   expect(tx.signInMethod.findFirst).toHaveBeenCalledWith({
-    where: expect.objectContaining({ id: "key", userId: "owner", revokedAt: null }),
+    where: expect.objectContaining({
+      id: "key",
+      userId: "owner",
+      kind: "passkey",
+      revokedAt: null,
+    }),
     select: expect.any(Object),
   });
   expect(tx.passkey.update).toHaveBeenCalledExactlyOnceWith({

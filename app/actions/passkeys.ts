@@ -10,7 +10,7 @@ import { enqueue } from "@/lib/login-delivery";
 import { digest } from "@/lib/login-methods";
 import { getSession, writeSessionCookie } from "@/lib/session";
 import { beginPasskey, finishPasskey, passkeyRequest } from "@/lib/passkeys";
-import { passkeyOrigin } from "@/lib/oidc-config";
+import { passkeyOrigin } from "@/lib/passkey-origin";
 import { rateLimit } from "@/lib/rateLimit";
 
 async function requestContext(step: "begin" | "finish", userId?: string) {

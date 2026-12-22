@@ -1,7 +1,5 @@
 // #1017: delivery-only checks missed other surviving credentials, and selecting
 // by service cannot distinguish two passkeys belonging to one account.
-// After rotating a custom issuer the old identity occupied the service slot
-// while incorrectly displaying the new label and preventing reconnection.
 import "@/tests/helpers/english-request-locale";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { db, truncateAll } from "@/tests/integration/helpers/db";
@@ -15,13 +13,6 @@ import {
 import { buildAccountExport } from "@/lib/account-export";
 import { performImmediateUserDeletion } from "@/lib/account-deletion";
 import { newSession } from "@/lib/login-methods";
-import {
-  completeAuthorization,
-  finishAuthorization,
-  formReceipt,
-  linkContinuationState,
-} from "@/lib/oidc-account";
-import { providerPatch, resolveProvider } from "@/lib/oidc-config";
 
 const state = vi.hoisted(() => ({
   session: null as { userId: string; sessionId: string } | null,
@@ -82,136 +73,6 @@ async function passkey(id: string, userId = "owner", rpId = "example.test") {
     },
   });
 }
-
-async function customIdentity(userId: string, issuer: string, subject: string) {
-  return db.signInMethod.create({
-    data: {
-      userId,
-      service: "oidc:custom",
-      kind: "federated",
-      verifiedAt: new Date(),
-      federated: { create: { issuer, subject, provider: "custom" } },
-    },
-  });
-}
-
-it.each(["enroll", "link"] as const)(
-  "requires separate proof and consent to %s a new issuer, retaining the original on failure",
-  async (purpose) => {
-    const old = await customIdentity("owner", "https://a.example.test", "old");
-    const issuer = "https://b.example.test";
-    const map = providerPatch(
-      {
-        id: "custom",
-        label: "New provider",
-        issuer,
-        clientId: "test",
-        secret: "fixture",
-        scopes: "openid",
-        enabled: true,
-      },
-      {}
-    );
-    await db.systemConfig.createMany({
-      data: Object.entries(map).map(([key, value]) => ({ key, value })),
-    });
-    const provider = resolveProvider("custom", map)!;
-    const view = await securityMethods();
-    expect(view?.methods.find((m) => m.id === old.id)).toMatchObject({
-      label: "Previous sign-in provider",
-      available: false,
-    });
-    expect(JSON.stringify(view)).not.toContain("https://a.example.test");
-    const consent = view?.addProviders[0]?.replaceMethodId;
-    expect(consent).toBeTruthy();
-    expect(view?.addProviders[0]).toMatchObject({
-      label: "New provider",
-      replaceMethodId: consent,
-    });
-    const sessionId = state.session!.sessionId;
-    expect(await linkContinuationState("owner", sessionId, provider)).toEqual({
-      canLink: true,
-      replaceMethodId: consent,
-      isGuest: true,
-      name: "",
-    });
-    const row = await db.authTransaction.create({
-      data: {
-        id: "exchange",
-        purpose: purpose === "link" ? "oidc:finish" : "oidc:redeeming",
-        userId: "owner",
-        sessionId: purpose === "link" ? null : sessionId,
-        provider: "custom",
-        revision: provider.revision,
-        browserHash: "fixture",
-        data: "",
-        expiresAt: new Date(Date.now() + 60000),
-      },
-    });
-    const connect = (replaceMethodId?: string, subject = "new") => {
-      const proof = { issuer, subject, name: "", chatId: null, email: null, redirect: "/profile" };
-      return purpose === "link"
-        ? finishAuthorization(
-            row,
-            proof,
-            formReceipt(row.id, sessionId),
-            undefined,
-            replaceMethodId
-          )
-        : completeAuthorization({ row, proof, purpose, methodId: undefined, replaceMethodId });
-    };
-    await expect(connect()).rejects.toThrow();
-    await expect(connect("0".repeat(64))).rejects.toThrow();
-    await db.session.update({ where: { id: sessionId }, data: { methodId: old.id } });
-    expect(await linkContinuationState("owner", sessionId, provider)).toEqual({
-      canLink: false,
-      replaceMethodId: undefined,
-      isGuest: false,
-      name: "",
-    });
-    await expect(connect(consent)).rejects.toThrow();
-    await db.session.update({ where: { id: sessionId }, data: { methodId: emailMethod } });
-    await db.session.update({
-      where: { id: sessionId },
-      data: { authenticatedAt: new Date(Date.now() - 20 * 60_000) },
-    });
-    expect(await linkContinuationState("owner", sessionId, provider)).toEqual({
-      canLink: false,
-      replaceMethodId: undefined,
-      isGuest: false,
-      name: "",
-    });
-    await db.session.update({ where: { id: sessionId }, data: { authenticatedAt: new Date() } });
-    await db.user.update({
-      where: { id: "owner" },
-      data: { deletionScheduledAt: new Date(Date.now() + 86_400_000) },
-    });
-    expect(await linkContinuationState("owner", sessionId, provider)).toEqual({
-      canLink: false,
-      replaceMethodId: undefined,
-      isGuest: false,
-      name: "",
-    });
-    await db.user.update({ where: { id: "owner" }, data: { deletionScheduledAt: null } });
-    await db.user.create({ data: { id: "other" } });
-    await customIdentity("other", issuer, "taken");
-    await expect(connect(consent, "taken")).rejects.toThrow();
-    expect(await db.federatedIdentity.findUnique({ where: { id: old.id } })).toMatchObject({
-      subject: "old",
-    });
-    expect(state.notice).not.toHaveBeenCalled();
-    await expect(connect(consent!)).resolves.toBe("/profile");
-    expect(state.session?.sessionId).not.toBe(sessionId);
-    expect(state.notice).toHaveBeenCalledOnce();
-    expect(await db.federatedIdentity.findMany({ where: { method: { userId: "owner" } } })).toEqual(
-      [expect.objectContaining({ issuer, subject: "new" })]
-    );
-    expect(
-      (await linkContinuationState("owner", state.session!.sessionId, provider)).replaceMethodId
-    ).toBeUndefined();
-    expect((await securityMethods())?.addProviders).toEqual([]);
-  }
-);
 
 it("offers a passkey once across tabs and excludes unsupported origins", async () => {
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://example.test");

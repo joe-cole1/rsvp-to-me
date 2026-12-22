@@ -42,7 +42,7 @@ export async function getSystemConfig() {
   await assertAdmin();
 
   const configMap = { ...(await getSystemConfigMap()) };
-  // Only the dedicated identity settings projection may expose provider data.
+  // Databases that ran an earlier v3 build may hold provider secrets. Never expose them.
   for (const key of Object.keys(configMap)) if (key.startsWith("oidc_")) delete configMap[key];
 
   // Never leak retired transport credentials or secrets to client payloads.

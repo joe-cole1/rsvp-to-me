@@ -15,7 +15,7 @@ Quick answers to the things hosts run into most.
 ## What changes for hosts in v3.0.0?
 
 - **Sign in again once.** Old sessions, links and codes expire during the upgrade. Request a fresh link or code and verify any other imported contacts in Profile.
-- **Choose how to sign in.** Depending on site settings, you can add passkeys, OpenID Connect, or codes delivered through Signal, Telegram or personal push.
+- **Choose how to sign in.** Depending on site settings, you can add passkeys or codes delivered through Signal, Telegram or personal push.
 - **Manage host alerts in one place.** One event switch controls host alerts. Each recipient chooses how to receive notifications.
 - **Use the RSVP link in texts.** Guests can no longer reply YES, NO or MAYBE by SMS.
 
@@ -187,7 +187,7 @@ Editing details doesn't automatically message guests. To tell them about a chang
 Manage your profile at `/profile`:
 
 - **Details:** edit your display name and upload a profile picture.
-- **Sign-in methods:** see which method you're using and when you last used each passkey or provider. Choose **Rename** or **Remove** for a passkey, or **Disconnect** for a provider.
+- **Sign-in methods:** see which method you're using and when you last used each passkey. Choose **Rename** or **Remove** for a passkey.
 - **Contact methods:** verify a new email address or number with a code or manage personal app endpoints. After your first sign-in following an upgrade, verify any other imported contact here before using it to sign in.
 - **Notification preferences:** turn email or SMS notifications on or off, and (when both are available) choose whether you'd like to be reached by **Email**, **SMS**, or **Both**.
 - **Your data:** download a copy of your account data (see below).
@@ -195,12 +195,6 @@ Manage your profile at `/profile`:
 ### How do I add a passkey?
 
 Choose **Create a passkey** when offered after sign-in or open **Sign-in methods** in Profile. **Not now** dismisses this invitation for future visits. You can still add a passkey in Profile later. Follow the prompts on your device to save a passkey. Give each one a recognizable name, such as “Home laptop”. Your fingerprint, face or PIN stays on your device.
-
-### Can I connect another provider?
-
-In **Sign-in methods**, choose **Connect** for the provider and sign in there. You can disconnect it later without deleting your account at the provider. Manage notification addresses separately under **Contact methods**.
-
-If your administrator changes the site's provider, your old connection may appear as **Previous sign-in provider** and **Unavailable**. Sign in another way, choose **Connect** for the new provider and confirm the replacement. The old connection stays on file if you cancel or the new sign-in fails.
 
 ### What if I lose access?
 

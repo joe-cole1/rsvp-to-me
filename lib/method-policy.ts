@@ -10,7 +10,7 @@ import {
   starts,
   type Tx,
 } from "./login-methods";
-import { passkeyOrigin, providerIds, resolveProvider } from "./oidc-config";
+import { passkeyOrigin } from "./passkey-origin";
 import { configDigest } from "./crypto";
 import { deliveryRoutes, supportsDestination } from "./delivery-routes";
 import { retireProofs } from "./login-controls";
@@ -23,7 +23,6 @@ const select = {
   verifiedAt: true,
   delivery: { select: { channel: true, destination: true, botId: true, revokedAt: true } },
   passkey: { select: { rpId: true } },
-  federated: { select: { provider: true, issuer: true, botId: true } },
 } satisfies Prisma.SignInMethodSelect;
 type Method = Prisma.SignInMethodGetPayload<{ select: typeof select }>;
 type Owner = { activatedAt: Date | null; email: string | null; phone: string | null };
@@ -32,25 +31,13 @@ async function routes(map: Settings, fingerprintRoutes = true) {
   const result = await deliveryRoutes(map, fingerprintRoutes);
   const rp = passkeyOrigin(map);
   if (rp) result.passkey = rp.rpID;
-  for (const id of providerIds) {
-    const provider = resolveProvider(id, map);
-    if (provider) result["oidc:" + id] = provider.issuer;
-  }
   return result;
 }
 
 function usable(owner: Owner, method: Method, map: Settings, active: Settings) {
-  const { kind, service, delivery, passkey, federated, verifiedAt } = method;
+  const { kind, service, delivery, passkey, verifiedAt } = method;
   if (!active[service] || (!verifiedAt && (owner.activatedAt || kind !== "delivery"))) return false;
   if (kind === "passkey") return service === "passkey" && passkey?.rpId === active.passkey;
-  if (kind === "federated")
-    return (
-      federated &&
-      service === "oidc:" + federated.provider &&
-      federated.issuer === active[service] &&
-      (federated.provider !== "telegram" ||
-        (!!federated.botId && federated.botId === map.telegram_bot_id))
-    );
   if (
     kind !== "delivery" ||
     !starts(service) ||
@@ -98,7 +85,7 @@ async function lostAccess(
   current: Settings,
   proposed: Settings
 ) {
-  if (!affected.some((s) => starts(s) || s === "passkey" || s.startsWith("oidc:"))) return 0;
+  if (!affected.some((s) => starts(s) || s === "passkey")) return 0;
   let cursor: string | undefined;
   let blocked = 0;
   for (;;) {
@@ -147,12 +134,6 @@ async function evaluate(tx: Tx, before: Settings, after: Settings) {
   const changed = Object.keys(current)
     .filter((key) => current[key] !== proposed[key])
     .sort();
-  if (
-    before.telegram_bot_id !== after.telegram_bot_id &&
-    current["oidc:telegram"] &&
-    !changed.includes("oidc:telegram")
-  )
-    changed.push("oidc:telegram");
   const blocked = await lostAccess(tx, changed, before, after, current, proposed);
   const sorted = (settings: Settings) =>
     JSON.stringify(
@@ -246,7 +227,7 @@ export async function markIdentityCheck(
 }
 
 // Callers verify their specific challenge and lock the account before completion.
-// Neither provider claims nor passkey labels prove an RSVP or an email address.
+// A passkey label does not prove an RSVP or an email address.
 export async function completeMethodLogin(tx: Tx, userId: string, methodId: string) {
   await verifiedMethod(tx, userId, methodId);
   await tx.user.updateMany({

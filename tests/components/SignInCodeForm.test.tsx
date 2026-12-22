@@ -8,9 +8,7 @@ const mocks = vi.hoisted(() => ({
   register: vi.fn(),
   verify: vi.fn(),
   captcha: vi.fn(),
-  startOidc: vi.fn(),
 }));
-vi.mock("@/app/actions/oidc", () => ({ startOidc: mocks.startOidc }));
 vi.mock("@/app/actions/passkeys", () => ({
   startPasskeyAction: vi.fn(),
   finishPasskeyAction: vi.fn(),
@@ -70,21 +68,13 @@ async function submitRegistration() {
 }
 
 describe("SignInForm and shared code entry", () => {
-  it("shows only enabled methods and starts social login without submitting the code form", async () => {
-    const assign = stubLocationAssign();
-    mocks.startOidc.mockResolvedValueOnce({ url: "https://identity.example/authorize" });
+  it("shows only enabled methods and offers a passkey below the code form", () => {
     render(
       <SignInForm
         openRegistration
         redirect="/dashboard"
         enabled={["email"]}
-        options={{
-          passkeys: true,
-          providers: [
-            { id: "google", label: "Google" },
-            { id: "custom", label: "Example SSO" },
-          ],
-        }}
+        options={{ passkeys: true }}
       />
     );
     expect(screen.queryByRole("combobox")).toBeNull();
@@ -92,24 +82,7 @@ describe("SignInForm and shared code entry", () => {
     const actions = screen.getAllByRole("button");
     expect(
       actions.map((button) => button.getAttribute("aria-label") ?? button.textContent?.trim())
-    ).toEqual([
-      "Send email code",
-      "Use a passkey",
-      "Continue with Google",
-      "Continue with Example SSO",
-    ]);
-    fireEvent.click(screen.getByText("Example SSO"));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://identity.example/authorize"));
-    expect(screen.getByRole("button", { name: "Continue with Example SSO" })).toHaveTextContent(
-      "Example SSO"
-    );
-    expect(mocks.startOidc).toHaveBeenCalledWith({
-      provider: "custom",
-      purpose: "login",
-      redirect: "/dashboard",
-    });
-    expect(mocks.send).not.toHaveBeenCalled();
-    expect(mocks.captcha).not.toHaveBeenCalled();
+    ).toEqual(["Send email code", "Use a passkey"]);
   });
   it("offers private alternatives only after submission and resends using the original identifier", async () => {
     mocks.send
@@ -246,28 +219,6 @@ describe("SignInForm and shared code entry", () => {
 });
 
 describe("RegisterForm code entry", () => {
-  it("starts provider registration separately from form submission and hides provider errors", async () => {
-    mocks.startOidc.mockRejectedValueOnce(new Error("provider details"));
-    render(
-      <RegisterForm
-        openRegistration={false}
-        options={{ passkeys: true, providers: [{ id: "telegram", label: "Telegram" }] }}
-      />
-    );
-    expect(screen.queryByRole("button", { name: "Use a passkey" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Continue with Telegram" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We couldn’t sign you in. Please try again."
-    );
-    expect(screen.queryByText("provider details")).toBeNull();
-    expect(mocks.startOidc).toHaveBeenCalledWith({
-      provider: "telegram",
-      purpose: "register",
-      redirect: undefined,
-    });
-    expect(mocks.register).not.toHaveBeenCalled();
-    expect(mocks.captcha).not.toHaveBeenCalled();
-  });
   it("verifies without repeating registration and retains the sign-in link", async () => {
     mocks.verify.mockResolvedValue({ success: false, error: "Invalid or expired code." });
     await submitRegistration();

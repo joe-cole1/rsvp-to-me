@@ -124,7 +124,6 @@ export function LoginControl({
     return (
       <Suspense fallback={<p>{common("loading")}</p>}>
         <IdentityCheck
-          invite={invite}
           excludeService={edit === "remove" ? service : undefined}
           onSuccess={() => void submit(edit === "remove")}
           onCancel={() => {
