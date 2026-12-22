@@ -38,7 +38,7 @@ export function InvitationComposer({
   dispatch,
 }: {
   eventId: string;
-  channelConfig: { email: boolean; sms: boolean; whatsappInvite?: boolean };
+  channelConfig: { email: boolean; sms: boolean };
   theme?: ResolvedTheme;
   draft: InvitationDraftState;
   dispatch: Dispatch<InvitationDraftAction>;
@@ -64,7 +64,7 @@ function InvitationFlow({
   dispatch,
 }: {
   eventId: string;
-  channelConfig: { email: boolean; sms: boolean; whatsappInvite?: boolean };
+  channelConfig: { email: boolean; sms: boolean };
   theme?: ResolvedTheme;
   draft: InvitationDraftState;
   dispatch: Dispatch<InvitationDraftAction>;
@@ -180,11 +180,7 @@ function InvitationFlow({
             .filter(
               (row) =>
                 row.disposition === "new" &&
-                (row.channel === "EMAIL"
-                  ? channelConfig.email
-                  : row.channel === "WHATSAPP"
-                    ? Boolean(channelConfig.whatsappInvite)
-                    : channelConfig.sms)
+                (row.channel === "EMAIL" ? channelConfig.email : channelConfig.sms)
             )
             .map((row) => row.contact)
         )
@@ -208,7 +204,6 @@ function InvitationFlow({
         return {
           contact: row.contact,
           ...(name ? { name } : {}),
-          ...(row.channel === "WHATSAPP" ? { channel: "WHATSAPP" as const } : {}),
           expectedDisposition:
             row.disposition as ReviewedInvitationRecipient["expectedDisposition"],
           expectedGuestName: row.guestName,
@@ -247,7 +242,6 @@ function InvitationFlow({
 
   const sentCount = results.filter((row) => row.status === "sent").length;
   const failed = results.filter((row) => row.status === "failed");
-  const uncertain = results.filter((row) => row.status === "uncertain");
   const muted = mutedText(theme);
   const stepStyle = (current: boolean): CSSProperties => ({
     fontWeight: current ? 700 : 500,
@@ -304,7 +298,6 @@ function InvitationFlow({
             statuses={statuses}
             revealAll={revealAll}
             focusRequest={focusRequest}
-            whatsappInvite={Boolean(channelConfig.whatsappInvite)}
             dispatch={dispatch}
             onSpreadsheetPaste={(text) => setPanel({ kind: "spreadsheet", text })}
             onPasteTooLong={() => setNotice({ text: t("tooLong"), at: draft.lastAdd })}
@@ -449,18 +442,6 @@ function InvitationFlow({
         <>
           <div role="status" style={{ display: "grid", gap: "6px" }}>
             {sentCount > 0 && <strong>{t("resultSent", { count: sentCount })}</strong>}
-            {uncertain.length > 0 && (
-              <div style={{ color: theme.status.warning.text }}>
-                <strong>{t("resultUncertain")}</strong>
-                <ul style={{ margin: 0, paddingLeft: "18px" }}>
-                  {uncertain.map((row) => (
-                    <li key={row.contact}>
-                      {row.contact}: {row.error}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
             {failed.length > 0 && (
               <>
                 <span>{t("resultFailed", { count: failed.length })}</span>

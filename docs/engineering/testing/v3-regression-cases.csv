@@ -444,13 +444,13 @@ issue-1018-apprise-channels.integration.ts,1,"#1018 PostgreSQL integration — p
 issue-1018-apprise-channels.integration.ts,2,"#1018 PostgreSQL integration — personal Apprise & WhatsApp allows GUEST enrollment, all-category delivery, per-RSVP CUSTOM selection, and isolates edit-token viewers",KEEP,–,
 issue-1018-apprise-channels.integration.ts,3,#1018 PostgreSQL integration — personal Apprise & WhatsApp enforces private-tier personal login for GUEST and blocks shared-tier and ADMIN-only providers,KEEP,–,
 issue-1018-apprise-channels.integration.ts,4,"#1018 PostgreSQL integration — personal Apprise & WhatsApp rechecks revocation, disabled provider, generation, preferences, and reminder drift before submission",KEEP,–,
-issue-1018-apprise-channels.integration.ts,5,#1018 PostgreSQL integration — personal Apprise & WhatsApp isolates WhatsApp opt-in and host WhatsApp invitations from SMS phone numbers and proof,KEEP,–,
+issue-1018-apprise-channels.integration.ts,5,#1018 PostgreSQL integration — personal Apprise & WhatsApp isolates WhatsApp opt-in and host WhatsApp invitations from SMS phone numbers and proof,RETIRE,3,Channel removed before the v3.0.0 release.
 issue-1018-apprise-channels.integration.ts,6,#1018 PostgreSQL integration — personal Apprise & WhatsApp backfills host_alerts with 'apprise' for existing Phase 4/5B organizers without touching guest categories,RETIRE,1,No selected endpoints on v2.2.1. Host routing remains in issue-998-route-equivalence.integration.ts.
-issue-1018-apprise-channels.integration.ts,7,#1018 PostgreSQL integration — personal Apprise & WhatsApp allows profile WhatsApp opt-in when only host_alerts template is configured while keeping RSVP opt-in guest-only,KEEP,–,
-issue-1018-apprise-channels.integration.ts,8,"#1018 PostgreSQL integration — personal Apprise & WhatsApp blocks WHATSAPP invitations on passwordless PRIVATE events in preview and send, allowing once a password is set",KEEP,–,
+issue-1018-apprise-channels.integration.ts,7,#1018 PostgreSQL integration — personal Apprise & WhatsApp allows profile WhatsApp opt-in when only host_alerts template is configured while keeping RSVP opt-in guest-only,RETIRE,3,Channel removed before the v3.0.0 release.
+issue-1018-apprise-channels.integration.ts,8,"#1018 PostgreSQL integration — personal Apprise & WhatsApp blocks WHATSAPP invitations on passwordless PRIVATE events in preview and send, allowing once a password is set",RETIRE,3,Channel removed before the v3.0.0 release.
 issue-1018-apprise-channels.test.ts,1,#1018 Phase 5C unit regressions opens reviewed fixed-origin providers to GUEST while blocking custom origins,KEEP,–,
 issue-1018-apprise-channels.test.ts,2,"#1018 Phase 5C unit regressions strips private secrets, guest info, and non-public titles for shared tier across every category",KEEP,–,
-issue-1018-apprise-channels.test.ts,3,"#1018 Phase 5C unit regressions isolates WhatsApp from proof/login, skips blank or disabled templates, and percent-encodes spaces",KEEP,–,
+issue-1018-apprise-channels.test.ts,3,"#1018 Phase 5C unit regressions isolates WhatsApp from proof/login, skips blank or disabled templates, and percent-encodes spaces",RETIRE,3,Channel removed before the v3.0.0 release.
 issue-1019-auth-controls.test.tsx,1,"keeps named, themed authentication controls interactive in en-US",KEEP,–,
 issue-1019-auth-controls.test.tsx,2,"keeps named, themed authentication controls interactive in de-DE",KEEP,–,
 issue-1019-auth-controls.test.tsx,3,"keeps named, themed authentication controls interactive in es-ES",KEEP,–,
@@ -1460,7 +1460,7 @@ issue-995-gateways.test.ts,8,handles status 200 without duplicating uncertain me
 issue-995-gateways.test.ts,9,checks optout before SMTP fallback,KEEP,–,
 issue-995-gateways.test.ts,10,checks disabled before SMTP fallback,KEEP,–,
 issue-995-gateways.test.ts,11,checks before queue before SMTP fallback,KEEP,–,
-issue-995-gateways.test.ts,12,accepts only the localized next step for a WhatsApp administrator test,KEEP,–,
+issue-995-gateways.test.ts,12,accepts only the localized next step for a WhatsApp administrator test,REWRITE,3,Keeps the localized test-notice checks.
 issue-995-gateways.test.ts,13,does not promote a matching phone or a profile-only Signal connection into an event binding,KEEP,–,
 issue-995-gateways.test.ts,14,masks nested gateway and provider fields,KEEP,–,
 issue-995-gateways.test.ts,15,"keeps a private recipient budget across credential changes, independent of the owner",KEEP,–,
@@ -1510,11 +1510,11 @@ issue-998-backup-permissions.test.ts,1,lib/backup.ts 0600 backup file permission
 issue-998-backup-permissions.test.ts,2,lib/backup.ts 0600 backup file permissions (#998) cleans up .partial file when pg_dump fails,KEEP,–,
 issue-998-backup-permissions.test.ts,3,lib/backup.ts 0600 backup file permissions (#998) generates collision-resistant names under a fixed clock and preserves existing backups on failure,KEEP,–,
 issue-998-hardening.test.ts,1,"Phase 5-6 hardening unit regressions hardens assertSharedPayloadSafe against encoding, case folding, truncation, and title/slug collisions",KEEP,–,
-issue-998-hardening.test.ts,2,Phase 5-6 hardening unit regressions strips control characters and collapses Unicode whitespace in sanitizeWhatsAppParam,KEEP,–,
+issue-998-hardening.test.ts,2,Phase 5-6 hardening unit regressions strips control characters and collapses Unicode whitespace in sanitizeWhatsAppParam,RETIRE,3,Channel removed before the v3.0.0 release.
 issue-998-hardening.test.ts,3,Phase 5-6 hardening unit regressions matches OIDC_PRIVATE_ORIGIN IP literals between delivery-policy.cjs and runtime,KEEP,–,
 issue-998-hardening.test.ts,4,Phase 5-6 hardening unit regressions trims email_from / EMAIL_FROM in emailConfig,KEEP,–,
 issue-998-hardening.test.ts,5,Phase 5-6 hardening unit regressions masks Phase 5B OIDC and canonical legacy secret keys in maskPII,KEEP,–,
-issue-998-hardening.test.ts,6,Phase 5-6 hardening unit regressions passes post-queue authorize() on WhatsApp host invitations that fails closed if event becomes passwordless PRIVATE,KEEP,–,
+issue-998-hardening.test.ts,6,Phase 5-6 hardening unit regressions passes post-queue authorize() on WhatsApp host invitations that fails closed if event becomes passwordless PRIVATE,RETIRE,3,Channel removed before the v3.0.0 release.
 issue-998-phase7-rollback.integration.ts,1,Phase 7 failing-invariant migration rollback (#998) rolls back the entire BEGIN...COMMIT migration on invariant violation and triggers Outcome 2 + P3009,REWRITE,1,issue-998-phase7-rollback.integration.ts
 issue-998-phase7-rollback.integration.ts,2,Phase 7 failing-invariant migration rollback (#998) rejects noncanonical organizer NotificationSettings rows before dropping legacy data,REWRITE,1,issue-998-phase7-rollback.integration.ts
 issue-998-phase7-rollback.integration.ts,3,Phase 7 failing-invariant migration rollback (#998) rejects noncanonical profile NotificationSettings rows before dropping legacy data,REWRITE,1,issue-998-phase7-rollback.integration.ts

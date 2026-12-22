@@ -12,7 +12,7 @@ import {
 } from "@/lib/invitation-draft-rows";
 import type { ResolvedTheme } from "@/lib/theme";
 import { Button } from "@/components/ui/Button";
-import { Input, Select } from "@/components/ui/Field";
+import { Input } from "@/components/ui/Field";
 import { mutedText } from "./styles";
 
 type Field = "name" | "contact";
@@ -23,7 +23,6 @@ export function RecipientRows({
   statuses,
   revealAll,
   focusRequest,
-  whatsappInvite = false,
   dispatch,
   onSpreadsheetPaste,
   onPasteTooLong,
@@ -35,7 +34,6 @@ export function RecipientRows({
   revealAll: boolean;
   /** Row id to focus (its name field), bumped by the composer. */
   focusRequest: { id: string; field: Field; at: number } | null;
-  whatsappInvite?: boolean;
   dispatch: Dispatch<InvitationDraftAction>;
   onSpreadsheetPaste: (text: string) => void;
   onPasteTooLong: () => void;
@@ -87,13 +85,7 @@ export function RecipientRows({
       case "duplicate":
         return t("problems.duplicate", { number: status.of });
       case "channelDisabled":
-        return t(
-          status.channel === "EMAIL"
-            ? "problems.emailDisabled"
-            : status.channel === "WHATSAPP"
-              ? "problems.whatsappDisabled"
-              : "problems.smsDisabled"
-        );
+        return t(status.channel === "EMAIL" ? "problems.emailDisabled" : "problems.smsDisabled");
       default:
         return null;
     }
@@ -156,24 +148,6 @@ export function RecipientRows({
                   if (next) focus(next.id, "name");
                 }}
               />
-              {whatsappInvite && row.contact.trim() && !row.contact.includes("@") && (
-                <Select
-                  theme={theme}
-                  aria-label={t("channelSelectLabel", { number })}
-                  value={row.channel === "WHATSAPP" ? "WHATSAPP" : "SMS"}
-                  onChange={(event) =>
-                    dispatch({
-                      type: "channel",
-                      id: row.id,
-                      channel: event.target.value === "WHATSAPP" ? "WHATSAPP" : "SMS",
-                    })
-                  }
-                  style={{ width: "auto", minWidth: "120px" }}
-                >
-                  <option value="SMS">{t("channelSms")}</option>
-                  <option value="WHATSAPP">{t("channelWhatsapp")}</option>
-                </Select>
-              )}
               <span style={{ width: "40px", display: "flex", justifyContent: "center" }}>
                 {blank ? null : (
                   <Button
@@ -214,13 +188,7 @@ export function RecipientRows({
                 ) : (
                   <MessageSquare size={13} aria-hidden="true" />
                 )}
-                {t(
-                  status.channel === "EMAIL"
-                    ? "channelEmail"
-                    : status.channel === "WHATSAPP"
-                      ? "channelWhatsappHint"
-                      : "channelSms"
-                )}
+                {t(status.channel === "EMAIL" ? "channelEmail" : "channelSms")}
               </p>
             ) : null}
           </div>

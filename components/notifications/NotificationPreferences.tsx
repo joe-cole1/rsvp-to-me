@@ -29,7 +29,6 @@ import {
 import { actionFailure } from "./action-error";
 import { Address, ContactGroup, ContactItem } from "./ContactRows";
 import { DestinationVerifier } from "./DestinationVerifier";
-import { WhatsAppContactControl } from "./WhatsAppContactControl";
 
 export type SaveReport = (state: "SAVING" | "SAVED" | "ERROR", message?: string) => void;
 type Row = ManagementData["rows"][number];
@@ -447,9 +446,6 @@ function ProfileContacts({ data, theme, scope, m }: EditorProps) {
           </ContactGroup>
         );
       })}
-      {data.whatsapp && (
-        <WhatsAppContactControl whatsapp={data.whatsapp} theme={theme} scope={scope} run={m.run} />
-      )}
       {view?.personal.map((p) => (
         <ContactGroup theme={theme} key={p.id} label={login(p.service)}>
           <ContactItem theme={theme}>
@@ -543,15 +539,6 @@ function EventContacts({ data, theme, scope, m, embedded }: EditorProps & { embe
           </ContactItem>
         </ContactGroup>
       ))}
-      {data.whatsapp && (
-        <WhatsAppContactControl
-          whatsapp={data.whatsapp}
-          theme={theme}
-          scope={scope}
-          run={m.run}
-          showHint={data.whatsapp.canEdit}
-        />
-      )}
       {unbound.length > 0 && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "12px" }}>
           {unbound.map((row) => (
@@ -659,11 +646,6 @@ function EventEditor(props: EditorProps & { embedded: boolean }) {
           data.rows.some((item) => item.channels.includes(row.channel))
       )
       .map((row) => row.channel),
-    ...(data.offered.includes("whatsapp") &&
-    !data.whatsapp?.optedIn &&
-    data.rows.some((item) => item.channels.includes("whatsapp"))
-      ? (["whatsapp"] as const)
-      : []),
     ...(data.offered.includes("apprise") &&
     !data.push?.endpoints.some((e) => !e.pending && !e.paused && e.selected) &&
     data.rows.some((item) => item.channels.includes("apprise"))

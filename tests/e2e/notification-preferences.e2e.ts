@@ -92,7 +92,7 @@ test("#995 legacy admin bookmarks share notification gateways", async ({ page })
   await signIn(page, "ADMIN");
   for (const tab of ["sms", "email"]) {
     await page.goto("/admin?tab=" + tab);
-    await expect(page.locator('select:has(option[value="whatsapp"])')).toBeVisible();
+    await expect(page.locator('select:has(option[value="signal"])')).toBeVisible();
   }
 });
 test("unsigned guest sees the page without channels it cannot use", async ({ page }) => {

@@ -93,12 +93,12 @@ export function resolveAppriseConfigSync(
   | { status: "invalid"; reason: "invalid_url" | "insecure_url" | "invalid_auth" }
   | { status: "configured"; url: string; authHeader?: string };
 export function validateGateway(
-  channel: "email" | "sms" | "signal" | "whatsapp",
+  channel: "email" | "sms" | "signal",
   raw: string,
   env?: NodeJS.ProcessEnv | Record<string, string | undefined>
 ): boolean;
 export function resolveGatewayConfigSync(
-  channel: "email" | "sms" | "signal" | "whatsapp",
+  channel: "email" | "sms" | "signal",
   map: Record<string, string>,
   env?: NodeJS.ProcessEnv | Record<string, string | undefined>,
   decodeStrict?: (value: string) => string

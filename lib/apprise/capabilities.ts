@@ -73,7 +73,6 @@ export function capabilityProjection(result: Result) {
     "msgbird",
     "vonage",
     "telnyx",
-    "whatsapp",
     "tgram",
   ]);
   return Object.fromEntries(

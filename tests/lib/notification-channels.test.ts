@@ -24,7 +24,7 @@ import * as preferences from "@/lib/notifications/preferences";
 
 describe("notification channel registry", () => {
   it("keeps CHANNELS as the ordered single source of truth from CHANNEL_REGISTRY", () => {
-    expect(CHANNELS).toEqual(["email", "sms", "telegram", "signal", "whatsapp", "apprise"]);
+    expect(CHANNELS).toEqual(["email", "sms", "telegram", "signal", "apprise"]);
     expect(Object.keys(CHANNEL_REGISTRY)).toEqual([...CHANNELS]);
     for (const channel of CHANNELS) {
       expect(getChannelDescriptor(channel).id).toBe(channel);
@@ -39,7 +39,7 @@ describe("notification channel registry", () => {
   });
 
   it("declares active adapter kinds and operations across registered channels", () => {
-    const verifiableKinds = [
+    const expectedKinds = [
       "event_update",
       "confirmation",
       "approval",
@@ -49,20 +49,14 @@ describe("notification channel registry", () => {
 
     for (const channel of CHANNELS) {
       const descriptor = getChannelDescriptor(channel);
-      const expectedKinds =
-        channel === "whatsapp"
-          ? (["event_update", "confirmation", "approval", "host_alert"] as const)
-          : verifiableKinds;
       expect(descriptor.adapterKinds).toEqual(expectedKinds);
       const supported = NOTIFICATION_OPERATIONS.filter((op) => {
         if (op === "system_alerts") return channel === "email" || channel === "apprise";
         if (op === "login" || op === "rsvp_proof" || op === "connection_verification") {
-          return (
-            channel !== "whatsapp" && (channel !== "apprise" || op === "connection_verification")
-          );
+          return channel !== "apprise" || op === "connection_verification";
         }
         if (op === "invitation") {
-          return channel === "email" || channel === "sms" || channel === "whatsapp";
+          return channel === "email" || channel === "sms";
         }
         return true;
       });
@@ -72,9 +66,6 @@ describe("notification channel registry", () => {
       }
       for (const kind of expectedKinds) {
         expect(channelSupportsKind(channel, kind)).toBe(true);
-      }
-      if (channel === "whatsapp") {
-        expect(channelSupportsKind(channel, "connection_verification")).toBe(false);
       }
     }
   });
@@ -130,16 +121,13 @@ describe("notification channel registry", () => {
     expect(maskDestination("email", "trailing@")).toBe("••••");
     expect(maskDestination("sms", "+15551234567")).toBe("•••• 4567");
     expect(maskDestination("telegram", "123456789")).toBe("•••• 6789");
-    expect(maskDestination("whatsapp", "+15551234567")).toBe("•••• 4567");
     expect(maskDestination("apprise", "organizer:evt:host")).toBe("•••• host");
   });
 
-  it("keeps VERIFIABLE_CHANNELS and LOGIN_SERVICES isolated from WhatsApp and shared-tier push", () => {
+  it("keeps VERIFIABLE_CHANNELS and LOGIN_SERVICES isolated from shared-tier push", () => {
     expect(VERIFIABLE_CHANNELS).toEqual(["email", "sms", "telegram", "signal"]);
-    expect(isVerifiableChannel("whatsapp")).toBe(false);
     expect(isVerifiableChannel("apprise")).toBe(false);
 
-    expect(isLoginService("whatsapp")).toBe(false);
     expect(isLoginService("apprise")).toBe(false);
     expect(isLoginService("discord")).toBe(false);
     expect(isLoginService("slack")).toBe(false);

@@ -44,9 +44,8 @@ for (const [locale, messages] of [
     );
     const password = container.querySelector("input[type=password]")!;
     fireEvent.change(password, { target: { value: "temporary" } });
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "whatsapp" } });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "signal" } });
     expect((container.querySelector("input[type=password]") as HTMLInputElement).value).toBe("");
-    expect(screen.getByText(messages.Ui.Notifications.whatsappPolicyNotice)).toBeTruthy();
     expect(screen.getAllByRole("switch")).toHaveLength(providers.length + 2);
     expect(screen.getByText(messages.Ui.Notifications.origins)).toBeTruthy();
   });

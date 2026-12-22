@@ -14,7 +14,7 @@ import { resolveLocale } from "@/i18n/config";
 import { getInstallationLocale } from "@/i18n/installation";
 import { getEventFallbackLocale } from "@/i18n/event-locale";
 import { getBrowserLocale } from "@/i18n/server";
-import { TELEGRAM_PRIVATE_CHAT_ID_PATTERN, WHATSAPP_PHONE_PATTERN } from "@/lib/apprise/builders";
+import { TELEGRAM_PRIVATE_CHAT_ID_PATTERN } from "@/lib/apprise/builders";
 import {
   getActiveTelegramBotId,
   resolveFreshTelegramBotConfig,
@@ -187,7 +187,6 @@ export async function readManagement(raw: unknown) {
       : [],
     offeredChannels({
       hostAlerts: kind === "organizer",
-      includeHostAlerts: kind === "profile",
       role: context.user?.role,
       linked: isLinkedOwner,
     }),
@@ -236,24 +235,6 @@ export async function readManagement(raw: unknown) {
         (kind === "rsvp" ? binding.rsvpId === context.rsvp!.id : binding.settingsId === context.id)
     );
 
-  const rawWhatsapp =
-    kind === "rsvp"
-      ? eventContact(context.rsvp!, "whatsapp")
-      : (context.user?.whatsappNumber ?? null);
-  const profileWhatsapp =
-    kind === "rsvp" && isLinkedOwner ? (context.user?.whatsappNumber ?? null) : null;
-  const whatsapp = offered.includes("whatsapp")
-    ? {
-        optedIn: Boolean(rawWhatsapp),
-        number: rawWhatsapp ? maskDestination("whatsapp", rawWhatsapp) : null,
-        profileNumber:
-          profileWhatsapp && profileWhatsapp !== rawWhatsapp
-            ? maskDestination("whatsapp", profileWhatsapp)
-            : null,
-        canEdit: kind !== "organizer",
-      }
-    : null;
-
   const push =
     kind === "rsvp"
       ? isLinkedOwner && signedIn
@@ -265,7 +246,6 @@ export async function readManagement(raw: unknown) {
 
   return {
     ...(push ? { push } : {}),
-    ...(whatsapp ? { whatsapp } : {}),
     kind,
     title: context.title,
     revision: stored?.revision ?? 0,
@@ -326,7 +306,6 @@ export async function saveManagement(rawScope: unknown, rawData: unknown) {
       : true;
   const offered = await offeredChannels({
     hostAlerts: kind === "organizer",
-    includeHostAlerts: kind === "profile",
     role: context.user?.role,
     linked: isLinkedOwner,
   });
@@ -740,105 +719,4 @@ export async function assertNotificationContactAvailable(
     select: { id: true },
   });
   if (conflict) throw new Error("contactConflict");
-}
-
-export const WhatsAppOptInInput = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("save"), phone: z.string().min(1).max(32) }),
-  z.strictObject({ action: z.literal("useProfile") }),
-  z.strictObject({ action: z.literal("remove") }),
-]);
-
-/**
- * Explicit WhatsApp opt-in for Profile or authorized RSVP Notifications.
- * Never grants account/sign-in proof and never mirrors to RSVP.guestPhone or User.phone.
- */
-export async function updateWhatsAppOptIn(rawScope: unknown, rawInput: unknown) {
-  const context = await authorizeManagement(rawScope);
-  if (context.scope.kind === "organizer") throw new Error("useProfileConnections");
-  const input = WhatsAppOptInInput.parse(rawInput);
-
-  let destination: string | null = null;
-  if (input.action === "save") {
-    const parsed = AddRsvpSchema.shape.guestPhone.safeParse(input.phone);
-    if (!parsed.success || !parsed.data) throw new Error("invalidDestination");
-    const normalized = normalizeDestination("whatsapp", parsed.data);
-    if (!WHATSAPP_PHONE_PATTERN.test(normalized)) throw new Error("invalidDestination");
-    destination = normalized;
-  } else if (input.action === "useProfile") {
-    const signedIn = await getSessionUser();
-    if (
-      context.scope.kind !== "rsvp" ||
-      !signedIn ||
-      context.rsvp?.userId !== signedIn.id ||
-      !context.user?.whatsappNumber
-    ) {
-      throw new Error("unauthorized");
-    }
-    destination = context.user.whatsappNumber;
-  }
-
-  if (destination !== null) {
-    const offered = await offeredChannels({
-      hostAlerts: false,
-      includeHostAlerts: context.scope.kind === "profile",
-      role: context.user?.role,
-    });
-    if (!offered.includes("whatsapp")) throw new Error("verificationUnavailable");
-    const keys = [`owner:${context.id}`, `destination:${hashToken(destination)}`];
-    if (isTrustedIpConfigured()) keys.push(`ip:${await getClientIp()}`);
-    for (const key of keys) {
-      if (!(await rateLimit(`whatsapp-optin:${key}`, 5, 3600)).success) {
-        throw new Error("rateLimited");
-      }
-    }
-  }
-
-  await db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${context.id}, 0))`;
-    if (context.scope.kind === "profile") {
-      await tx.user.update({
-        where: { id: context.user!.id },
-        data: { whatsappNumber: destination },
-      });
-      return;
-    }
-
-    const current = await tx.rSVP.findUniqueOrThrow({
-      where: { id: context.rsvp!.id },
-      include: { contacts: true },
-    });
-    const old = eventContact(current, "whatsapp");
-    if (destination === null) {
-      await lockEventContacts(
-        tx,
-        current.eventId,
-        old ? [{ channel: "whatsapp", destination: old }] : []
-      );
-      await tx.rsvpContact.deleteMany({
-        where: { rsvpId: current.id, channel: "whatsapp" },
-      });
-      return;
-    }
-    await lockEventContacts(
-      tx,
-      current.eventId,
-      [...(old ? [old] : []), destination].map((dest) => ({
-        channel: "whatsapp",
-        destination: dest,
-      }))
-    );
-    await assertNotificationContactAvailable(
-      tx,
-      current.eventId,
-      current.id,
-      "whatsapp",
-      destination
-    );
-    await upsertRsvpContact(tx, {
-      rsvpId: current.id,
-      eventId: current.eventId,
-      channel: "whatsapp",
-      destination,
-    });
-  });
 }

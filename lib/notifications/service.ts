@@ -9,7 +9,6 @@ import { createSmsNotificationAdapter } from "@/lib/sms";
 import {
   createSignalNotificationAdapter,
   createTelegramNotificationAdapter,
-  createWhatsAppNotificationAdapter,
 } from "./apprise-adapter";
 import { resolveLocale, type Locale } from "@/i18n/config";
 import { getEventFallbackLocale } from "@/i18n/event-locale";
@@ -50,10 +49,6 @@ export async function deliver(
     (recipient) =>
       recipient.policy.channels.includes("telegram") && !!recipient.destinations.telegram
   );
-  const needsWhatsApp = recipients.some(
-    (recipient) =>
-      recipient.policy.channels.includes("whatsapp") && !!recipient.destinations.whatsapp
-  );
   const needsApprise = recipients.some(
     (recipient) => recipient.policy.channels.includes("apprise") && !!recipient.destinations.apprise
   );
@@ -62,9 +57,6 @@ export async function deliver(
     createSmsNotificationAdapter(),
     ...(recipients.some((r) => r.policy.channels.includes("signal"))
       ? [createSignalNotificationAdapter()]
-      : []),
-    ...(needsWhatsApp
-      ? [createWhatsAppNotificationAdapter({ hostAlerts: message.kind === "host_alert" })]
       : []),
     ...(needsApprise ? [createPersonalAppriseAdapter()] : []),
     needsTelegram
@@ -87,7 +79,6 @@ export async function deliver(
 export async function offeredChannels(
   options: {
     hostAlerts?: boolean;
-    includeHostAlerts?: boolean;
     role?: string;
     linked?: boolean;
   } = {}
@@ -98,7 +89,6 @@ export async function offeredChannels(
       createSmsNotificationAdapter(),
       createTelegramNotificationAdapter(),
       createSignalNotificationAdapter(),
-      createWhatsAppNotificationAdapter(options),
     ]),
     resolveNotificationRuntimeConfig(),
   ]);
@@ -206,12 +196,6 @@ function organizerRoute(context: OrganizerContext, user: OrganizerContext["users
   const states = {} as RouteStates;
   const allowed = allowedProviders(context.map, user.role);
   for (const channel of CHANNELS) {
-    if (channel === "whatsapp") {
-      states.whatsapp = user.whatsappNumber
-        ? { state: "ready", destination: user.whatsappNumber, proved: false, explicit: true }
-        : { state: "missing" };
-      continue;
-    }
     if (channel === "apprise") {
       if (!context.appriseConfigured || !allowed.length) {
         states.apprise = { state: "missing" };

@@ -390,8 +390,6 @@
         "invitationConflict": "More than one guest matches this contact. Resolve the guest records before sending.",
         "invitationReviewChanged": "This guest changed since the preview. Review the invitation again.",
         "invitationChannelDisabled": "This invitation channel is disabled.",
-        "invitationWhatsappPrivateUnsupported": "WhatsApp invitations don’t include private access links. Use email or text for private events without a password, or set an event password.",
-        "invitationSendUncertain": "WhatsApp did not confirm submission. Check with the recipient before resending to avoid duplicate messages and charges.",
         "invitationSendFailed": "The invitation could not be sent. Review and retry this recipient.",
         "unlistedUrlDecision": "Use the event URL controls to confirm an Unlisted link.",
         "rsvpProofRequired": "Verify each email address and phone number before confirming your RSVP.",
@@ -1302,8 +1300,7 @@
           "invalidName": "Use a name of 1–100 characters without line breaks.",
           "duplicate": "Same contact as recipient {number}. Remove one of them.",
           "emailDisabled": "Email invitations are turned off on this site.",
-          "smsDisabled": "Text invitations are turned off on this site.",
-          "whatsappDisabled": "WhatsApp invitations are not configured on this site."
+          "smsDisabled": "Text invitations are turned off on this site."
         },
         "pasteList": "Paste a list",
         "pasteListLabel": "Recipients, one per line",
@@ -1373,14 +1370,9 @@
         "sent": "Sent",
         "failed": "Failed",
         "resultSent": "{count, plural, one {# invitation sent.} other {# invitations sent.}}",
-        "resultUncertain": "Delivery unconfirmed",
         "resultFailed": "{count, plural, one {# failed and stays in your list.} other {# failed and stay in your list.}}",
         "continue": "Back to recipients",
-        "unnamedGuest": "Guest",
-        "channelWhatsapp": "WhatsApp",
-        "channelWhatsappHint": "WhatsApp (template notice — no private link; template charges apply)",
-        "channelSelectLabel": "Delivery method for recipient {number}",
-        "whatsappPreview": "WhatsApp invitations send an approved Meta utility template with the guest’s name ({name}), event title, and next-step instructions (no private RSVP link)."
+        "unnamedGuest": "Guest"
       },
       "EventUrlSettings": {
         "eventUrl": "Event URL",
@@ -2509,45 +2501,11 @@
       "telegramStartHint": "Open your private chat with the site bot and tap Start first.",
       "telegramOpenBot": "Open @{username} in Telegram",
       "telegramChatIdHint": "Enter your positive numeric Telegram chat ID. Group and channel IDs are not allowed.",
-      "whatsapp": "WhatsApp",
       "apprise": "Personal apps",
-      "contactOptedIn": "Opted in",
-      "newWhatsapp": "WhatsApp number (with country code)",
-      "whatsappOptInHint": "WhatsApp uses approved utility templates and never signs you in or verifies your phone.",
-      "whatsappSaved": "WhatsApp number saved.",
-      "whatsappRemoved": "WhatsApp number removed.",
       "pushTierPrivate": "Private",
       "pushTierShared": "Shared notice only",
       "pushTierPrivateHint": "Private device destination: receives full notification details and private RSVP links you are authorized for.",
       "pushTierSharedHint": "Shared channel or topic: receives only minimal notices (no private RSVP links, codes, guest names, or private event titles).",
-      "whatsappEnabledLabel": "Enable WhatsApp notifications",
-      "whatsappEnabledHint": "Deliver notifications and invitations using approved Meta utility templates.",
-      "whatsappPolicyNotice": "Meta restricts free-form messages to an open 24-hour customer-service window. Business-initiated notifications outside that window require approved Meta utility templates and incur per-template charges. WhatsApp sign-in remains deferred.",
-      "whatsappTemplatesTitle": "Meta utility templates",
-      "whatsappTemplatesHint": "Enter the exact approved Meta utility template names for each message type (blank disables that message type).",
-      "whatsappLangMode": "Template language mode",
-      "whatsappLangModeRecipient": "Match recipient locale",
-      "whatsappLangModeFixed": "Single fallback language",
-      "whatsappFixedLang": "Approved template language",
-      "whatsappSaveTemplates": "Save WhatsApp templates",
-      "whatsappTemplateLabels": {
-        "invitation": "Invitation template",
-        "confirmation": "Confirmation template",
-        "approval": "Approval template",
-        "updates": "Event update template",
-        "reminders": "Reminder template",
-        "host_alerts": "Host alert template",
-        "test": "Admin test template"
-      },
-      "whatsappTemplateSlots": {
-        "invitation": "Slots: '{{1}}' guest name, '{{2}}' event title, '{{3}}' next-step hint",
-        "confirmation": "Slots: '{{1}}' guest name, '{{2}}' event title, '{{3}}' next-step hint",
-        "approval": "Slots: '{{1}}' guest name, '{{2}}' event title, '{{3}}' next-step hint",
-        "updates": "Slots: '{{1}}' event title, '{{2}}' update summary, '{{3}}' next-step hint",
-        "reminders": "Slots: '{{1}}' event title, '{{2}}' next-step hint",
-        "host_alerts": "Slots: '{{1}}' event title, '{{2}}' RSVP counts, '{{3}}' next-step hint",
-        "test": "0-parameter test template (defaults to hello_world when blank)"
-      },
       "selectSmsProvider": "Select an SMS provider…"
     },
     "RecoveryCodes": {
@@ -2791,19 +2749,6 @@
       "GOING": "Going",
       "MAYBE": "Maybe",
       "NO": "Cant Go"
-    }
-  },
-  "WhatsApp": {
-    "fallbackGuest": "Guest",
-    "fallbackEvent": "your event",
-    "fallbackUpdate": "Check your dashboard for the latest details.",
-    "hints": {
-      "invitation": "Sign in at the event site with your account to view details and respond.",
-      "confirmation": "Visit the event site or check your email or text confirmation to update your RSVP.",
-      "approval": "Sign in at the event site to view your RSVP status.",
-      "updates": "Sign in at the event site to read the full update.",
-      "reminders": "Sign in at the event site to review the time and location.",
-      "host_alerts": "Open your host dashboard to view guest details."
     }
   }
 }

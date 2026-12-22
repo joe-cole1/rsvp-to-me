@@ -18,7 +18,7 @@ Elige un método que hayas configurado en este sitio.
 
 - **Llave de acceso.** Elige **Usar una llave de acceso** o selecciona una llave guardada en las sugerencias del navegador. Sigue las instrucciones de tu dispositivo. Puedes cancelar y usar otro método.
 - **Google, Telegram u otro proveedor del sitio.** Elige el proveedor e inicia sesión allí. Solo aparecen los proveedores que ha habilitado el administrador.
-- **Código por correo, SMS, Signal o Telegram.** Elige el servicio junto al campo e introduce tu correo, número de teléfono o ID del chat privado de Telegram. Al cambiar entre SMS y Signal se conserva el número que has escrito. Usa el servicio con el que te registraste, ya que en otro servicio ese número puede pertenecer a otra cuenta. WhatsApp está disponible con suscripción explícita para notificaciones y invitaciones mediante plantillas, no para iniciar sesión.
+- **Código por correo, SMS, Signal o Telegram.** Elige el servicio junto al campo e introduce tu correo, número de teléfono o ID del chat privado de Telegram. Al cambiar entre SMS y Signal se conserva el número que has escrito. Usa el servicio con el que te registraste, ya que en otro servicio ese número puede pertenecer a otra cuenta.
 
 Introduce el código de seis dígitos en un plazo de 15 minutos. Si recibes un correo o SMS, también puedes abrir el enlace, comprobar la dirección o el número parcialmente ocultos y elegir **Iniciar sesión**. El enlace y el código caducan cuando usas uno de los dos o introduces cinco códigos incorrectos. El enlace de bienvenida del administrador rellena tu dirección para que puedas solicitar un código.
 

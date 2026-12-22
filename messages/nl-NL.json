@@ -390,8 +390,6 @@
         "invitationConflict": "Meerdere gasten komen overeen met dit contact. Los de gastgegevens op voordat je verstuurt.",
         "invitationReviewChanged": "Deze gast is gewijzigd sinds het voorbeeld. Controleer de uitnodiging opnieuw.",
         "invitationChannelDisabled": "Dit kanaal voor uitnodigingen is uitgeschakeld.",
-        "invitationWhatsappPrivateUnsupported": "WhatsApp-uitnodigingen bevatten geen privé-toegangslinks. Gebruik e-mail of sms voor besloten evenementen zonder wachtwoord, of stel een wachtwoord voor het evenement in.",
-        "invitationSendUncertain": "WhatsApp heeft de verzending niet bevestigd. Vraag de ontvanger eerst of het bericht is aangekomen om dubbele berichten en kosten te voorkomen.",
         "invitationSendFailed": "De uitnodiging kon niet worden verstuurd. Controleer deze ontvanger en probeer het opnieuw.",
         "unlistedUrlDecision": "Bevestig een niet-vermelde link met de instellingen voor de evenement-URL.",
         "rsvpProofRequired": "Verifieer elk e-mailadres en telefoonnummer voordat je je RSVP bevestigt.",
@@ -1302,8 +1300,7 @@
           "invalidName": "Gebruik een naam van 1–100 tekens zonder regeleinden.",
           "duplicate": "Zelfde contact als ontvanger {number}. Verwijder een van beide.",
           "emailDisabled": "Uitnodigingen per e-mail zijn uitgeschakeld op deze website.",
-          "smsDisabled": "Uitnodigingen per sms zijn uitgeschakeld op deze website.",
-          "whatsappDisabled": "WhatsApp-uitnodigingen zijn niet geconfigureerd op deze site."
+          "smsDisabled": "Uitnodigingen per sms zijn uitgeschakeld op deze website."
         },
         "pasteList": "Lijst plakken",
         "pasteListLabel": "Ontvangers, één per regel",
@@ -1373,14 +1370,9 @@
         "sent": "Verstuurd",
         "failed": "Mislukt",
         "resultSent": "{count, plural, one {# uitnodiging verstuurd.} other {# uitnodigingen verstuurd.}}",
-        "resultUncertain": "Verzending niet bevestigd",
         "resultFailed": "{count, plural, one {# mislukt en blijft in je lijst staan.} other {# mislukt en blijven in je lijst staan.}}",
         "continue": "Terug naar ontvangers",
-        "unnamedGuest": "Gast",
-        "channelWhatsapp": "WhatsApp",
-        "channelWhatsappHint": "WhatsApp (sjabloonmelding — geen privékoppeling; sjabloonkosten gelden)",
-        "channelSelectLabel": "Verzendkanaal voor ontvanger {number}",
-        "whatsappPreview": "WhatsApp-uitnodigingen sturen een goedgekeurd Meta-utilitysjabloon met naam van de gast ({name}), titel van het evenement en volgende stap (zonder privé-RSVP-link)."
+        "unnamedGuest": "Gast"
       },
       "EventUrlSettings": {
         "eventUrl": "Evenement-URL",
@@ -2509,45 +2501,11 @@
       "telegramStartHint": "Open eerst de privéchat met de bot van de site en tik op Start.",
       "telegramOpenBot": "@{username} openen in Telegram",
       "telegramChatIdHint": "Voer je positieve numerieke Telegram-chat-ID in. Groeps- en kanaal-IDs zijn niet toegestaan.",
-      "whatsapp": "WhatsApp",
       "apprise": "Persoonlijke apps",
-      "contactOptedIn": "Aangemeld",
-      "newWhatsapp": "WhatsApp-nummer (met landcode)",
-      "whatsappOptInHint": "WhatsApp gebruikt goedgekeurde utilitysjablonen en logt je nooit in of verifieert je nummer.",
-      "whatsappSaved": "WhatsApp-nummer opgeslagen.",
-      "whatsappRemoved": "WhatsApp-nummer verwijderd.",
       "pushTierPrivate": "Privé",
       "pushTierShared": "Alleen korte melding",
       "pushTierPrivateHint": "Privéapparaat: ontvangt volledige meldingsdetails en geautoriseerde privé-RSVP-links.",
       "pushTierSharedHint": "Gedeeld kanaal of onderwerp: ontvangt alleen minimale meldingen (geen privékoppelingen, codes, gastnamen of privé-evenementtitels).",
-      "whatsappEnabledLabel": "WhatsApp-meldingen inschakelen",
-      "whatsappEnabledHint": "Verstuur meldingen en uitnodigingen via goedgekeurde Meta-utilitysjablonen.",
-      "whatsappPolicyNotice": "Meta beperkt vrije berichten tot een open klantenservicevenster van 24 uur. Berichten buiten dat venster vereisen goedgekeurde Meta-utilitysjablonen en brengen sjabloonkosten met zich mee. Inloggen via WhatsApp blijft uitgesteld.",
-      "whatsappTemplatesTitle": "Meta-utilitysjablonen",
-      "whatsappTemplatesHint": "Vul de exacte namen van je goedgekeurde Meta-utilitysjablonen in per berichttype (leeg schakelt dat type uit).",
-      "whatsappLangMode": "Sjabloontaalmodus",
-      "whatsappLangModeRecipient": "Taal van ontvanger volgen",
-      "whatsappLangModeFixed": "Vaste terugvaltaal",
-      "whatsappFixedLang": "Goedgekeurde sjabloontaal",
-      "whatsappSaveTemplates": "WhatsApp-sjablonen opslaan",
-      "whatsappTemplateLabels": {
-        "invitation": "Uitnodigingssjabloon",
-        "confirmation": "Bevestigingssjabloon",
-        "approval": "Goedkeuringssjabloon",
-        "updates": "Evenementupdate-sjabloon",
-        "reminders": "Herinneringssjabloon",
-        "host_alerts": "Hostmelding-sjabloon",
-        "test": "Beheerders-testsjabloon"
-      },
-      "whatsappTemplateSlots": {
-        "invitation": "Velden: '{{1}}' gastnaam, '{{2}}' evenementtitel, '{{3}}' volgende stap",
-        "confirmation": "Velden: '{{1}}' gastnaam, '{{2}}' evenementtitel, '{{3}}' volgende stap",
-        "approval": "Velden: '{{1}}' gastnaam, '{{2}}' evenementtitel, '{{3}}' volgende stap",
-        "updates": "Velden: '{{1}}' evenementtitel, '{{2}}' updatebericht, '{{3}}' volgende stap",
-        "reminders": "Velden: '{{1}}' evenementtitel, '{{2}}' volgende stap",
-        "host_alerts": "Velden: '{{1}}' evenementtitel, '{{2}}' RSVP-aantallen, '{{3}}' volgende stap",
-        "test": "Testsjabloon zonder parameters (standaard hello_world indien leeg)"
-      },
       "selectSmsProvider": "Selecteer een sms-provider…"
     },
     "RecoveryCodes": {
@@ -2791,19 +2749,6 @@
       "GOING": "Gaat",
       "MAYBE": "Misschien",
       "NO": "Kan niet"
-    }
-  },
-  "WhatsApp": {
-    "fallbackGuest": "Gast",
-    "fallbackEvent": "je evenement",
-    "fallbackUpdate": "Bekijk je dashboard voor de laatste details.",
-    "hints": {
-      "invitation": "Log in op de evenementensite met je account om details te bekijken en te reageren.",
-      "confirmation": "Bezoek de evenementensite of gebruik je e-mail- of sms-bevestiging om je RSVP te wijzigen.",
-      "approval": "Log in op de evenementensite om je RSVP-status te bekijken.",
-      "updates": "Log in op de evenementensite om de volledige update te lezen.",
-      "reminders": "Log in op de evenementensite om de tijd en locatie te bekijken.",
-      "host_alerts": "Open je hostdashboard voor gastdetails."
     }
   }
 }

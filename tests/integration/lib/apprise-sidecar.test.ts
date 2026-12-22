@@ -1,16 +1,10 @@
 import { gatewayRequest } from "@/lib/apprise/gateways";
-import english from "@/messages/en-US.json";
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  buildReviewedProviderUrl,
-  buildWhatsAppTemplateUrl,
-  type ReviewedProviderInput,
-} from "@/lib/apprise/builders";
-import { renderWhatsAppTemplateParams } from "@/lib/apprise/whatsapp";
+import { buildReviewedProviderUrl, type ReviewedProviderInput } from "@/lib/apprise/builders";
 import {
   checkAppriseDetails,
   checkAppriseStatus,
@@ -422,12 +416,6 @@ describe("Apprise live sidecar integration", () => {
       ),
       gatewayRequest("sms", "msgbird://" + "a".repeat(25) + "/+15551234567", phone, "Example body"),
       gatewayRequest(
-        "whatsapp",
-        "whatsapp://" + "a".repeat(120) + "@123456789012345",
-        phone,
-        english.Ui.Notifications.testNotice
-      ),
-      gatewayRequest(
         "email",
         "mailtos://test:pass@smtp.example.org:587?mode=starttls",
         "guest@example.org",
@@ -448,7 +436,7 @@ with patch('socket.socket.connect',side_effect=RuntimeError('Network prohibited'
   a=apprise.Apprise()
   assert a.add(req["urls"]) and len(a)==1
   plugin=a[0]
-  if i<4:
+  if i<3:
    with patch('requests.post') as post:
     post.return_value.status_code=200
     assert plugin.notify(body=req["body"]) and post.call_count==1
@@ -458,7 +446,6 @@ with patch('socket.socket.connect',side_effect=RuntimeError('Network prohibited'
     if i==0: assert data["recipients"]==[phone] and data["message"]==req["body"]
     if i==1: assert data["To"]==phone and data["Body"]==req["body"]
     if i==2: assert data["recipients"]==phone and data["body"]==req["body"]
-    if i==3: assert data["messaging_product"]=="whatsapp" and data["to"]==phone and data["type"]=="template" and data["template"]["name"]=="hello_world" and data["template"]["language"]["code"]=="en_US" and "components" not in data["template"]
   else:
    with patch.object(inspect.getmodule(type(plugin)),"AppriseSMTPController") as controller:
     smtp=controller.return_value.__enter__.return_value
@@ -532,89 +519,6 @@ with patch('socket.socket.connect',side_effect=RuntimeError('Network prohibited'
     expect(() =>
       docker(["exec", appriseId, "python3", "-c", pyCheck, JSON.stringify(urls)])
     ).not.toThrow();
-  });
-
-  it("captures exact Meta Graph template JSON for all WhatsApp operations in Apprise 2.2.0", async () => {
-    const gatewayRaw = "whatsapp://EAA1234567890abcdefghij@123456789012345";
-    const phone = "+15551234568";
-    const cases: Array<{
-      url: string;
-      templateName: string;
-      lang: string;
-      params: string[];
-      summaryBody: string;
-    }> = [];
-
-    cases.push({
-      url: buildWhatsAppTemplateUrl({
-        gatewayRaw,
-        to: phone,
-        templateName: "hello_world",
-        language: "en_US",
-        params: [],
-      }),
-      templateName: "hello_world",
-      lang: "en_US",
-      params: [],
-      summaryBody: "Test notice",
-    });
-
-    const opInputs = [
-      { op: "invitation" as const, guestName: "Ada", eventTitle: "Summer Party" },
-      { op: "confirmation" as const, guestName: "Ada", eventTitle: "Summer Party" },
-      { op: "approval" as const, guestName: "Ada", eventTitle: "Summer Party" },
-      { op: "updates" as const, eventTitle: "Summer Party", updateBody: "Bring sunscreen" },
-      { op: "reminders" as const, eventTitle: "Summer Party" },
-      {
-        op: "host_alerts" as const,
-        eventTitle: "Summer Party",
-        rsvpStatusCounts: "Going: 4 · Maybe: 1 · No: 0",
-      },
-    ];
-    for (const item of opInputs) {
-      const rendered = await renderWhatsAppTemplateParams(item.op, "de-DE", item);
-      const templateName = `rsvp_${item.op}`;
-      cases.push({
-        url: buildWhatsAppTemplateUrl({
-          gatewayRaw,
-          to: phone,
-          templateName,
-          language: "de_DE",
-          params: rendered.params,
-        }),
-        templateName,
-        lang: "de_DE",
-        params: rendered.params,
-        summaryBody: rendered.summaryBody,
-      });
-    }
-
-    const script = `
-import apprise, json, sys
-from unittest.mock import patch
-with patch('socket.socket.connect', side_effect=RuntimeError('Network prohibited')):
-  for case in json.loads(sys.argv[1]):
-    a = apprise.Apprise()
-    assert a.add(case["url"]) and len(a) == 1
-    with patch('requests.post') as post:
-      post.return_value.status_code = 200
-      assert a[0].notify(body=case["summaryBody"]) and post.call_count == 1
-      data = post.call_args.kwargs['data']
-      if isinstance(data, str):
-        data = json.loads(data)
-      assert data["messaging_product"] == "whatsapp"
-      assert data["to"] == "${phone}"
-      assert data["type"] == "template"
-      tpl = data["template"]
-      assert tpl["name"] == case["templateName"]
-      assert tpl["language"]["code"] == case["lang"]
-      if not case["params"]:
-        assert "components" not in tpl
-      else:
-        expected = [{"type": "text", "text": p} for p in case["params"]]
-        assert tpl["components"] == [{"type": "body", "parameters": expected}]
-`;
-    docker(["exec", appriseId, "python3", "-c", script, JSON.stringify(cases)]);
   });
 
   it("isolates the Apprise sidecar from postgres:5432 on the default network by name and IP", () => {

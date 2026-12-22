@@ -404,7 +404,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 
 - `lib/notifications/` owns shared outbound notification policy and delivery
   outcomes. `channels.ts` is the single-source `ChannelDescriptor` registry for
-  registered channels (`CHANNELS`: `email`, `sms`, `telegram`, `signal`, `whatsapp`, `apprise`),
+  registered channels (`CHANNELS`: `email`, `sms`, `telegram`, `signal`, `apprise`),
   verifiable proof channels (`VERIFIABLE_CHANNELS`), supported operations,
   `adapterKinds`, permitted rendered payload fields (`projectPayloadFields()`, `projectAppriseTierPayload()`),
   post-render `shared`-tier privacy enforcement (`assertSharedPayloadSafe()`),
@@ -414,20 +414,20 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   `transport.ts` bounds provider concurrency and deadlines. Result-bearing
   adapters in `lib/email.ts`, `lib/sms.ts`, `lib/notifications/apprise-adapter.ts`, and `lib/notifications/push.ts`
   preserve service-specific rendering, and `lib/notifications/apprise-adapter.ts`
-  enforces per-operation payload-field projection for Telegram, Signal, and WhatsApp utility templates;
+  enforces per-operation payload-field projection for Telegram and Signal;
   all adapters stop fallback after accepted or uncertain submissions. Only aggregate
   feedback crosses the host action boundary. `lib/rsvp-contacts.ts` and `prisma/seed.ts`
   use `RsvpContact` as the event authority and mirror email and SMS to `RSVP.guestEmail`/`guestPhone` inside
-  the same transaction during the compatibility period (`whatsapp` stays isolated from `guestPhone` and `User.phone`).
+  the same transaction during the compatibility period.
   `preferences.ts` resolves which channels each message type may use (event row, then
-  profile row, then profile default) and `deliveryRoutes()`: every proved or explicitly opted-in destination
+  profile row, then profile default) and `deliveryRoutes()`: every proved destination
   gets its own copy and unproved ones share one message. `resolve.ts` treats event
   RSVP contacts as eligible (requiring event bindings for `signal` and `telegram` and active bot proof for `telegram`,
-  explicit opt-in without proof for `whatsapp`, and linked account ownership + active selection/binding for `apprise`), pauses
+  and linked account ownership + active selection/binding for `apprise`), pauses
   contacts whose proof was revoked or bound to an earlier `botId`, and reports which
   destinations are proved. `service.ts` handles RSVP confirmations/decisions,
   organizer alerts (organizer eligibility comes from the event's alert switches,
-  verified connections, explicit `User.whatsappNumber`, and selected personal Apprise endpoints), and reports which channels the site offers. `lib/reminders.ts`
+  verified connections, and selected personal Apprise endpoints), and reports which channels the site offers. `lib/reminders.ts`
   queries due channel-neutral schedules before loading recipients and consumes each
   occurrence before dispatch.
   Date edits, schedule edits and claims share a per-event advisory lock; start-time
@@ -435,7 +435,6 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   approved Going/Maybe guests; nudges retain unanswered-invitation contact rules (never routing to uninvited personal Apprise endpoints). `manage.ts` owns account/RSVP-token
   authorization, versioned preference writes, destination challenges (restricted to `VERIFIABLE_CHANNELS`, including
   stateless Telegram `/start` + `getChat` private-chat verification bound to `botId`),
-  explicit WhatsApp opt-in (`User.whatsappNumber` / `RsvpContact`),
   and connection removal, and builds its read model from the same resolvers producers
   use. `lifecycle.ts` retires proof on sign-in contact changes and purges old
   challenges. Connections never confer event access.
@@ -493,7 +492,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 - `lib/delivery-diagnostics.ts` records bounded, best-effort provider outcomes
   in PostgreSQL (`DeliveryDiagnostic`, 24-hour / 200-row window, fire-and-forget
   `750ms`/`250ms` transaction timeouts, hourly pruning, `AT TIME ZONE 'UTC'`
-  projection on reads), covering email, SMS, Telegram, Signal, WhatsApp tests and personal push across direct
+  projection on reads), covering email, SMS, Telegram, Signal and personal push across direct
   sends, notification batches, and admin/host test sends.
   The admin Notifications tab reads only typed diagnostic metadata through
   admin actions. A separate admin action checks saved SMTP settings over TLS without
@@ -534,7 +533,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   `telegram_bot_username`), same-`botId` token rotation vs. different-`botId`
   enrollment/binding revocation, `getChat` (`chat.type === "private"`) enforcement,
   and admin test delivery (surfaced in `app/(app)/admin/tabs/NotificationsTab.tsx`).
-- `lib/apprise/gateways.ts` validates server-bound Signal, SMS, WhatsApp, and email gateway configuration and builds single-recipient requests. `lib/apprise/whatsapp.ts` and `lib/apprise/builders.ts` construct validated single-recipient Meta utility-template URLs (`whatsapp://{template}:{token}@{from_phone_id}/{to}?lang=...&:1=...`) with recipient-locale/fallback language resolution and sanitized parameters. `app/actions/gateways.ts` and `GatewaySettings.tsx` expose admin-only configuration, WhatsApp template settings, and tests on the unified Notifications tab. `lib/notifications/push.ts` owns all-role reviewed personal provider enrollment (including exact HTTPS origins checked by the provider registry under [ADR 0012](docs/engineering/decisions/0012-admin-approved-notification-origins.md)), verification, Profile/RSVP/organizer selection, revocation, post-queue authorization, tier payload projection, and fail-closed `assertSharedPayloadSafe()` enforcement across notification categories. `PersonalPush.tsx` receives only display metadata, tier classification, and opaque IDs. `scripts/check-migration-parity.sh` verifies the migration chain against Prisma in preflight and CI.
+- `lib/apprise/gateways.ts` validates server-bound Signal, SMS, and email gateway configuration and builds single-recipient requests. `app/actions/gateways.ts` and `GatewaySettings.tsx` expose admin-only configuration and tests on the unified Notifications tab. `lib/notifications/push.ts` owns all-role reviewed personal provider enrollment (including exact HTTPS origins checked by the provider registry under [ADR 0012](docs/engineering/decisions/0012-admin-approved-notification-origins.md)), verification, Profile/RSVP/organizer selection, revocation, post-queue authorization, tier payload projection, and fail-closed `assertSharedPayloadSafe()` enforcement across notification categories. `PersonalPush.tsx` receives only display metadata, tier classification, and opaque IDs. `scripts/check-migration-parity.sh` verifies the migration chain against Prisma in preflight and CI.
 - `lib/sms.ts` owns Apprise SMS delivery (`SMS_PROVIDER=apprise`); direct Twilio
   REST delivery and inbound SMS reply webhooks are retired.
 - `scripts/v3-migrations.cjs` owns the v2.2.1 floor, immutable v3 upgrade name and rejected development histories. Docker and npm use the same migration runner. It requires a schema snapshot for an existing database awaiting this upgrade. Secret conversion retains its own snapshot.

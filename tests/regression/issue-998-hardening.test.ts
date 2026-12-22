@@ -1,13 +1,11 @@
-// Unconfirmed WhatsApp submissions previously inflated sent activity.
+// Unconfirmed invitation submissions previously inflated sent activity.
 // Root cause (#998 + Phase 5-6 security hardening):
 // 1. assertSharedPayloadSafe() missed truncated >60-char notes, case-folded/percent-encoded
 //    tokens/paths, duplicate title==slug copies, reminder body, and non-public counts in
 //    submitPush, while unanchored 4+ char substring scans false-positived on common words.
-// 2. sanitizeWhatsAppParam() left C0/C1 controls and non-ASCII whitespace runs intact.
-// 3. delivery-policy.cjs safeOidcEndpoint rejected OIDC_PRIVATE_ORIGIN IP literals allowed at runtime.
-// 4. emailConfig() did not trim email_from/EMAIL_FROM like delivery-policy.cjs.
-// 5. maskPII() omitted Phase 5B OIDC secret keys and canonical Cloudflare/Twilio DB keys.
-// 6. WhatsApp host invitations lacked a post-queue authorize() recheck against live event privacy.
+// 2. delivery-policy.cjs safeOidcEndpoint rejected OIDC_PRIVATE_ORIGIN IP literals allowed at runtime.
+// 3. emailConfig() did not trim email_from/EMAIL_FROM like delivery-policy.cjs.
+// 4. maskPII() omitted Phase 5B OIDC secret keys and canonical Cloudflare/Twilio DB keys.
 
 import "@/tests/helpers/english-request-locale";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   rsvpContactUpsert: vi.fn(),
   userFindFirst: vi.fn(),
   activity: vi.fn().mockResolvedValue(undefined),
-  sendWhatsApp: vi.fn(),
+  sendSms: vi.fn(),
   guard: vi.fn(),
 }));
 
@@ -86,35 +84,16 @@ vi.mock("@/lib/config", async (original) => ({
   ...(await original<typeof import("@/lib/config")>()),
   getChannelConfig: async () => ({
     email: true,
-    sms: false,
-    whatsapp: true,
-    whatsappInvite: true,
+    sms: true,
     telegram: false,
     signal: false,
     apprise: true,
   }),
-  getFreshSystemConfigMap: async () => ({
-    apprise_api_url: "http://apprise:8000",
-    apprise_whatsapp_url: encryptConfig(
-      JSON.stringify({
-        server: "http://apprise:8000",
-        channel: "whatsapp",
-        raw: `whatsapp://${"a".repeat(25)}@100000000000001`,
-      })
-    ),
-    whatsapp_enabled: "true",
-    whatsapp_template_invitation: "event_invite",
-  }),
 }));
-vi.mock("@/lib/apprise/whatsapp", async (original) => ({
-  ...(await original<typeof import("@/lib/apprise/whatsapp")>()),
-  sendWhatsAppTemplate: mocks.sendWhatsApp,
-}));
+vi.mock("@/lib/sms", () => ({ sendEventInviteSms: mocks.sendSms }));
 
-import { encryptConfig } from "@/lib/crypto";
 import { assertSharedPayloadSafe } from "@/lib/notifications/channels";
 import { renderPersonalAppriseBody } from "@/lib/notifications/personal-apprise-body";
-import { sanitizeWhatsAppParam } from "@/lib/apprise/builders";
 import { emailConfig } from "@/lib/delivery-config";
 import { maskPII } from "@/lib/logger";
 import { sendGuestInvitations } from "@/app/actions/event/invites";
@@ -290,12 +269,6 @@ describe("Phase 5-6 hardening unit regressions", () => {
     ).toEqual({ ok: false, violation: "private_url_or_token" });
   });
 
-  it("strips control characters and collapses Unicode whitespace in sanitizeWhatsAppParam", () => {
-    expect(sanitizeWhatsAppParam("Hello\u0000\u000b\u00a0\u00a0world\u2028!")).toBe(
-      "Hello world !"
-    );
-  });
-
   it("matches OIDC_PRIVATE_ORIGIN IP literals between delivery-policy.cjs and runtime", () => {
     const env = { OIDC_PRIVATE_ORIGIN: "https://10.0.0.5:8443" };
     expect(deliveryPolicy.safeOidcEndpoint(new URL("https://10.0.0.5:8443"), env)).toBe(true);
@@ -326,89 +299,36 @@ describe("Phase 5-6 hardening unit regressions", () => {
     }
   });
 
-  it("passes post-queue authorize() on WhatsApp host invitations that fails closed if event becomes passwordless PRIVATE", async () => {
-    const liveEvent = {
-      id: "evt-wa",
-      slug: "wa-party",
-      title: "WA Party",
+  it("records invitation activity only after a confirmed submission", async () => {
+    mocks.guard.mockResolvedValue({ id: "evt-1", status: "PUBLISHED", rsvpEnabled: true });
+    mocks.eventFindUnique.mockResolvedValue({
+      id: "evt-1",
+      slug: "party",
+      title: "Party",
       status: "PUBLISHED",
-      visibility: "PUBLIC" as "PUBLIC" | "PRIVATE",
-      passwordHash: null as string | null,
-      rsvpEnabled: true,
-      startAt: new Date("2099-01-01"),
-      endAt: null,
-      timezone: "UTC",
-      locationType: "PHYSICAL",
-      locationName: "Hall",
-      locationAddress: null,
-      virtualUrl: null,
-      theme: null,
-      maybeEnabled: true,
-      hostDisplayName: null,
       uiLocale: "en-US",
       host: { name: "Host", email: "host@example.com" },
-    };
-    mocks.guard.mockResolvedValue({
-      id: liveEvent.id,
-      status: "PUBLISHED",
-      rsvpEnabled: true,
-      visibility: "PUBLIC",
-      passwordHash: null,
     });
-    mocks.eventFindUnique.mockImplementation(async () => ({ ...liveEvent }));
-    mocks.rsvpFindUnique.mockResolvedValue(null);
-    mocks.rsvpCreate.mockResolvedValue({
-      id: "rsvp-1",
-      guestName: "Alice",
-      editToken: "tok-1",
-      status: "INVITED",
-    });
-    let authorizeInvoked = false;
-    let authorizeResult: boolean | undefined;
-    mocks.sendWhatsApp.mockImplementation(async (input: { authorize?: () => Promise<boolean> }) => {
-      // Simulate co-host switching event to passwordless PRIVATE while queued
-      liveEvent.visibility = "PRIVATE";
-      liveEvent.passwordHash = null;
-      if (input.authorize) {
-        authorizeInvoked = true;
-        authorizeResult = await input.authorize();
-      }
-      return { status: "skipped", reason: "unavailable" };
-    });
-
+    mocks.userFindFirst.mockResolvedValue({ id: "user-1", preferredLocale: null });
+    mocks.rsvpCreate.mockResolvedValue({ id: "rsvp-1", guestName: "Alice", editToken: "tok-1" });
     const submit = () =>
       sendGuestInvitations(
-        liveEvent.id,
+        "evt-1",
         [
           {
             name: "Alice",
             contact: "+15550001234",
-            channel: "WHATSAPP",
             expectedDisposition: "new",
             expectedGuestName: "Alice",
           },
         ],
         null
       );
-    const res = await submit();
-    expect(res.results[0]).toMatchObject({ status: "failed" });
-    expect(mocks.sendWhatsApp).toHaveBeenCalledTimes(1);
-    expect(authorizeInvoked).toBe(true);
-    expect(authorizeResult).toBe(false);
-    liveEvent.visibility = "PUBLIC";
-    mocks.sendWhatsApp.mockResolvedValueOnce({ status: "uncertain", reason: "unconfirmed" });
-    expect(await submit()).toMatchObject({
-      success: false,
-      results: [
-        {
-          status: "uncertain",
-          guestName: "Alice",
-          error: expect.stringContaining("before resending"),
-        },
-      ],
-    });
+    mocks.sendSms.mockRejectedValueOnce(new Error("SMS submission not confirmed"));
+    expect(await submit()).toMatchObject({ success: false, results: [{ status: "failed" }] });
+    expect(mocks.sendSms).toHaveBeenCalledTimes(1);
     expect(mocks.activity).not.toHaveBeenCalled();
-    mocks.sendWhatsApp.mockResolvedValueOnce({ status: "accepted" });
+    mocks.sendSms.mockResolvedValueOnce(undefined);
     expect(await submit()).toMatchObject({ success: true, results: [{ status: "sent" }] });
     expect(mocks.activity).toHaveBeenCalledTimes(1);
   });

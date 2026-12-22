@@ -297,7 +297,7 @@ http
       response.end(
         JSON.stringify({
           version: "2.4.0",
-          schemas: ["twilio", "msgbird", "mailtos", "signals", "whatsapp"],
+          schemas: ["twilio", "msgbird", "mailtos", "signals"],
         })
       );
       return;

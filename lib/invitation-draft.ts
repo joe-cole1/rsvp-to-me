@@ -1,11 +1,8 @@
 import { normalizePhone } from "./phone";
 /** Pure invitation syntax shared by the draft editor and server validation. */
-type InvitationDeliveryChannel = "EMAIL" | "SMS" | "WHATSAPP";
-
 export interface InvitationRecipient {
   contact: string;
   name?: string;
-  channel?: InvitationDeliveryChannel;
 }
 
 interface InvitationDraftEntry extends InvitationRecipient {

@@ -6,7 +6,6 @@ export type ChannelConfig = {
   email: boolean;
   sms: boolean;
   signal?: boolean;
-  whatsappInvite?: boolean;
 };
 
 export const getSystemConfigMap = cache(async (): Promise<Record<string, string>> => {
@@ -26,18 +25,11 @@ export async function getChannelConfig(options?: { fresh: boolean }): Promise<Ch
   const delivery = resolveEffectiveDeliveryDetails(map, process.env, {
     allowConsole: process.env.NODE_ENV !== "production",
   });
-  const appriseConfigured = !!(map.apprise_api_url?.trim() || process.env.APPRISE_API_URL?.trim());
-  const whatsappInvite =
-    appriseConfigured &&
-    map.whatsapp_enabled !== "false" &&
-    !!map.apprise_whatsapp_url &&
-    /^[a-z0-9_]{1,512}$/.test(map.whatsapp_template_invitation?.trim() ?? "");
 
   return {
     email: emailEnabled && (!options?.fresh || delivery.emailOperational),
     sms: delivery.smsOperational,
     ...(map.apprise_signal_url && map.signal_enabled !== "false" ? { signal: true } : {}),
-    ...(whatsappInvite ? { whatsappInvite: true } : {}),
   };
 }
 
