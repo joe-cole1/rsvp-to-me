@@ -4,7 +4,7 @@
 
 Removing these safeguards used to leave every test passing. The cases run on PostgreSQL and live beside the suites that own the behavior.
 
-- `tests/integration/actions/captcha-enforcement.test.ts` calls every server action that checks captcha, and the upload route, without a token and then with an accepted one. The first call must fail the captcha check and change no table, cookie or file. The second must take effect. A new captcha check without a row fails the suite.
+- `tests/integration/actions/captcha-enforcement.test.ts` calls every server action that checks captcha, and the upload route, without a token and then with an accepted one. The first call must fail the captcha check and change no table, cookie or file. The second must succeed and save what it is meant to save. A new captcha check without a row fails the suite.
 - `tests/integration/lib/reminder-reliability.test.ts` also checks that unapproved guests get no reminder or nudge, and that a run which outlives its job lease cannot send an occurrence twice.
 - `tests/integration/actions/checkins.test.ts` covers first, repeated and conflicting check-in, undo, walk-ins, simultaneous walk-ins and access.
 - `issue-986-backup-scheduler.test.ts` sometimes saw an eleventh failure because the Apprise probe loads its module on demand and failed against the fake database. The probe is now controlled and expected.
