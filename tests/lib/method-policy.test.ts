@@ -10,7 +10,6 @@ import {
   markIdentityCheck,
   requireRecentSession,
 } from "@/lib/method-policy";
-import { providerPatch } from "@/lib/oidc-config";
 
 const now = new Date();
 const key = {
@@ -88,34 +87,22 @@ it("filters stale RP identities, unsupported mirrors and pending contacts after 
   });
   expect(await usableMethodIds(tx, owner.id)).toEqual([mail.id]);
 });
-it("blocks a custom issuer replacement until a second route actually works", async () => {
-  const cfg = {
-    id: "custom" as const,
-    issuer: federated.federated.issuer,
-    label: "Company",
-    scopes: "openid",
-    secret: "fixture",
-    clientId: "test",
-    enabled: true,
-  };
-  const before = { ...settings, ...providerPatch(cfg, {}) };
-  const after = {
-    ...before,
-    ...providerPatch({ ...cfg, issuer: "https://new.example.test" }, before),
-  };
-  db.user.findMany.mockResolvedValue([{ ...owner, methods: [federated] }]);
+it("blocks disabling passkeys until a second route actually works", async () => {
+  const before = settings;
+  const after = { ...before, passkeys_enabled: "false" };
+  db.user.findMany.mockResolvedValue([{ ...owner, methods: [key] }]);
   const plan = await previewAuthChange(tx, before, after);
   expect(plan.blocked).toBe(1);
   await expect(applyAuthChange(tx, before, after, plan.revision)).rejects.toThrow(
     "Sign-in required"
   );
   expect(db.authTransaction.deleteMany).not.toHaveBeenCalled();
-  db.user.findMany.mockResolvedValue([{ ...owner, methods: [federated, key] }]);
+  db.user.findMany.mockResolvedValue([{ ...owner, methods: [key, mail] }]);
   await expect(applyAuthChange(tx, before, after, plan.revision)).rejects.toThrow("Stale");
   const next = await previewAuthChange(tx, before, after);
   await applyAuthChange(tx, before, after, next.revision);
   expect(db.authTransaction.deleteMany).toHaveBeenCalledWith({
-    where: { provider: { in: ["custom"] } },
+    where: { provider: "passkey" },
   });
 });
 it("paginates lockout counts and retires only passkey transactions when disabled", async () => {
@@ -129,7 +116,7 @@ it("paginates lockout counts and retires only passkey transactions when disabled
   expect(plan.blocked).toBe(0);
   await applyAuthChange(tx, settings, after, plan.revision);
   expect(db.authTransaction.deleteMany).toHaveBeenCalledWith({
-    where: { provider: { in: ["passkey"] } },
+    where: { provider: "passkey" },
   });
 });
 it("requires a live recent session for changes and allows a verified recheck to renew provenance", async () => {

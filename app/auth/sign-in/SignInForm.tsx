@@ -15,7 +15,7 @@ import {
   deliveryAction,
   useDeliveryIdentifier,
 } from "@/components/auth/DeliveryIdentifier";
-import { ProviderButtons, type SignInOptions } from "@/components/auth/ProviderButtons";
+import type { SignInOptions } from "@/lib/passkey-origin";
 import { PasskeyButton } from "@/components/auth/PasskeyButton";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
@@ -23,10 +23,7 @@ import { useCaptcha } from "@/components/ui/CaptchaProvider";
 function TokenError() {
   const tr = useTranslations("Ui.Auth");
 
-  const options = useTranslations("Ui.SignInOptions");
   const searchParams = useSearchParams();
-  if (searchParams.get("error") === "oidc")
-    return <InlineAlert theme={T}>{options("providerError")}</InlineAlert>;
   if (searchParams.get("error") === "account-delete-failed")
     return (
       <InlineAlert theme={T} style={{ marginBottom: "20px" }}>
@@ -151,7 +148,7 @@ export default function SignInForm({
             </div>
           ) : (
             <>
-              {!source && !options?.passkeys && !options?.providers.length && (
+              {!source && !options?.passkeys && (
                 <InlineAlert theme={T}>{t("signInUnavailable")}</InlineAlert>
               )}
               {source && (
@@ -172,13 +169,6 @@ export default function SignInForm({
                   <PasskeyButton purpose="login" autoFill={!!source} redirect={redirect} />
                 </div>
               )}
-              <ProviderButtons
-                showDivider={!!source || !!options?.passkeys}
-                providers={options?.providers ?? []}
-                disabled={loading}
-                purpose="login"
-                redirect={redirect}
-              />
               <div style={{ textAlign: "center", marginTop: 20 }}>
                 <a href="/auth/register" {...buttonProps(T, { variant: "link" })}>
                   {openRegistration ? tr("noAccount") : tr("newHost")} {tr("createOne")}

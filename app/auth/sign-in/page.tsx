@@ -1,4 +1,4 @@
-import { publicMethods } from "@/lib/oidc-config";
+import { publicMethods } from "@/lib/passkey-origin";
 import { config, services } from "@/lib/login-methods";
 import { db } from "@/lib/db";
 import { hashToken } from "@/lib/hash";

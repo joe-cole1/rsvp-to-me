@@ -130,7 +130,7 @@ at the language the page is shown in and becomes the
 even when registration is closed.
 
 Only a verified email LOGIN for `INITIAL_ADMIN_EMAIL` can complete setup. A
-passkey or matching email reported by a provider cannot promote a user.
+passkey cannot promote a user.
 Until verification, any account created by setup has no admin privileges. The configured email
 is not disclosed on the page. SYSTEM does not count as an existing administrator,
 but another administrator blocks bootstrap. When setup is already complete,
@@ -307,33 +307,11 @@ Check [NEXT_PUBLIC_APP_URL](configuration.md#next_public_app_url) before you ope
 
 ### Passkeys
 
-Passkeys are on by default for a configured HTTPS domain or localhost. Use a fully qualified domain name. IP addresses are unsupported. The configured hostname is the WebAuthn relying-party ID. The app also checks the exact browser origin. Before changing the hostname, have people add a method that works independently of their old passkeys. After the move, register new passkeys and update the callback URLs at each provider.
-
-### OpenID Connect
-
-Providers start disabled. To enable one, open **Sign-in methods**.
-
-1. Copy its callback URL and register it exactly with the provider. For example, the Google callback on `https://rsvp.example.org` is `https://rsvp.example.org/auth/oidc/google/callback`. The other providers use `telegram` or `custom` in place of `google`.
-2. Enter the client ID and client secret. Re-enter the secret when changing the issuer or client ID. Keep secrets out of screenshots, logs and support requests.
-3. Use **Test connection** for a fresh check of provider discovery, S256 support and the signing-key endpoint. This does not validate credentials. Enable the provider, save and verify a complete sign-in in another browser before relying on it.
-
-Each app process caches validated discovery data for up to five minutes per provider configuration. After changes at the provider, a fresh test may see new endpoints before normal sign-ins do.
-
-| Provider | Setup                                                                                                                                                                                                |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Google   | Use a web application client and register the callback as an authorized redirect URI.                                                                                                                |
-| Telegram | Enable the site bot under **Notifications** first. Register the allowed URLs with BotFather. Use the bot's numeric ID as the client ID and its login client secret. Keep the bot API token separate. |
-| Custom   | Enter a recognizable label, issuer URL and scopes. Use one HTTPS origin for the issuer and endpoints. Private deployments require [OIDC_PRIVATE_ORIGIN](configuration.md#oidc_private_origin).       |
-
-For a custom provider, use the issuer URL from discovery. The authorization, token and signing-key endpoints must share the issuer's origin. Use HTTPS on port 443 for public providers. A private provider requires an [explicitly trusted origin](configuration.md#oidc_private_origin). The provider must support `client_secret_basic` and advertise PKCE S256 for the authorization code flow. Use space-separated scopes such as `openid profile email`. Include `openid` and omit `offline_access`. Sign in with Apple remains unavailable pending verification of S256 support.
-
-Provider registration follows the normal invitation and open-registration rules. An account can have no email or phone. If a verified email or private Telegram chat matches an existing account, the user must prove that account before linking. Keep email delivery available for first-administrator setup and recovery.
+Passkeys are on by default for a configured HTTPS domain or localhost. Use a fully qualified domain name. IP addresses are unsupported. The configured hostname is the WebAuthn relying-party ID. The app also checks the exact browser origin. Before changing the hostname, have people add a method that works independently of their old passkeys. After the move, register new passkeys.
 
 ### Changing access
 
-Review the impact before disabling or replacing a method. If a change would remove someone's last usable sign-in method, ask them to set up another one in Profile first. If settings change while you review, refresh and check the impact again. The check uses configuration and enrolled methods. It cannot detect a lost device or guarantee that a provider will respond.
-
-Changing the custom issuer leaves the previous connections on file. They cannot sign people in while another issuer is active. Users can sign in another way and replace the old connection in Profile. Allow time for this transition before retiring the old provider.
+Review the impact before disabling or replacing a method. If a change would remove someone's last usable sign-in method, ask them to set up another one in Profile first. If settings change while you review, refresh and check the impact again. The check uses configuration and enrolled methods. It cannot detect a lost device or guarantee that a delivery service will respond.
 
 ---
 
@@ -464,7 +442,7 @@ These presets populate the theme picker that hosts see when customizing an event
 
 ## Admin Security Notes
 
-- Stored credentials (OpenID Connect client secrets, SMTP password, Cloudflare API token, Apprise auth/gateways) are AES-256-GCM encrypted in the database using the `ENCRYPTION_KEY` (falling back to `SESSION_SECRET` if it is not set), to limit exposure if the database is ever leaked.
+- Stored credentials (SMTP password, Cloudflare API token, Apprise auth/gateways) are AES-256-GCM encrypted in the database using the `ENCRYPTION_KEY` (falling back to `SESSION_SECRET` if it is not set), to limit exposure if the database is ever leaked.
 - Sensitive values are masked (as `••••••••`) before being sent to the browser.
 - Administrator recovery codes are stored only as keyed hashes. Backups and account exports never contain a usable code.
 - Admins can use their enrolled sign-in methods after setup. There is no separate administrator password.

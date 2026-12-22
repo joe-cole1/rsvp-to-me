@@ -606,7 +606,7 @@ it("disallows malformed, incomplete and unrelated settings", async () => {
   for (const invalid of [
     null,
     { type: "sms", value: "custom" },
-    { ...disable, oidc_google_enabled: true },
+    { ...disable, passkeys_enabled: true },
     { type: "enabled", service: "passkeys", enabled: false },
     { type: "email", values: { email_provider: "console" } },
     { type: "twilio", values: { twilio_account_sid: "fixture" } },

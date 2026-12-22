@@ -1,9 +1,6 @@
 {
   "Ui": {
     "SecurityMethods": {
-      "previous": "Bisheriger Anmeldeanbieter",
-      "replace": "Bisherigen Anmeldeanbieter durch {provider} ersetzen?",
-      "replaceHint": "Deine bisherige Verbindung wird entfernt und du wirst auf anderen Geräten abgemeldet.",
       "title": "Anmeldemethoden",
       "current": "Aktuelle Methode",
       "paused": "Nicht verfügbar",
@@ -17,27 +14,10 @@
       "rename": "Umbenennen",
       "renameNamed": "{name} umbenennen",
       "removeNamed": "{name} entfernen",
-      "disconnect": "Trennen",
-      "disconnectNamed": "Verbindung mit {name} trennen",
       "confirm": "{name} als Anmeldemethode entfernen?",
       "sessions": "Wenn du eine Anmeldemethode hinzufügst oder entfernst, werden deine anderen Sitzungen beendet.",
       "survivor": "Bestätige deine Identität mit einer anderen Methode. Danach kannst du diese Methode entfernen.",
-      "stale": "Bestätige deine Identität, um deine Anmeldemethoden zu verwalten.",
-      "connect": "{provider} verbinden"
-    },
-    "Oidc": {
-      "metadataTitle": "Anmeldung abschließen",
-      "wrong": "Du bist mit einem anderen Konto angemeldet. Melde dich mit dem passenden Konto an, um diesen Anbieter zu verbinden.",
-      "replace": "Verbindung ersetzen",
-      "cancelError": "Wir konnten diese Anfrage nicht abbrechen. Lade die Seite neu und versuche es erneut.",
-      "title": "Weiter mit {provider}",
-      "existing": "Melde dich bei deinem bestehenden Konto an, bevor du diesen Anbieter verbindest.",
-      "confirm": "{provider} mit diesem Konto verbinden? Dadurch wirst du auf anderen Geräten abgemeldet.",
-      "link": "Konto verbinden",
-      "signIn": "Bei einem bestehenden Konto anmelden",
-      "cancel": "Abbrechen",
-      "signupError": "Dein Konto konnte nicht erstellt werden. Prüfe deine Angaben oder versuche, dich anzumelden.",
-      "linkError": "Dieses Konto konnte nicht verbunden werden. Melde dich erneut an und versuche es über dein Profil."
+      "stale": "Bestätige deine Identität, um deine Anmeldemethoden zu verwalten."
     },
     "Recovery": {
       "retired": "Cloudflare Email Worker wurde eingestellt. Cloudflare Email API mit neuem Token oder einen anderen Anbieter wählen.",
@@ -93,7 +73,6 @@
       "recovery": "Administratorzugang wiederherstellen",
       "method": "Methode",
       "sms": "SMS",
-      "orRegisterWith": "Oder registrieren mit",
       "signInUnavailable": "Die Anmeldung ist nicht verfügbar. Bitte kontaktiere die Website-Administration.",
       "registerUnavailable": "Die Registrierung ist nicht verfügbar. Bitte kontaktiere die Website-Administration.",
       "sendEmail": "Code per E-Mail senden",
@@ -103,9 +82,6 @@
       "sendAnother": "Code auf anderem Weg senden",
       "sendVia": "Code über {method} senden",
       "useExisting": "Verwende eine Methode, die du bereits eingerichtet hast.",
-      "orSignInWith": "Oder anmelden mit",
-      "continueWith": "Weiter mit {provider}",
-      "providerError": "Die Anmeldung ist fehlgeschlagen. Bitte versuche es erneut.",
       "phoneNumber": "Telefonnummer",
       "codeOnlyExpiry": "Der Code läuft in 15 Minuten ab.",
       "resendNotice": "Wenn du dich so anmelden kannst, erhältst du in Kürze einen neuen Code."
@@ -1534,29 +1510,15 @@
     },
     "ProviderSettings": {
       "title": "Anmeldemethoden",
-      "description": "Passkeys und externe Anmeldedienste verwalten.",
+      "description": "Lege fest, ob die Anmeldung mit Passkeys möglich ist.",
       "loading": "Anmeldeeinstellungen werden geladen…",
       "passkeys": "Passkeys erlauben",
       "domain": "Passkeys sind an {domain} gebunden. Ein Domainwechsel kann die Anmeldung verhindern.",
       "origin": "Für Passkeys ist eine feste HTTPS-Domain erforderlich.",
-      "custom": "Eigener OpenID Connect-Anbieter",
-      "telegram": "Verwende die Client-ID aus BotFather, die der numerischen ID des aktiven Bots entspricht.",
-      "callback": "Callback-URL",
-      "label": "Anzeigename",
-      "issuer": "Aussteller-URL",
-      "scopes": "Berechtigungen (mit openid)",
-      "client": "Client-ID",
-      "secret": "Client-Geheimnis",
-      "keep": "Leer lassen, um das gespeicherte Geheimnis zu behalten.",
-      "enable": "Anmeldung über diesen Anbieter erlauben",
-      "test": "Verbindung testen",
-      "testSuccess": "Metadaten und Signaturschlüssel sind erreichbar. Melde dich an, um die Client-Zugangsdaten zu prüfen.",
-      "testFailed": "Verbindungstest fehlgeschlagen. Prüfe die Anbietereinstellungen und den HTTPS-Zugriff.",
       "confirm": "Diese Anmeldeeinstellungen speichern?",
       "saved": "Anmeldeeinstellungen gespeichert.",
-      "invalid": "Anmeldeeinstellungen fehlen oder sind unvollständig. Prüfe Domain und Zugangsdaten.",
-      "stale": "Einstellungen geändert. Lade die Seite neu und prüfe sie erneut.",
-      "apple": "Mit Apple anmelden ist erst verfügbar, wenn die Unterstützung von PKCE S256 bestätigt wurde."
+      "invalid": "Anmeldeeinstellungen sind nicht verfügbar. Prüfe die Domain.",
+      "stale": "Einstellungen geändert. Lade die Seite neu und prüfe sie erneut."
     },
     "Admin": {
       "searchUsersByNameEmailOrPhone": "Benutzer nach Name, E-Mail oder Telefonnummer suchen...",

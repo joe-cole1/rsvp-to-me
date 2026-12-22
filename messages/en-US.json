@@ -1,9 +1,6 @@
 {
   "Ui": {
     "SecurityMethods": {
-      "previous": "Previous sign-in provider",
-      "replace": "Replace your previous sign-in provider with {provider}?",
-      "replaceHint": "Your previous connection will be removed and you will be signed out on other devices.",
       "title": "Sign-in methods",
       "current": "Current method",
       "paused": "Unavailable",
@@ -17,27 +14,10 @@
       "rename": "Rename",
       "renameNamed": "Rename {name}",
       "removeNamed": "Remove {name}",
-      "disconnect": "Disconnect",
-      "disconnectNamed": "Disconnect {name}",
       "confirm": "Remove {name} from sign-in?",
       "sessions": "Adding or removing a sign-in method signs you out of other sessions.",
       "survivor": "Confirm with another method, then return to remove this one.",
-      "stale": "Confirm your identity to manage your sign-in methods.",
-      "connect": "Connect {provider}"
-    },
-    "Oidc": {
-      "metadataTitle": "Finish signing in",
-      "wrong": "You’re signed in to a different account. Sign in to the matching account to connect this provider.",
-      "replace": "Replace connection",
-      "cancelError": "We couldn’t cancel this request. Refresh the page and try again.",
-      "title": "Continue with {provider}",
-      "existing": "Sign in to your existing account before connecting this provider.",
-      "confirm": "Connect {provider} to this account? This signs you out on other devices.",
-      "link": "Connect account",
-      "signIn": "Sign in to an existing account",
-      "cancel": "Cancel",
-      "signupError": "We couldn’t create your account. Check your details or try signing in.",
-      "linkError": "We couldn’t connect this account. Sign in again and retry from your profile."
+      "stale": "Confirm your identity to manage your sign-in methods."
     },
     "Recovery": {
       "retired": "Cloudflare Email Worker has been retired. Choose Cloudflare Email API with a new token, or select another provider.",
@@ -93,7 +73,6 @@
       "recovery": "Administrator recovery",
       "method": "Method",
       "sms": "SMS",
-      "orRegisterWith": "Or register with",
       "signInUnavailable": "Sign-in is unavailable. Contact the site administrator.",
       "registerUnavailable": "Registration is unavailable. Contact the site administrator.",
       "sendEmail": "Send email code",
@@ -103,9 +82,6 @@
       "sendAnother": "Send code another way",
       "sendVia": "Send code via {method}",
       "useExisting": "Use a method you’ve already set up.",
-      "orSignInWith": "Or sign in with",
-      "continueWith": "Continue with {provider}",
-      "providerError": "We couldn’t sign you in. Please try again.",
       "phoneNumber": "Phone number",
       "codeOnlyExpiry": "The code expires in 15 minutes.",
       "resendNotice": "If you can sign in this way, you’ll receive a new code shortly."
@@ -1534,29 +1510,15 @@
     },
     "ProviderSettings": {
       "title": "Sign-in methods",
-      "description": "Manage passkeys and external sign-in providers.",
+      "description": "Choose whether people can sign in with passkeys.",
       "loading": "Loading sign-in settings…",
       "passkeys": "Allow passkeys",
       "domain": "Passkeys are tied to {domain}. Changing domains can prevent sign-in.",
       "origin": "Configure a canonical HTTPS domain to use passkeys.",
-      "custom": "Custom OpenID Connect provider",
-      "telegram": "Use the client ID from BotFather that matches your enabled bot’s numeric ID.",
-      "callback": "Callback URL",
-      "label": "Display name",
-      "issuer": "Issuer URL",
-      "scopes": "Scopes (include openid)",
-      "client": "Client ID",
-      "secret": "Client secret",
-      "keep": "Leave blank to keep the saved secret.",
-      "enable": "Allow sign-in with this provider",
-      "test": "Test connection",
-      "testSuccess": "Discovery and signing keys are reachable. Sign in to verify the client credentials.",
-      "testFailed": "Connection test failed. Check the provider settings and HTTPS access.",
       "confirm": "Save these sign-in settings?",
       "saved": "Sign-in settings saved.",
-      "invalid": "Sign-in settings are unavailable or incomplete. Check the domain and credentials.",
-      "stale": "Settings changed. Reload the page and review them again.",
-      "apple": "Sign in with Apple is unavailable until PKCE S256 support is verified."
+      "invalid": "Sign-in settings are unavailable. Check the domain.",
+      "stale": "Settings changed. Reload the page and review them again."
     },
     "Admin": {
       "searchUsersByNameEmailOrPhone": "Search users by name, email, or phone...",

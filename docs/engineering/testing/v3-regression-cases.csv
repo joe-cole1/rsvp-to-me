@@ -414,27 +414,27 @@ issue-1003-rsvp-cross-account-guard.test.ts,1,#1003 cross-account RSVP ownership
 issue-1003-rsvp-cross-account-guard.test.ts,2,#1003 cross-account RSVP ownership and dashboard guard retains Account A's dashboard access to its own RSVPs after changing email and phone,KEEP,–,
 issue-1017-auth.integration.ts,1,bounds concurrent cookie-less passkey starts before issuing cookies or per-browser rows,KEEP,–,
 issue-1017-auth.integration.ts,2,rejects wrong origins before allocating a browser identity,KEEP,–,
-issue-1017-auth.integration.ts,3,stops anonymous OIDC work at the shared cap even without a browser cookie,KEEP,–,
-issue-1017-auth.integration.ts,4,"requires a private Telegram chat bound to the bot audience, independent of sub",KEEP,–,
-issue-1017-auth.integration.ts,5,"preserves on rotation, checks the administrator, and revokes on change to",KEEP,–,
-issue-1017-auth.integration.ts,6,"preserves on rotation, checks the administrator, and revokes on change to 987654321",KEEP,–,
+issue-1017-auth.integration.ts,3,stops anonymous OIDC work at the shared cap even without a browser cookie,RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+issue-1017-auth.integration.ts,4,"requires a private Telegram chat bound to the bot audience, independent of sub",RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+issue-1017-auth.integration.ts,5,"preserves on rotation, checks the administrator, and revokes on change to",REWRITE,3,Keeps the bot rotation, administrator session and revocation checks with a Telegram code method.
+issue-1017-auth.integration.ts,6,"preserves on rotation, checks the administrator, and revokes on change to 987654321",REWRITE,3,Keeps the bot rotation, administrator session and revocation checks with a Telegram code method.
 issue-1017-delivery-routes.test.ts,1,preserves local console sign-in only outside production and keeps guest email independent,KEEP,–,
 issue-1017-delivery-routes.test.ts,2,"uses the selected Cloudflare provider, blocks retired Worker fallback, and rejects damaged credentials",KEEP,–,
 issue-1017-delivery-routes.test.ts,3,requires a configured Apprise SMS gateway and fails closed for retired or damaged credentials,KEEP,–,
 issue-1017-delivery-routes.test.ts,4,recognizes equivalent environment and database gateways but rejects a different server,KEEP,–,
 issue-1017-delivery-routes.test.ts,5,keeps the same bot's route on rotation and excludes disabled and shared personal channels,KEEP,–,
-issue-1017-oidc.integration.ts,1,allows signed-in login to switch accounts without attaching to the initiating account,KEEP,–,
-issue-1017-oidc.integration.ts,2,allows signed-in register to switch accounts without attaching to the initiating account,KEEP,–,
-issue-1017-oidc.integration.ts,3,requires the matching account and explicit consent when an email belongs to someone else,KEEP,–,
-issue-1017-oidc.integration.ts,4,cancels only the matching pending form and preserves unrelated attempts and the original session,KEEP,–,
-issue-1017-oidc.integration.ts,5,routes enroll cancellation to its bound destination and consumes state once (/auth/accept-cohost?token=example),KEEP,–,
-issue-1017-oidc.integration.ts,6,routes check cancellation to its bound destination and consumes state once (//elsewhere.test),KEEP,–,
-issue-1017-oidc.integration.ts,7,routes check cancellation to its bound destination and consumes state once (/auth/accept-cohost?token=example&extra=secret),KEEP,–,
-issue-1017-oidc.integration.ts,8,routes login cancellation to its bound destination and consumes state once (/auth/accept-cohost?token=example),KEEP,–,
-issue-1017-oidc.integration.ts,9,returns a successful identity check to the co-host invitation in the same session,KEEP,–,
-issue-1017-oidc.integration.ts,10,"promotes an existing guest account when registration matches its verified email, after independent proof and invite check",KEEP,–,
-issue-1017-security-methods.integration.ts,1,"requires separate proof and consent to enroll a new issuer, retaining the original on failure",KEEP,–,
-issue-1017-security-methods.integration.ts,2,"requires separate proof and consent to link a new issuer, retaining the original on failure",KEEP,–,
+issue-1017-oidc.integration.ts,1,allows signed-in login to switch accounts without attaching to the initiating account,RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+issue-1017-oidc.integration.ts,2,allows signed-in register to switch accounts without attaching to the initiating account,RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+issue-1017-oidc.integration.ts,3,requires the matching account and explicit consent when an email belongs to someone else,RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+issue-1017-oidc.integration.ts,4,cancels only the matching pending form and preserves unrelated attempts and the original session,RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+issue-1017-oidc.integration.ts,5,routes enroll cancellation to its bound destination and consumes state once (/auth/accept-cohost?token=example),RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+issue-1017-oidc.integration.ts,6,routes check cancellation to its bound destination and consumes state once (//elsewhere.test),RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+issue-1017-oidc.integration.ts,7,routes check cancellation to its bound destination and consumes state once (/auth/accept-cohost?token=example&extra=secret),RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+issue-1017-oidc.integration.ts,8,routes login cancellation to its bound destination and consumes state once (/auth/accept-cohost?token=example),RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+issue-1017-oidc.integration.ts,9,returns a successful identity check to the co-host invitation in the same session,RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+issue-1017-oidc.integration.ts,10,"promotes an existing guest account when registration matches its verified email, after independent proof and invite check",RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+issue-1017-security-methods.integration.ts,1,"requires separate proof and consent to enroll a new issuer, retaining the original on failure",RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+issue-1017-security-methods.integration.ts,2,"requires separate proof and consent to link a new issuer, retaining the original on failure",RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
 issue-1017-security-methods.integration.ts,3,offers a passkey once across tabs and excludes unsupported origins,KEEP,–,
 issue-1017-security-methods.integration.ts,4,renames only an owned credential and projects no credential material,KEEP,–,
 issue-1017-security-methods.integration.ts,5,requires a surviving method for removal and isolates identity checks from contact intents and other sessions,KEEP,–,
@@ -1511,7 +1511,7 @@ issue-998-backup-permissions.test.ts,2,lib/backup.ts 0600 backup file permission
 issue-998-backup-permissions.test.ts,3,lib/backup.ts 0600 backup file permissions (#998) generates collision-resistant names under a fixed clock and preserves existing backups on failure,KEEP,–,
 issue-998-hardening.test.ts,1,"Phase 5-6 hardening unit regressions hardens assertSharedPayloadSafe against encoding, case folding, truncation, and title/slug collisions",KEEP,–,
 issue-998-hardening.test.ts,2,Phase 5-6 hardening unit regressions strips control characters and collapses Unicode whitespace in sanitizeWhatsAppParam,RETIRE,3,Channel removed before the v3.0.0 release.
-issue-998-hardening.test.ts,3,Phase 5-6 hardening unit regressions matches OIDC_PRIVATE_ORIGIN IP literals between delivery-policy.cjs and runtime,KEEP,–,
+issue-998-hardening.test.ts,3,Phase 5-6 hardening unit regressions matches OIDC_PRIVATE_ORIGIN IP literals between delivery-policy.cjs and runtime,RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
 issue-998-hardening.test.ts,4,Phase 5-6 hardening unit regressions trims email_from / EMAIL_FROM in emailConfig,KEEP,–,
 issue-998-hardening.test.ts,5,Phase 5-6 hardening unit regressions masks Phase 5B OIDC and canonical legacy secret keys in maskPII,KEEP,–,
 issue-998-hardening.test.ts,6,Phase 5-6 hardening unit regressions passes post-queue authorize() on WhatsApp host invitations that fails closed if event becomes passwordless PRIVATE,RETIRE,3,Channel removed before the v3.0.0 release.
@@ -1839,12 +1839,12 @@ sec-49-signin-code-open-redirect.test.tsx,6,"SEC-49 sign-in redirect validation 
 sec-49-signin-code-open-redirect.test.tsx,7,"SEC-49 sign-in redirect validation isSafeRedirect rejects ""/\r/evil.example""",KEEP,–,
 sec-49-signin-code-open-redirect.test.tsx,8,"SEC-49 sign-in redirect validation isSafeRedirect rejects ""/\t\\evil.example""",KEEP,–,
 sec-49-signin-code-open-redirect.test.tsx,9,SEC-49 sign-in redirect validation code sign-in navigates to the dashboard instead of an off-origin redirect,KEEP,–,
-sec-7-ssrf-ip-hardening.test.ts,1,SEC-7 / SSRF: URL and IP range hardening allows public IPv4/IPv6 addresses and safe public OIDC HTTPS endpoints,KEEP,–,
-sec-7-ssrf-ip-hardening.test.ts,2,"SEC-7 / SSRF: URL and IP range hardening blocks non-HTTPS protocols, credentials, fragments, and local hostnames",KEEP,–,
-sec-7-ssrf-ip-hardening.test.ts,3,SEC-7 / SSRF: URL and IP range hardening blocks loopback IPv4 ranges (127.0.0.0/8) and unspecified 0.0.0.0/8,KEEP,–,
-sec-7-ssrf-ip-hardening.test.ts,4,"SEC-7 / SSRF: URL and IP range hardening blocks private IPv4 ranges (Class A, B, C)",KEEP,–,
-sec-7-ssrf-ip-hardening.test.ts,5,"SEC-7 / SSRF: URL and IP range hardening blocks link-local IPv4 (169.254.0.0/16), CGNAT (100.64.0.0/10), and benchmark ranges",KEEP,–,
-sec-7-ssrf-ip-hardening.test.ts,6,"SEC-7 / SSRF: URL and IP range hardening blocks loopback, unique local (fc00::/7), link-local (fe80::/10), and IPv4-mapped IPv6",KEEP,–,
+sec-7-ssrf-ip-hardening.test.ts,1,SEC-7 / SSRF: URL and IP range hardening allows public IPv4/IPv6 addresses and safe public OIDC HTTPS endpoints,RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+sec-7-ssrf-ip-hardening.test.ts,2,"SEC-7 / SSRF: URL and IP range hardening blocks non-HTTPS protocols, credentials, fragments, and local hostnames",RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+sec-7-ssrf-ip-hardening.test.ts,3,SEC-7 / SSRF: URL and IP range hardening blocks loopback IPv4 ranges (127.0.0.0/8) and unspecified 0.0.0.0/8,RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+sec-7-ssrf-ip-hardening.test.ts,4,"SEC-7 / SSRF: URL and IP range hardening blocks private IPv4 ranges (Class A, B, C)",RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+sec-7-ssrf-ip-hardening.test.ts,5,"SEC-7 / SSRF: URL and IP range hardening blocks link-local IPv4 (169.254.0.0/16), CGNAT (100.64.0.0/10), and benchmark ranges",RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
+sec-7-ssrf-ip-hardening.test.ts,6,"SEC-7 / SSRF: URL and IP range hardening blocks loopback, unique local (fc00::/7), link-local (fe80::/10), and IPv4-mapped IPv6",RETIRE,3,OpenID Connect sign-in removed before the v3.0.0 release.
 settings-icon-summaries-fallback.test.ts,1,settings editor icon summaries returns no labels instead of failing the page when the catalog cannot load,KEEP,–,
 settings-icon-summaries-fallback.test.ts,2,"settings editor icon summaries asks once for the stored mixture plus every preset mixture, without duplicates",KEEP,–,
 settings-password-hash-strip.test.tsx,1,settings route strips passwordHash before client props (d2b41b29) never passes passwordHash to SettingsPage and passes hasPassword: true when set,KEEP,–,

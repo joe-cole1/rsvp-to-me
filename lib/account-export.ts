@@ -217,7 +217,6 @@ export async function buildAccountExport(userId: string) {
         revokedAt: true,
         createdAt: true,
         passkey: { select: { name: true, lastUsedAt: true } },
-        federated: { select: { lastUsedAt: true } },
         delivery: { select: { destination: true } },
       },
     }),

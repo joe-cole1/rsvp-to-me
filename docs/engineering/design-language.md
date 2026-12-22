@@ -589,7 +589,7 @@ Use a single Notifications navigation item. Keep the gateway selector, one maske
 
 **Sign in.** Pair the shared `IconSelect` in a visible **Method** field with one labeled identifier input. Keep the phone number when switching between SMS and Signal. Name the service in the send action so the selected route is clear even without the icon.
 
-**Passkeys and providers.** Put **Use a passkey** below the send action and show enabled providers together in a compact row beneath it. Give each shared button a visible provider name, a localized accessible action name and a visible keyboard focus ring. Let long labels and the row wrap on narrow screens. The Google mark keeps its brand colors inside the themed button.
+**Passkeys.** Put **Use a passkey** below the send action.
 
 **Delivery.** Offer **Send code another way** only beside the resend action on the sign-in code screen, when alternatives are available. Label the alternate service picker **Send code by**. Keep the identifier and change the destination service for the next code. Show site-wide choices, a neutral delivery message and a retry time for public throttles. Magic links open a single-action confirmation with a masked destination.
 
@@ -597,7 +597,7 @@ Use a single Notifications navigation item. Keep the gateway selector, one maske
 
 **Recovery codes.** Administrators create them in Profile below **Sign-in methods**. Show one-time secrets like these in a numbered list with a warning that they can't be shown again, then **Copy** and **Download**. Keep the primary action disabled until the **I saved these codes** checkbox is selected, and say that current codes work until then. If the answer to that action is lost, keep the codes on screen, say that they may already work and offer the same action again. Never show them a second time. Admin → Overview states how many are left and links to Profile.
 
-**Recovery.** Offer passkey creation once in a dismissible prompt after sign-in. Wait for an explicit choice before opening the device enrollment dialog. In Profile group passkeys and connected providers under **Sign-in methods** and keep **Contact methods** distinct. Distinguish notification verification from sign-in status. Show the identity check inline, explain the effect on other sessions and keep cancellation available. Administrator confirmations state how many accounts would lose access and block unsafe changes.
+**Recovery.** Offer passkey creation once in a dismissible prompt after sign-in. Wait for an explicit choice before opening the device enrollment dialog. In Profile group passkeys under **Sign-in methods** and keep **Contact methods** distinct. Distinguish notification verification from sign-in status. Show the identity check inline, explain the effect on other sessions and keep cancellation available. Administrator confirmations state how many accounts would lose access and block unsafe changes.
 
 ### Notification settings order
 

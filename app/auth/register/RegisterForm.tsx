@@ -11,17 +11,14 @@ import { AppCard } from "@/components/ui/AppPrimitives";
 import { Button, buttonProps } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { DeliveryIdentifier, useDeliveryIdentifier } from "@/components/auth/DeliveryIdentifier";
-import { ProviderButtons, type SignInOptions } from "@/components/auth/ProviderButtons";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 
 export default function RegisterForm({
   openRegistration,
-  options,
   enabled = ["email", "sms"],
 }: {
   openRegistration: boolean;
-  options?: SignInOptions;
   enabled?: LoginService[];
 }) {
   const tr = useTranslations("Ui.Auth");
@@ -110,9 +107,7 @@ export default function RegisterForm({
             </div>
           ) : (
             <>
-              {!source && !options?.providers.length && (
-                <InlineAlert theme={T}>{t("registerUnavailable")}</InlineAlert>
-              )}
+              {!source && <InlineAlert theme={T}>{t("registerUnavailable")}</InlineAlert>}
               {source && (
                 <form onSubmit={handleSubmit}>
                   <Field theme={T} label={tr("yourName")}>
@@ -146,12 +141,6 @@ export default function RegisterForm({
                   </Button>
                 </form>
               )}
-              <ProviderButtons
-                showDivider={!!source}
-                providers={options?.providers ?? []}
-                disabled={loading}
-                purpose="register"
-              />
               <div style={{ textAlign: "center", marginTop: "20px" }}>
                 {tr.rich("alreadyHaveAnAccountSignInMessage", {
                   part0: (chunks) => (

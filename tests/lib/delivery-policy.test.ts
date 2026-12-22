@@ -65,7 +65,7 @@ function makeMethod(service: string, extra: Record<string, unknown> = {}) {
     verifiedAt: extra.verifiedAt === undefined ? new Date("2026-01-01") : extra.verifiedAt,
     revokedAt: null,
     delivery:
-      extra.kind === "passkey" || extra.kind === "federated"
+      extra.kind === "passkey"
         ? null
         : {
             channel: service,
@@ -77,7 +77,6 @@ function makeMethod(service: string, extra: Record<string, unknown> = {}) {
             connection: extra.connection ?? null,
           },
     passkey: extra.passkey ?? null,
-    federated: extra.federated ?? null,
   };
 }
 
@@ -271,7 +270,7 @@ describe("lib/delivery-policy.cjs", () => {
       expect(none.hasViableAdmin).toBe(false);
     });
 
-    it("evaluates v2.2.1 legacy admins, passkeys, OIDC, Telegram, Signal, personal endpoints, and exclusions", () => {
+    it("evaluates v2.2.1 legacy admins, passkeys, Telegram, Signal, personal endpoints, and exclusions", () => {
       // v2.2.1 legacy schema (no SignInMethod table)
       const legacyResult = evaluateAdminEligibility(
         [{ id: "a1", role: "ADMIN", email: "a1@example.com", phone: null }],
@@ -286,7 +285,7 @@ describe("lib/delivery-policy.cjs", () => {
       );
       expect(legacyResult.viableAdmins).toBe(1);
 
-      const oidcMap = {
+      const map = {
         apprise_api_url: server,
         apprise_sms_url: sealedSms,
         sms_provider: "apprise",
@@ -297,12 +296,6 @@ describe("lib/delivery-policy.cjs", () => {
         telegram_bot_token: sealedBotToken,
         push_pushover: "true",
         push_ntfy: "true",
-        oidc_google_enabled: "true",
-        oidc_google_client_id: "google-client-1",
-        oidc_google_secret: encryptConfigValue(
-          JSON.stringify(["google", "https://accounts.google.com", "google-client-1", "sec"]),
-          secret
-        ),
       };
 
       const admins = [
@@ -326,20 +319,6 @@ describe("lib/delivery-policy.cjs", () => {
           activatedAt: new Date(),
           methods: [
             makeMethod("passkey", { kind: "passkey", passkey: { rpId: "old.example.com" } }),
-          ],
-        },
-        // OIDC Google -> viable
-        {
-          id: "oidc-ok",
-          role: "ADMIN",
-          email: null,
-          phone: null,
-          activatedAt: new Date(),
-          methods: [
-            makeMethod("oidc:google", {
-              kind: "federated",
-              federated: { provider: "google", issuer: "https://accounts.google.com", botId: null },
-            }),
           ],
         },
         // Personal-only without self-starting source method -> NOT viable
@@ -372,9 +351,9 @@ describe("lib/delivery-policy.cjs", () => {
         },
       ];
 
-      const evalRes = evaluateAdminEligibility(admins, oidcMap, baseEnv, { allowConsole: false });
-      expect(evalRes.totalAdmins).toBe(5);
-      expect(evalRes.viableAdmins).toBe(2);
+      const evalRes = evaluateAdminEligibility(admins, map, baseEnv, { allowConsole: false });
+      expect(evalRes.totalAdmins).toBe(4);
+      expect(evalRes.viableAdmins).toBe(1);
       expect(evalRes.losingAdmins).toBe(3);
 
       // Personal endpoint with valid self-starting Signal method works if generation matches, fails if stale.
@@ -402,7 +381,7 @@ describe("lib/delivery-policy.cjs", () => {
               methods: [withSelfStart.methods[1]],
             },
           ],
-          oidcMap,
+          map,
           baseEnv,
           { allowConsole: false }
         ).viableAdmins

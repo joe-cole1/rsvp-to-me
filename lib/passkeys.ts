@@ -15,7 +15,7 @@ import {
   markIdentityCheck,
   requireRecentSession,
 } from "./method-policy";
-import { passkeyOrigin } from "./oidc-config";
+import { passkeyOrigin } from "./passkey-origin";
 import { logger } from "./logger";
 
 export const passkeyLifetimeMs = 5 * 60 * 1000;

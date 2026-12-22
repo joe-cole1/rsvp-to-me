@@ -2,7 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { getRequestLocale, getRequestTranslator } from "@/i18n/server";
+import { getRequestLocale } from "@/i18n/server";
 import { resolveLocale } from "@/i18n/config";
 import { db } from "@/lib/db";
 import { enqueue, enqueueProof } from "@/lib/login-delivery";
@@ -25,8 +25,7 @@ import {
   usableMethodIds,
 } from "@/lib/method-policy";
 import { isLoginService } from "@/lib/notifications/channels";
-import { publicMethods, resolveProvider } from "@/lib/oidc-config";
-import { replacementReceipt } from "@/lib/oidc-account";
+import { publicMethods } from "@/lib/passkey-origin";
 import { rateLimit } from "@/lib/rateLimit";
 import { getSession, writeSessionCookie } from "@/lib/session";
 import { logger, safeErrorFields } from "@/lib/logger";
@@ -48,34 +47,31 @@ async function currentSession(tx: Tx, userId: string, sessionId: string) {
 export async function securityMethods() {
   const session = await getSession();
   if (!session?.sessionId) return null;
-  const t = await getRequestTranslator();
   const { userId, sessionId } = session;
   return db.$transaction(async (tx) => {
     const live = await currentSession(tx, userId, sessionId);
     if (!live) return null;
     const map = await config(tx);
-    const options = publicMethods(map);
     const ids = await usableMethodIds(tx, userId, map);
     const rows = await tx.signInMethod.findMany({
-      where: { userId, revokedAt: null, verifiedAt: { not: null } },
+      where: {
+        userId,
+        kind: { in: ["passkey", "delivery"] },
+        revokedAt: null,
+        verifiedAt: { not: null },
+      },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: {
         id: true,
         service: true,
         createdAt: true,
         passkey: { select: { name: true, lastUsedAt: true } },
-        federated: { select: { provider: true, issuer: true, lastUsedAt: true } },
         delivery: true,
       },
     });
-    const custom = resolveProvider("custom", map);
-    const previous = rows.find(
-      (m) => m.federated?.provider === "custom" && m.federated.issuer !== map.oidc_custom_issuer
-    );
     // A private endpoint may prove identity after sign-in, but cannot start a login.
     const methods = await Promise.all(
       rows.map(async (m) => {
-        const provider = options.providers.find((p) => p.id === m.federated?.provider);
         const available =
           ids.includes(m.id) ||
           (!!m.delivery && !starts(m.service) && (await eligible(tx, userId, m.delivery, m.id)));
@@ -84,37 +80,18 @@ export async function securityMethods() {
           current: m.id === live.methodId,
           available,
           delivery: m.delivery && isLoginService(m.service) ? m.service : null,
-          provider: provider?.id ?? null,
           passkey: !!m.passkey,
-          label:
-            m === previous
-              ? t("Ui.SecurityMethods.previous")
-              : (m.passkey?.name ?? provider?.label ?? m.federated?.provider ?? ""),
+          label: m.passkey?.name ?? "",
           createdAt: m.createdAt,
-          lastUsedAt: m.passkey?.lastUsedAt ?? m.federated?.lastUsedAt ?? null,
+          lastUsedAt: m.passkey?.lastUsedAt ?? null,
           last: ids.length === 1 && ids[0] === m.id,
         };
       })
     );
     return {
-      ...options,
+      ...publicMethods(map),
       methods,
       recent: Date.now() - live.authenticatedAt.getTime() <= recentMs,
-      addProviders: options.providers.flatMap((p) => {
-        const connected = methods.some((m) => m.provider === p.id);
-        const replaceMethodId =
-          p.id === "custom" && previous && custom
-            ? replacementReceipt(previous, custom)
-            : undefined;
-        if (connected && !replaceMethodId) return [];
-        return [
-          {
-            ...p,
-            replaceMethodId,
-            requiresCheck: !!replaceMethodId && previous?.id === live.methodId,
-          },
-        ];
-      }),
       recoveryHint: ids.length === 1,
     };
   });
@@ -259,15 +236,14 @@ export async function editSecurityMethod(raw: unknown) {
         where: {
           id: data.methodId,
           userId,
-          kind: { in: ["passkey", "federated"] },
+          kind: "passkey",
           revokedAt: null,
           verifiedAt: { not: null },
         },
-        select: { id: true, kind: true },
+        select: { id: true },
       });
       if (!method || !live.methodId) return error;
       if (data.type === "rename") {
-        if (method.kind !== "passkey") return error;
         await tx.passkey.update({ where: { id: method.id }, data: { name: data.name } });
         // A label has no effect on credential or session authority.
         return { state: "renamed" } as const;

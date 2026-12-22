@@ -17,7 +17,6 @@ Mit **RSVP to Me** erstellst du eine schöne Veranstaltungsseite, lädst Gäste 
 Wähle eine Anmeldemethode, die du auf dieser Website eingerichtet hast.
 
 - **Passkey.** Wähle **Passkey verwenden** oder einen gespeicherten Passkey aus den Vorschlägen deines Browsers. Folge den Anweisungen auf deinem Gerät. Du kannst abbrechen und eine andere Methode wählen.
-- **Google, Telegram oder ein anderer Anbieter der Website.** Wähle den Anbieter und melde dich dort an. Du siehst nur Anbieter, die der Administrator aktiviert hat.
 - **Code per E-Mail, SMS, Signal oder Telegram.** Wähle den Dienst neben dem Eingabefeld und gib deine E-Mail-Adresse, Telefonnummer oder private Telegram-Chat-ID ein. Beim Wechsel zwischen SMS und Signal bleibt die eingegebene Nummer erhalten. Verwende den Dienst, mit dem du dich registriert hast. Dieselbe Nummer kann bei einem anderen Dienst zu einem anderen Konto gehören.
 
 Gib den sechsstelligen Code innerhalb von 15 Minuten ein. Bei E-Mail oder SMS kannst du auch den Link öffnen, die teilweise ausgeblendete Adresse oder Nummer prüfen und **Anmelden** wählen. Link und Code verfallen zusammen, sobald du einen davon verwendest oder fünfmal einen falschen Code eingibst. Ein Willkommenslink vom Administrator trägt deine Adresse ein, damit du selbst einen Code anfordern kannst.

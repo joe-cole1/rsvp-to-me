@@ -8,7 +8,7 @@ order: 20
 
 # Configuration Reference
 
-Set deployment variables in the `.env` file alongside `docker-compose.yml`. Configure passkeys and OpenID Connect providers in the [Admin Panel](admin.md#sign-in-methods).
+Set deployment variables in the `.env` file alongside `docker-compose.yml`. Configure passkeys in the [Admin Panel](admin.md#sign-in-methods).
 
 ---
 
@@ -20,7 +20,6 @@ Set deployment variables in the `.env` file alongside `docker-compose.yml`. Conf
    - [SESSION_SECRET](#session_secret)
    - [ENCRYPTION_KEY](#encryption_key)
    - [NEXT_PUBLIC_APP_URL](#next_public_app_url)
-   - [OIDC_PRIVATE_ORIGIN](#oidc_private_origin)
    - [Cloudflare Turnstile](#cloudflare-turnstile)
    - [INITIAL_ADMIN_EMAIL](#initial_admin_email)
    - [ADMIN_RECOVERY](#admin_recovery)
@@ -189,7 +188,7 @@ mode: one event's guests share it, but other events are independent. Registratio
 uses 3 attempts per normalized email per hour, not 3 registrations site-wide;
 without the IP tier it does not bound invite-code guessing across many addresses.
 
-Anonymous sign-in requests also share installation-wide limits, even when the IP tier is off. Each OpenID Connect provider allows 60 anonymous starts per minute. Passkeys allow 300 anonymous starts and 300 anonymous completions per minute, counted separately. Individual limits still apply. During a burst, wait for the limit to reset or use another sign-in method.
+Anonymous sign-in requests also share installation-wide limits, even when the IP tier is off. Passkeys allow 300 anonymous starts and 300 anonymous completions per minute, counted separately. Individual limits still apply. During a burst, wait for the limit to reset or use another sign-in method.
 
 #### Cloudflare example
 
@@ -262,28 +261,21 @@ correct the proxy/header selection rather than raising the limits.
 **Rate-limited surfaces** (windows start at the first attempt; later attempts,
 including blocked retries, do not extend them in PostgreSQL):
 
-| Surface                             | Always enforced                                                                                                                     | Additional tier when `TRUSTED_IP_HEADER` is set                                             |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Magic-link sign-in                  | Per normalized email/phone: 5 per 10 minutes                                                                                        | Per IP: 20 per 10 minutes                                                                   |
-| Host registration                   | Per normalized email: 3 per hour                                                                                                    | Per IP: 3 per hour                                                                          |
-| New RSVP                            | Per supplied normalized email and phone: 15 per 10 minutes overall and 8 per event per 10 minutes                                   | Per IP: 15 per 10 minutes overall and 8 per event per 10 minutes                            |
-| Event password                      | Without trusted IP: shared per-event cap of 10 per 10 minutes                                                                       | With trusted IP: 10 per event + IP per 10 minutes replaces the shared cap                   |
-| Host guest invitations              | Per host + event: 10 per hour; max 200 recipients per request                                                                       | Per IP: 15 per hour                                                                         |
-| Guest invitations on private events | Per guest token: 10 per 10 minutes; per inviting RSVP: 20 per day                                                                   | Per IP: 30 per hour                                                                         |
-| Notification destination proofs     | Per owner and per normalized destination: 5 per hour; minimum 60 seconds between owner requests                                     | Per IP: 5 per hour                                                                          |
-| OIDC sign-in starts                 | Signed-in: 20 per 10 minutes per user. Anonymous: 60 per minute per provider shared cap; existing browser cookie: 20 per 10 minutes | With trusted IP: 20 per 10 minutes per IP checked before the shared anonymous cap           |
-| Passkey sign-in and verification    | Signed-in: 30 per minute per user. Anonymous: 300 per minute per step shared cap; per browser: 30 per 10 minutes                    | With trusted IP: 120 per 10 minutes per IP per step checked before the shared anonymous cap |
+| Surface                             | Always enforced                                                                                                  | Additional tier when `TRUSTED_IP_HEADER` is set                                             |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Magic-link sign-in                  | Per normalized email/phone: 5 per 10 minutes                                                                     | Per IP: 20 per 10 minutes                                                                   |
+| Host registration                   | Per normalized email: 3 per hour                                                                                 | Per IP: 3 per hour                                                                          |
+| New RSVP                            | Per supplied normalized email and phone: 15 per 10 minutes overall and 8 per event per 10 minutes                | Per IP: 15 per 10 minutes overall and 8 per event per 10 minutes                            |
+| Event password                      | Without trusted IP: shared per-event cap of 10 per 10 minutes                                                    | With trusted IP: 10 per event + IP per 10 minutes replaces the shared cap                   |
+| Host guest invitations              | Per host + event: 10 per hour; max 200 recipients per request                                                    | Per IP: 15 per hour                                                                         |
+| Guest invitations on private events | Per guest token: 10 per 10 minutes; per inviting RSVP: 20 per day                                                | Per IP: 30 per hour                                                                         |
+| Notification destination proofs     | Per owner and per normalized destination: 5 per hour; minimum 60 seconds between owner requests                  | Per IP: 5 per hour                                                                          |
+| Passkey sign-in and verification    | Signed-in: 30 per minute per user. Anonymous: 300 per minute per step shared cap; per browser: 30 per 10 minutes | With trusted IP: 120 per 10 minutes per IP per step checked before the shared anonymous cap |
 
-On anonymous OIDC and passkey starts, per-caller limits are evaluated ahead of
-the shared site-wide anonymous quota whenever a trusted client IP is configured
-so one abusive IP cannot exhaust anonymous sign-ins for other visitors (and
-rejected passkey starts do not mint browser cookies). When `TRUSTED_IP_HEADER`
-is unset, OIDC validates the browser cookie format, separates user, IP, and
-browser quota namespaces, and atomically serializes each existing browser bucket
-with the shared anonymous charge (rolling back the shared charge if final
-browser admission fails) so concurrent rejections from one browser cannot drain
-shared quota or touch another caller's bucket, while keeping new browser bucket
-allocation behind the shared cap so forged cookies cannot fill `RateLimit`.
+On anonymous passkey starts, per-IP limits are evaluated ahead of the shared
+site-wide anonymous quota whenever a trusted client IP is configured, so one
+abusive IP cannot exhaust anonymous sign-ins for other visitors. Rejected starts
+do not mint browser cookies.
 
 For sign-in, code verification and registration, PostgreSQL stores a keyed
 digest in each contact and IP bucket. Initial administrator setup shares the
@@ -400,7 +392,7 @@ before reverting to an older image. Key rotation is a separate operation.
 
 Set the public origin people use to visit the app. It supplies the base URL for invitations, confirmations, magic links, canonical event metadata and social previews. Authentication links fall back to localhost if the setting is missing.
 
-Use HTTPS in production. Passkeys depend on the hostname and require the exact browser origin. OpenID Connect providers use this origin for their registered callback URLs. Before changing it, review [Sign-in Methods](admin.md#sign-in-methods) and arrange independent access for anyone who relies on a passkey.
+Use HTTPS in production. Passkeys depend on the hostname and require the exact browser origin. Before changing it, review [Sign-in Methods](admin.md#sign-in-methods) and arrange independent access for anyone who relies on a passkey.
 
 **Examples:**
 
@@ -409,16 +401,6 @@ Use HTTPS in production. Passkeys depend on the hostname and require the exact b
 - Public HTTPS domain: `https://rsvp.yourdomain.com`
 
 > **Warning:** The `NEXT_PUBLIC_` prefix means this variable is embedded into the frontend JS code and visible in the browser source. Do not put passwords or secrets in this variable.
-
----
-
-### OIDC_PRIVATE_ORIGIN
-
-Leave this unset for public providers. Set it only to allow one trusted custom OpenID Connect provider on a private network. Specify its exact HTTPS origin, including any nonstandard port, with no path, query or fragment. For example, `OIDC_PRIVATE_ORIGIN=https://id.example.internal:8443`.
-
-Public providers use HTTPS on port 443. The exception permits private IPv4 (RFC 1918) and unique local IPv6 addresses for the exact configured origin. The server must still trust the provider's TLS certificate. The issuer and its endpoints must share the same origin. Enter any issuer path in the Admin Panel. The app does not follow discovery, token or signing-key redirects.
-
-Recreate the app container after changing the environment. Then configure and test the provider under [Sign-in Methods](admin.md#sign-in-methods). Arrange another way to sign in before removing the exception or moving the provider.
 
 ---
 
@@ -828,7 +810,6 @@ a backup tool you already run. See
 | `HEALTH_CHECK_TOKEN`              | No              | _(none)_                      | Token for the `x-health-token` header that unlocks the detailed `/api/health` body (migration state).                                               |
 | `ENCRYPTION_KEY`                  | No              | _(falls back)_                | Encryption key for database-stored credentials.                                                                                                     |
 | `NEXT_PUBLIC_APP_URL`             | Yes             | _(none)_                      | Base URL for accessing the application.                                                                                                             |
-| `OIDC_PRIVATE_ORIGIN`             | No              | _(none)_                      | Exact HTTPS origin of one trusted private OpenID Connect provider.                                                                                  |
 | `INITIAL_ADMIN_EMAIL`             | No              | _(none)_                      | Email promoted after verified LOGIN link/code use if no other admins exist.                                                                         |
 | `ADMIN_RECOVERY`                  | No              | `"false"`                     | If `"true"`, writes a one-time administrator recovery code to the app's logs at each start.                                                         |
 | `OPEN_REGISTRATION`               | No              | `"false"`                     | If `"true"`, allows host signups without invite codes.                                                                                              |

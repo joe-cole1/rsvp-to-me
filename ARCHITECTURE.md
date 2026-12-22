@@ -213,13 +213,12 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   cleanup. Host invite codes are database records managed by administrators;
   `HOST_INVITE_CODE` is retired.
 
-1. `lib/method-policy.ts` evaluates sign-in methods across delivery, passkey and
-   federated identities. It handles account lockout checks and session renewal.
+1. `lib/method-policy.ts` evaluates delivery and passkey sign-in methods. It handles account lockout checks and session renewal.
    `lib/delivery-config.ts` resolves provider settings. `lib/delivery-routes.ts`
    identifies effective routes for change previews and proof invalidation.
    `lib/login-controls.ts` coordinates configuration locks and affected methods.
    `app/actions/login-methods.ts` manages delivery proofs and
-   `app/actions/security-methods.ts` manages passkeys and provider links in Profile.
+   `app/actions/security-methods.ts` manages passkeys in Profile.
    PostgreSQL controls revocation and current roles in `lib/session.ts`.
    See [ADR 0009](docs/engineering/decisions/0009-sign-in-methods.md).
 2. Each sign-in path verifies its own proof before granting a session.
@@ -232,12 +231,8 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
      Same-origin POST and `app/auth/SignInCodeForm.tsx` use the same atomic verifier.
    - **Passkeys.** `app/actions/passkeys.ts` calls `lib/passkeys.ts` for WebAuthn
      sign-in, enrollment and identity checks. `components/auth/PasskeyButton.tsx`
-     handles the browser prompt and conditional autofill.
-   - **OpenID Connect.** `app/actions/oidc.ts` starts authorization.
-     `app/auth/oidc/` handles callbacks and continuation.
-     `lib/oidc.ts` verifies provider assertions and `lib/oidc-account.ts`
-     applies account changes. `lib/oidc-config.ts` resolves provider settings.
-     `lib/oidc-network.ts` constrains outbound requests.
+     handles the browser prompt and conditional autofill. `lib/passkey-origin.ts`
+     derives the relying party from `NEXT_PUBLIC_APP_URL`.
      `app/actions/signin-settings.ts` owns administrator configuration.
    - **Shared boundaries.** `lib/safe-redirect.ts` bounds redirects. Only email
      LOGIN proof for `INITIAL_ADMIN_EMAIL` can bootstrap. `lib/login-claims.ts`
@@ -506,9 +501,9 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   Its SMTP policy validates credential pairs and limits inherited credentials to their
   configured relay. Delivery settings save the host with database credentials under the
   login configuration lock.
-- `lib/network-policy.cjs` enforces public unicast IP checks for outbound HTTPS
-  endpoints (`lib/oidc-network.ts`). Neither Cloudflare Email REST API sends nor
-  OIDC fetches follow redirects to private addresses.
+- `lib/network-policy.cjs` decides which Apprise hosts may use plaintext HTTP and
+  validates Apprise URLs and credentials. Cloudflare Email REST API sends do not
+  follow redirects.
 - `lib/legacy-notification-config.ts` and `app/actions/legacy-cleanup.ts` manage
   status inspection, non-fallback test-to-unlock verification, and lock-guarded
   cleanup of retired Cloudflare Email Worker and direct Twilio database keys.

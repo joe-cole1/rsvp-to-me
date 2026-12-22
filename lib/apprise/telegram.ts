@@ -419,7 +419,7 @@ export async function previewBotChange(
   const { config } = await import("../login-methods");
   const { lockoutCount } = await import("../login-controls");
   const map = await config(tx);
-  const blocked = await lockoutCount(["telegram", "oidc:telegram"], tx);
+  const blocked = await lockoutCount(["telegram"], tx);
   return {
     blocked,
     revision: configDigest(
@@ -481,7 +481,7 @@ export async function saveTelegramBotToken(
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('telegram:bot-config', 0))`;
       const { disable } = await import("../login-controls");
       await enforceBotChange(tx, trimmed, options?.revision, options?.admin);
-      await disable(tx, ["telegram", "oidc:telegram"], true);
+      await disable(tx, ["telegram"], true);
       await tx.systemConfig.deleteMany({
         where: {
           key: {
@@ -490,10 +490,6 @@ export async function saveTelegramBotToken(
               "telegram_bot_id",
               "telegram_bot_username",
               "telegram_server",
-              "oidc_telegram_enabled",
-              "oidc_telegram_client_id",
-              "oidc_telegram_secret",
-              "oidc_telegram_generation",
             ],
           },
         },
@@ -552,19 +548,7 @@ export async function saveTelegramBotToken(
     await enforceBotChange(tx, trimmed, options?.revision, options?.admin);
     if (botChanged) {
       const { disable } = await import("../login-controls");
-      await disable(tx, ["telegram", "oidc:telegram"], true);
-      await tx.systemConfig.deleteMany({
-        where: {
-          key: {
-            in: [
-              "oidc_telegram_enabled",
-              "oidc_telegram_client_id",
-              "oidc_telegram_secret",
-              "oidc_telegram_generation",
-            ],
-          },
-        },
-      });
+      await disable(tx, ["telegram"], true);
     }
     const mismatchWhere = {
       channel: "telegram",

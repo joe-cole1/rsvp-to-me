@@ -16,7 +16,6 @@ export async function disable(tx: Tx, affected: string[], replace = false) {
   if (await lockoutCount(affected, tx)) throw new Error("Sign-in required");
   await retireProofs(tx, affected);
   if (replace) {
-    await tx.signInMethod.deleteMany({ where: { kind: "federated", service: { in: affected } } });
     await tx.signInMethod.updateMany({
       where: { revokedAt: null, service: { in: affected } },
       data: { revokedAt: new Date() },
@@ -26,10 +25,8 @@ export async function disable(tx: Tx, affected: string[], replace = false) {
 
 export async function retireProofs(tx: Tx, affected: string[]) {
   if (!affected.length) return;
-  const providers = affected.filter((s) => s.startsWith("oidc:")).map((s) => s.slice(5));
-  if (affected.includes("passkey")) providers.push("passkey");
-  if (providers.length)
-    await tx.authTransaction.deleteMany({ where: { provider: { in: providers } } });
+  if (affected.includes("passkey"))
+    await tx.authTransaction.deleteMany({ where: { provider: "passkey" } });
   // A different delivery service can depend on this source or identity check.
   // Retire those proofs too, even if the operator immediately re-enables it.
   await tx.$executeRaw`

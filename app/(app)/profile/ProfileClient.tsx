@@ -383,9 +383,7 @@ export default function ProfileClient({
           </div>
         </form>
 
-        {security && !scheduledDeletionDate && (
-          <SecurityMethods view={security} providerError={searchParams.get("error") === "oidc"} />
-        )}
+        {security && !scheduledDeletionDate && <SecurityMethods view={security} />}
         {recoveryCodes && !scheduledDeletionDate && <RecoveryCodes status={recoveryCodes} />}
         <NotificationPreferences scope={{ kind: "profile" }} />
 
