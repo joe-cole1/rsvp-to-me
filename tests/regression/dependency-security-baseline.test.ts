@@ -23,6 +23,9 @@
 // November 2026 (d4ae35f3): literal manifest-range equality and requiring old
 // transitive packages to remain installed rejected otherwise valid upgrades.
 // npm ci validates declarations; this guard checks safe, compatible resolutions.
+// December 2026 (5f82b0fa): an exact prisma > mysql2 override held 3.24.4, which
+// GHSA-f763-mv98-7rv9 (<= 3.24.6) flags, so the blocking production audit failed.
+// The floor is 3.25.0, the first release outside the affected range.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -126,7 +129,7 @@ describe("Dependency security baseline", () => {
     ["wait-on", "9.4.0"],
     ["deepmerge-ts", "8.0.0"],
     ["fast-uri", "3.1.7"],
-    ["mysql2", "3.24.4"],
+    ["mysql2", "3.25.0"],
     ["nanoid", "3.3.18"],
     ["nodemailer", "10.1.2"],
     ["js-yaml", "4.3.2"],
@@ -253,6 +256,16 @@ describe("Dependency security baseline", () => {
       "node_modules/joi: expected stable version at least 18.3.1; received 18.2.9"
     );
     expect(() => assertDependencyFloor("node_modules/joi", "18.3.1", "18.3.1")).not.toThrow();
+  });
+
+  it.each(["3.24.4", "3.24.6"])("rejects mysql2 %s affected by GHSA-f763-mv98-7rv9", (version) => {
+    expect(() => assertDependencyFloor("node_modules/mysql2", version, "3.25.0")).toThrow(
+      `node_modules/mysql2: expected stable version at least 3.25.0; received ${version}`
+    );
+  });
+
+  it.each(["3.25.0", "3.27.0"])("accepts patched mysql2 %s", (version) => {
+    expect(() => assertDependencyFloor("node_modules/mysql2", version, "3.25.0")).not.toThrow();
   });
 
   it("uses native deepmerge-ts dependencies without global or scoped overrides", () => {
