@@ -418,6 +418,11 @@ charset=UTF-8` and dropped `?provider=` on failed redirects; and recovery SMTP
   earlier) flags, so the production audit blocked every PR and release. Raises
   the floor to 3.25.0, rejects 3.24.4 and 3.24.6, and accepts 3.25.0 and 3.27.0.
   Task `5f82b0fa`.
+- [domutils advisories](dependency-security-baseline.test.ts) — `html-to-text`
+  resolved domutils 3.2.2 through `htmlparser2`, which GHSA-42h4-gpjh-8xhf and
+  five related advisories (4.0.2 and earlier) flag, so the production audit blocked
+  every PR and release. Overrides it to ^4.1.2, sets a 4.1.0 floor, rejects 3.2.2
+  and 4.0.2, and accepts 4.1.0 and newer. Task `af69542d`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, PostgreSQL failure, required TLS without SMTP submission, and

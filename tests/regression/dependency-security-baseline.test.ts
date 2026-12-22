@@ -26,6 +26,9 @@
 // December 2026 (5f82b0fa): an exact prisma > mysql2 override held 3.24.4, which
 // GHSA-f763-mv98-7rv9 (<= 3.24.6) flags, so the blocking production audit failed.
 // The floor is 3.25.0, the first release outside the affected range.
+// December 2026 (af69542d): html-to-text > htmlparser2 resolved domutils 3.2.2,
+// which GHSA-42h4-gpjh-8xhf and five related advisories (<= 4.0.2) flag, so the
+// blocking production audit failed. The floor is 4.1.0, the first patched release.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -130,6 +133,7 @@ describe("Dependency security baseline", () => {
     ["deepmerge-ts", "8.0.0"],
     ["fast-uri", "3.1.7"],
     ["mysql2", "3.25.0"],
+    ["domutils", "4.1.0"],
     ["nanoid", "3.3.18"],
     ["nodemailer", "10.1.2"],
     ["js-yaml", "4.3.2"],
@@ -266,6 +270,16 @@ describe("Dependency security baseline", () => {
 
   it.each(["3.25.0", "3.27.0"])("accepts patched mysql2 %s", (version) => {
     expect(() => assertDependencyFloor("node_modules/mysql2", version, "3.25.0")).not.toThrow();
+  });
+
+  it.each(["3.2.2", "4.0.2"])("rejects domutils %s affected by GHSA-42h4-gpjh-8xhf", (version) => {
+    expect(() => assertDependencyFloor("node_modules/domutils", version, "4.1.0")).toThrow(
+      `node_modules/domutils: expected stable version at least 4.1.0; received ${version}`
+    );
+  });
+
+  it.each(["4.1.0", "4.1.2", "5.0.0"])("accepts patched domutils %s", (version) => {
+    expect(() => assertDependencyFloor("node_modules/domutils", version, "4.1.0")).not.toThrow();
   });
 
   it("uses native deepmerge-ts dependencies without global or scoped overrides", () => {
