@@ -411,6 +411,11 @@ charset=UTF-8` and dropped `?provider=` on failed redirects; and recovery SMTP
   `minimatch` resolution in both lockfiles against the advisory bands, with
   unaffected majors, newer releases and upstream removal accepted. Task
   `b6894a79`.
+- [mysql2 advisory](dependency-security-baseline.test.ts) — the exact
+  `prisma > mysql2` override held 3.24.4, which GHSA-f763-mv98-7rv9 (3.24.6 and
+  earlier) flags, so the production audit blocked every PR and release. Raises
+  the floor to 3.25.0, rejects 3.24.4 and 3.24.6, and accepts 3.25.0 and 3.27.0.
+  Task `5f82b0fa`.
 
 - [#347–#349 email operations](issue-347-349-email-operations.test.ts) — safe
   provider outcomes, PostgreSQL failure, required TLS without SMTP submission, and
