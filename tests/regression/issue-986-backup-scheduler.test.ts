@@ -17,6 +17,8 @@ const m = vi.hoisted(() => ({
   validate: vi.fn(),
   stop: vi.fn(),
   release: vi.fn(),
+  probe: vi.fn(),
+  alert: vi.fn(),
 }));
 vi.mock("fs", () => ({
   default: {
@@ -46,6 +48,12 @@ vi.mock("@/lib/rateLimit", () => ({ cleanupRateLimits: m.cleanup }));
 vi.mock("@/lib/delivery-diagnostics", () => ({ pruneDeliveryDiagnostics: m.prune }));
 vi.mock("@/lib/notifications/lifecycle", () => ({ purgeNotificationChallenges: vi.fn() }));
 vi.mock("@/lib/uploads", () => ({ cleanupOrphanedUploads: vi.fn() }));
+// The scheduler imports this module on demand. Unmocked, its probe failed against
+// the fake database whenever that import happened to finish before the assertion.
+vi.mock("@/lib/notifications/system-alerts", () => ({
+  probeSystemAlerts: m.probe,
+  dispatchSystemAlert: m.alert,
+}));
 vi.mock("@/lib/account-deletion", () => ({
   performScheduledUserDeletion: vi.fn().mockResolvedValue({ status: "deleted" }),
 }));
@@ -83,6 +91,8 @@ beforeEach(() => {
   m.reminders.mockResolvedValue(undefined);
   m.deletions.mockResolvedValue([]);
   m.release.mockResolvedValue(1);
+  m.probe.mockResolvedValue(undefined);
+  m.alert.mockResolvedValue(undefined);
   for (const name of ["debug", "info", "log", "error", "warn"] as const)
     vi.spyOn(console, name).mockImplementation((...args) => {
       records.push(format(...args));
@@ -130,7 +140,7 @@ it("preserves list, timestamp, rotation and delete fallback semantics", async ()
   ]);
 });
 it("identifies each startup and scheduled job without leaking a database error", async () => {
-  for (const mock of [m.reminders, m.deletions, m.cleanup, m.prune])
+  for (const mock of [m.reminders, m.deletions, m.cleanup, m.prune, m.probe])
     mock.mockRejectedValue(error());
   m.validate.mockImplementation(fail);
   const { startInProcessCron } = await import("@/lib/cron-scheduler");
@@ -138,7 +148,7 @@ it("identifies each startup and scheduled job without leaking a database error",
   m.setting.mockResolvedValue({ value: secret });
   for (const callback of m.callbacks.values()) callback();
   await vi.waitFor(() =>
-    expect(entries().filter((e) => e.message === "scheduler.job_failed")).toHaveLength(10)
+    expect(entries().filter((e) => e.message === "scheduler.job_failed")).toHaveLength(11)
   );
   for (const phase of ["startup", "scheduled"]) {
     expect(
@@ -147,6 +157,8 @@ it("identifies each startup and scheduled job without leaking a database error",
         .map((e) => e.meta.job)
         .sort()
     ).toEqual([
+      // Apprise health is only sampled on the five-minute schedule.
+      ...(phase === "scheduled" ? ["probe_apprise"] : []),
       "process_expired_deletions",
       "process_rate_limit_cleanup",
       "process_reminders",
