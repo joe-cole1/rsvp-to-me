@@ -722,6 +722,7 @@ beforeEach(async () => {
   vi.stubEnv("TURNSTILE_SITE_KEY", "test-site-key");
   vi.stubEnv("TURNSTILE_SECRET_KEY", "test-secret-key");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
+  vi.stubEnv("OPEN_REGISTRATION", "true");
   vi.stubEnv("EMAIL_PROVIDER", "cloudflare_api");
   vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "0".repeat(32));
   vi.stubEnv("CLOUDFLARE_API_TOKEN", "test-email-token");
