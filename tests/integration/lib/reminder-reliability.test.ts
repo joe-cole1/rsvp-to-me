@@ -2,6 +2,7 @@
 // PostgreSQL; mocks of Prisma alone cannot verify the timestamp/interval SQL.
 import "@/tests/helpers/english-request-locale";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { holdTransaction, waitForLockWaiters } from "../helpers/concurrency";
 import { db, truncateAll } from "../helpers/db";
 const m = vi.hoisted(() => ({ guard: vi.fn(), deliver: vi.fn(), session: vi.fn() }));
 vi.mock("@/app/actions/event/shared", () => ({ assertHostOrCohost: m.guard, assertHost: m.guard }));
@@ -37,6 +38,7 @@ async function fixture() {
 }
 beforeEach(async () => {
   await truncateAll();
+  await db.cronLock.deleteMany();
   vi.clearAllMocks();
   m.deliver.mockResolvedValue({});
 });
@@ -109,5 +111,92 @@ describe("#849 rescheduled occurrences with PostgreSQL", () => {
     expect(slots.find((row) => row.hoursBefore === 1)?.consumedAt).toBeNull();
     await processReminders();
     expect(m.deliver).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("reminder safeguards with PostgreSQL", () => {
+  it("never reminds or nudges a guest the host has not approved", async () => {
+    const event = await fixture();
+    await db.event.update({
+      where: { id: event.id },
+      data: { startAt: new Date(Date.now() + 10 * 3600000) },
+    });
+    await db.notificationSchedule.createMany({
+      data: [
+        { eventId: event.id, hoursBefore: 24 },
+        { eventId: event.id, kind: "nudge", hoursBefore: 72 },
+      ],
+    });
+    for (const approved of [true, false])
+      for (const status of ["GOING", "MAYBE", "INVITED"] as const) {
+        const email = `${status}-${approved ? "approved" : "pending"}@example.test`.toLowerCase();
+        const rsvp = await db.rSVP.create({
+          data: {
+            eventId: event.id,
+            guestName: email,
+            guestEmail: email,
+            status,
+            approved,
+            responded: status !== "INVITED",
+            contacts: { create: { channel: "email", destination: email } },
+          },
+        });
+        if (status === "INVITED")
+          await db.invitation.create({
+            data: { eventId: event.id, rsvpId: rsvp.id, channel: "EMAIL", sentTo: email },
+          });
+      }
+    await processReminders();
+    expect(
+      m.deliver.mock.calls
+        .flatMap((call) => call[1])
+        .map((r: { destinations: { email: string } }) => r.destinations.email)
+        .sort()
+    ).toEqual([
+      "going-approved@example.test",
+      "invited-approved@example.test",
+      "maybe-approved@example.test",
+    ]);
+  });
+
+  it("lets only one of two overlapping runs claim an occurrence", async () => {
+    const event = await fixture();
+    await db.event.update({
+      where: { id: event.id },
+      data: { startAt: new Date(Date.now() + 90 * 60000) },
+    });
+    const slot = await db.notificationSchedule.create({
+      data: { eventId: event.id, hoursBefore: 2 },
+    });
+    await db.rSVP.create({
+      data: {
+        eventId: event.id,
+        guestName: "Guest",
+        guestEmail: "guest@example.test",
+        status: "GOING",
+        approved: true,
+        contacts: { create: { channel: "email", destination: "guest@example.test" } },
+      },
+    });
+    // Both runs select the slot as due, then wait here before claiming it.
+    const gate = await holdTransaction("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+      "schedule:" + event.id,
+    ]);
+    const runs: Promise<void>[] = [];
+    try {
+      runs.push(processReminders());
+      await waitForLockWaiters(1);
+      // The first run outlives its lease, so the job lock no longer stops a second one.
+      await db.$executeRaw`UPDATE "CronLock" SET "expireAt" = CURRENT_TIMESTAMP - INTERVAL '1 second'`;
+      runs.push(processReminders());
+      await waitForLockWaiters(2);
+    } finally {
+      await gate.release();
+      await Promise.all(runs);
+    }
+    expect(m.deliver).toHaveBeenCalledTimes(1);
+    expect(
+      (await db.notificationSchedule.findUniqueOrThrow({ where: { id: slot.id } })).consumedAt
+    ).toBeInstanceOf(Date);
   });
 });

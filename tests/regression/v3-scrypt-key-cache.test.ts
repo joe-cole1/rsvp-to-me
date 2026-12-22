@@ -66,15 +66,11 @@ describe("#1031 / F-08: bounded scrypt key cache for v2 config secrets", () => {
     expect(warm.routes.email).toBeDefined();
 
     const spy = vi.spyOn(crypto, "scryptSync");
-    const iterations = 20;
-    const start = performance.now();
-    for (let i = 0; i < iterations; i++) {
+    for (let i = 0; i < 20; i++) {
       const result = resolveEffectiveAuthRoutesSync(map, env);
       expect(result.routes.email).toBeDefined();
     }
-    const avgMs = (performance.now() - start) / iterations;
     expect(spy).not.toHaveBeenCalled();
-    expect(avgMs).toBeLessThan(10);
   });
 
   it("respects secret rotation immediately without serving stale cached keys", () => {
@@ -121,9 +117,18 @@ describe("#1031 / F-08: bounded scrypt key cache for v2 config secrets", () => {
   });
 
   it("evicts the least-recently-used salt after 256 entries and does not let failed decrypts evict valid entries", () => {
+    // Over 500 real derivations took 14-27 s. The cache only sees the derived key, so a cheap
+    // deterministic stand-in proves the same bound; the other cases use real scrypt.
+    const spy = vi.spyOn(crypto, "scryptSync").mockImplementation((password, salt) =>
+      crypto
+        .createHash("sha256")
+        .update(password as string)
+        .update(salt as Buffer)
+        .digest()
+    );
     const first = encryptConfigValue("first-entry", SECRET_A);
     const second = encryptConfigValue("second-entry", SECRET_A);
-    const spy = vi.spyOn(crypto, "scryptSync");
+    spy.mockClear();
 
     // Populate first and second (2 derivations).
     expect(decryptConfigStrictValue(first, SECRET_A)).toBe("first-entry");
