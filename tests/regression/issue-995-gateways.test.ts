@@ -8,7 +8,6 @@ import { createEmailNotificationAdapter } from "@/lib/email";
 import {
   gatewayConfig,
   sealGateway,
-  sendGateway,
   validateGateway,
   gatewayRequest,
 } from "@/lib/apprise/gateways";
@@ -165,23 +164,7 @@ it.each(["optout", "disabled", "before queue"])(
     expect(m.fetch).toHaveBeenCalledTimes(Number(reason !== "before queue"));
   }
 );
-it("accepts only the localized next step for a WhatsApp administrator test", async () => {
-  m.config.apprise_whatsapp_url = sealGateway(
-    "whatsapp",
-    "whatsapp://" + "a".repeat(100) + "@123456789012345",
-    server
-  );
-  m.fetch.mockResolvedValue(Response.json({ error: null, details: [] }));
-  const input = {
-    channel: "whatsapp" as const,
-    body: "editToken=private 12345678",
-    context: createTransportContext(),
-    to: "+15551234567",
-  };
-  expect((await sendGateway({ ...input, category: "event" })).status).toBe("skipped");
-  await sendGateway({ ...input, category: "admin_test" });
-  expect(m.fetch).toHaveBeenCalledOnce();
-  expect(JSON.parse(m.fetch.mock.calls[0][1].body).body).toBe(en.Ui.Notifications.testNotice);
+it("keeps the administrator test notice localized and free of private links and codes", () => {
   for (const c of [en, de, es, nl]) {
     expect(c.Ui.Notifications.testNotice).toMatch(
       /Notifications|Benachrichtigungen|Notificaciones|Meldingen/
@@ -199,7 +182,7 @@ it("does not promote a matching phone or a profile-only Signal connection into a
     user: null,
     contacts: [{ channel: "signal", destination }],
   };
-  for (const channel of ["signal", "sms", "whatsapp"])
+  for (const channel of ["signal", "sms"])
     expect(rsvpRouteStates(row, [], [{ userId: "user", channel, destination }]).signal.state).toBe(
       "paused"
     );

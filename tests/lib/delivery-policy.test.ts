@@ -358,15 +358,15 @@ describe("lib/delivery-policy.cjs", () => {
             }),
           ],
         },
-        // Shared endpoint + WhatsApp only -> NOT viable
+        // Shared endpoint + unknown service only -> NOT viable
         {
-          id: "whatsapp-ntfy",
+          id: "unknown-ntfy",
           role: "ADMIN",
           email: null,
           phone: "+15551234567",
           activatedAt: new Date(),
           methods: [
-            makeMethod("whatsapp", { destination: "+15551234567" }),
+            makeMethod("web_push", { destination: "+15551234567" }),
             makeMethod("ntfy", { destination: "Ntfy" }),
           ],
         },

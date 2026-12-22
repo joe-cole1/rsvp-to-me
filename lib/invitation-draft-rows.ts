@@ -15,12 +15,11 @@ export interface InvitationDraftRow {
   id: string;
   name: string;
   contact: string;
-  channel?: "SMS" | "WHATSAPP";
   /** Added by a paste or import, so its problems show without waiting for a blur. */
   bulk?: true;
 }
 
-type InvitationChannel = "EMAIL" | "SMS" | "WHATSAPP";
+type InvitationChannel = "EMAIL" | "SMS";
 
 export type InvitationRowStatus =
   | { kind: "empty" }
@@ -38,7 +37,7 @@ export function isBlankInvitationRow(row: Pick<InvitationDraftRow, "name" | "con
 
 export function describeInvitationRows(
   rows: InvitationDraftRow[],
-  channelConfig: { email: boolean; sms: boolean; whatsappInvite?: boolean }
+  channelConfig: { email: boolean; sms: boolean }
 ): InvitationRowStatus[] {
   const seen = new Map<string, number>();
   return rows.map((row, index) => {
@@ -59,19 +58,6 @@ export function describeInvitationRows(
         recipient: { contact, ...(name ? { name } : {}) },
       };
     }
-    if (row.channel === "WHATSAPP") {
-      if (!channelConfig.whatsappInvite) {
-        return { kind: "channelDisabled", channel: "WHATSAPP" };
-      }
-      if (!/^\+[1-9]\d{6,14}$/.test(contact)) {
-        return { kind: "invalidContact" };
-      }
-      return {
-        kind: "ready",
-        channel: "WHATSAPP",
-        recipient: { contact, ...(name ? { name } : {}), channel: "WHATSAPP" },
-      };
-    }
     if (!channelConfig.sms) {
       return { kind: "channelDisabled", channel: "SMS" };
     }
@@ -90,7 +76,6 @@ export interface InvitationDraftState {
 
 export type InvitationDraftAction =
   | { type: "edit"; id: string; field: "name" | "contact"; value: string }
-  | { type: "channel"; id: string; channel: "SMS" | "WHATSAPP" }
   /** Replaces the row `at` when it is blank, otherwise inserts after it; null appends. */
   | { type: "add"; at: string | null; recipients: PastedRecipient[] }
   | { type: "remove"; id: string }
@@ -218,14 +203,6 @@ export function invitationDraftReducer(
         ),
       });
     }
-    case "channel":
-      return {
-        ...state,
-        lastAdd: null,
-        rows: state.rows.map((row) =>
-          row.id === action.id ? { ...row, channel: action.channel } : row
-        ),
-      };
     case "add":
       return add(state, action.at, action.recipients);
     case "remove":

@@ -18,8 +18,6 @@ import {
   removeConnection,
   authorizeManagement,
   assertNotificationContactAvailable,
-  updateWhatsAppOptIn,
-  WhatsAppOptInInput,
 } from "@/lib/notifications/manage";
 
 async function result<T>(operation: () => Promise<T>) {
@@ -221,22 +219,6 @@ export async function updatePush(scope: unknown, raw: unknown, captchaToken?: st
     if (!targetUserId) throw new Error("unauthorized");
     if (input.action === "begin") await assertCaptcha("profile_edit", captchaToken);
     await changePush(targetUserId, input, await getRequestLocale(), pushScope);
-    return readManagement(scope);
-  });
-}
-
-export async function updateWhatsAppContact(
-  scope: unknown,
-  raw: unknown,
-  captchaToken?: string | null
-) {
-  return result(async () => {
-    await authorizeManagement(scope);
-    const input = WhatsAppOptInInput.parse(raw);
-    if (input.action === "save" || input.action === "useProfile") {
-      await assertCaptcha("profile_edit", captchaToken);
-    }
-    await updateWhatsAppOptIn(scope, input);
     return readManagement(scope);
   });
 }

@@ -1,10 +1,9 @@
 // #1018 integration verification against PostgreSQL: GUEST fixed-origin Apprise enrollment,
 // all-category routing, INHERIT/CUSTOM per-RSVP scoping, edit-token isolation, private-tier
-// personal login, post-queue cancellation, isolated WhatsApp opt-in/invitations, and host alert routing.
+// personal login, post-queue cancellation and host alert routing.
 import "@/tests/helpers/english-request-locale";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { encryptConfig } from "@/lib/crypto";
 import { db, truncateAll } from "../integration/helpers/db";
 import {
   changePush,
@@ -12,8 +11,7 @@ import {
   loginEndpoint,
   pushView,
 } from "@/lib/notifications/push";
-import { readManagement, saveManagement, updateWhatsAppOptIn } from "@/lib/notifications/manage";
-import { previewGuestInvitations, sendGuestInvitations } from "@/app/actions/event/invites";
+import { readManagement, saveManagement } from "@/lib/notifications/manage";
 import { deliver } from "@/lib/notifications/service";
 import { recipientSelect, resolveRecipients } from "@/lib/notifications/resolve";
 import type { EventUpdateMessage, TransportContext } from "@/lib/notifications/types";
@@ -36,7 +34,6 @@ vi.mock("@/lib/session-user", () => ({
           role: state.session.role,
           email: state.session.email,
           phone: null,
-          whatsappNumber: null,
         }
       : null,
 }));
@@ -96,7 +93,7 @@ async function enrollEndpoint(
   return row.id;
 }
 
-describe("#1018 PostgreSQL integration — personal Apprise & WhatsApp", () => {
+describe("#1018 PostgreSQL integration — personal Apprise", () => {
   beforeEach(async () => {
     await truncateAll();
     vi.unstubAllGlobals();
@@ -110,22 +107,6 @@ describe("#1018 PostgreSQL integration — personal Apprise & WhatsApp", () => {
         { key: "push_discord", value: "true" },
         { key: "push_barks", value: "true" },
         { key: "personal_login", value: "true" },
-        {
-          key: "apprise_whatsapp_url",
-          value: encryptConfig(
-            JSON.stringify({
-              server: "http://apprise:8000",
-              channel: "whatsapp",
-              raw: "whatsapp://EAA1234567890abcdefghij@123456789012345",
-            })
-          ),
-        },
-        { key: "whatsapp_enabled", value: "true" },
-        { key: "whatsapp_template_invitation", value: "rsvp_invitation" },
-        { key: "whatsapp_template_confirmation", value: "rsvp_confirmation" },
-        { key: "whatsapp_template_updates", value: "rsvp_updates" },
-        { key: "whatsapp_template_reminders", value: "rsvp_reminders" },
-        { key: "whatsapp_template_host_alerts", value: "rsvp_host" },
       ],
     });
 
@@ -390,148 +371,5 @@ describe("#1018 PostgreSQL integration — personal Apprise & WhatsApp", () => {
         });
       }
     }
-  });
-
-  it("isolates WhatsApp opt-in and host WhatsApp invitations from SMS phone numbers and proof", async () => {
-    // 1. Explicit WhatsApp opt-in on profile never alters User.phone or NotificationConnection.
-    state.session = { userId: guestId, role: "GUEST", email: "guest@example.test" };
-    await updateWhatsAppOptIn({ kind: "profile" }, { action: "save", phone: "+447700900123" });
-    const guest = await db.user.findUniqueOrThrow({ where: { id: guestId } });
-    expect(guest.whatsappNumber).toBe("+447700900123");
-    expect(guest.phone).toBe("+15550000002");
-    expect(await db.notificationConnection.count({ where: { userId: guestId } })).toBe(0);
-
-    // 2. Host sends explicit WHATSAPP invitation; creates Invitation(channel="WHATSAPP") + RsvpContact("whatsapp"), never SMS.
-    state.session = { userId: hostId, role: "HOST", email: "host@example.test" };
-    state.send.mockClear();
-    const res = await sendGuestInvitations(
-      eventId,
-      [
-        {
-          contact: "+15557654321",
-          name: "Carl",
-          channel: "WHATSAPP",
-          expectedDisposition: "new",
-          expectedGuestName: "Carl",
-        },
-      ],
-      "captcha-ok"
-    );
-    expect(res.results).toEqual([{ contact: "+15557654321", status: "sent", guestName: "Carl" }]);
-    expect(state.send).toHaveBeenCalledTimes(1);
-    expect(state.send.mock.calls[0][1].urls).toContain("whatsapp://rsvp_invitation:");
-
-    const inviteRow = await db.invitation.findFirstOrThrow({
-      where: { eventId, sentTo: "+15557654321" },
-    });
-    expect(inviteRow.channel).toBe("WHATSAPP");
-    const rsvpRow = await db.rSVP.findUniqueOrThrow({
-      where: { id: inviteRow.rsvpId! },
-      include: { contacts: true },
-    });
-    expect(rsvpRow.guestPhone).toBeNull();
-    expect(rsvpRow.contacts).toEqual([
-      expect.objectContaining({ channel: "whatsapp", destination: "+15557654321" }),
-    ]);
-  });
-
-  it("allows profile WhatsApp opt-in when only host_alerts template is configured while keeping RSVP opt-in guest-only", async () => {
-    await db.systemConfig.updateMany({
-      where: {
-        key: {
-          in: [
-            "whatsapp_template_confirmation",
-            "whatsapp_template_updates",
-            "whatsapp_template_reminders",
-          ],
-        },
-      },
-      data: { value: "" },
-    });
-
-    state.session = { userId: hostId, role: "HOST", email: "host@example.test" };
-    const hostProfile = await readManagement({ kind: "profile" });
-    expect(hostProfile.offered).toContain("whatsapp");
-    await updateWhatsAppOptIn({ kind: "profile" }, { action: "save", phone: "+447700900456" });
-    await saveManagement(
-      { kind: "profile" },
-      {
-        revision: hostProfile.revision,
-        categories: [
-          { category: "updates", channels: ["email"] },
-          { category: "reminders", channels: ["email"] },
-          { category: "confirmations", channels: ["email"] },
-          { category: "host_alerts", channels: ["email", "whatsapp"] },
-        ],
-      }
-    );
-    const updatedHost = await db.user.findUniqueOrThrow({ where: { id: hostId } });
-    expect(updatedHost.whatsappNumber).toBe("+447700900456");
-
-    state.session = { userId: guestId, role: "GUEST", email: "guest@example.test" };
-    const guestRsvp = await readManagement({ kind: "rsvp", slug, token: "tok-linked" });
-    expect(guestRsvp.offered).not.toContain("whatsapp");
-    await expect(
-      updateWhatsAppOptIn(
-        { kind: "rsvp", slug, token: "tok-linked" },
-        { action: "save", phone: "+447700900789" }
-      )
-    ).rejects.toThrow("verificationUnavailable");
-  });
-
-  it("blocks WHATSAPP invitations on passwordless PRIVATE events in preview and send, allowing once a password is set", async () => {
-    await db.event.update({
-      where: { id: eventId },
-      data: { visibility: "PRIVATE", passwordHash: null },
-    });
-
-    state.session = { userId: hostId, role: "HOST", email: "host@example.test" };
-    await expect(
-      previewGuestInvitations(eventId, [
-        { contact: "+15557650001", name: "Eve", channel: "WHATSAPP" },
-      ])
-    ).rejects.toThrow("private access links");
-
-    const blocked = await sendGuestInvitations(
-      eventId,
-      [
-        {
-          contact: "+15557650001",
-          name: "Eve",
-          channel: "WHATSAPP",
-          expectedDisposition: "new",
-          expectedGuestName: "Eve",
-        },
-      ],
-      "captcha-ok"
-    );
-    expect(blocked.success).toBe(false);
-    expect(blocked.results[0].status).toBe("failed");
-    expect(blocked.results[0].error).toContain("private access links");
-    expect(await db.invitation.count({ where: { eventId, sentTo: "+15557650001" } })).toBe(0);
-    expect(
-      await db.rsvpContact.count({
-        where: { eventId, channel: "whatsapp", destination: "+15557650001" },
-      })
-    ).toBe(0);
-
-    await db.event.update({ where: { id: eventId }, data: { passwordHash: "$2b$10$hash" } });
-    state.send.mockClear();
-    const allowed = await sendGuestInvitations(
-      eventId,
-      [
-        {
-          contact: "+15557650001",
-          name: "Eve",
-          channel: "WHATSAPP",
-          expectedDisposition: "new",
-          expectedGuestName: "Eve",
-        },
-      ],
-      "captcha-ok"
-    );
-    expect(allowed.results).toEqual([
-      { contact: "+15557650001", status: "sent", guestName: "Eve" },
-    ]);
   });
 });

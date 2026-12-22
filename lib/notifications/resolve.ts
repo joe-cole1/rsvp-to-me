@@ -59,7 +59,6 @@ export type RouteStates = Record<
     state: RouteState;
     destination?: string;
     proved?: boolean;
-    explicit?: boolean;
     botId?: string | null;
     connectionGeneration?: number | null;
   }
@@ -138,13 +137,6 @@ export function rsvpRouteStates(
 ): RouteStates {
   const states = {} as RouteStates;
   for (const channel of CHANNELS) {
-    if (channel === "whatsapp") {
-      const destination = rsvpDestinationForChannel(row, "whatsapp");
-      states.whatsapp = destination
-        ? { state: "ready", destination, proved: false, explicit: true }
-        : { state: "missing" };
-      continue;
-    }
     if (channel === "apprise") {
       if (!row.userId || options?.appriseConfigured === false) {
         states.apprise = { state: "missing" };
@@ -306,18 +298,16 @@ function routeFor(
   };
 }
 
-/** Deliverable destinations, and which of them are proved (or explicit) and so get their own copy. */
+/** Deliverable destinations, and which of them are proved and so get their own copy. */
 export function readyRoutes(states: RouteStates) {
   const destinations: Record<string, string> = {};
   const proved: Channel[] = [];
-  const explicit: Channel[] = [];
   for (const channel of CHANNELS) {
     if (states[channel].state !== "ready") continue;
     destinations[channel] = states[channel].destination!;
     if (states[channel].proved) proved.push(channel);
-    if (states[channel].explicit) explicit.push(channel);
   }
-  return { destinations, proved, ...(explicit.length ? { explicit } : {}) };
+  return { destinations, proved };
 }
 
 async function resolveRecipientEntries(

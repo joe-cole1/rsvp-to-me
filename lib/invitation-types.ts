@@ -6,7 +6,7 @@ export interface InvitationPreviewRecipient {
   contact: string;
   guestName: string;
   disposition: InvitationDisposition;
-  channel: "EMAIL" | "SMS" | "WHATSAPP";
+  channel: "EMAIL" | "SMS";
 }
 
 export interface ReviewedInvitationRecipient extends InvitationRecipient {
@@ -18,7 +18,7 @@ export interface InvitationSendResult {
   success: boolean;
   results: {
     contact: string;
-    status: "sent" | "uncertain" | "failed";
+    status: "sent" | "failed";
     guestName?: string;
     error?: string;
   }[];

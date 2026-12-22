@@ -1,10 +1,7 @@
 import {
-  E164_PHONE_PATTERN as WHATSAPP_PHONE_PATTERN,
   TELEGRAM_BOT_TOKEN_PATTERN,
   TELEGRAM_PRIVATE_CHAT_ID_PATTERN,
-  WHATSAPP_GATEWAY_PATTERN,
 } from "@/lib/gateway-policy.cjs";
-import { WHATSAPP_TEMPLATE_LANGUAGES, type WhatsAppTemplateLanguage } from "./personal-providers";
 import { registry, providers, isCustom } from "./provider-registry.cjs";
 
 export class AppriseBuilderError extends Error {
@@ -28,14 +25,7 @@ export const FORBIDDEN_APPRISE_QUERY_PARAMS = new Set([
 ]);
 
 export const REVIEWED_PERSONAL_PROVIDERS = providers.filter((k) => !isCustom(k));
-export {
-  TELEGRAM_BOT_TOKEN_PATTERN,
-  TELEGRAM_PRIVATE_CHAT_ID_PATTERN,
-  WHATSAPP_GATEWAY_PATTERN,
-  WHATSAPP_PHONE_PATTERN,
-};
-export const WHATSAPP_TEMPLATE_NAME_PATTERN = /^[a-z0-9_]{1,512}$/;
-export { WHATSAPP_TEMPLATE_LANGUAGES, type WhatsAppTemplateLanguage };
+export { TELEGRAM_BOT_TOKEN_PATTERN, TELEGRAM_PRIVATE_CHAT_ID_PATTERN };
 
 /**
  * Reject forbidden recipient-expansion, redirect, TLS-verify, or retry query overrides.
@@ -211,77 +201,6 @@ export function buildPushbulletPersonalUrl(input: {
 
 export function buildTelegramPersonalUrl(input: { botToken: string; chatId: string }): string {
   return buildTelegramGatewayUrl(input);
-}
-
-export function isValidWhatsAppTemplateName(name: string): boolean {
-  return WHATSAPP_TEMPLATE_NAME_PATTERN.test(name);
-}
-
-/**
- * Normalize and bound a Meta WhatsApp template text variable:
- * collapses newlines, tabs, and repeated whitespace so Meta never rejects `>4` spaces.
- */
-export function sanitizeWhatsAppParam(value: string, maxLength = 160, fallback = "—"): string {
-  const collapsed = value
-    .replace(/[\x00-\x1f\x7f\u0080-\u009f]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!collapsed) return fallback;
-  if (collapsed.length <= maxLength) return collapsed;
-  return `${collapsed.slice(0, Math.max(1, maxLength - 1)).trimEnd()}…`;
-}
-
-/**
- * Construct a single-recipient Apprise `whatsapp://` template URL with validated
- * template name, language code, and positional `{{1}}`..`{{N}}` parameters.
- */
-export function buildWhatsAppTemplateUrl(input: {
-  gatewayRaw: string;
-  to: string;
-  templateName: string;
-  language: WhatsAppTemplateLanguage;
-  params: readonly string[];
-}): string {
-  if (!WHATSAPP_GATEWAY_PATTERN.test(input.gatewayRaw)) {
-    throw new AppriseBuilderError("Invalid WhatsApp gateway configuration.");
-  }
-  if (!WHATSAPP_PHONE_PATTERN.test(input.to)) {
-    throw new AppriseBuilderError("Invalid WhatsApp recipient phone number.");
-  }
-  if (!isValidWhatsAppTemplateName(input.templateName)) {
-    throw new AppriseBuilderError("Invalid WhatsApp template name.");
-  }
-  if (!(WHATSAPP_TEMPLATE_LANGUAGES as readonly string[]).includes(input.language)) {
-    throw new AppriseBuilderError("Invalid WhatsApp template language.");
-  }
-  const rest = input.gatewayRaw.slice("whatsapp://".length);
-  const atIndex = rest.lastIndexOf("@");
-  const token = rest.slice(0, atIndex);
-  const fromPhoneId = rest.slice(atIndex + 1);
-
-  const query = new URLSearchParams();
-  query.set("lang", input.language);
-  input.params.forEach((value, index) => {
-    const clean = sanitizeWhatsAppParam(value, 500);
-    if (!clean || /[\r\n\0]/.test(clean)) {
-      throw new AppriseBuilderError("Invalid WhatsApp template parameter.");
-    }
-    query.set(`:${index + 1}`, clean);
-  });
-
-  return appendValidatedQuery(
-    `whatsapp://${templateNameToken(input.templateName, token, fromPhoneId, input.to)}`,
-    query
-  );
-}
-
-function templateNameToken(
-  templateName: string,
-  token: string,
-  fromPhoneId: string,
-  to: string
-): string {
-  return `${templateName}:${token}@${fromPhoneId}/${to}`;
 }
 
 export type ReviewedProviderInput =

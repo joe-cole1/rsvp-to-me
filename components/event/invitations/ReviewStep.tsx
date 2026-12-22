@@ -56,7 +56,7 @@ export function ReviewStep({
       return;
     }
     setOpen(row.contact);
-    if (row.channel === "SMS" || row.channel === "WHATSAPP") return;
+    if (row.channel === "SMS") return;
     const key = JSON.stringify([reviewKey, row.contact, row.guestName, locale]);
     try {
       const response = await getEventEmailPreview(eventId, "invite", row.guestName);
@@ -86,8 +86,6 @@ export function ReviewStep({
                 const channel =
                   row.channel === "EMAIL" ? (
                     <Mail size={14} aria-label={t("channelEmail")} />
-                  ) : row.channel === "WHATSAPP" ? (
-                    <MessageSquare size={14} aria-label={t("channelWhatsapp")} />
                   ) : (
                     <MessageSquare size={14} aria-label={t("channelSms")} />
                   );
@@ -161,11 +159,9 @@ export function ReviewStep({
                       )}
                     </div>
                     {previewOpen &&
-                      (row.channel === "SMS" || row.channel === "WHATSAPP" ? (
+                      (row.channel === "SMS" ? (
                         <p style={{ ...mutedText, margin: 0 }}>
-                          {t(row.channel === "WHATSAPP" ? "whatsappPreview" : "smsPreview", {
-                            name: row.guestName,
-                          })}
+                          {t("smsPreview", { name: row.guestName })}
                         </p>
                       ) : error ? (
                         <p role="alert" style={problemText(theme)}>

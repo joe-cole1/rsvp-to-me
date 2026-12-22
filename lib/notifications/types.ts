@@ -111,8 +111,6 @@ export type NotificationRecipient = {
   policy: { channels: readonly string[] };
   /** Channels whose destination is proved: each gets its own copy. The rest share one. */
   proved?: readonly string[];
-  /** Channels explicitly opted in without proof (e.g. WhatsApp): each gets its own copy. */
-  explicit?: readonly string[];
   canSend?: (
     channel: string,
     destination: string,

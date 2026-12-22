@@ -48,7 +48,7 @@ export function HostBar({
   eventSlug: string;
   theme: ResolvedTheme;
   visibility: Visibility;
-  channelConfig?: { email: boolean; sms: boolean; signal?: boolean; whatsappInvite?: boolean };
+  channelConfig?: { email: boolean; sms: boolean; signal?: boolean };
   telegramEnabled?: boolean;
   rsvpEnabled?: boolean;
   hasPassword?: boolean;
@@ -91,15 +91,7 @@ export function HostBar({
   const [activePanel, setActivePanel] = useState<string | null>(null);
   // Owned here so closing the dialog keeps unsent recipients until the page reloads.
   const [inviteDraft, dispatchInvite] = useReducer(invitationDraftReducer, emptyInvitationDraft);
-  const effectiveChannelConfig = {
-    ...channelConfig,
-    whatsappInvite:
-      Boolean(channelConfig.whatsappInvite) && !(visibility === "PRIVATE" && !hasPassword),
-  };
-  const messagingOn =
-    effectiveChannelConfig.email ||
-    effectiveChannelConfig.sms ||
-    Boolean(effectiveChannelConfig.whatsappInvite);
+  const messagingOn = channelConfig.email || channelConfig.sms;
   const [inviteTab, setInviteTab] = useState<"invite" | "share">(messagingOn ? "invite" : "share");
   const inviteTabs = [
     { id: "invite", label: translate("tabInvite") },
@@ -342,7 +334,7 @@ export function HostBar({
               ) : (
                 <InvitationComposer
                   eventId={eventId}
-                  channelConfig={effectiveChannelConfig}
+                  channelConfig={channelConfig}
                   theme={ct}
                   draft={inviteDraft}
                   dispatch={dispatchInvite}

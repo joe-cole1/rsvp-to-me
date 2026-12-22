@@ -17,7 +17,6 @@ Quick answers to the things hosts run into most.
 - **Sign in again once.** Old sessions, links and codes expire during the upgrade. Request a fresh link or code and verify any other imported contacts in Profile.
 - **Choose how to sign in.** Depending on site settings, you can add passkeys, OpenID Connect, or codes delivered through Signal, Telegram or personal push.
 - **Manage host alerts in one place.** One event switch controls host alerts. Each recipient chooses how to receive notifications.
-- **Check WhatsApp invitations before retrying.** Sites can enable paid Meta utility templates except on passwordless private events. If delivery is unconfirmed, check with the guest first to avoid a duplicate message and charge.
 - **Use the RSVP link in texts.** Guests can no longer reply YES, NO or MAYBE by SMS.
 
 ## What changes for hosts in v2.2.1?
@@ -189,7 +188,7 @@ Manage your profile at `/profile`:
 
 - **Details:** edit your display name and upload a profile picture.
 - **Sign-in methods:** see which method you're using and when you last used each passkey or provider. Choose **Rename** or **Remove** for a passkey, or **Disconnect** for a provider.
-- **Contact methods:** verify a new email address or number with a code, manage personal app endpoints, or opt in to WhatsApp utility-template notifications. After your first sign-in following an upgrade, verify any other imported contact here before using it to sign in.
+- **Contact methods:** verify a new email address or number with a code or manage personal app endpoints. After your first sign-in following an upgrade, verify any other imported contact here before using it to sign in.
 - **Notification preferences:** turn email or SMS notifications on or off, and (when both are available) choose whether you'd like to be reached by **Email**, **SMS**, or **Both**.
 - **Your data:** download a copy of your account data (see below).
 

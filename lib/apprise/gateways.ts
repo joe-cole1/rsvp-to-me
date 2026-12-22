@@ -1,5 +1,4 @@
 import "server-only";
-import { getRequestTranslator } from "@/i18n/server";
 import {
   resolveEffectiveEmailProvider,
   resolveEffectiveSmsProvider,
@@ -16,14 +15,8 @@ import { E164_PHONE_PATTERN, validateGateway } from "@/lib/gateway-policy.cjs";
 import { unconfirmed } from "@/lib/notifications/transport";
 import { sendAppriseNotificationWithSignal } from "./client";
 import { resolveAppriseConfig, validateAppriseApiUrl } from "./config";
-import {
-  buildWhatsAppTemplateUrl,
-  isValidWhatsAppTemplateName,
-  WHATSAPP_TEMPLATE_LANGUAGES,
-  type WhatsAppTemplateLanguage,
-} from "./builders";
 
-export const gateways = ["email", "sms", "signal", "whatsapp"] as const;
+export const gateways = ["email", "sms", "signal"] as const;
 export type Gateway = (typeof gateways)[number];
 type MapConfig = Record<string, string>;
 export const gatewayKey = (channel: Gateway) => `apprise_${channel}_url`;
@@ -103,19 +96,6 @@ export function gatewayRequest(
     return { urls, body: html, title: mail.subject, format: "html" as const };
   }
   if (!E164_PHONE_PATTERN.test(to)) throw new Error("Invalid phone");
-  if (channel === "whatsapp") {
-    return {
-      urls: buildWhatsAppTemplateUrl({
-        gatewayRaw: raw,
-        to,
-        templateName: "hello_world",
-        language: "en_US",
-        params: [],
-      }),
-      body,
-      format: "text" as const,
-    };
-  }
   return { urls: raw + "/" + to + "?overflow=upstream", body, format: "text" as const };
 }
 export async function sendGateway(input: {
@@ -131,7 +111,6 @@ export async function sendGateway(input: {
 }): Promise<AttemptOutcome> {
   const { channel, to, body, category, context, authorize } = input;
   const skip: AttemptOutcome = { status: "skipped", reason: "unavailable" };
-  if (channel === "whatsapp" && category !== "admin_test") return skip;
   let finish: ReturnType<typeof startDeliveryDiagnostic> | undefined;
   const result = await context.run<AttemptOutcome>(async (signal) => {
     const map = input.configMap ?? (await getFreshSystemConfigMap());
@@ -152,31 +131,7 @@ export async function sendGateway(input: {
       return { status: "skipped", reason: "invalid_destination" };
     let request;
     try {
-      if (channel === "whatsapp") {
-        const testTemplate = map.whatsapp_template_test?.trim() || "hello_world";
-        if (!isValidWhatsAppTemplateName(testTemplate)) {
-          return { status: "failed", reason: "rejected" };
-        }
-        const configuredLang = map.whatsapp_template_lang?.trim();
-        const language: WhatsAppTemplateLanguage =
-          configuredLang &&
-          (WHATSAPP_TEMPLATE_LANGUAGES as readonly string[]).includes(configuredLang)
-            ? (configuredLang as WhatsAppTemplateLanguage)
-            : "en_US";
-        request = {
-          urls: buildWhatsAppTemplateUrl({
-            gatewayRaw: cfg.raw,
-            to,
-            templateName: testTemplate,
-            language,
-            params: [],
-          }),
-          body: (await getRequestTranslator())("Ui.Notifications.testNotice"),
-          format: "text" as const,
-        };
-      } else {
-        request = gatewayRequest(channel, cfg.raw, to, body, input.mail);
-      }
+      request = gatewayRequest(channel, cfg.raw, to, body, input.mail);
     } catch {
       return { status: "failed", reason: "rejected" };
     }

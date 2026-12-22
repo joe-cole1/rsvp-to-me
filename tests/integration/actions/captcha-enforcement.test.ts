@@ -37,11 +37,7 @@ import {
   getNotificationSchedule,
   saveNotificationSchedule,
 } from "@/app/actions/notification-schedule";
-import {
-  beginNotificationProof,
-  updatePush,
-  updateWhatsAppContact,
-} from "@/app/actions/notifications";
+import { beginNotificationProof, updatePush } from "@/app/actions/notifications";
 import { finishOidc } from "@/app/actions/oidc";
 import { updateProfileSettings } from "@/app/actions/profile";
 import { POST } from "@/app/api/upload/route";
@@ -270,33 +266,6 @@ const cases: Record<string, Case> = {
         t
       ),
     { prepare: () => configure({ apprise_api_url: APPRISE, push_discord: "true" }) }
-  ),
-  "updateWhatsAppContact (save)": row(
-    "actions/notifications.ts#updateWhatsAppContact",
-    "profile_edit",
-    "guest",
-    ["User"],
-    (_, t) =>
-      updateWhatsAppContact({ kind: "profile" }, { action: "save", phone: "+14155550111" }, t),
-    {
-      prepare: () =>
-        configure({
-          apprise_api_url: APPRISE,
-          apprise_whatsapp_url: encryptConfig(
-            JSON.stringify({
-              server: APPRISE,
-              channel: "whatsapp",
-              raw: "whatsapp://EAA1234567890abcdefghij@123456789012345",
-            })
-          ),
-          whatsapp_enabled: "true",
-          whatsapp_template_invitation: "rsvp_invitation",
-          whatsapp_template_confirmation: "rsvp_confirmation",
-          whatsapp_template_updates: "rsvp_updates",
-          whatsapp_template_reminders: "rsvp_reminders",
-          whatsapp_template_host_alerts: "rsvp_host",
-        }),
-    }
   ),
 
   // Guests
@@ -750,7 +719,7 @@ const services = (label: CaptchaAction) =>
     if (url === `${APPRISE}/details`)
       return Response.json({
         version: "test",
-        schemas: [{ protocols: null, secure_protocols: ["discord", "whatsapp"] }],
+        schemas: [{ protocols: null, secure_protocols: ["discord"] }],
       });
     if (url === `${APPRISE}/notify`) return Response.json({ error: null, details: [] });
     throw new Error("unexpected network request");

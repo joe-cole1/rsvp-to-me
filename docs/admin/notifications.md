@@ -55,24 +55,6 @@ The **Telegram notifications** switch defaults to on. Recipients can use Telegra
 
 Open **Admin → Notifications**. Old email and SMS bookmarks open this page too. Configure the sidecar first. Pick a gateway, save its base URL and test with a destination you control. Use [the configuration reference](configuration.md#apprise-notification-sidecar) for email (`EMAIL_PROVIDER=apprise`, `APPRISE_EMAIL_URL`) and SMS (`SMS_PROVIDER=apprise`, `APPRISE_SMS_URL`) bootstrap. Direct Twilio integration and Cloudflare Email Worker are retired in `v3.0.0`; Apprise SMS supports Twilio (`twilio://`), MessageBird (`msgbird://`), Vonage (`vonage://`) and Telnyx (`telnyx://`) gateways for outbound alerts, magic links, and link-based invitations (direct guest SMS replies are retired). If retired Cloudflare Worker or direct Twilio settings remain after an upgrade, the overview alert links here where separate Email and SMS panels guide configuring a replacement, running a direct test send, and clearing obsolete database keys. Signal requires a compatible Signal REST service and a registered sender. Use `signals://HOST/+SENDER` for HTTPS. Plain HTTP is limited to trusted internal origins.
 
-### WhatsApp utility templates
-
-WhatsApp uses `whatsapp://TOKEN@PHONE_ID` with approved Meta Cloud API utility templates. Per [Meta's WhatsApp pricing and messaging policy](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing), free-form messages are restricted to an open 24-hour customer-service window; business-initiated notifications and invitations outside that window must use approved Meta utility templates and incur per-template charges.
-
-Configure **Enable WhatsApp notifications**, template language handling (**Match recipient locale** or a single fallback among `en_US`, `de_DE`, `es_ES`, `nl_NL`), and exact template names (`[a-z0-9_]{1,512}`; leave blank to disable that message type):
-
-| Operation      | Positional parameters (`{{1}}`..`{{3}}`)                                    |
-| -------------- | --------------------------------------------------------------------------- |
-| `invitation`   | `{{1}}` guest name, `{{2}}` event title, `{{3}}` next-step hint             |
-| `confirmation` | `{{1}}` guest name, `{{2}}` event title, `{{3}}` next-step hint             |
-| `approval`     | `{{1}}` guest name, `{{2}}` event title, `{{3}}` next-step hint             |
-| `updates`      | `{{1}}` event title, `{{2}}` update summary, `{{3}}` next-step hint         |
-| `reminders`    | `{{1}}` event title, `{{2}}` next-step hint                                 |
-| `host_alerts`  | `{{1}}` event title, `{{2}}` RSVP counts, `{{3}}` next-step hint            |
-| `test`         | 0-parameter admin test template (defaults to `hello_world` when left blank) |
-
-WhatsApp messages never include private RSVP links, edit tokens, magic links, or OTP verification codes, and never confer account or RSVP verification authority. Guests and organizers opt in explicitly on Profile or authorized RSVP Notifications.
-
 ### Personal notification services
 
 Enable individual personal providers for account notifications across updates, reminders, confirmations, and organizer alerts. All accounts (guests, hosts, and administrators) can enroll reviewed fixed-origin providers: Discord Webhook, Pushover, ntfy.sh (`ntfys://ntfy.sh`), Slack, Pushbullet, Telegram Bot, Prowl and Google Chat. Self-hosted destinations use the origin rules below. Private destinations (`pushover`, `pushbullet`, `telegram`, `barks`, `prowl`, `gotifys`) receive the full authorized notification payload; shared targets (`discord`, `slack`, `ntfy`, `ntfys`, `gchat`, `mmosts`) receive only minimal notices enforced immediately before submission (never private RSVP links, codes, guest names, update bodies, or private/password-protected event titles). Restrict sidecar network access to trusted services. Private destinations are reachable from the sidecar's own network. Use restricted topics and devices. Pushover may fan out to other account devices if a verified device is later removed.
@@ -86,8 +68,6 @@ Signal and Telegram allow sign-in by default with a working, enabled gateway. Pr
 An administrator can also configure [Telegram sign-in through OpenID Connect](admin.md#sign-in-methods). Replacing or clearing the site bot removes identities linked to that bot. Signing in through Telegram does not enroll a user for notifications.
 
 The server checks the effective delivery route again when you save settings. Removing a saved gateway can restore an environment default unless a retired transport is still active (retired settings never auto-promote dormant environment credentials). If the route stays the same, pending codes and links still work. If you replace an active route, people with pending codes or links for that route need to request new ones. Test the replacement with an address or number you control.
-
-WhatsApp sign-in is deferred. An approved Meta authentication template must name the language and expiry and supply the same code in the body and copy button. The pinned Apprise plugin lacks the required button support. Authentication pricing depends on destination and Meta's current rates. Do not substitute a utility template.
 
 Check **Recent delivery attempts** and sanitized server logs for failures. A restart can interrupt a queued send. Ask the user to resend. Requests are limited to five per ten minutes, verification to ten per ten minutes and registration to three per hour. Trusted IP limits apply separately. SMS and Signal share phone budgets. Thirty failed codes in 24 hours impose a rolling cooldown per account and destination. At 100 consecutive failures a successful link proof is required before further codes. Resends do not reset counters.
 

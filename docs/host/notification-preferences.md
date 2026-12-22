@@ -23,7 +23,7 @@ opened it.
 The **Notifications** card is a table. Each row is a kind of message: **Event
 updates**, **Reminders and nudges**, **RSVP confirmations and decisions** and
 **Host alerts**. Each column is a channel the site offers, such as **Email**,
-**Text**, **Telegram**, **Signal**, **WhatsApp** and **Personal apps**.
+**Text**, **Telegram**, **Signal** and **Personal apps**.
 
 Check a box to get that message on that channel. Each message goes to every channel
 you check. Uncheck every box in a row to stop that message.
@@ -79,7 +79,7 @@ unchecks anything in the table. Replacing or removing a sign-in email or text nu
 
 Choose **Use for sign-in** to enroll separately. Within 15 minutes of sign-in, enter just the code sent to the new address. After that, confirm your identity first. Choose **Also send notifications here** to verify a new contact for notifications too. Your notification preferences still decide which messages you get. Changes keep this browser signed in, end other sessions and send a generic security notice to verified methods, including the former address. Security notices ignore notification preferences.
 
-Eligible guests, hosts and administrators can use private personal apps for code delivery. A Pushover device removed later may cause Pushover to deliver to all your devices. Removing or replacing an app connection revokes its sign-in permission. WhatsApp uses approved utility templates when you opt in and never verifies identity or enables sign-in.
+Eligible guests, hosts and administrators can use private personal apps for code delivery. A Pushover device removed later may cause Pushover to deliver to all your devices. Removing or replacing an app connection revokes its sign-in permission.
 
 ## Settings for one event
 

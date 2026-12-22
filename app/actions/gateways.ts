@@ -31,10 +31,6 @@ import {
 } from "@/lib/apprise/gateways";
 import { approvedOrigins } from "@/lib/apprise/provider-registry.cjs";
 import { providers } from "@/lib/apprise/personal-providers";
-import {
-  WHATSAPP_TEMPLATE_LANGUAGES,
-  WHATSAPP_TEMPLATE_NAME_PATTERN,
-} from "@/lib/apprise/builders";
 import { getRequestTranslator } from "@/i18n/server";
 import { createTransportContext } from "@/lib/notifications/transport";
 import { rateLimit } from "@/lib/rateLimit";
@@ -43,11 +39,6 @@ import { configDigest, encryptConfig } from "@/lib/crypto";
 import { hasCompleteSmtpCredentials, matchesEnvironmentSmtpHost } from "@/lib/delivery-policy.cjs";
 
 const field = z.string().trim().max(2048);
-const templateField = z
-  .string()
-  .trim()
-  .max(512)
-  .refine((v) => v === "" || WHATSAPP_TEMPLATE_NAME_PATTERN.test(v));
 const mask = "••••••••";
 const operation = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("save"), channel: z.enum(gateways), url: field }),
@@ -56,22 +47,8 @@ const operation = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("sms"), value: z.literal("apprise") }),
   z.strictObject({
     type: z.literal("enabled"),
-    service: z.enum(["sms", "signal", "telegram", "whatsapp"]),
+    service: z.enum(["sms", "signal", "telegram"]),
     enabled: z.boolean(),
-  }),
-  z.strictObject({
-    type: z.literal("whatsapp_templates"),
-    values: z.strictObject({
-      whatsapp_template_lang_mode: z.enum(["recipient", "fixed"]),
-      whatsapp_template_lang: z.enum(WHATSAPP_TEMPLATE_LANGUAGES),
-      whatsapp_template_invitation: templateField,
-      whatsapp_template_confirmation: templateField,
-      whatsapp_template_approval: templateField,
-      whatsapp_template_updates: templateField,
-      whatsapp_template_reminders: templateField,
-      whatsapp_template_host_alerts: templateField,
-      whatsapp_template_test: templateField,
-    }),
   }),
   z.strictObject({
     type: z.literal("login"),
@@ -284,12 +261,6 @@ async function proposed(before: Settings, op: Change) {
     case "enabled":
       after[op.service + "_enabled"] = String(op.enabled);
       break;
-    case "whatsapp_templates":
-      for (const [key, value] of Object.entries(op.values)) {
-        if (value === "") delete after[key];
-        else after[key] = value;
-      }
-      break;
     case "origins": {
       const origins = approvedOrigins(op.value);
       if (!origins) throw new Error("invalidDestination");
@@ -488,7 +459,7 @@ export async function testGateway(raw: unknown) {
   const admin = await assertAdmin();
   const op = z
     .strictObject({
-      channel: z.enum(["sms", "signal", "whatsapp"]),
+      channel: z.enum(["sms", "signal"]),
       to: z.string().regex(/^\+[1-9]\d{6,14}$/),
     })
     .safeParse(raw);

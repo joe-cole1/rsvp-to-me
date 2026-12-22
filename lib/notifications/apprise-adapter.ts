@@ -1,10 +1,5 @@
 import "server-only";
 import { sendGateway, gatewayConfig } from "@/lib/apprise/gateways";
-import {
-  hasConfiguredWhatsAppTemplates,
-  renderNotificationMessageForWhatsApp,
-  sendWhatsAppTemplate,
-} from "@/lib/apprise/whatsapp";
 import type { Locale } from "@/i18n/config";
 import { getTranslator } from "@/i18n/server";
 import { getSystemConfigMap } from "@/lib/config";
@@ -283,46 +278,6 @@ export async function createSignalNotificationAdapter(): Promise<NotificationAda
             requireEnabled: true,
           })
         )
-      );
-    },
-  };
-}
-
-export async function createWhatsAppNotificationAdapter(
-  options: { hostAlerts?: boolean; includeHostAlerts?: boolean } = {}
-): Promise<NotificationAdapter> {
-  const map = await getSystemConfigMap();
-  const available =
-    map.whatsapp_enabled !== "false" &&
-    !!map.apprise_whatsapp_url &&
-    !!(await gatewayConfig("whatsapp", map)) &&
-    hasConfiguredWhatsAppTemplates(map, options);
-
-  return {
-    channel: "whatsapp",
-    available,
-    kinds: getChannelDescriptor("whatsapp").adapterKinds,
-    async deliver(message, targets, context) {
-      if (!available) {
-        return targets.map(() => ({ status: "skipped" as const, reason: "unavailable" as const }));
-      }
-      return Promise.all(
-        targets.map(async (t) => {
-          const rendered = await renderNotificationMessageForWhatsApp(message, t.locale);
-          if (!rendered) {
-            return { status: "skipped" as const, reason: "unsupported" as const };
-          }
-          return sendWhatsAppTemplate({
-            operation: rendered.operation,
-            to: t.destination,
-            locale: t.locale,
-            params: rendered.params,
-            summaryBody: rendered.summaryBody,
-            category: diagnosticCategory(message),
-            context,
-            authorize: t.authorize,
-          });
-        })
       );
     },
   };

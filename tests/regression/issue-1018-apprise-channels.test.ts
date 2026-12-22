@@ -1,38 +1,16 @@
 // #1018 root cause: prior to Phase 5C, personal Apprise endpoints were limited to host/admin
-// organizer alerts without registry-driven shared-vs-private redaction or WhatsApp Meta template routing.
+// organizer alerts without registry-driven shared-vs-private redaction.
 import "@/tests/helpers/english-request-locale";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { encryptConfig } from "@/lib/crypto";
+import { describe, expect, it } from "vitest";
 import { allowedProviders } from "@/lib/apprise/personal-providers";
 import { renderPersonalAppriseBody } from "@/lib/notifications/personal-apprise-body";
-import {
-  LOGIN_SERVICES,
-  VERIFIABLE_CHANNELS,
-  assertSharedPayloadSafe,
-  isLoginService,
-  isVerifiableChannel,
-} from "@/lib/notifications/channels";
-import { buildWhatsAppTemplateUrl, sendWhatsAppTemplate } from "@/lib/apprise/whatsapp";
-import { createTransportContext } from "@/lib/notifications/transport";
+import { assertSharedPayloadSafe } from "@/lib/notifications/channels";
 import type {
   ApprovalMessage,
   ConfirmationMessage,
   EventUpdateMessage,
   HostAlertMessage,
 } from "@/lib/notifications/types";
-
-const m = vi.hoisted(() => ({
-  config: {} as Record<string, string>,
-  send: vi.fn(),
-}));
-
-vi.mock("@/lib/config", () => ({
-  getFreshSystemConfigMap: async () => m.config,
-  getSystemConfigMap: async () => m.config,
-}));
-vi.mock("@/lib/apprise/client", () => ({
-  sendAppriseNotificationWithSignal: m.send,
-}));
 
 const publicEvent = {
   id: "evt-pub",
@@ -109,23 +87,6 @@ const messages: (ConfirmationMessage | ApprovalMessage | EventUpdateMessage | Ho
   ];
 
 describe("#1018 Phase 5C unit regressions", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    m.config = {
-      apprise_api_url: "http://apprise:8000",
-      apprise_whatsapp_url: encryptConfig(
-        JSON.stringify({
-          server: "http://apprise:8000",
-          channel: "whatsapp",
-          raw: "whatsapp://EAA1234567890abcdefghij@123456789012345",
-        })
-      ),
-      whatsapp_enabled: "true",
-      whatsapp_template_updates: "rsvp_update",
-      whatsapp_template_test: "",
-    };
-  });
-
   it("opens reviewed fixed-origin providers to GUEST while blocking custom origins", () => {
     const enabled = {
       push_discord: "true",
@@ -188,60 +149,5 @@ describe("#1018 Phase 5C unit regressions", () => {
         isPublicTitle: true,
       })
     ).toEqual({ ok: false, violation: "private_url_or_token" });
-  });
-
-  it("isolates WhatsApp from proof/login, skips blank or disabled templates, and percent-encodes spaces", async () => {
-    expect(VERIFIABLE_CHANNELS).not.toContain("whatsapp");
-    expect(isVerifiableChannel("whatsapp")).toBe(false);
-    expect(isLoginService("whatsapp")).toBe(false);
-    expect(Object.keys(LOGIN_SERVICES)).not.toContain("whatsapp");
-
-    const skippedBlank = await sendWhatsAppTemplate({
-      operation: "confirmation",
-      to: "+15551234567",
-      locale: "en-US",
-      params: ["Ada", "Garden Brunch", "Hint"],
-      summaryBody: "Summary",
-      category: "event",
-      context: createTransportContext(),
-    });
-    expect(skippedBlank).toEqual({ status: "skipped", reason: "unavailable" });
-    expect(m.send).not.toHaveBeenCalled();
-
-    m.config.whatsapp_enabled = "false";
-    const skippedDisabled = await sendWhatsAppTemplate({
-      operation: "updates",
-      to: "+15551234567",
-      locale: "en-US",
-      params: ["Garden Brunch", "Update", "Hint"],
-      summaryBody: "Summary",
-      category: "event",
-      context: createTransportContext(),
-    });
-    expect(skippedDisabled).toEqual({ status: "skipped", reason: "unavailable" });
-
-    // Admin test bypasses whatsapp_enabled and defaults blank template to hello_world.
-    m.send.mockResolvedValueOnce({ status: "accepted" });
-    const adminTest = await sendWhatsAppTemplate({
-      operation: "test",
-      to: "+15551234567",
-      locale: "en-US",
-      params: [],
-      summaryBody: "Test",
-      category: "admin_test",
-      context: createTransportContext(),
-    });
-    expect(adminTest).toEqual({ status: "accepted" });
-
-    const built = buildWhatsAppTemplateUrl({
-      gatewayRaw: "whatsapp://EAA1234567890abcdefghij@123456789012345",
-      to: "+15551234567",
-      templateName: "rsvp_update",
-      language: "en_US",
-      params: ["Garden Brunch"],
-    });
-    expect(built).toContain("Garden%20Brunch");
-    expect(built).not.toContain("+Garden");
-    expect(built.split("?")[1]).not.toContain("+");
   });
 });

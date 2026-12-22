@@ -33,7 +33,6 @@ const PAYLOAD_FIELDS = [
   "dashboard_link",
   "magic_link",
   "one_time_code",
-  "next_step_hint",
   "alert_kind",
   "occurred_at",
   "summary",
@@ -61,13 +60,6 @@ const ACTIVE_ADAPTER_KINDS = [
   "approval",
   "host_alert",
   "connection_verification",
-] as const satisfies readonly NotificationMessage["kind"][];
-
-const WHATSAPP_ADAPTER_KINDS = [
-  "event_update",
-  "confirmation",
-  "approval",
-  "host_alert",
 ] as const satisfies readonly NotificationMessage["kind"][];
 
 const alertFields = ["alert_kind", "occurred_at", "summary", "admin_link"] as const;
@@ -255,25 +247,6 @@ export const CHANNEL_REGISTRY = {
     normalizeDestination: (destination: string) => destination.trim().replace(/[\s().-]/g, ""),
     maskDestination: (destination: string) => "•••• " + destination.slice(-4),
   },
-  whatsapp: {
-    id: "whatsapp",
-    loginCredential: "code",
-    selfStarting: false,
-    phoneBudgetGroup: true,
-    recipientTier: "private",
-    operations: ["invitation", "confirmation", "approval", "updates", "reminders", "host_alerts"],
-    adapterKinds: WHATSAPP_ADAPTER_KINDS,
-    payloadFields: {
-      invitation: ["event_title", "guest_name", "next_step_hint"],
-      confirmation: ["event_title", "guest_name", "next_step_hint"],
-      approval: ["event_title", "guest_name", "next_step_hint"],
-      updates: ["event_title", "update_body", "next_step_hint"],
-      reminders: ["event_title", "next_step_hint"],
-      host_alerts: ["event_title", "rsvp_status_counts", "next_step_hint"],
-    },
-    normalizeDestination: (destination: string) => destination.trim().replace(/[\s().-]/g, ""),
-    maskDestination: (destination: string) => "•••• " + destination.slice(-4),
-  },
   apprise: {
     id: "apprise",
     loginCredential: "code",
@@ -304,7 +277,6 @@ export const CHANNELS = [
   "sms",
   "telegram",
   "signal",
-  "whatsapp",
   "apprise",
 ] as const satisfies readonly (keyof typeof CHANNEL_REGISTRY)[];
 export type Channel = (typeof CHANNELS)[number];

@@ -22,7 +22,7 @@ export async function dispatchNotification(
 
   const deliveries: DeliveryResult[] = [];
   const jobs = recipients.flatMap((recipient) => {
-    const planned = deliveryRoutes(recipient.policy.channels, recipient.proved, recipient.explicit);
+    const planned = deliveryRoutes(recipient.policy.channels, recipient.proved);
     // A recipient with nothing to try still reports one skipped delivery.
     return (planned.length ? planned : [[]]).map((routes) => {
       const result: DeliveryResult = { recipientId: recipient.id, status: "skipped", attempts: [] };

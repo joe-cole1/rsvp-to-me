@@ -42,7 +42,6 @@ describe("lib/delivery-diagnostics", () => {
       "email",
       "telegram",
       "signal",
-      "whatsapp",
       "sms",
       "apprise",
     ]);

@@ -90,20 +90,14 @@ export function resolvePreference(
 }
 
 /**
- * Every checked channel whose destination is proved or explicitly opted in gets its own copy.
+ * Every checked channel whose destination is proved gets its own copy.
  * The remaining unproved channels share one message, tried in order, so a contact nobody
  * verified never gets more than one message.
  */
-export function deliveryRoutes(
-  channels: readonly string[],
-  proved: readonly string[] = [],
-  explicit: readonly string[] = []
-) {
+export function deliveryRoutes(channels: readonly string[], proved: readonly string[] = []) {
   const unique = [...new Set(channels)];
-  const own = unique.filter((channel) => proved.includes(channel) || explicit.includes(channel));
-  const shared = unique.filter(
-    (channel) => !proved.includes(channel) && !explicit.includes(channel)
-  );
+  const own = unique.filter((channel) => proved.includes(channel));
+  const shared = unique.filter((channel) => !proved.includes(channel));
   return [...own.map((channel) => [channel]), ...(shared.length ? [shared] : [])];
 }
 
