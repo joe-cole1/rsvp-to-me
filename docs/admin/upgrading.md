@@ -37,6 +37,18 @@ This guide explains how to safely pull new versions of **RSVP to Me**, perform d
 3. [Refresh Compose, pin the candidate and run the read-only checks](#performing-the-upgrade). Recreate the stack with `--remove-orphans`.
 4. Everyone signs in again once. Test administrator access, delivery, reminders and uploads before resuming traffic.
 
+Check these before you start:
+
+- [ ] **An SMTP server with a user name must offer TLS.** v2.2.1 sent the password
+      without it. v3 does not, so email stops, including sign-in codes. Use port 587
+      with STARTTLS, or port 465 with `SMTP_SECURE="true"`. If your server accepts mail
+      without a login, remove the user name and password. The read-only checks warn
+      about this. See [SMTP settings](configuration.md#smtp-settings).
+- [ ] **`SMTP_PASS` belongs to `SMTP_HOST`.** If Admin has a different SMTP server saved
+      without its own password, save the password there or correct `SMTP_HOST`.
+- [ ] **New phone numbers need `+` and a country code.** Texts to older numbers without
+      one are skipped. See the [Notifications guide](notifications.md#phone-numbers-without-a-country-code).
+
 ### Custom Apprise service names (#1055)
 
 If your Apprise server URL uses a custom name for the bundled sidecar, configure the
@@ -237,7 +249,7 @@ After `v3.0.0` starts, **Admin → Overview** displays a retirement notice linki
 2. Resolve every blocking record: a malformed contact on an administrator, duplicate normalized contacts and unexpected contactless accounts. Email comparison ignores case and surrounding spaces. Phone comparison removes formatting and preserves country codes. Follow [Correct a sign-in contact](#correct-a-sign-in-contact). Never merge accounts by a shared address or mark live users deleted to bypass the check.
 3. Review the warnings, then proceed once nothing blocks. A malformed contact on a guest or host does not stop the upgrade. The person keeps the account and RSVPs but gets no sign-in method for that contact. The migration marks known Deleted User records, creates unverified methods for valid contacts and checks counts before commit. Rehearse with `bash scripts/upgrade-rehearsal.sh --from v2.2.1`. Verify fresh administrator entry before reopening traffic. Restore the protected pre-upgrade backup if rollback is necessary.
 
-The first successful sign-in activates the imported account. Verify any remaining unverified contacts from Profile before using them to sign in. The separate passkey migration preserves existing sign-in methods and sessions. It does not require users to create a passkey.
+The first successful sign-in activates the imported account. Verify any remaining unverified contacts from Profile before using them to sign in. Nobody has to create a passkey.
 
 Confirm the [canonical application URL](configuration.md#next_public_app_url) before anyone creates a [passkey](admin.md#sign-in-methods). Test a second way into the administrator account before changing domains or disabling a sign-in method. Keep the previous domain available until affected users have another way to sign in.
 
@@ -1135,7 +1147,7 @@ If your stack mounts a different host folder at `/app/data/uploads`, copy that f
 
 ### Method 2: Built-in Admin Backup Panel
 
-Navigate to `/admin` → **Backups** and click **Back Up Now** to create a `pg_dump` snapshot via the Admin UI. It works on every setup. The file is written to the host folder mounted at `/app/data/backups`, usually `./data/backups`. It needs the running app, so take it right before you stop the app, with external writers paused. Copy the file off the server.
+Navigate to `/admin` → **Backups** and click **Create Backup Now** to create a `pg_dump` snapshot via the Admin UI. It works on every setup. The file is written to the host folder mounted at `/app/data/backups`, usually `./data/backups`. It needs the running app, so take it right before you stop the app, with external writers paused. Copy the file off the server.
 
 ### Where to Store Backups
 
@@ -1262,10 +1274,11 @@ vulnerable 0.34.x line.
 The order is the same in Dockhand, Portainer and similar managers. Only the controls differ.
 
 1. Confirm the running release and record its image ([Checking the Current Version](#checking-the-current-version)). Copy the stack's Compose file and environment settings somewhere safe.
-2. Pause external writers. Take a backup with **Admin → Backups → Back Up Now** and copy it, with the uploads folder, off the server. Verify it as in [Prepare the deployment](#prepare-the-deployment). Then stop the app container and keep PostgreSQL running.
-3. Update the stack from the new release's `docker-compose.release.yml`. Keep the stack name, mounts and environment. Set the app image to the new tag, for example `ghcr.io/joe-cole1/rsvp-to-me:3.0.0`.
+2. Pause external writers. Take a backup with **Admin → Backups → Create Backup Now** and copy it, with the uploads folder, off the server. Verify it as in [Prepare the deployment](#prepare-the-deployment). Then stop the app container and keep PostgreSQL running.
+3. Update the stack from the new release's `docker-compose.release.yml`. Keep the stack name, mounts and environment. Set the app image to the new tag, for example `ghcr.io/joe-cole1/rsvp-to-me:3.0.0`. To use Apprise, also [turn on its sidecar](notifications.md#start-the-sidecar-without-a-command-line).
 4. Redeploy. For v3.0.0, startup first runs the same check as [Check the candidate before it can write](#check-the-candidate-before-it-can-write). If it fails, the app stops before changing the database, and its logs show `[v3-readiness]` lines with the reason. Stop the app container while you fix the cause, because the restart policy repeats the check. Nothing was migrated, so you can set the image back to the recorded previous release and redeploy to fix the cause there.
 5. If the only blocker is that no administrator can sign in, startup opens [Administrator recovery](#recover-a-blocked-upgrade-in-the-browser) instead.
+6. v3 has no Redis. If the old `redis` container is still listed after the redeploy, stop and remove that container. Some managers do this for you, or offer an option to remove orphaned or unused services. Remove only `redis`, never the PostgreSQL container or a volume. Keep the `redis_data` folder until you have verified the upgrade, because a rollback to v2.2.1 starts Redis again.
 
 If startup reports login identity conflicts or malformed contacts, run the read-only diagnostic in a one-off container from the new image. It needs only the database address. If your manager can't start a one-off container, run this on the Docker host. Use the stack's network, usually `<stack>_default`; `docker network ls` lists them.
 
@@ -1399,22 +1412,14 @@ Rolling back to v2.2.0 needs no database change: see
 
 ### PostgreSQL-only Runtime and Timestamp Migrations (#991)
 
-The `20261206210000_postgresql_only_runtime` migration sets `RateLimit` to `UNLOGGED`,
-adds `CronLock.owner`, and creates `DeliveryDiagnostic` and its index. Its statements
-execute outside an explicit transaction (`BEGIN; ... COMMIT;`), so if a deployment is
-interrupted mid-migration, earlier DDL can persist while `_prisma_migrations` marks
-the migration failed. To recover, either restore the automatic pre-migration snapshot
-from `data/backups/pre-migration/` or inspect which statements completed, finish or
-revert them cleanly, and run `prisma migrate resolve --rolled-back 20261206210000_postgresql_only_runtime`
-(or `--applied 20261206210000_postgresql_only_runtime` if all statements succeeded)
-before restarting the container.
-
-The consolidated `20261206120001_v3_0_0_upgrade` migration runs
-atomically in a single PostgreSQL statement. It truncates ephemeral `UNLOGGED` `RateLimit`
-rows, caps existing `CronLock` expiries at `600` seconds, and converts `RateLimit.expireAt`,
-`CronLock.lockedAt`, and `CronLock.expireAt` from `TIMESTAMP(3)` to `TIMESTAMPTZ(3)`
-(while keeping `RateLimit` `UNLOGGED`) so non-UTC PostgreSQL session `TimeZone`
-settings cannot truncate active rate-limit windows or skew cron leases.
+The consolidated `20261206120001_v3_0_0_upgrade` migration runs atomically in a
+single PostgreSQL statement, so a failure or interruption leaves none of it behind. It
+makes `RateLimit` `UNLOGGED` and empties it, adds `CronLock.owner`, creates
+`DeliveryDiagnostic` and its index, and caps existing `CronLock` expiries at `600`
+seconds. It also converts `RateLimit.expireAt`, `CronLock.lockedAt` and
+`CronLock.expireAt` from `TIMESTAMP(3)` to `TIMESTAMPTZ(3)`, so non-UTC PostgreSQL
+session `TimeZone` settings cannot truncate active rate-limit windows or skew cron
+leases. If it fails, see [If a Migration Fails](#if-a-migration-fails).
 
 ### If a Migration Fails
 
@@ -1794,7 +1799,3 @@ RSVP to Me uses PostgreSQL 18. When a new major PostgreSQL version is released a
    ```
 
 8. **Verify** by navigating to your app URL and running a quick sanity check on the dashboard and a public event page.
-
-## Phase 4 contact cutover (#995)
-
-Back up PostgreSQL and preserve the original encryption key separately. Stop application writers and scheduled jobs before applying the release migrations. The first migration widens the invitation enum. The second checks normalized email and SMS mirrors before changing constraints. If it reports mismatches, keep writers stopped, compare the affected RSVP and event contacts in a protected maintenance session, and reconcile only against verified records. Follow the failed-migration recovery procedure before retrying. Never mark a failed migration as applied. Validate the new build and both existing sign-in routes before resuming traffic. For rollback restore the matching backup, key and prior image together. Avoid running old writers against the new schema.

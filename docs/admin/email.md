@@ -340,7 +340,7 @@ If you prefer Cloudflare's HTTPS sending API over SMTP:
 
 ## Option C: Apprise Email Gateway
 
-1. Run the [Apprise sidecar](notifications.md#apprise-sidecar) (`docker compose -f docker-compose.release.yml --profile apprise up -d`).
+1. Run the [Apprise sidecar](notifications.md#apprise-sidecar) (`docker compose -f docker-compose.release.yml --profile apprise up -d`, or [without a command line](notifications.md#start-the-sidecar-without-a-command-line)).
 2. Save your `apprise_email_url` (`mailtos://USER:PASSWORD@smtp.example.org:587?mode=starttls`) in **Admin → Notifications** (or `EMAIL_PROVIDER="apprise"` + `APPRISE_EMAIL_URL`).
 3. Leave **Email Provider** set to **Apprise** and run **Send test email**.
 
@@ -474,4 +474,4 @@ Log in to the dashboard of the company where you purchased your domain (e.g. Clo
 
 Sign-in and host registration emails include both a magic link and a 6-digit code. The code appears in a themed box and in the plain-text part, even when an administrator overrides the email body. Both expire together after 15 minutes; using either invalidates both. Five incorrect code attempts retire the pair. **Resend** issues a new pair and invalidates earlier tokens. SMS sign-in includes the same link and code.
 
-For administrator-created accounts, the **Account welcome** email contains a sign-in link that expires after 48 hours. When you add or change an email address in **Profile → Contact methods**, enter the eight-digit verification code sent to the new address. The `magicLink` default subject, preview and body mention both sign-in methods; existing administrator overrides stay as written. Development fallback logging includes both credentials only outside production. Code-verification limits are documented under [TRUSTED_IP_HEADER](configuration.md#trusted_ip_header).
+For administrator-created accounts, the **Account welcome** email contains a sign-in link that expires after 48 hours. When you add a sign-in contact in **Profile → Sign-in methods**, enter the six-digit code sent to it. Contacts for notifications, in **Profile → Contact methods**, use an eight-digit code. The `magicLink` default subject, preview and body mention both sign-in methods; existing administrator overrides stay as written. Development fallback logging includes both credentials only outside production. Code-verification limits are documented under [TRUSTED_IP_HEADER](configuration.md#trusted_ip_header).

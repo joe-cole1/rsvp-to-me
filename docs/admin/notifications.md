@@ -20,6 +20,18 @@ The Apprise container is opt-in and runs under the `apprise` Compose profile on 
 docker compose -f docker-compose.release.yml --profile apprise up -d
 ```
 
+### Start the sidecar without a command line
+
+1. Add `COMPOSE_PROFILES=apprise` to the stack's environment, or to the `.env` file beside the Compose file.
+2. Redeploy the stack. An `apprise` container should now be running next to the app and PostgreSQL.
+3. Set the server URL below to `http://apprise:8000` and choose **Check server health** in **Admin → Notifications**.
+
+`COMPOSE_PROFILES` is a standard Docker Compose setting. We checked it with Docker Compose itself, but **not in Dockhand, Portainer or another manager**, which may handle it differently. If no `apprise` container appears, edit the stack's Compose file instead: delete the two lines `profiles:` and `- apprise` under the `apprise` service and redeploy. A service without a profile always starts. Repeat that edit when you replace the Compose file in a later update.
+
+To turn the sidecar off again, undo the change, redeploy, and remove the `apprise` container if it is still listed.
+
+### Sidecar settings
+
 - **Sidecar URL (`apprise_api_url` / `APPRISE_API_URL`):** Use `http://apprise:8000` when running the bundled Compose sidecar. External servers must use `https://` unless their literal hostname is `localhost`, `apprise`, a private IP literal (loopback / RFC 1918 / ULA), or a single-label service name listed in `APPRISE_TRUSTED_PLAINTEXT_HOSTS`.
 - **Sidecar Basic Auth (`apprise_api_auth` / `APPRISE_API_AUTH`):** Optional `username:password` credentials stored encrypted at rest (`v2:...`) and bound to the normalized server URL. Changing `apprise_api_url` in **Admin → Notifications** atomically clears saved database credentials so secrets never follow a changed endpoint.
 - **Health checks:** **Check server health** probes `GET /status` (`degraded: false`, `stateless_enabled: true`, all `status.details` equal to `"OK"`) and `GET /details` (`version` and `schemas`) with `Accept: application/json`.
