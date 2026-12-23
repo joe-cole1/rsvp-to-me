@@ -196,7 +196,7 @@ Outcome 2 recognizes the five finished June 2026 PostgreSQL migrations consolida
 
 Stop all writers. Back up PostgreSQL, uploads, configuration and original keys independently. Test restoration on a separate database. Keep that backup even if you use the administrator recovery wizard.
 
-Run the candidate readiness command below before deploying. On an existing v2.2.1 installation, Docker and `npm start` require a successful schema snapshot before applying `20261206120001_v3_0_0_upgrade`. Install the PostgreSQL 18 client for PostgreSQL 18 and make `data/backups/pre-migration/` writable. Fresh installs and ordinary v3 restarts skip the schema dump. Secret conversion still requires its own backup if credentials change. For manual deployments, run the readiness command and then `node scripts/migrate-db.js` before conversion. Direct Prisma deployment bypasses the readiness and backup gates.
+Run the candidate readiness command below before deploying. On an existing v2.2.1 installation, Docker and `npm start` require a successful schema snapshot before applying `20261206120001_v3_0_0_upgrade`. Install the PostgreSQL 18 client for PostgreSQL 18 and make `data/backups/pre-migration/` writable. Fresh installs and restarts without pending migrations skip the schema dump. Secret conversion still requires its own backup if credentials change. For manual deployments, run the readiness command and then `node scripts/migrate-db.js` before conversion. Direct Prisma deployment bypasses the readiness and backup gates.
 
 **Intermediate v3 builds are blocked**, including partial or rolled-back attempts. Keep the matching build and preserve the current database and uploads separately. Restore the verified pre-v3 database, matching uploads, keys and configuration to an isolated installation. Verify v2.2.1 sign-in and events there before upgrading. Restoring discards every change since that backup. If you need newer data or lack a verified backup, stop and arrange a separate recovery. Never edit migration history to force acceptance. Only disposable environments should be rebuilt from scratch.
 
@@ -436,8 +436,8 @@ rolling upgrades across this format change are unsupported.
 
 The container converts secrets before seeding and starting the web server.
 Before changing any credentials it requires a successful automatic pg_dump
-snapshot under `data/backups/pre-migration/`. The earlier schema snapshot remains
-best-effort; secret conversion takes its own mandatory snapshot when needed.
+snapshot under `data/backups/pre-migration/`. The earlier schema snapshot is
+best-effort except before the v3 upgrade; secret conversion takes its own mandatory snapshot when needed.
 Backups may contain old plaintext credentials, so protect them as secrets.
 Startup retains seven schema snapshots separately from seven secret-recovery
 snapshots (conversion, selective rollback and old unclassified dumps). It rotates
@@ -1238,7 +1238,7 @@ docker compose -f docker-compose.release.yml --profile apprise up -d --remove-or
 
 Compose removes the retired Redis container. The app ignores `REDIS_*` variables. Keep `./redis_data/` until verification is complete.
 
-For an existing v2.2.1 database, startup repeats readiness, then `migrate-db.js` takes a database snapshot with a nine-minute timeout. **On an existing database awaiting the v3 upgrade, a failed snapshot stops deployment before migrations.** Check disk space, backup directory permissions, database credentials and `pg_dump`. Fresh installs and restarts with the v3 upgrade complete skip the schema snapshot. Keep the independently verified backup even when the automatic snapshot succeeds.
+For an existing v2.2.1 database, startup repeats readiness, then `migrate-db.js` takes a database snapshot with a nine-minute timeout. **On an existing database awaiting the v3 upgrade, a failed snapshot stops deployment before migrations.** The log says why, for example that the backup folder is not writable. Fix that and restart. Later updates take a snapshot whenever they have a migration to apply, but continue with a warning if it fails. Fresh installs and restarts with nothing to apply skip it. Keep the independently verified backup even when the automatic snapshot succeeds.
 
 After migrations, startup converts configuration secrets, runs the seed and starts the server. [Verify health, administrator access and event data](#verifying-the-upgrade) before reopening traffic. Then [remove retired credentials](#post-upgrade-cleanup-and-external-decommission).
 
@@ -1279,7 +1279,7 @@ Fix blocking records as described in [Correct a sign-in contact](#correct-a-sign
 
 ## Database Migrations
 
-RSVP to Me handles database migrations automatically when the container starts. On boot, the `app` container runs a migration script (`scripts/migrate-db.js`) that first takes an automatic pre-migration database snapshot, then applies any new schema updates with `prisma migrate deploy`. If a migration step errors transiently, the script retries a few times with a short backoff before giving up, and surfaces an actionable hint (e.g. a `prisma migrate resolve` command) in the logs for a stuck migration.
+RSVP to Me handles database migrations automatically when the container starts. On boot, the `app` container runs a migration script (`scripts/migrate-db.js`) that takes an automatic database snapshot if an existing database has updates waiting, then applies them with `prisma migrate deploy`. While an earlier migration is failed and unresolved, it takes no new snapshot, so restarts can't rotate out the one from before the failure. If a migration step errors transiently, the script retries a few times with a short backoff before giving up, and surfaces an actionable hint (e.g. a `prisma migrate resolve` command) in the logs for a stuck migration.
 
 ### Guest RSVP Display Preferences (#667)
 
@@ -1442,7 +1442,7 @@ does **not** undo those changes.
   `npx prisma migrate resolve --rolled-back <migration_name>` in a source checkout.
 - **v3 upgrade invariant failure (`20261206120001_v3_0_0_upgrade`)**
   1. On the original failure PostgreSQL rolls back the entire atomic upgrade statement, including all drops. Prisma records an unfinished row in `_prisma_migrations`.
-  2. On restart, readiness Outcome 2 stops the Docker `&&` chain before `migrate-db.js`. Running the migration runner directly bypasses that guard and can reach Prisma `P3009` after the snapshot succeeds.
+  2. On restart, readiness Outcome 2 stops the Docker `&&` chain before `migrate-db.js`. Running the migration runner directly bypasses that guard and reaches Prisma `P3009` without taking another snapshot.
   3. For in-place repair, inspect `_prisma_migrations.logs` privately, confirm rollback, fix the offending data and run `prisma migrate resolve --rolled-back 20261206120001_v3_0_0_upgrade` against that database before restarting.
   4. Alternatively, [restore the complete clean pre-upgrade backup](#rolling-back-v300-to-v221). It has no failed v3 upgrade row. Do not run `migrate resolve` after that restore.
 - **Post-upgrade organizer alerts (`hostAlertsEnabled`):** existing hosts and

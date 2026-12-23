@@ -397,6 +397,9 @@ restic forget --keep-daily 14 --keep-weekly 8 --prune
 
 ### Migration snapshots
 
+Startup saves a snapshot before it applies any migration to an existing database. The v3 upgrade
+stops if that fails. Later updates log the reason and continue.
+
 Migration snapshots under `data/backups/pre-migration/` use a separate fixed
 policy: keep seven startup snapshots and seven secret-recovery snapshots.
 Secret conversion and selective rollback share the recovery pool; old

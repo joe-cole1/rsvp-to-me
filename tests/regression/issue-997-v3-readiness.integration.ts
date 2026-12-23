@@ -4,6 +4,8 @@
 // before running migrations so unsupported baselines (v1.5.0 / v2.0.0), failed/future
 // migrations, login-identity conflicts, corrupt secrets, and total admin lockouts
 // fail closed without modifying database state.
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -21,7 +23,7 @@ const {
   listImageMigrations,
 } = readiness;
 const { RETIRED_V3 } = createRequire(import.meta.url)("../../scripts/v3-migrations.cjs");
-const { upgradePending } = createRequire(import.meta.url)("../../scripts/migrate-db.js");
+const { migrationState } = createRequire(import.meta.url)("../../scripts/migrate-db.js");
 const { encryptConfigValue } = policy;
 
 const baseUrl =
@@ -291,17 +293,28 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
       });
     });
   });
-  it("requires the backup only on existing databases awaiting the upgrade", async () => {
+  it("tells the v3 upgrade, ordinary migrations and finished databases apart", async () => {
+    const ordinary = "20270101000000_ordinary_change";
     await withTempDb(async (client, url) => {
-      expect(await upgradePending(url)).toBe(false);
+      expect(await migrationState(url)).toBe("current");
       await createMigrationsTable(client);
-      expect(await upgradePending(url)).toBe(false);
+      expect(await migrationState(url)).toBe("current");
       await seedMigration(client, V3_REQUIRED_FLOOR_MIGRATION);
-      expect(await upgradePending(url)).toBe(true);
+      expect(await migrationState(url)).toBe("v3");
       await seedMigration(client, V3_MARKER_MIGRATION, { finished: false, rolledBack: true });
-      expect(await upgradePending(url)).toBe(true);
-      await seedMigration(client, V3_MARKER_MIGRATION);
-      expect(await upgradePending(url)).toBe(false);
+      expect(await migrationState(url)).toBe("v3");
+      for (const name of listImageMigrations("prisma/postgres-migrations"))
+        if (name !== V3_REQUIRED_FLOOR_MIGRATION) await seedMigration(client, name);
+      expect(await migrationState(url)).toBe("current");
+      const newer = mkdtempSync(path.join(tmpdir(), "rsvp-migrations-"));
+      mkdirSync(path.join(newer, ordinary));
+      try {
+        expect(await migrationState(url, newer)).toBe("pending");
+      } finally {
+        rmSync(newer, { recursive: true });
+      }
+      await seedMigration(client, ordinary, { finished: false, rolledBack: false });
+      expect(await migrationState(url)).toBe("unresolved");
     });
   });
 

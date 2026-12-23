@@ -2,13 +2,17 @@
 // #1000: inherited Prisma stdio left no output for the runner to inspect.
 // Stuck migrations retried without recovery guidance, and the startup banner
 // could print connection details from a malformed URL or its query string.
+// v3.0.0 audit F-09: only the v3 upgrade took a snapshot, so every later migration
+// ran without one, and a failed snapshot gave no reason.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+const { V3_UPGRADE } = createRequire(import.meta.url)("../../scripts/v3-migrations.cjs");
 let root: string;
 const hint = "prisma migrate resolve --rolled-back <migration_name>";
 
@@ -20,6 +24,8 @@ beforeEach(() => {
   }
   fs.mkdirSync(path.join(root, "node_modules/.bin"), { recursive: true });
   fs.mkdirSync(path.join(root, "bin"));
+  for (const name of ["floor", V3_UPGRADE, "later"])
+    fs.mkdirSync(path.join(root, "prisma/postgres-migrations", name), { recursive: true });
   fs.writeFileSync(
     path.join(root, "node_modules/pg.js"),
     `
@@ -29,7 +35,15 @@ beforeEach(() => {
       async query(sql) {
         const mode = process.env.HISTORY;
         if (mode === "error") throw new Error("private");
-        return {rows:[sql.includes("to_regclass") ? {history: mode !== "fresh"} : {pending: mode === "pending"}]};
+        if (sql.includes("to_regclass")) return {rows: [{history: mode !== "fresh"}]};
+        const row = (name, finished = true) => ({name, finished, rolled_back: false});
+        const v3 = require(process.cwd() + "/scripts/v3-migrations.cjs").V3_UPGRADE;
+        return {rows: {
+          pending: [row("floor")],
+          ordinary: [row("floor"), row(v3)],
+          unresolved: [row("floor"), row(v3), row("later", false)],
+          finished: [row("floor"), row(v3), row("later")],
+        }[mode]};
       }
     };`
   );
@@ -47,7 +61,12 @@ function executable(name: string, body: string) {
   fs.writeFileSync(path.join(root, name), "#!/bin/bash\nset -eu\n" + body + "\n", { mode: 0o755 });
 }
 
-async function run(body: string | null, url = "", history = "fresh") {
+async function run(
+  body: string | null,
+  url = "",
+  history = "fresh",
+  systemPath = ":/usr/bin:/bin"
+) {
   if (body !== null) {
     executable(
       "node_modules/.bin/prisma",
@@ -62,7 +81,7 @@ ${body}`
     cwd: root,
     env: {
       NODE_ENV: "test",
-      PATH: path.join(root, "bin") + ":/usr/bin:/bin",
+      PATH: path.join(root, "bin") + systemPath,
       NODE_PATH: path.resolve("node_modules"),
       DATABASE_URL: url,
       HISTORY: history,
@@ -131,11 +150,19 @@ echo finished`);
     expect(stderr).not.toContain(hint);
   });
 
-  it.each(["fresh", "finished"])("skips pg_dump for %s databases", async (history) => {
-    const { code, attempts } = await run("exit 0", "postgresql://localhost/db", history);
+  it("takes one snapshot before an ordinary migration", async () => {
+    const { code, attempts } = await run("exit 0", "postgresql://localhost/db", "ordinary");
     expect([code, attempts]).toEqual([0, 1]);
-    expect(fs.existsSync(path.join(root, "backups"))).toBe(false);
+    expect(fs.readFileSync(path.join(root, "backups"), "utf8")).toBe("backup\n");
   });
+  it.each(["fresh", "finished", "unresolved"])(
+    "skips pg_dump for %s databases",
+    async (history) => {
+      const { code, attempts } = await run("exit 0", "postgresql://localhost/db", history);
+      expect([code, attempts]).toEqual([0, 1]);
+      expect(fs.existsSync(path.join(root, "backups"))).toBe(false);
+    }
+  );
   it("retries transient failures without repeating the backup or printing URL details", async () => {
     const { code, attempts, stdout, stderr } = await run(
       'if [ "$attempt" = 1 ]; then echo transient >&2; exit 1; fi',
@@ -184,6 +211,7 @@ it.each([
   ["fresh", 0, 1],
   ["finished", 0, 1],
   ["pending", 1, 0],
+  ["ordinary", 0, 1],
   ["error", 1, 0],
 ] as const)(
   "checks %s history before deploying with a failed dump",
@@ -192,5 +220,29 @@ it.each([
     const { code, attempts, stderr } = await run("exit 0", "postgresql://localhost/db", history);
     expect([code, attempts]).toEqual([expected, deploys]);
     if (history === "pending") expect(stderr).toContain("permanently drops");
+    if (history === "ordinary") expect(stderr).toContain("Continuing without a snapshot");
   }
 );
+it.each([
+  ["connection to server at private-host failed: FATAL: password authentication failed", "refused"],
+  ["connection to server at private-host failed: Connection refused", "could not connect"],
+  ["aborting because of server version mismatch; private-version", "older than"],
+  ["permission denied for table private-table", "may not read"],
+  ["could not write: No space left on device private-path", "disk is full"],
+  ["something else about private-table", "Run it by hand"],
+])("explains a failed snapshot without repeating pg_dump: %s", async (output, reason) => {
+  executable("bin/pg_dump", `echo "${output}" >&2; exit 1`);
+  const { stdout, stderr } = await run("exit 0", "postgresql://private-user@h/db", "pending");
+  expect(stderr).toMatch(new RegExp("Pre-migration backup failed: .*" + reason));
+  expect(stdout + stderr).not.toContain("private-");
+});
+it("says when pg_dump is missing or the folder is unusable", async () => {
+  fs.rmSync(path.join(root, "bin/pg_dump"));
+  fs.symlinkSync("/nonexistent", path.join(root, "bin/pg_dump"));
+  const missing = await run("exit 0", "postgresql://localhost/db", "pending", "");
+  expect(missing.stderr).toContain("pg_dump is not installed");
+  fs.rmSync(path.join(root, "data"), { recursive: true });
+  fs.writeFileSync(path.join(root, "data"), "");
+  const blocked = await run("exit 0", "postgresql://localhost/db", "pending");
+  expect(blocked.stderr).toContain("The backup folder is not usable");
+});
