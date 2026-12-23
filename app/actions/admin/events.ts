@@ -64,18 +64,23 @@ export async function getAdminEvents(query: string = "", page = 1) {
   return {
     page,
     hasMore: events.length > ADMIN_PAGE_SIZE,
-    items: events.slice(0, ADMIN_PAGE_SIZE).map((e) => ({
-      id: e.id,
-      title: e.title,
-      slug: e.slug,
-      startAt: e.startAt,
-      status: e.status,
-      visibility: e.visibility,
-      rsvpEnabled: e.rsvpEnabled,
-      hostName: e.host.name ?? e.host.email?.split("@")[0] ?? "Unknown",
-      hostEmail: e.host.email ?? "",
-      rsvpCount: e._count.rsvps,
-    })),
+    items: events
+      .slice(0, ADMIN_PAGE_SIZE)
+      // Prisma reads hosts in a second query. An event deleted with its host in
+      // between comes back without one, whatever the type says: leave it out.
+      .filter((e) => e.host)
+      .map((e) => ({
+        id: e.id,
+        title: e.title,
+        slug: e.slug,
+        startAt: e.startAt,
+        status: e.status,
+        visibility: e.visibility,
+        rsvpEnabled: e.rsvpEnabled,
+        hostName: e.host.name ?? e.host.email?.split("@")[0] ?? "Unknown",
+        hostEmail: e.host.email ?? "",
+        rsvpCount: e._count.rsvps,
+      })),
   };
 }
 

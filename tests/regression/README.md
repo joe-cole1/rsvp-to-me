@@ -977,3 +977,7 @@ conditional recovery guidance, transient retries, and database URL privacy.
 - `issue-918-upgrade-rehearsal.test.ts`: a rehearsal that stopped early reported "All 0 blocking checks passed". Only a finished run with at least one check can report a pass.
 - `issue-997-v3-readiness.integration.ts` (`F-03`, `F-11`): SMTP with a user name but no TLS stopped sending after the upgrade without a warning, and a saved SMTP host without its own password was blamed on Cloudflare Worker and Twilio. The readiness check asks the server whether it offers TLS, sends no credentials, never blocks because of it, and names the missing password. The rehearsal has a relay without TLS (`F-16`).
 - `v3-upgrade-guide.test.ts` (`F-08`, `F-13`): the guides had repair commands for a migration that is not in the image and a button label that does not exist. Retired migration names and the old label must not appear, and the new cross-links must resolve.
+
+## v3.0.0 pre-release fixes (c49f54b0)
+
+- `v3-admin-events-deleted-host.test.ts`: `/admin` showed "Something went wrong" when an event and its host were deleted while the list loaded, because Prisma reads the two in separate queries. The deleted event is left out, the others stay, and paging still follows the rows the database returned.
