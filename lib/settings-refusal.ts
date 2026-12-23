@@ -3,6 +3,7 @@
  * reaches the browser; each entry is a text under Ui.Notifications.errors.
  */
 export type SettingsRefusalReason =
+  | "administratorLockout"
   | "incompleteSmtpAuth"
   | "invalidCredentials"
   | "invalidGateway"

@@ -200,7 +200,9 @@ describe("Admin NotificationsTab", () => {
     const toggle = screen.getByRole("switch", { name: /Telegram notifications/ });
     m.preview.mockResolvedValueOnce({ blocked: 2, revision: "blocked" });
     fireEvent.click(toggle);
-    expect(await screen.findByText(/Accounts with no other sign-in method: 2/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/An administrator would lose their only way to sign in/)
+    ).toBeInTheDocument();
     expect(m.configure).not.toHaveBeenCalled();
     expect(toggle).toHaveAttribute("aria-checked", "true");
     await waitFor(() => expect(toggle).toBeEnabled());

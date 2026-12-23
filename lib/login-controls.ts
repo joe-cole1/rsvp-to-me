@@ -1,19 +1,21 @@
 import { db } from "./db";
 import { type Tx } from "./login-methods";
+import type { AccessImpact } from "./method-policy";
 
 export async function lockLoginConfig(tx: Tx) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('telegram:bot-config',0))`;
 }
 
-export async function lockoutCount(affected: string[], tx: Tx = db) {
-  if (!affected.length) return 0;
+export async function lockoutCount(affected: string[], tx: Tx = db): Promise<AccessImpact> {
+  if (!affected.length) return { administrators: 0, others: 0 };
   const { countDisabled } = await import("./method-policy");
   return countDisabled(tx, affected);
 }
+/** Callers have already had the loss for everyone else confirmed. */
 export async function disable(tx: Tx, affected: string[], replace = false) {
   if (!affected.length) return;
   await lockLoginConfig(tx);
-  if (await lockoutCount(affected, tx)) throw new Error("Sign-in required");
+  if ((await lockoutCount(affected, tx)).administrators) throw new Error("Sign-in required");
   await retireProofs(tx, affected);
   if (replace) {
     await tx.signInMethod.updateMany({

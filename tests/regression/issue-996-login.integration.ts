@@ -109,8 +109,11 @@ it("includes primary routes selected through Apprise when protecting sole sign-i
       const before = await config(tx);
       const after = { ...before, apprise_email_url: "" };
       const preview = await previewAuthChange(tx, before, after);
-      expect(preview.blocked).toBe(1);
-      await applyAuthChange(tx, before, after, preview.revision);
+      expect(preview).toMatchObject({ blocked: 0, affected: 1 });
+      await tx.user.update({ where: { id: "owner" }, data: { role: "ADMIN" } });
+      expect((await previewAuthChange(tx, before, after)).blocked).toBe(1);
+      const { revision } = await previewAuthChange(tx, before, after);
+      await applyAuthChange(tx, before, after, revision);
     })
   ).rejects.toThrow("Sign-in required");
 });
@@ -222,7 +225,9 @@ it.each([
     phone: null,
     role: "HOST",
   });
-  expect(await lockoutCount([service])).toBe(1);
+  expect(await lockoutCount([service])).toEqual({ administrators: 0, others: 1 });
+  await db.user.update({ where: { id }, data: { role: "ADMIN" } });
+  expect(await lockoutCount([service])).toEqual({ administrators: 1, others: 0 });
   await expect(db.$transaction((tx) => disable(tx, [service], true))).rejects.toThrow(
     "Sign-in required"
   );

@@ -126,7 +126,10 @@
       "unavailable": "Wijzigen is mislukt. Controleer de methode en probeer het opnieuw.",
       "invite": "Een code sturen naar {address}",
       "recoveryCreated": "Er zijn nieuwe herstelcodes voor beheerders gemaakt voor je account. Was jij dit niet? Meld je aan, maak nieuwe codes en controleer je aanmeldmethoden.",
-      "recoveryUsed": "Er is een herstelcode voor beheerders gebruikt op je site. Verwachtte geen enkele beheerder dit? Meld je nu aan, controleer de gebruikers in het beheer en maak nieuwe herstelcodes."
+      "recoveryUsed": "Er is een herstelcode voor beheerders gebruikt op je site. Verwachtte geen enkele beheerder dit? Meld je nu aan, controleer de gebruikers in het beheer en maak nieuwe herstelcodes.",
+      "impactTitle": "Sommige mensen kunnen zich dan niet meer aanmelden",
+      "impactOthers": "{count, plural, one {# persoon die geen beheerder is, heeft} other {# mensen die geen beheerder zijn, hebben}} geen andere manier om aan te melden. Gasten kunnen hun RSVP-links blijven openen.",
+      "impactConfirm": "Doorgaan"
     },
     "Common": {
       "save": "Opslaan",
@@ -2078,7 +2081,7 @@
         "sessionRequired": "Een actieve beheerderssessie is vereist.",
         "invalidConfirmation": "Deze bevestiging is verlopen of ongeldig. Voer eerst opnieuw een test uit.",
         "staleConfirmation": "De configuratie is na je test gewijzigd. Voer een nieuwe test uit voordat je opschoont.",
-        "lockoutBlocked": "Opschonen is geblokkeerd omdat hierdoor de laatste beheerder-inlogroute zou verdwijnen."
+        "lockoutBlocked": "Oude inloggegevens kunnen niet worden gewist: een beheerder zou de enige aanmeldmethode verliezen."
       },
       "RecoveryNotice": {
         "title": "Herstel van beheerderstoegang staat aan",
@@ -2384,7 +2387,8 @@
         "missingConfiguration": "Stel deze dienst in voordat je aanmelden ermee inschakelt.",
         "missingServer": "Sla eerst het adres van de Apprise-server op.",
         "reenterCloudflareApiToken": "Voer de Cloudflare API-token opnieuw in.",
-        "reenterSmtpPassword": "Voer het SMTP-wachtwoord opnieuw in."
+        "reenterSmtpPassword": "Voer het SMTP-wachtwoord opnieuw in.",
+        "administratorLockout": "Een beheerder zou de enige manier om aan te melden verliezen. Voeg eerst een andere aanmeldmethode toe aan dat account."
       },
       "telegram": "Telegram",
       "signal": "Signal",

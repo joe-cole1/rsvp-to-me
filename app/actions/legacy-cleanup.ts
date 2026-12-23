@@ -43,6 +43,8 @@ const testSchema = z.strictObject({
 const clearSchema = z.strictObject({
   channel: channelSchema,
   confirmationToken: z.string().trim().min(1).max(128),
+  // How many accounts the administrator was told would lose sign-in.
+  affected: z.number().int().nonnegative().optional(),
 });
 
 async function resolveLegacyNotificationStatusForAdmin(
@@ -231,7 +233,7 @@ export async function clearLegacyNotificationConfigAction(raw: unknown): Promise
       removedKeys: string[];
       status: SafeLegacyNotificationStatus;
     }
-  | { ok: false; error: string }
+  | { ok: false; error: string; affected?: number }
 > {
   const admin = await assertAdmin();
   const tr = await getRequestTranslator();
@@ -316,6 +318,14 @@ export async function clearLegacyNotificationConfigAction(raw: unknown): Promise
       const preview = await previewAuthChange(tx, before, after);
       if (preview.blocked) {
         return { ok: false as const, error: tr("Ui.Admin.LegacyCleanup.lockoutBlocked") };
+      }
+      // The confirmation stays valid: ask again with the number that applies now.
+      if (preview.affected && preview.affected !== parsed.data.affected) {
+        return {
+          ok: false as const,
+          error: tr("Ui.Admin.LegacyCleanup.staleConfirmation"),
+          affected: preview.affected,
+        };
       }
 
       const consumed = await tx.authTransaction.deleteMany({

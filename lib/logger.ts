@@ -309,6 +309,7 @@ const events = {
   "apprise.gateway_failed": failure.extend({
     reason: z
       .enum([
+        "administratorLockout",
         "incompleteSmtpAuth",
         "invalidCredentials",
         "invalidGateway",

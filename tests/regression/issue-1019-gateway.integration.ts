@@ -156,6 +156,7 @@ async function fixture(channel: Primary, provider: string | null, backup = false
   await db.user.create({
     data: {
       id: "owner",
+      role: "ADMIN",
       activatedAt: new Date(),
       email: channel === "email" || (backup && channel === "sms") ? email : null,
       phone: channel === "sms" || (backup && channel === "email") ? phone : null,
@@ -178,7 +179,7 @@ it.each([
   async (channel, provider) => {
     const id = await fixture(channel, provider);
     expect((await previewDelivery(removal(channel)))?.blocked).toBe(0);
-    expect(await lockoutCount([channel])).toBe(1);
+    expect(await lockoutCount([channel])).toEqual({ administrators: 1, others: 0 });
     expect(await remove(channel)).toBe(true);
     expect(await getSaved(channel)).toBeNull();
     expect(await pending(id)).toBe(1);

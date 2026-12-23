@@ -395,6 +395,7 @@ function signature(admin: Admin, op: Change, revision: string) {
 type Refused = {
   error: SettingsRefusalReason;
   blocked?: undefined;
+  affected?: undefined;
   revision?: undefined;
   server?: undefined;
   smsProvider?: undefined;
@@ -413,7 +414,7 @@ export async function previewDelivery(raw: unknown) {
     return await db.$transaction(
       async (tx) => {
         const { before, after } = await plan(tx, admin, op, observation);
-        const { blocked, revision } = await previewAuthChange(tx, before, after);
+        const { blocked, affected, revision } = await previewAuthChange(tx, before, after);
         const priorApi = op.type === "apprise" ? await resolveAppriseConfig(before) : null;
         const api = op.type === "apprise" ? await resolveAppriseConfig(after) : null;
         const server =
@@ -431,6 +432,7 @@ export async function previewDelivery(raw: unknown) {
         return {
           error: undefined,
           blocked,
+          affected,
           revision: revision + "." + signature(admin, op, revision),
           server,
           smsProvider: smsProvider(after),

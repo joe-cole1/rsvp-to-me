@@ -2,6 +2,7 @@
 
 import { LoginToggle } from "./LoginToggle";
 import { useDeliveryChange } from "./useDeliveryChange";
+import { useSignInImpact } from "./useSignInImpact";
 import { useEffect, useState, useTransition, type CSSProperties } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
@@ -50,6 +51,7 @@ export function NotificationsTab({
 }) {
   const support = useTranslations("Ui.Notifications");
   const login = useTranslations("Ui.Login");
+  const impactOf = useSignInImpact();
   const tr = useTranslations("Ui.Admin");
   const t = useTranslations("Ui.Admin.Notifications");
   const td = useTranslations("Ui.Admin.EmailDiagnostics");
@@ -160,9 +162,9 @@ export function NotificationsTab({
   const confirmBotChange = async (token: string) => {
     try {
       const preview = await previewTelegramBotAction(token);
-      const message = login("impact", { count: preview.blocked });
-      if (preview.blocked) {
-        setBotStatus({ tone: "error", message });
+      const { refusal, message } = impactOf(preview);
+      if (refusal) {
+        setBotStatus({ tone: "error", message: refusal });
         return;
       }
       if (

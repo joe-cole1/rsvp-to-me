@@ -126,7 +126,10 @@
       "unavailable": "This change couldn’t be completed. Check the method and try again.",
       "invite": "Send a code to {address}",
       "recoveryCreated": "New administrator recovery codes were created for your account. If this wasn’t you, sign in, create a new set and review your sign-in methods.",
-      "recoveryUsed": "An administrator recovery code was used on your site. If no administrator expected this, sign in now, review Admin → Users and create new recovery codes."
+      "recoveryUsed": "An administrator recovery code was used on your site. If no administrator expected this, sign in now, review Admin → Users and create new recovery codes.",
+      "impactTitle": "Some people will lose sign-in",
+      "impactOthers": "{count, plural, one {# person who isn't an administrator has} other {# people who aren't administrators have}} no other way to sign in. Guests can still open their RSVP links.",
+      "impactConfirm": "Continue"
     },
     "Common": {
       "save": "Save",
@@ -2078,7 +2081,7 @@
         "sessionRequired": "An active administrator session is required.",
         "invalidConfirmation": "That cleanup confirmation expired or is no longer valid. Run a fresh test first.",
         "staleConfirmation": "Configuration changed after your test. Run a new test before clearing legacy settings.",
-        "lockoutBlocked": "Clearing these settings was blocked because it would remove the last administrator sign-in route."
+        "lockoutBlocked": "Cannot clear legacy credentials: an administrator would lose their only sign-in method."
       },
       "RecoveryNotice": {
         "title": "Administrator recovery is on",
@@ -2384,7 +2387,8 @@
         "missingConfiguration": "Set up this service before you turn on sign-in with it.",
         "missingServer": "Save the Apprise server address first.",
         "reenterCloudflareApiToken": "Re-enter the Cloudflare API token.",
-        "reenterSmtpPassword": "Re-enter the SMTP password."
+        "reenterSmtpPassword": "Re-enter the SMTP password.",
+        "administratorLockout": "An administrator would lose their only way to sign in. Add another sign-in method for them first."
       },
       "telegram": "Telegram",
       "signal": "Signal",

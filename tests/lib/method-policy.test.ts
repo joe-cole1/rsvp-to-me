@@ -28,7 +28,13 @@ const mail = {
   delivery: { channel: "email", destination: address },
 };
 const unsupported = { id: "linked", kind: "other", service: "other", verifiedAt: now };
-const owner = { id: "owner", email: address, activatedAt: now, methods: [key, mail] };
+const owner = {
+  id: "owner",
+  role: "ADMIN",
+  email: address,
+  activatedAt: now,
+  methods: [key, mail],
+};
 const settings = { email_provider: "smtp", smtp_host: "smtp.example.test" };
 const db = {
   user: {
@@ -103,7 +109,7 @@ it("paginates lockout counts and retires only passkey transactions when disabled
   db.user.findMany.mockResolvedValueOnce(
     Array.from({ length: 250 }, (_, i) => ({ ...owner, id: String(i), methods: [key] }))
   );
-  expect(await countDisabled(tx, ["passkey"])).toBe(250);
+  expect(await countDisabled(tx, ["passkey"])).toEqual({ administrators: 250, others: 0 });
   expect(db.user.findMany).toHaveBeenCalledTimes(2);
   const after = { ...settings, passkeys_enabled: "false" };
   const plan = await previewAuthChange(tx, settings, after);
@@ -142,4 +148,20 @@ it("distinguishes sign-in from a change that must retire all existing authority"
   expect(db.session.create).toHaveBeenLastCalledWith({
     data: expect.objectContaining({ methodId: mail.id, authenticatedAt: now }),
   });
+});
+it("lets a confirmed change go ahead for other accounts, but not for a different number of them", async () => {
+  const guest = { ...owner, id: "guest", role: "GUEST", methods: [key] };
+  const after = { ...settings, passkeys_enabled: "false" };
+  db.user.findMany.mockResolvedValue([guest]);
+  const plan = await previewAuthChange(tx, settings, after);
+  expect(plan).toMatchObject({ blocked: 0, affected: 1 });
+  db.user.findMany.mockResolvedValue([guest, { ...guest, id: "another" }]);
+  await expect(applyAuthChange(tx, settings, after, plan.revision)).rejects.toThrow("Stale");
+  // The same person, promoted after the preview, is now protected.
+  db.user.findMany.mockResolvedValue([{ ...guest, role: "ADMIN" }]);
+  await expect(applyAuthChange(tx, settings, after, plan.revision)).rejects.toThrow("Stale");
+  expect(db.authTransaction.deleteMany).not.toHaveBeenCalled();
+  db.user.findMany.mockResolvedValue([guest]);
+  await applyAuthChange(tx, settings, after, plan.revision);
+  expect(db.authTransaction.deleteMany).toHaveBeenCalledOnce();
 });

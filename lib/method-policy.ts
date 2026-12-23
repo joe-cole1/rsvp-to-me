@@ -59,6 +59,7 @@ function usable(owner: Owner, method: Method, map: Settings, active: Settings) {
 
 const accountSelect = {
   id: true,
+  role: true,
   email: true,
   phone: true,
   activatedAt: true,
@@ -76,6 +77,13 @@ export async function usableMethodIds(tx: Tx, userId: string, map?: Settings) {
   return owner.methods.filter((m) => usable(owner, m, settings, active)).map((m) => m.id);
 }
 
+/**
+ * Accounts that would lose their last working sign-in method. A change is
+ * refused only for administrators: nobody else could undo it. Everyone else is
+ * counted so an administrator can decide; guests keep their RSVP links.
+ */
+export type AccessImpact = { administrators: number; others: number };
+
 // Limit the scan to owners of the affected services. Only counts and a keyed
 // digest of the operation leave the server, never identifiers or configuration.
 async function lostAccess(
@@ -85,10 +93,10 @@ async function lostAccess(
   after: Settings,
   current: Settings,
   proposed: Settings
-) {
-  if (!affected.some((s) => starts(s) || s === "passkey")) return 0;
+): Promise<AccessImpact> {
+  const impact = { administrators: 0, others: 0 };
+  if (!affected.some((s) => starts(s) || s === "passkey")) return impact;
   let cursor: string | undefined;
-  let blocked = 0;
   for (;;) {
     const page: Prisma.UserGetPayload<{ select: typeof accountSelect }>[] = await tx.user.findMany({
       where: {
@@ -113,12 +121,12 @@ async function lostAccess(
         owner.methods.some((m) => usable(owner, m, before, current)) &&
         !owner.methods.some((m) => usable(owner, m, after, proposed))
       )
-        blocked++;
+        impact[owner.role === "ADMIN" ? "administrators" : "others"]++;
     }
     if (page.length < 250) break;
     cursor = page[page.length - 1].id;
   }
-  return blocked;
+  return impact;
 }
 
 export async function countDisabled(tx: Tx, affected: string[]) {
@@ -135,7 +143,14 @@ async function evaluate(tx: Tx, before: Settings, after: Settings) {
   const changed = Object.keys(current)
     .filter((key) => current[key] !== proposed[key])
     .sort();
-  const blocked = await lostAccess(tx, changed, before, after, current, proposed);
+  const { administrators, others } = await lostAccess(
+    tx,
+    changed,
+    before,
+    after,
+    current,
+    proposed
+  );
   const sorted = (settings: Settings) =>
     JSON.stringify(
       Object.keys(settings)
@@ -147,13 +162,18 @@ async function evaluate(tx: Tx, before: Settings, after: Settings) {
     sorted(before),
     sorted(current),
     sorted(proposed),
-    String(blocked)
+    JSON.stringify([administrators, others])
   );
-  return { changed, blocked, revision };
+  return { changed, blocked: administrators, affected: others, revision };
 }
+/**
+ * `blocked` administrators stop the change. `affected` accounts need the
+ * administrator's confirmation; the revision covers both counts, so applying it
+ * proves the confirmed numbers are still current.
+ */
 export async function previewAuthChange(tx: Tx, before: Settings, after: Settings) {
-  const { blocked, revision } = await evaluate(tx, before, after);
-  return { blocked, revision };
+  const { blocked, affected, revision } = await evaluate(tx, before, after);
+  return { blocked, affected, revision };
 }
 
 // The caller holds the exclusive configuration lock, has re-read before and
@@ -167,7 +187,7 @@ export async function applyAuthChange(
   const { blocked, revision, changed } = await evaluate(tx, before, after);
   if (revision !== expectedRevision)
     throw new SettingsRefusal("settingsChanged", "Stale sign-in settings");
-  if (blocked) throw new Error("Sign-in required");
+  if (blocked) throw new SettingsRefusal("administratorLockout", "Sign-in required");
   await retireProofs(tx, changed);
 }
 

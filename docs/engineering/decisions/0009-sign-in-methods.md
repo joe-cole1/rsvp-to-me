@@ -19,6 +19,8 @@ The login registry in `lib/notifications/channels.ts` supplies the following dec
 
 SQL snapshots the allowed delivery shapes. Extend the database check and adapter tests with any registry change. Shared topics, webhooks and arbitrary URLs cannot receive credentials. Approved private device endpoints remain subject to role, provider and generation checks. No secret URL is copied into a challenge, session or export.
 
+**Lockout guard (2f660817).** A settings change is refused only if an administrator would lose their last usable method. Everyone else is counted, confirmed by the administrator, and recounted under the exclusive configuration lock. The confirmation covers both counts. Previously anyone with an RSVP blocked the change, so a single text-only guest kept a gateway switched on.
+
 ## Verification and recovery
 
 - Every activated user needs a verified self-starting method. Offer a second method without requiring it. Personal apps can receive a code after identification but cannot start a login. Telegram chat IDs identify private chats on a particular site bot.

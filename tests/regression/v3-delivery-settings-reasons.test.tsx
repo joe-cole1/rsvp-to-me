@@ -12,13 +12,14 @@ import en from "@/messages/en-US.json";
 import es from "@/messages/es-ES.json";
 import nl from "@/messages/nl-NL.json";
 
-const m = vi.hoisted(() => ({ preview: vi.fn(), configure: vi.fn() }));
+const m = vi.hoisted(() => ({ preview: vi.fn(), configure: vi.fn(), confirm: vi.fn() }));
 vi.mock("@/app/actions/gateways", () => ({
   previewDelivery: m.preview,
   configureGateway: m.configure,
 }));
 const languages = { "de-DE": de, "en-US": en, "es-ES": es, "nl-NL": nl };
 const reasons = [
+  "administratorLockout",
   "incompleteSmtpAuth",
   "invalidCredentials",
   "invalidGateway",
@@ -34,7 +35,7 @@ const reasons = [
 ] as const;
 
 async function change(locale: keyof typeof languages) {
-  const { result } = renderHook(() => useDeliveryChange(async () => true), {
+  const { result } = renderHook(() => useDeliveryChange(m.confirm), {
     wrapper: ({ children }) => (
       <NextIntlClientProvider locale={locale} messages={languages[locale]} timeZone="UTC">
         {children}
@@ -48,6 +49,7 @@ async function change(locale: keyof typeof languages) {
 beforeEach(() => {
   m.preview.mockReset().mockResolvedValue({ blocked: 0, revision: "r" });
   m.configure.mockReset().mockResolvedValue({ ok: true });
+  m.confirm.mockReset().mockResolvedValue(true);
 });
 
 it.each(Object.keys(languages) as (keyof typeof languages)[])(
@@ -61,6 +63,26 @@ it.each(Object.keys(languages) as (keyof typeof languages)[])(
       m.configure.mockResolvedValueOnce({ error });
       expect(await change(locale)).toEqual({ saved: undefined, messages: [texts[error]] });
     }
+  }
+);
+it.each(Object.keys(languages) as (keyof typeof languages)[])(
+  "asks before other people lose sign-in and refuses for administrators in %s",
+  async (locale) => {
+    m.preview.mockResolvedValue({ blocked: 0, affected: 2, revision: "r" });
+    m.confirm.mockResolvedValueOnce(false);
+    expect(await change(locale)).toEqual({ saved: undefined, messages: [] });
+    expect(m.confirm).toHaveBeenCalledExactlyOnceWith({
+      title: languages[locale].Ui.Login.impactTitle,
+      confirmLabel: languages[locale].Ui.Login.impactConfirm,
+      message: expect.stringMatching(/^2 /),
+    });
+    expect(m.configure).not.toHaveBeenCalled();
+    expect((await change(locale)).saved).toBeTruthy();
+    m.preview.mockResolvedValue({ blocked: 1, affected: 2, revision: "r" });
+    expect((await change(locale)).messages).toEqual([
+      languages[locale].Ui.Notifications.errors.administratorLockout,
+    ]);
+    expect(m.configure).toHaveBeenCalledOnce();
   }
 );
 it("says which password to enter again, and stays generic about unexpected errors", async () => {

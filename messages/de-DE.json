@@ -126,7 +126,10 @@
       "unavailable": "Änderung fehlgeschlagen. Prüfe die Methode und versuche es erneut.",
       "invite": "Code an {address} senden",
       "recoveryCreated": "Für dein Konto wurden neue Wiederherstellungscodes für Administratoren erstellt. Wenn du das nicht warst, melde dich an, erstelle neue Codes und prüfe deine Anmeldemethoden.",
-      "recoveryUsed": "Auf deiner Website wurde ein Wiederherstellungscode für Administratoren verwendet. Wenn das niemand erwartet hat, melde dich jetzt an, prüfe die Benutzer im Adminbereich und erstelle neue Wiederherstellungscodes."
+      "recoveryUsed": "Auf deiner Website wurde ein Wiederherstellungscode für Administratoren verwendet. Wenn das niemand erwartet hat, melde dich jetzt an, prüfe die Benutzer im Adminbereich und erstelle neue Wiederherstellungscodes.",
+      "impactTitle": "Einige Personen können sich dann nicht mehr anmelden",
+      "impactOthers": "{count, plural, one {# Person ohne Administratorrechte hat} other {# Personen ohne Administratorrechte haben}} keine andere Anmeldemöglichkeit. Gäste können ihre RSVP-Links weiterhin öffnen.",
+      "impactConfirm": "Fortfahren"
     },
     "Common": {
       "save": "Speichern",
@@ -2078,7 +2081,7 @@
         "sessionRequired": "Eine aktive Administratorsitzung ist erforderlich.",
         "invalidConfirmation": "Diese Bestätigung ist abgelaufen oder ungültig. Führe zuerst einen neuen Test durch.",
         "staleConfirmation": "Die Konfiguration wurde nach dem Test geändert. Führe vor dem Löschen einen neuen Test durch.",
-        "lockoutBlocked": "Das Löschen wurde blockiert, da dadurch der letzte Administrator-Anmeldeweg entfernt worden wäre."
+        "lockoutBlocked": "Alte Zugangsdaten können nicht gelöscht werden: Ein Administrator würde seine einzige Anmeldemethode verlieren."
       },
       "RecoveryNotice": {
         "title": "Wiederherstellung des Administratorzugangs ist aktiv",
@@ -2384,7 +2387,8 @@
         "missingConfiguration": "Richte diesen Dienst ein, bevor du die Anmeldung damit aktivierst.",
         "missingServer": "Speichere zuerst die Adresse des Apprise-Servers.",
         "reenterCloudflareApiToken": "Gib das Cloudflare-API-Token erneut ein.",
-        "reenterSmtpPassword": "Gib das SMTP-Passwort erneut ein."
+        "reenterSmtpPassword": "Gib das SMTP-Passwort erneut ein.",
+        "administratorLockout": "Ein Administrator würde seine einzige Anmeldemöglichkeit verlieren. Füge für dieses Konto zuerst eine weitere Anmeldemethode hinzu."
       },
       "telegram": "Telegram",
       "signal": "Signal",

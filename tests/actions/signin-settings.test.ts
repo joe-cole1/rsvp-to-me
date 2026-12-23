@@ -93,13 +93,14 @@ it("rejects stale forms and confirmations after input, session, or concurrent co
   expect(m.retire).not.toHaveBeenCalled();
 });
 
-it("rechecks newly dependent accounts at confirmation and refuses a blocked preview token", async () => {
+it("rechecks newly dependent administrators at confirmation and refuses a blocked preview token", async () => {
   const { version } = await loadSignInSettings();
   const preview = await changeSignInSettings(off, version);
   if (preview.state !== "preview") throw new Error("Missing preview");
   m.tx.user.findMany.mockResolvedValue([
     {
       id: "owner",
+      role: "ADMIN",
       activatedAt: new Date(),
       methods: [
         {

@@ -27,10 +27,27 @@ it("refuses a blocked toggle without showing a confirmation or updating the swit
   render(<SignInSettingsTab />);
   const toggle = await screen.findByRole("switch", { name: "Allow passkeys" });
   fireEvent.click(toggle);
-  expect(await screen.findByText("Accounts with no other sign-in method: 2")).toBeVisible();
+  expect(
+    await screen.findByText(
+      "An administrator would lose their only way to sign in. Add another sign-in method for them first."
+    )
+  ).toBeVisible();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(toggle).toBeChecked();
   expect(actions.changeSignInSettings).toHaveBeenCalledTimes(1);
+});
+
+it("shows how many other people lose sign-in before saving", async () => {
+  actions.changeSignInSettings.mockResolvedValue({ ...preview, affected: 3 });
+  render(<SignInSettingsTab />);
+  fireEvent.click(await screen.findByRole("switch", { name: "Allow passkeys" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(
+    within(dialog).getByText(/^3 people who aren't administrators have no other/)
+  ).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(actions.changeSignInSettings).toHaveBeenCalledOnce();
 });
 
 it("confirms the preview, then submits the saved version and reports a concurrent change", async () => {

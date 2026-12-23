@@ -551,12 +551,13 @@ it("binds Basic Auth to its inherited server and clears it on replacement", asyn
   expect(map).toEqual({});
 });
 
-it("refuses changes when another account would lose its only viable method", async () => {
+it("refuses changes when another administrator would lose its only viable method", async () => {
   map.apprise_api_url = server;
   map.apprise_sms_url = sealGateway("sms", smsUrl, server);
   map.sms_provider = "apprise";
   const owner = {
     id: "owner",
+    role: "ADMIN",
     email: null,
     phone,
     activatedAt: new Date(),
@@ -582,7 +583,9 @@ it("refuses changes when another account would lose its only viable method", asy
   expect(await configureGateway(disable, preview!.revision)).toEqual({ error: "settingsChanged" });
   const blocked = await previewDelivery(disable);
   expect(blocked?.blocked).toBe(1);
-  expect(await configureGateway(disable, blocked!.revision)).toEqual({ error: "saveFailed" });
+  expect(await configureGateway(disable, blocked!.revision)).toEqual({
+    error: "administratorLockout",
+  });
   expect(tx.magicToken.deleteMany).not.toHaveBeenCalled();
   expect(tx.systemConfig.upsert).not.toHaveBeenCalled();
   expect(fixture.revalidate).not.toHaveBeenCalled();

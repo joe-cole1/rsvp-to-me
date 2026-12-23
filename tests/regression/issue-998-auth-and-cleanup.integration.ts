@@ -98,13 +98,13 @@ describe("Phase 5-6 auth, lockout, and legacy cleanup PostgreSQL integration (#9
     const reg = await registerHost(placeholderEmail, "Stranger", "", "email");
     expect(reg.challenge).toBeTruthy();
     expect(await db.user.count({ where: { email: placeholderEmail } })).toBe(1);
-    expect(await lockoutCount(["email"])).toBe(0);
+    expect(await lockoutCount(["email"])).toEqual({ administrators: 0, others: 0 });
 
-    // 3. Real imported unactivated HOST or GUEST with an RSVP MUST still be protected by lockoutCount.
+    // 3. Real imported unactivated HOST or GUEST with an RSVP must still be counted by lockoutCount.
     await db.user.create({
       data: { id: "imported-host", email: "imported-host@example.test", role: "HOST" },
     });
-    expect(await lockoutCount(["email"])).toBe(1);
+    expect(await lockoutCount(["email"])).toEqual({ administrators: 0, others: 1 });
 
     // 4. Signed-in user proving ownership via METHOD_CHANGE reclaims the zero-activity GUEST placeholder.
     const owner = await db.user.create({
