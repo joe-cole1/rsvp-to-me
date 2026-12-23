@@ -7,6 +7,7 @@
 // the ./index barrel, preserving the pre-split public API.
 import { db } from "@/lib/db";
 import { assertHost, assertHostOrCohost } from "@/lib/auth-guards";
+import { publicName } from "@/lib/public-name";
 import type { SessionData } from "@/lib/session";
 
 export { assertHost, assertHostOrCohost };
@@ -23,6 +24,19 @@ export function isHostOrCohost(
     event.hostId === session.userId ||
     event.coHosts.some((coHost) => coHost.userId === session.userId)
   );
+}
+
+/**
+ * The name guests see for a host's or co-host's action. `session.email` is not a name: it
+ * holds the full address, or the phone number of an account without an address. Callers run
+ * this with the activity log, whose errors never undo the saved change.
+ */
+export async function actingHostName(userId: string): Promise<string> {
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { name: true, email: true },
+  });
+  return publicName(user, "Host");
 }
 
 // SEC-24: authorize an unauthenticated guest action by the secret per-RSVP

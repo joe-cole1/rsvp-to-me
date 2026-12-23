@@ -8,7 +8,12 @@ import { EventTitleBlock } from "@/components/event/event-page/EventTitleBlock";
 import { db } from "@/lib/db";
 import { resolveEventAccess } from "@/lib/eventAccess";
 import { eventPagePath } from "@/lib/admin-moderation";
-import { serializeGuestRsvp, canViewGuestListPage, invitedGuestsForViewer } from "@/lib/guestList";
+import {
+  serializeGuestRsvp,
+  canViewGuestListPage,
+  invitedGuestsForViewer,
+  withPublicGuestName,
+} from "@/lib/guestList";
 import { resolveEventTheme } from "@/lib/theme";
 import { GuestListFilter } from "@/components/event/GuestListFilter";
 import { EventAtmosphere } from "@/components/event/EventAtmosphere";
@@ -110,7 +115,7 @@ export default async function GuestListPage(props: PageProps<"/e/[slug]/guests">
   // hosts keep the full host-only Invited tab below instead.
   const guestInvited = isHost
     ? { invitedGuests: [], invitedCount: invitedRsvps.length }
-    : invitedGuestsForViewer(display.INVITED, invitedRsvps);
+    : invitedGuestsForViewer(display.INVITED, invitedRsvps.map(withPublicGuestName));
   const invitedCountLabel = guestCountLabel(guestInvited.invitedCount, display.INVITED);
   const countSummary = [
     showGuestResponseTotal(display)

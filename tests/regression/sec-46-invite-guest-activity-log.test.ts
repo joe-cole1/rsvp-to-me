@@ -53,7 +53,12 @@ vi.mock("@/lib/db", () => ({
     $executeRaw: vi.fn().mockResolvedValue(1),
     // #984: findMany answers the event language lookup (i18n/event-locale.ts).
     event: { findUnique: mockEventFindUnique, findMany: vi.fn().mockResolvedValue([]) },
-    user: { findFirst: mockUserFindFirst, create: mockUserCreate },
+    user: {
+      findFirst: mockUserFindFirst,
+      create: mockUserCreate,
+      // The acting host's public name (lib/public-name.ts).
+      findUnique: vi.fn().mockResolvedValue({ name: null, email: "alice@x.com" }),
+    },
     rSVP: {
       findMany: vi.fn().mockResolvedValue([]),
       findFirst: mockRsvpFindFirst,
@@ -125,7 +130,7 @@ describe("SEC-46: host invitations write an attributed activity-log entry", () =
     const result = await sendGuestInvitations(EVENT_ID, [reviewed("new")]);
 
     expect(result.success).toBe(true);
-    expect(mockActivityCreate).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(mockActivityCreate).toHaveBeenCalledTimes(1));
     expect(mockActivityCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         eventId: EVENT_ID,

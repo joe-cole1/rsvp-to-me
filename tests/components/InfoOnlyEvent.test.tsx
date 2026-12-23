@@ -342,7 +342,7 @@ describe("Issue #843: Info-only events UI", () => {
             maybe: 0,
             pending: 0,
             isCohost: false,
-            host: { name: "Alex", email: "a@test.local", avatarUrl: null },
+            host: { name: "Alex", avatarUrl: null },
             coHosts: [],
             commentCount: 2,
             rsvpDeadline: null,

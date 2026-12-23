@@ -80,11 +80,7 @@ export function EventCard({
     pointerEvents: "none", // click passes through to the Link
   };
 
-  const hostName =
-    item.hostDisplayName ||
-    item.host?.name ||
-    item.host?.email?.split("@")[0] ||
-    tr("hostFallback");
+  const hostName = item.hostDisplayName || item.host?.name || tr("hostFallback");
 
   return (
     <div style={{ display: "flex", flexDirection: "column", width: "100%" }}>
@@ -274,7 +270,7 @@ export function EventCard({
               item.coHosts.map((ch) => (
                 <AvatarBubble
                   key={ch.id}
-                  name={ch.name || ch.email?.split("@")[0] || tr("cohostFallback")}
+                  name={ch.name || tr("cohostFallback")}
                   avatarUrl={ch.avatarUrl}
                   isSibling
                 />

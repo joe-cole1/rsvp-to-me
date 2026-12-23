@@ -67,6 +67,7 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/app/actions/event/shared", () => ({
   assertHostOrCohost: mocks.guard,
+  actingHostName: async () => "Host",
   eventActionMessage: async (key: string) => key,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -311,6 +312,6 @@ describe("Phase 5-6 hardening unit regressions", () => {
     expect(mocks.activity).not.toHaveBeenCalled();
     mocks.sendSms.mockResolvedValueOnce(undefined);
     expect(await submit()).toMatchObject({ success: true, results: [{ status: "sent" }] });
-    expect(mocks.activity).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(mocks.activity).toHaveBeenCalledTimes(1));
   });
 });

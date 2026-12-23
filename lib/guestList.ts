@@ -5,6 +5,7 @@
 // guestPhone (contact-info leak), and questionnaire answers (private responses).
 
 import { GUEST_COUNT_CAP, type GuestStatusDisplay } from "@/lib/guestRsvpDisplay";
+import { maskContactName, publicName } from "@/lib/public-name";
 
 export type RsvpStatus = "GOING" | "MAYBE" | "NO" | "INVITED";
 
@@ -78,9 +79,10 @@ export function canViewGuestListPage(
  */
 type StrippableEvent = {
   guestListVis: GuestListVisibility | string;
-  host: { email: string | null };
-  coHosts: { user: { email: string | null } }[];
-  rsvps: unknown[];
+  host: { name?: string | null; email: string | null };
+  coHosts: { user: { name?: string | null; email: string | null } }[];
+  rsvps: { guestName: string }[];
+  comments?: { guestName: string; replies: { guestName: string }[] }[];
   invitedGuests?: InvitedGuestName[];
   invitedCount?: number;
   activityEvents?: ActivityForProjection[];
@@ -118,6 +120,18 @@ export function invitedGuestsForViewer(
       display.list === "HIDDEN" ? [] : rows.map(({ id, guestName }) => ({ id, guestName })),
     invitedCount: count,
   };
+}
+
+/**
+ * Older releases stored an address or a phone number as the name of someone without one.
+ * Guests get those rows masked. An empty name was withheld on purpose and stays empty.
+ */
+export function withPublicGuestName<T extends { guestName: string }>(row: T): T {
+  return { ...row, guestName: publicGuestName(row.guestName) };
+}
+
+function publicGuestName(name: string): string {
+  return name && maskContactName(name, "Guest");
 }
 
 const RSVP_IDENTITY_ACTIVITY_TYPES = new Set([
@@ -176,7 +190,9 @@ const POLL_VOTE_ACTIVITY_TYPES = new Set(["poll_vote", "poll_vote_retracted"]);
  * voters now, or that cannot be attributed (no `pollId`: older rows and deleted
  * polls), is dropped, and a write-in on such a poll keeps its row but loses its
  * author. Following the poll's current setting means switching a poll to hidden
- * also hides its earlier vote activity.
+ * also hides its earlier vote activity. A stored name that is an address or a
+ * phone number is masked, also where it starts the sentence; the rest of the
+ * sentence can hold a guest's own words and is never searched.
  */
 export function projectActivityForViewer(
   activity: ActivityForProjection,
@@ -184,11 +200,21 @@ export function projectActivityForViewer(
   viewer: GuestListViewer
 ): PublicActivity | null {
   const { id, type, actorName, detail, createdAt } = activity;
-  const row: PublicActivity = { id, type, actorName, detail, createdAt };
-  if (viewer.isHost) return row;
+  if (viewer.isHost) return { id, type, actorName, detail, createdAt };
   if (!canViewActivity(type, guestListVis, viewer)) return null;
   const pollHidesVoters = activity.pollId === null || !activity.poll || activity.poll.hideVoters;
   if (POLL_VOTE_ACTIVITY_TYPES.has(type) && pollHidesVoters) return null;
+  const publicActor = actorName && publicGuestName(actorName);
+  const row: PublicActivity = {
+    id,
+    type,
+    actorName: publicActor,
+    detail:
+      actorName && publicActor !== actorName && detail.startsWith(actorName)
+        ? publicActor + detail.slice(actorName.length)
+        : detail,
+    createdAt,
+  };
   if (type === "poll_option_add" && pollHidesVoters) return { ...row, actorName: null };
   return row;
 }
@@ -216,8 +242,9 @@ function projectActivities(
  * RSC payload of the public event page (a Client Component boundary — every
  * field ships to anyone who can load the page, not just what the UI renders).
  * For non-hosts:
- *   - null out host/co-host email (contact-info PII, only ever a display
- *     fallback behind name/displayName — never meant to reach guests);
+ *   - null out host/co-host email (contact-info PII) and give people without a
+ *     profile name the part before the @ instead;
+ *   - mask names that older releases stored as an address or a phone number;
  *   - empty the approved guest list whenever the guest-list visibility gate
  *     would hide it in the UI (`guestListVis !== "ALL"`), so hidden rows aren't
  *     shipped behind a render-only guard.
@@ -243,43 +270,57 @@ export function stripHostOnlyEventData<E extends StrippableEvent>(
 
   return {
     ...event,
-    host: { ...event.host, email: null },
-    coHosts: event.coHosts.map((ch) => ({ ...ch, user: { ...ch.user, email: null } })),
-    rsvps: event.guestListVis === "ALL" ? event.rsvps : [],
+    host: { ...event.host, name: publicName(event.host, null), email: null },
+    coHosts: event.coHosts.map((ch) => ({
+      ...ch,
+      user: { ...ch.user, name: publicName(ch.user, null), email: null },
+    })),
+    rsvps: event.guestListVis === "ALL" ? event.rsvps.map(withPublicGuestName) : [],
+    ...(event.comments
+      ? {
+          comments: event.comments.map((comment) => ({
+            ...withPublicGuestName(comment),
+            replies: comment.replies.map(withPublicGuestName),
+          })),
+        }
+      : {}),
     ...(event.invitedGuests !== undefined || event.invitedCount !== undefined
       ? {
-          invitedGuests: event.guestListVis === "ALL" ? (event.invitedGuests ?? []) : [],
+          invitedGuests:
+            event.guestListVis === "ALL"
+              ? (event.invitedGuests ?? []).map(withPublicGuestName)
+              : [],
           invitedCount: event.guestListVis === "ALL" ? (event.invitedCount ?? 0) : 0,
         }
       : {}),
-    ...(!canSeeGuestNames && event.potluckItems
+    ...(event.potluckItems
       ? {
           potluckItems: event.potluckItems.map((item) => ({
             ...item,
             claims: item.claims.map((claim) => ({
               ...claim,
-              guestName: claim.isMine ? claim.guestName : "",
+              guestName: canSeeGuestNames || claim.isMine ? publicGuestName(claim.guestName) : "",
             })),
           })),
         }
       : {}),
     ...(event.polls
       ? {
-          polls: event.polls.map((poll) =>
-            poll.hideVoters || !canSeeGuestNames
-              ? {
-                  ...poll,
-                  options: poll.options.map((option) => ({
-                    ...option,
-                    creatorName: null,
-                    votes: option.votes.map((vote) => ({
-                      ...vote,
-                      voterName: vote.isMine ? vote.voterName : "",
-                    })),
-                  })),
-                }
-              : poll
-          ),
+          polls: event.polls.map((poll) => {
+            const showNames = canSeeGuestNames && !poll.hideVoters;
+            return {
+              ...poll,
+              options: poll.options.map((option) => ({
+                ...option,
+                creatorName:
+                  showNames && option.creatorName ? publicGuestName(option.creatorName) : null,
+                votes: option.votes.map((vote) => ({
+                  ...vote,
+                  voterName: showNames || vote.isMine ? publicGuestName(vote.voterName) : "",
+                })),
+              })),
+            };
+          }),
         }
       : {}),
     ...activity,
@@ -294,7 +335,7 @@ export function stripHostOnlyEventData<E extends StrippableEvent>(
 export function serializeGuestRsvp(r: GuestListRsvpInput, isHost: boolean): SerializedGuestRsvp {
   return {
     id: r.id,
-    guestName: r.guestName,
+    guestName: isHost ? r.guestName : publicGuestName(r.guestName),
     guestEmail: isHost ? r.guestEmail : null,
     guestPhone: isHost ? r.guestPhone : null,
     status: r.status,

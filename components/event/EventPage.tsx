@@ -6,6 +6,8 @@ import type { ResolvedTheme } from "@/lib/theme";
 import type { EffectConfig } from "@/lib/effects";
 import { HostBar } from "./HostBar";
 import { EventAtmosphere } from "./EventAtmosphere";
+import { maskContactName } from "@/lib/public-name";
+import { useOrganizerName } from "./event-page/organizer-name";
 import type { EventData, GuestRsvp, RenderAvatar, SessionUser } from "./event-page/types";
 import { buildStyles } from "./event-page/styles";
 import { ActivityFeed } from "./event-page/ActivityFeed";
@@ -61,7 +63,10 @@ export function EventPage({
     setEvent(initial);
   }
 
-  const [voterNameDraft, setVoterNameDraft] = useState(initialVoterName || sessionUser?.name || "");
+  const [voterNameDraft, setVoterNameDraft] = useState(
+    initialVoterName || maskContactName(sessionUser?.name, "")
+  );
+  const organizerName = useOrganizerName(event);
 
   useEffect(() => {
     const handleScrollToHash = () => {
@@ -85,17 +90,14 @@ export function EventPage({
 
   const getAvatarUrl = (name: string, rsvpId?: string | null) => {
     // Check host
-    const isHostName =
-      (event.hostDisplayName && name.startsWith(event.hostDisplayName)) ||
-      (event.host.name && name.startsWith(event.host.name));
+    const isHostName = name === organizerName || name === event.host.name;
     if (isHostName && event.host.avatarUrl) {
       return event.host.avatarUrl;
     }
-    // Check RSVP list
-    return (
-      (rsvpId && event.rsvps.find((r) => r.id === rsvpId)?.user?.avatarUrl) ||
-      event.rsvps.find((r) => r.guestName === name)?.user?.avatarUrl
-    );
+    // "Guest" stands for everyone whose stored name was a contact, so it matches nobody.
+    return event.rsvps.find((r) =>
+      rsvpId ? r.id === rsvpId : r.guestName === name && name !== "Guest"
+    )?.user?.avatarUrl;
   };
 
   const renderAvatar: RenderAvatar = (name, rsvpId, customStyle) => {

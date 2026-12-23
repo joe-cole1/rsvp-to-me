@@ -128,6 +128,10 @@ export function HostsPanel({
   const { hostDisplayName } = form.settings;
   const { av } = buildStyles(t);
   const translate = useTranslations("Ui.Event.HostsPanel");
+  const names = useTranslations("Ui.Dashboard");
+  // Organizers see each other's contacts, but an account can have a phone number only.
+  const hostName = event.host.name || event.host.email || names("hostFallback");
+  const cohostName = ({ user }: CoHostEntry) => user.name || user.email || names("cohostFallback");
   const { save, edit, failureFor } = useSettingSave(form);
   // Display names save when the field is left (#964), not on every keystroke; a
   // failed save restores the saved name. Co-host names are drafts until saved.
@@ -178,19 +182,14 @@ export function HostsPanel({
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <div style={av}>
-              {(event.hostDisplayName ||
-                event.host.name ||
-                event.host.email ||
-                "H")[0].toUpperCase()}
-            </div>
+            <div style={av}>{(event.hostDisplayName || hostName)[0].toUpperCase()}</div>
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: "14px", fontWeight: 600, color: t.textPrimary }}>
                 {isOwner
                   ? translate("you", {
                       name: event.hostDisplayName ? `(${event.hostDisplayName})` : "",
                     })
-                  : event.host.name || event.host.email}
+                  : hostName}
               </div>
               <div style={{ fontSize: "12px", color: t.textMuted }}>
                 {isOwner
@@ -237,14 +236,12 @@ export function HostsPanel({
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <div style={av}>
-                {(ch.displayName || ch.user.name || ch.user.email)[0].toUpperCase()}
-              </div>
+              <div style={av}>{(ch.displayName || cohostName(ch))[0].toUpperCase()}</div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: "14px", fontWeight: 600, color: t.textPrimary }}>
                   {ch.user.id === sessionUser?.id
                     ? translate("you", { name: ch.displayName ? `(${ch.displayName})` : "" })
-                    : ch.user.name || ch.user.email}
+                    : cohostName(ch)}
                 </div>
                 <div style={{ fontSize: "12px", color: t.textMuted }}>
                   {ch.user.email} {translate("coHost")}

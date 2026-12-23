@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { db } from "@/lib/db";
 import { projectActivityForViewer } from "@/lib/guestList";
+import { publicName } from "@/lib/public-name";
 import { claimable, verifiedContacts } from "@/lib/login-claims";
 import { lockAccount } from "@/lib/login-methods";
 import { getSession } from "@/lib/session";
@@ -75,11 +76,11 @@ async function toDashboardEvents(events: CardEvent[], userId: string): Promise<D
     theme: e.theme,
     ...counts.get(e.id)!,
     isCohost: e.hostId !== userId && e.coHosts.some(({ user }) => user.id === userId),
-    host: e.host,
+    // Names only: guests read these cards too, so no address leaves the server.
+    host: { name: publicName(e.host, null), avatarUrl: e.host?.avatarUrl ?? null },
     coHosts: e.coHosts.map(({ displayName, user }) => ({
       id: user.id,
-      name: displayName || user.name || (user.email ? user.email.split("@")[0] : "Co-host"),
-      email: user.email || null,
+      name: displayName || publicName(user, null),
       avatarUrl: user.avatarUrl,
     })),
     commentCount: e._count.comments,

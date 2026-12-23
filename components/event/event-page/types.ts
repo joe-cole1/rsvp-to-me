@@ -41,12 +41,13 @@ export type EventData = Partial<GuestRsvpDisplayFields> & {
   visibility: "PUBLIC" | "UNLISTED" | "PRIVATE";
   hostDisplayName: string | null;
   allowEditAfterDeadline: boolean;
-  host: { id: string; name: string | null; email: string; avatarUrl?: string | null };
+  /** The email reaches hosts only; people without a name or address are possible. */
+  host: { id: string; name: string | null; email: string | null; avatarUrl?: string | null };
   coHosts: {
     id: string;
     userId: string;
     displayName: string | null;
-    user: { name: string | null; email: string };
+    user: { name: string | null; email: string | null };
   }[];
   theme: {
     baseTheme: "DARK" | "SOFT" | "BOLD";

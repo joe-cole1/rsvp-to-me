@@ -31,11 +31,7 @@ import type { User } from "@/app/generated/prisma/client";
 import { db } from "./db";
 import { hashToken } from "./hash";
 import { isSafeRedirect } from "./safe-redirect";
-
-export function looksLikePhone(s: string): boolean {
-  // Accepts +1234567890 or 10+ digit strings with optional spaces/dashes/parens
-  return /^\+?[\d\s\-().]{7,}$/.test(s.trim()) && s.replace(/\D/g, "").length >= 7;
-}
+import { looksLikePhone } from "./phone";
 
 export { normalizePhone } from "./phone";
 

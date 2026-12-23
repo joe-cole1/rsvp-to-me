@@ -9,6 +9,7 @@ import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
 import { canGuestParticipate } from "@/lib/eventAccess";
 import { AddCommentSchema, PollVoterNameSchema } from "@/lib/schemas";
+import { publicName } from "@/lib/public-name";
 import { findApprovedGuestByToken, isHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
 import { assertHostOrCohost } from "@/lib/auth-guards";
@@ -83,7 +84,7 @@ export async function addComment(rawInput: unknown, captchaToken?: string | null
       where: { id: session.userId },
       select: { name: true, email: true },
     });
-    guestName = user?.name?.trim() || user?.email || "Host";
+    guestName = publicName(user, "Host");
   } else if (event.rsvpEnabled === false) {
     const rlKey = isTrustedIpConfigured()
       ? `comment:${event.id}:${await getClientIp()}`
@@ -97,7 +98,7 @@ export async function addComment(rawInput: unknown, captchaToken?: string | null
         where: { id: session.userId },
         select: { name: true, email: true },
       });
-      guestName = user?.name?.trim() || user?.email || "Guest";
+      guestName = publicName(user, "Guest");
     } else {
       const parsedName = PollVoterNameSchema.safeParse(data.guestName);
       if (!parsedName.success) {
@@ -133,7 +134,7 @@ export async function addComment(rawInput: unknown, captchaToken?: string | null
         where: { id: session.userId },
         select: { name: true, email: true },
       });
-      guestName = user?.name?.trim() || user?.email || "Guest";
+      guestName = publicName(user, "Guest");
     }
   } else {
     // Unauthenticated guest (SEC-3 / SEC-24): authorize with the secret

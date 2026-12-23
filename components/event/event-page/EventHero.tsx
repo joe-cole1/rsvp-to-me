@@ -16,6 +16,8 @@ import { InlineEdit } from "./InlineEdit";
 import { DateEdit } from "./DateEdit";
 import { LocationEdit } from "./LocationEdit";
 import type { EventData, RenderAvatar, SetEvent } from "./types";
+import { publicName } from "@/lib/public-name";
+import { useOrganizerName } from "./organizer-name";
 import type { ResolvedTheme } from "@/lib/theme";
 import { EventCard } from "./EventCard";
 import { heroTitleStyle } from "./EventTitleBlock";
@@ -37,6 +39,10 @@ export function EventHero({
 }) {
   const translate = useTranslations("Ui.Event.EventHero");
   const pageText = useTranslations("Ui.Event.EventPage");
+  const dashboardText = useTranslations("Ui.Dashboard");
+  const organizerName = useOrganizerName(event);
+  const cohostName = ({ displayName, user }: EventData["coHosts"][number]) =>
+    displayName || publicName(user, dashboardText("cohostFallback"));
   const { runWithCaptcha } = useCaptcha();
   const titleRef = useRef<HTMLSpanElement>(null);
   const detailsRef = useRef<HTMLSpanElement>(null);
@@ -207,24 +213,18 @@ export function EventHero({
           textShadow: t.heroTextShadow,
         }}
       >
-        {renderAvatar(event.hostDisplayName ?? event.host.name ?? event.host.email, null, {
+        {renderAvatar(organizerName, null, {
           width: "48px",
           height: "48px",
           minWidth: "48px",
           fontSize: "18px",
         })}
         <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "4px" }}>
-          <span>
-            {translate("organizer", {
-              name: event.hostDisplayName ?? event.host.name ?? event.host.email,
-            })}
-          </span>
+          <span>{translate("organizer", { name: organizerName })}</span>
           {event.coHosts && event.coHosts.length === 1 && (
             <span>
               {" + "}
-              {event.coHosts[0].displayName ||
-                event.coHosts[0].user.name ||
-                event.coHosts[0].user.email}
+              {cohostName(event.coHosts[0])}
             </span>
           )}
           {event.coHosts && event.coHosts.length > 1 && (
@@ -287,7 +287,7 @@ export function EventHero({
                     {translate("coHosts")}
                   </div>
                   {event.coHosts.map((ch) => {
-                    const name = ch.displayName || ch.user.name || ch.user.email;
+                    const name = cohostName(ch);
                     return (
                       <div
                         key={ch.id}

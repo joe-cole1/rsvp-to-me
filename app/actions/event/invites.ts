@@ -16,7 +16,8 @@ import { logSafe } from "@/lib/logger";
 import { rateLimit } from "@/lib/rateLimit";
 import { guestInviteTokenRateKey } from "@/lib/auth-rate-key";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
-import { assertHostOrCohost } from "./shared";
+import { maskContactName, publicName } from "@/lib/public-name";
+import { actingHostName, assertHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
 import { getChannelConfig } from "@/lib/config";
 import {
@@ -209,11 +210,7 @@ async function deliverHostInvitation(
   const t = await getTranslator(locale);
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const rsvpBaseUrl = `${appUrl}/e/${event.slug}/rsvp?token=${rsvp.editToken}`;
-  const hostName =
-    event.hostDisplayName ??
-    event.host?.name ??
-    event.host?.email?.split("@")[0] ??
-    t("Email.yourHostCapital");
+  const hostName = event.hostDisplayName ?? publicName(event.host, t("Email.yourHostCapital"));
   const channel = invitationRecipientChannel(recipient);
   if (channel === "email") {
     await sendEventInviteEmail(recipient.contact, {
@@ -247,15 +244,18 @@ async function deliverHostInvitation(
   return { status: "sent" as const, guestName: rsvp.guestName };
 }
 
-function recordHostInvites(eventId: string, email: string | undefined | null, count: number) {
+function recordHostInvites(eventId: string, userId: string, count: number) {
   if (count === 0) return;
-  const hostLabel = email?.split("@")[0] ?? "A host";
-  logActivity(
-    eventId,
-    "guest_invite",
-    `${hostLabel} invited ${count} guest${count === 1 ? "" : "s"}`,
-    hostLabel
-  ).catch(logSafe("sendGuestInvitations"));
+  actingHostName(userId)
+    .then((hostName) =>
+      logActivity(
+        eventId,
+        "guest_invite",
+        `${hostName} invited ${count} guest${count === 1 ? "" : "s"}`,
+        hostName
+      )
+    )
+    .catch(logSafe("sendGuestInvitations"));
 }
 
 export async function previewGuestInvitations(eventId: string, recipients: unknown) {
@@ -313,7 +313,7 @@ export async function sendGuestInvitations(
     }
   }
   const sent = results.filter((result) => result.status === "sent").length;
-  recordHostInvites(eventId, session.email, sent);
+  recordHostInvites(eventId, session.userId, sent);
   revalidatePath(`/e/${event.slug}`);
   revalidatePath(`/e/${event.slug}/guests`);
   return { success: sent > 0, results };
@@ -483,9 +483,11 @@ export async function inviteFriendAsGuest(
   } catch {
     return { success: false, error: await eventActionMessage("invitationSendFailed") };
   }
-  logActivity(eventId, "guest_invite", `${invitingRsvp.guestName} invited ${rsvp.guestName}`).catch(
-    logSafe("inviteFriendAsGuest")
-  );
+  logActivity(
+    eventId,
+    "guest_invite",
+    `${maskContactName(invitingRsvp.guestName, "Guest")} invited ${maskContactName(rsvp.guestName, "Guest")}`
+  ).catch(logSafe("inviteFriendAsGuest"));
   revalidatePath(`/e/${event.slug}`);
 
   return { success: true };

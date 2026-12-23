@@ -14,6 +14,7 @@ import { getSession } from "@/lib/session";
 import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
 import {
+  actingHostName,
   assertHostOrCohost,
   findApprovedGuestByToken,
   findOwnedRsvpIds,
@@ -32,13 +33,8 @@ import { isForeignKeyViolation } from "@/lib/prisma-errors";
  */
 async function logHostActivity(eventId: string, type: string, message: string) {
   const session = await getSession();
-  const user =
-    session &&
-    (await db.user.findUnique({
-      where: { id: session.userId },
-      select: { name: true, email: true },
-    }));
-  await logActivity(eventId, type, message, user?.name ?? user?.email?.split("@")[0] ?? "Host");
+  const hostName = session ? await actingHostName(session.userId) : "Host";
+  await logActivity(eventId, type, message, hostName);
 }
 
 type GuestPoll = {
