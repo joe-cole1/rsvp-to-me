@@ -328,10 +328,10 @@ put_work_file() {
   docker run --rm -i -v "$work:/work" --network none --entrypoint sh "$to_image" -c "cat > /work/$1"
 }
 
-print_report() {
+print_report() { # --complete only when every step ran
   mounts=()
   local output status=0
-  output=$(sidecar "$to_image" "$database" report) || status=$?
+  output=$(sidecar "$to_image" "$database" report "$@") || status=$?
   printf '%s\n' "$output"
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then printf '%s\n' "$output" >> "$GITHUB_STEP_SUMMARY"; fi
   report_done=true
@@ -478,7 +478,7 @@ if [ "$(node_cli supported "$from_version")" != "true" ]; then
   fi
   mounts=()
   sidecar "$to_image" "$database" compare-exact refusal "Snapshot exact match after readiness refusal" || true
-  print_report
+  print_report --complete
   exit $?
 fi
 
@@ -644,4 +644,4 @@ if [ "$v3_upgrade" = true ]; then
   fi
 fi
 
-print_report
+print_report --complete

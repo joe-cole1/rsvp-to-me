@@ -2,10 +2,10 @@
 // Entry point for rehearsal steps inside sidecar containers.
 //   seed | smoke <phase> [--report-only] | snapshot <file> | verify-upgrade | backdate-uploads [hours]
 //   compare-exact <phase> <name> | record <phase> <ok|fail> <blocking|report> <name> [detail]
-//   report
+//   report [--complete]
 const fs = require("node:fs");
 const { checker, readJson, record, snapshot, writeJson, RESULTS } = require("./common.cjs");
-const { compareSnapshots, markdownCell } = require("./lib.cjs");
+const { compareSnapshots, markdownCell, reportSummary } = require("./lib.cjs");
 
 function scenario() {
   const file = process.env.REHEARSAL_SCENARIO;
@@ -13,7 +13,7 @@ function scenario() {
   return require(file);
 }
 
-function report() {
+function report(complete) {
   const results = fs.existsSync(RESULTS)
     ? fs
         .readFileSync(RESULTS, "utf8")
@@ -34,15 +34,9 @@ function report() {
       `| ${cell(result.phase)} | ${cell(result.name)} | ${status} | ${cell(result.detail)} |`
     );
   }
-  const blocking = results.filter((result) => !result.ok && result.blocking);
-  lines.push(
-    "",
-    blocking.length
-      ? `**${blocking.length} blocking check(s) failed.**`
-      : `All ${results.filter((result) => result.blocking).length} blocking checks passed.`
-  );
-  console.log(lines.join("\n"));
-  return blocking.length === 0 && results.length > 0;
+  const summary = reportSummary(results, complete);
+  console.log([...lines, "", summary.text].join("\n"));
+  return summary.ok;
 }
 
 async function main([command, ...args]) {
@@ -90,7 +84,7 @@ async function main([command, ...args]) {
       return true;
     }
     case "report":
-      return report();
+      return report(args.includes("--complete"));
     default:
       throw new Error(`Unknown command: ${command}`);
   }

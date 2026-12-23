@@ -346,8 +346,24 @@ if (require.main === module) {
   else process.stdin.on("data", (chunk) => chunks.push(chunk)).on("end", finish);
 }
 
+/** The report's last line. Only a finished run with checks can pass. */
+function reportSummary(results, complete) {
+  const checks = results.filter((result) => result.blocking);
+  const failed = checks.filter((result) => !result.ok).length;
+  const stopped = "**The rehearsal stopped early. It does not count as a pass.**";
+  if (failed)
+    return {
+      ok: false,
+      text: `**${failed} blocking check(s) failed.**${complete ? "" : ` ${stopped}`}`,
+    };
+  if (!complete || !checks.length)
+    return { ok: false, text: `${stopped} ${checks.length} blocking checks had passed.` };
+  return { ok: true, text: `All ${checks.length} blocking checks passed.` };
+}
+
 module.exports = {
   cli,
+  reportSummary,
   MINIMUM_SUPPORTED_BASELINE,
   parseStableTag,
   compareVersions,
