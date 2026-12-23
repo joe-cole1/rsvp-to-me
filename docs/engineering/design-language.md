@@ -262,7 +262,10 @@ preview in each row.
 Each row shows the item, a status chip and a 40px minus button with an accessible name
 ("Remove …"). **+ Add** sits at the top of the card and offers only the kinds that can still be
 added. An empty group says "None yet." Adding opens an inline form in the card: pick the kind
-if there's a choice, enter the value, then confirm (for contacts, with an 8-digit code).
+if there's a choice, enter the value, then confirm (for contacts, with an 8-digit code). A
+failure shows in an `InlineAlert` where it happened, never under the whole list: in the form,
+directly above its buttons, or under the row whose action failed. It takes the focus, which
+also brings it into view on a phone, and it clears on the next attempt.
 
 **Pointers.** A card with a title and one sentence that names where to go.
 

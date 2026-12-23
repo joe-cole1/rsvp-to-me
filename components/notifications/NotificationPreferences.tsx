@@ -1,7 +1,14 @@
 "use client";
 import { LoginControl, useMethods } from "./LoginControl";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { Minus, Plus } from "lucide-react";
@@ -93,7 +100,8 @@ function useManagement(scope: ManagementScope, initialData?: ManagementData, rep
     section: string,
     operation: () => Promise<Result>,
     optimistic: ManagementData | null,
-    savedText: string
+    savedText: string,
+    failedSection = section
   ) => {
     if (optimistic) setData(optimistic);
     const mine = epoch.current;
@@ -121,7 +129,7 @@ function useManagement(scope: ManagementScope, initialData?: ManagementData, rep
       epoch.current++;
       pending.current = 0;
       setData(confirmed.current);
-      announce(section, "error", result.error, result.code);
+      announce(failedSection, "error", result.error, result.code);
       if (result.code === "settingsChanged") load();
     });
   };
@@ -147,24 +155,47 @@ function useManagement(scope: ManagementScope, initialData?: ManagementData, rep
     announce(section, "success", text);
   };
 
-  return { data, loadError, load, status, save, run, replace, announce, scopeKey };
+  /** Drops a section's message, so a repeated error is a new one and is announced again. */
+  const clear = (section: string) =>
+    setStatus((shown) => (shown?.section === section ? null : shown));
+
+  return { data, loadError, load, status, save, run, replace, announce, clear, scopeKey };
 }
 export type Management = ReturnType<typeof useManagement>;
 
+/**
+ * `atControl` is for a failure shown at the control that caused it: it takes the focus, which
+ * also brings it into view on a phone, and leaves the spacing to the form or row around it.
+ */
 function StatusLine({
   status,
   section,
   theme,
+  atControl = false,
 }: {
   status: Status;
   section: string;
   theme: ResolvedTheme;
+  atControl?: boolean;
 }) {
   const t = useTranslations("Ui.Notifications");
+  const line = useRef<HTMLDivElement>(null);
+  // In the same update that shows it, so the message is never there without the focus.
+  useLayoutEffect(() => {
+    if (atControl) line.current?.focus();
+  }, [atControl, status]);
   if (!status || status.section !== section) return null;
   return (
-    <div style={{ marginTop: "12px" }}>
-      <InlineAlert theme={theme} tone={status.tone}>
+    <div
+      ref={line}
+      tabIndex={atControl ? -1 : undefined}
+      style={atControl ? { borderRadius: "10px", scrollMargin: "16px" } : { marginTop: "12px" }}
+    >
+      <InlineAlert
+        theme={theme}
+        tone={status.tone}
+        style={atControl ? { marginBottom: 0 } : undefined}
+      >
         {status.text}{" "}
         {status.reload && (
           <Button
@@ -370,7 +401,10 @@ function ProfileContacts({ data, theme, scope, m }: EditorProps) {
                     type="radio"
                     name="contact-kind"
                     checked={option === channel}
-                    onChange={() => setPicked(option)}
+                    onChange={() => {
+                      m.clear("contactForm");
+                      setPicked(option);
+                    }}
                     style={{ width: "16px", height: "16px" }}
                   />
                   {t(option)}
@@ -388,8 +422,13 @@ function ProfileContacts({ data, theme, scope, m }: EditorProps) {
               setAdding(false);
               m.replace("contacts", next, t("verifiedDone"));
             }}
-            onError={(message, code) => m.announce("contacts", "error", message, code)}
-            onCancel={() => setAdding(false)}
+            onAttempt={() => m.clear("contactForm")}
+            onError={(message, code) => m.announce("contactForm", "error", message, code)}
+            error={<StatusLine status={m.status} section="contactForm" theme={theme} atControl />}
+            onCancel={() => {
+              m.clear("contactForm");
+              setAdding(false);
+            }}
           />
         </div>
       )}
@@ -423,7 +462,8 @@ function ProfileContacts({ data, theme, scope, m }: EditorProps) {
                       "contacts",
                       () => removeNotificationConnection(JSON.parse(m.scopeKey), group),
                       null,
-                      t("removeDone")
+                      t("removeDone"),
+                      `remove:${group}`
                     )
                   }
                 >
@@ -431,6 +471,11 @@ function ProfileContacts({ data, theme, scope, m }: EditorProps) {
                 </Button>
               </ContactItem>
             ) : null}
+            {m.status?.section === `remove:${group}` && (
+              <li style={{ padding: "12px 0" }}>
+                <StatusLine status={m.status} section={`remove:${group}`} theme={theme} atControl />
+              </li>
+            )}
             {!view && !connection && <li>{t("noneYet")}</li>}
             {view && (!connection || !view.matches.includes(connection.id)) && (
               <ContactItem theme={theme}>
@@ -508,8 +553,15 @@ function EventContacts({ data, theme, scope, m, embedded }: EditorProps & { embe
                     setEditing(null);
                     m.replace("contacts", next, t("verifiedDone"));
                   }}
-                  onError={(message, code) => m.announce("contacts", "error", message, code)}
-                  onCancel={() => setEditing(null)}
+                  onAttempt={() => m.clear("contactForm")}
+                  onError={(message, code) => m.announce("contactForm", "error", message, code)}
+                  error={
+                    <StatusLine status={m.status} section="contactForm" theme={theme} atControl />
+                  }
+                  onCancel={() => {
+                    m.clear("contactForm");
+                    setEditing(null);
+                  }}
                 />
               ) : undefined
             }
@@ -525,7 +577,10 @@ function EventContacts({ data, theme, scope, m, embedded }: EditorProps & { embe
                 theme={theme}
                 variant="link"
                 type="button"
-                onClick={() => setEditing(row.channel)}
+                onClick={() => {
+                  m.clear("contactForm");
+                  setEditing(row.channel);
+                }}
               >
                 {t(
                   row.state === "missing"
@@ -552,13 +607,19 @@ function EventContacts({ data, theme, scope, m, embedded }: EditorProps & { embe
                   "contacts",
                   () => bindNotificationConnection(JSON.parse(m.scopeKey), row.id),
                   null,
-                  t("verifiedDone")
+                  t("verifiedDone"),
+                  "bind"
                 )
               }
             >
               {t("useForEvent", { destination: row.destination })}
             </Button>
           ))}
+        </div>
+      )}
+      {m.status?.section === "bind" && (
+        <div style={{ marginBottom: "12px" }}>
+          <StatusLine status={m.status} section="bind" theme={theme} atControl />
         </div>
       )}
       {organizer && (

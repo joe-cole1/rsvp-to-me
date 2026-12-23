@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { Button, buttonProps } from "@/components/ui/Button";
@@ -14,7 +14,8 @@ import { actionFailure } from "./action-error";
 /**
  * Proves a destination with a one-time code: enter it, then enter the code. Verification never
  * changes consent: it only adds or replaces an address (a reusable profile address, or this
- * event's contact). The parent decides when the form is open.
+ * event's contact). The parent decides when the form is open, and passes back the error it
+ * was given through `onError` so it shows directly above the buttons.
  */
 export function DestinationVerifier({
   scope,
@@ -22,7 +23,9 @@ export function DestinationVerifier({
   theme,
   telegramBotUsername,
   onVerified,
+  onAttempt,
   onError,
+  error,
   onCancel,
 }: {
   scope: ManagementScope;
@@ -30,7 +33,9 @@ export function DestinationVerifier({
   theme: ResolvedTheme;
   telegramBotUsername?: string | null;
   onVerified: (data: ManagementData) => void;
+  onAttempt: () => void;
   onError: (message: string, code?: string) => void;
+  error: ReactNode;
   onCancel: () => void;
 }) {
   const t = useTranslations("Ui.Notifications");
@@ -55,13 +60,15 @@ export function DestinationVerifier({
         <DestinationInput
           {...{ channel, theme, telegramBotUsername, destination, setDestination }}
         />
+        {error}
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
           <Button
             theme={theme}
             variant="primary"
             type="button"
             disabled={pending || !destination.trim()}
-            onClick={() =>
+            onClick={() => {
+              onAttempt();
               startTransition(async () => {
                 try {
                   const result = await runWithCaptcha("profile_edit", (token) =>
@@ -72,8 +79,8 @@ export function DestinationVerifier({
                 } catch (error) {
                   failed(error);
                 }
-              })
-            }
+              });
+            }}
           >
             {pending ? t("saving") : t("sendCode")}
           </Button>
@@ -93,13 +100,15 @@ export function DestinationVerifier({
           onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
         />
       </Field>
+      {error}
       <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
         <Button
           theme={theme}
           variant="primary"
           type="button"
           disabled={pending || !/^\d{8}$/.test(code)}
-          onClick={() =>
+          onClick={() => {
+            onAttempt();
             startTransition(async () => {
               try {
                 const result = await completeNotificationProof(scope, { challengeId, code });
@@ -108,8 +117,8 @@ export function DestinationVerifier({
               } catch (error) {
                 failed(error);
               }
-            })
-          }
+            });
+          }}
         >
           {pending ? t("saving") : t("verify")}
         </Button>

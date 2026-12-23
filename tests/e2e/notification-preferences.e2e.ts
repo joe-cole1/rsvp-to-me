@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { sealData } from "iron-session";
+import { waitForReactHandlers } from "./csp-helpers";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 let hostId: string, eventId: string, slug: string, rsvpId: string, editToken: string;
@@ -139,6 +140,41 @@ test("profile hides channels the site does not offer and points to events", asyn
   await expect(page.getByRole("combobox", { name: "Choose an event" })).toHaveCount(0);
   // Viewing never writes settings.
   expect(await settingsCount("userId", hostId)).toBe(0);
+});
+// Root cause: contact errors were shown below the whole list, off screen on a phone.
+test("a contact error shows in its form on a phone, using only the keyboard", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await signIn(page);
+  await page.goto("/profile");
+  const add = page.getByRole("button", { name: "Add", exact: true });
+  await waitForReactHandlers(add, ["onClick"], 30_000);
+  await add.focus();
+  await page.keyboard.press("Enter");
+  const field = page.getByRole("textbox", { name: "Email address" });
+  await field.focus();
+  await page.keyboard.type("not-an-address");
+  await page.keyboard.press("Tab");
+  const send = page.getByRole("button", { name: "Send code", exact: true });
+  await expect(send).toBeFocused();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.keyboard.press("Enter");
+    const alert = page.getByRole("main").getByRole("alert");
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    await expect(alert.locator("..")).toBeFocused();
+    const [above, error, below] = await Promise.all(
+      [field, alert, send].map(async (item) => (await item.boundingBox())!)
+    );
+    expect(error.y).toBeGreaterThanOrEqual(above.y + above.height);
+    expect(below.y).toBeGreaterThanOrEqual(error.y + error.height);
+    // The next Tab reaches the button again, so a keyboard user can retry at once.
+    await page.keyboard.press("Tab");
+    await expect(send).toBeFocused();
+  }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
+    )
+  ).toBe(true);
 });
 test("shared reminder schedule labels and retains consumed state across switches", async ({
   page,
