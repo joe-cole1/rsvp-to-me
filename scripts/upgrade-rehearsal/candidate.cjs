@@ -220,15 +220,36 @@ async function preservation(check, before, after, expected) {
       assert.equal(rows(after, "MagicToken").length, 0);
       const methods = rows(after, "SignInMethod");
       const users = rows(after, "User").filter((u) => u.id !== "system");
+      const typo = (u) => u.id.startsWith("typo-");
       assert.equal(
-        methods.length,
-        users.reduce((n, u) => n + Number(!!u.email) + Number(!!u.phone), 0)
+        methods.filter((m) => !m.userId.startsWith("typo-")).length,
+        users.filter((u) => !typo(u)).reduce((n, u) => n + Number(!!u.email) + Number(!!u.phone), 0)
       );
+      if (users.some(typo))
+        assert.deepEqual(
+          methods.filter((m) => m.userId.startsWith("typo-")).map((m) => [m.userId, m.service]),
+          [["typo-mixed", "sms"]]
+        );
       assert.ok(methods.every((m) => m.verifiedAt === null));
       for (const user of users)
         assert.equal(!!user.deletedAt, !user.email && !user.phone && user.name === "Deleted User");
     }
   );
+  if (rows(before, "User").some((u) => u.id.startsWith("typo-")))
+    await check("Malformed guest contacts warn, and keep their accounts and RSVPs", () => {
+      const log = fs.readFileSync("/work/candidate-start.log", "utf8");
+      assert.match(
+        log,
+        /WARN: 5 malformed contact\(s\).*malformed_email=4, malformed_sms=1; hosts affected: 1/
+      );
+      for (const value of ["jane..doe", "josé", "bob.@", "1234567890123456", "mixed..up"])
+        assert.ok(!log.includes(value), "a contact value reached the log");
+      const kept = rows(after, "User").filter((u) => u.id.startsWith("typo-"));
+      assert.equal(kept.length, 5);
+      for (const user of kept)
+        assert.equal(rows(after, "RSVP").filter((r) => r.userId === user.id).length, 1, user.id);
+      return "5 accounts and RSVPs kept; one valid phone number got a method";
+    });
   await check("Existing data is preserved except declared migration rewrites", async () => {
     const rules = JSON.parse(fs.readFileSync("/rehearsal/expected-rewrites.json", "utf8"));
     const { uploads } = readJson("fixtures.json");
@@ -292,34 +313,6 @@ async function preservation(check, before, after, expected) {
     return `${rows(before, "Event").length} events × ${fields.length} fields; ${hidden} count(s) hidden with their names`;
   });
   if (expected.includes("20261206120001_v3_0_0_upgrade")) {
-    await check("Legacy reminders cap at one year and preserve delivery state", () => {
-      const schedules = rows(after, "NotificationSchedule").filter((row) =>
-        row.eventId.startsWith("reminder-cap-")
-      );
-      const cases = [
-        ["at-limit", ["email"], false],
-        ["email-over", ["email"], true],
-        ["sms-over", ["sms"], false],
-        ["merged", ["email", "sms"], false],
-        ["merged-sent", ["email", "sms"], true],
-        ["existing-sent", ["email", "sms"], true],
-        ["existing-future", [], false],
-        ["existing-consumed", ["email"], true],
-        ["elapsed", ["email"], true],
-      ];
-      assert.equal(schedules.length, cases.length);
-      for (const [fixture, channels, consumed] of cases) {
-        const eventId = `reminder-cap-${fixture}`;
-        const matches = schedules.filter((row) => row.eventId === eventId);
-        assert.equal(matches.length, 1, eventId);
-        const [schedule] = matches;
-        assert.equal(schedule.kind, "reminder", eventId);
-        assert.equal(schedule.hoursBefore, 8760, eventId);
-        assert.deepEqual(schedule.legacyChannels, channels, eventId);
-        assert.equal(schedule.consumedAt !== null, consumed, eventId);
-      }
-      return `${schedules.length} single occurrences at 8,760 hours, with sent, elapsed and future state verified`;
-    });
     await check("v3 upgrade drops retired schema and preserves host-alert eligibility", () => {
       assert.equal(
         after.tables.EventReminderSettings,

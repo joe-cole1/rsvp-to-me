@@ -122,7 +122,8 @@ describe("v3 upgrade failing-invariant migration rollback (#998)", () => {
     await client.connect();
     try {
       await client.query(
-        `INSERT INTO "User"(id,email) VALUES ('first','First@example.test'),('second','first@example.test')`
+        `INSERT INTO "User"(id,email) VALUES ('first','First@example.test'),('second','first@example.test'),
+          ('third','Bad..dots@example.test'),('fourth','bad..dots@example.test')`
       );
       const deploy = spawnSync(prismaBin, ["migrate", "deploy"], {
         encoding: "utf8",
@@ -140,12 +141,43 @@ describe("v3 upgrade failing-invariant migration rollback (#998)", () => {
       ).toEqual([{ finished_at: null, rolled_back_at: null, diagnostic: null }]);
       expect((await client.query('SELECT email FROM "User" ORDER BY id')).rows).toEqual([
         { email: "First@example.test" },
+        { email: "bad..dots@example.test" },
         { email: "first@example.test" },
+        { email: "Bad..dots@example.test" },
       ]);
     } finally {
       await client.end();
     }
   });
+  // No v2.x release can hold this value (#1059). If one appears, stop instead of guessing.
+  it("stops with a named error on a reminder more than 8,760 hours ahead", async () => {
+    const { dbUrl, prismaBin } = await createFloorSchema("reminder_limit");
+    const client = new Client({ connectionString: dbUrl });
+    await client.connect();
+    try {
+      await client.query(`
+        INSERT INTO "User" (id, email, role) VALUES ('far-host', 'far@example.test', 'HOST');
+        INSERT INTO "Event" (id, slug, title, "startAt", "hostId", status, visibility, "updatedAt")
+        VALUES ('far-evt', 'far-evt', 'Far', now() + interval '3 years', 'far-host', 'PUBLISHED', 'PUBLIC', now());
+        INSERT INTO "EventReminderSettings" (id, "eventId", "emailHoursBefore", "emailDayBefore", "nudgeUnresponded")
+        VALUES ('far-rs', 'far-evt', 8761, false, false);
+      `);
+      const deploy = spawnSync(prismaBin, ["migrate", "deploy"], {
+        encoding: "utf8",
+        env: { ...process.env, DATABASE_URL: dbUrl },
+      });
+      expect(deploy.status).not.toBe(0);
+      expect(deploy.stdout + deploy.stderr).toContain(
+        "EventReminderSettings slot far-evt:reminder:8761 missing from NotificationSchedule"
+      );
+      expect(
+        (await client.query('SELECT "emailHoursBefore" FROM "EventReminderSettings"')).rows
+      ).toEqual([{ emailHoursBefore: 8761 }]);
+      expect((await client.query('SELECT id FROM "NotificationSchedule"')).rows).toEqual([]);
+    } finally {
+      await client.end();
+    }
+  }, 60000);
   it("rolls back the entire atomic migration on invariant violation and triggers Outcome 2 + P3009", async () => {
     const { schemaName, dbUrl, prismaBin } = await createFloorSchema("phase7_rollback");
 

@@ -27,13 +27,7 @@ const mail = {
   verifiedAt: now,
   delivery: { channel: "email", destination: address },
 };
-const federated = {
-  id: "linked",
-  kind: "federated",
-  service: "oidc:custom",
-  verifiedAt: now,
-  federated: { provider: "custom", issuer: "https://login.example.test" },
-};
+const unsupported = { id: "linked", kind: "other", service: "other", verifiedAt: now };
 const owner = { id: "owner", email: address, activatedAt: now, methods: [key, mail] };
 const settings = { email_provider: "smtp", smtp_host: "smtp.example.test" };
 const db = {
@@ -74,7 +68,7 @@ it("filters stale RP identities, unsupported mirrors and pending contacts after 
       { ...mail, delivery: { ...mail.delivery, destination: "other@example.test" } },
       { ...mail, delivery: { ...mail.delivery, revokedAt: now } },
       { ...mail, service: "pushover" },
-      federated,
+      unsupported,
     ],
   });
   expect(await usableMethodIds(tx, owner.id)).toEqual([key.id]);

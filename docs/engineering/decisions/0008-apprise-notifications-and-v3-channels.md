@@ -125,7 +125,11 @@ The table below defines the target `v3.0.0` capability and permitted rendered-pa
 
 **Amendment #1056.** This supersedes the earlier decision to accept intermediate `main` databases in Outcome 6. The published line ends at v2.2.1. Release publication pushes the official images, while container QC uses `push: false`. No v3 release or prerelease shipped the 13 development migrations. Even a rolled-back attempt can leave incompatible objects. Reject those names before the unknown-history check and require a matching build or a verified restore. Never mark the consolidated upgrade applied on their behalf.
 
-`20261206120001_v3_0_0_upgrade` is immutable at merge. Append new migrations even before release. Its single PostgreSQL DO statement lets Prisma record the original error and rolls back all changes. The RSVP mirror and contact rows are created under one lock. There is no intervening dual-write deployment. Released inputs have neither selected Apprise endpoints nor custom selection mode or Telegram configuration to transfer.
+`20261206120001_v3_0_0_upgrade` becomes immutable when v3.0.0 is published. Append new migrations from then on.
+
+**Amendment, December 2026 (ff38e242).** This replaces "immutable at merge". The upgrade was edited in place before release to drop schema for features held back from v3.0.0, so released databases take one migration from v2.2.1 and carry no unused objects. Prisma does not compare an applied migration's checksum on deploy, and Outcome 3 passes any database that recorded this name. Databases from earlier v3 builds must therefore be rebuilt or restored from v2.2.1. No supported database is affected.
+
+The upgrade's single PostgreSQL DO statement lets Prisma record the original error and rolls back all changes. The RSVP mirror and contact rows are created under one lock. There is no intervening dual-write deployment. Released inputs have neither selected Apprise endpoints nor custom selection mode or Telegram configuration to transfer.
 
 The direct `v3.0.0` upgrade floor is **`v2.2.1`** (`v1.5.0 → v2.2.1 → v3.0.0` two-step). Before `prisma migrate deploy`, `scripts/check-v3-readiness.cjs` runs strictly read-only (no DB writes, no outbound network calls) using migration history and schema inventory (never `config_encryption_version`):
 

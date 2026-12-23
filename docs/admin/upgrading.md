@@ -172,14 +172,16 @@ guide](https://docs.github.com/en/actions/how-tos/administer/control-workflow-ex
 
 The guard uses a read-only PostgreSQL transaction with bounded transient connection retries (3 attempts, 2s/5s backoff), inspects `_prisma_migrations` history rather than `config_encryption_version`, and makes zero provider requests or database writes:
 
-| Outcome | Database state                                                                                                                       | Result                                                                                                                                          |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1       | `_prisma_migrations` absent or empty                                                                                                 | Pass as fresh installation                                                                                                                      |
-| 2       | Intermediate v3 record, unresolved failed migration (`finished_at IS NULL AND rolled_back_at IS NULL`) or unknown finished migration | Fail closed (exit 1) with recovery/restore instructions                                                                                         |
-| 3       | Consolidated upgrade (`20261206120001_v3_0_0_upgrade`) finished                                                                      | Pass immediately as an ordinary v3 restart                                                                                                      |
-| 4       | Neither `20261103120000_notification_preferences` nor `20261206120000_rsvp_linked_vote_claim_foreign_keys` finished                  | Reject with two-step `v1.5.0 → v2.2.1 → v3.0.0` instructions                                                                                    |
-| 5       | `20261103120000_notification_preferences` finished, `20261206120000_rsvp_linked_vote_claim_foreign_keys` missing                     | Reject with `v2.2.1` upgrade instructions                                                                                                       |
-| 6       | v2.2.1 floor finished and consolidated upgrade absent                                                                                | Run legacy identity precheck, verify `ENCRYPTION_KEY`/`SESSION_SECRET` against encrypted secrets, and verify surviving administrator continuity |
+| Outcome | Database state                                                                                                                       | Result                                                                                                                                                                                              |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1       | `_prisma_migrations` absent or empty                                                                                                 | Pass as fresh installation                                                                                                                                                                          |
+| 2       | Intermediate v3 record, unresolved failed migration (`finished_at IS NULL AND rolled_back_at IS NULL`) or unknown finished migration | Fail closed (exit 1) with recovery/restore instructions                                                                                                                                             |
+| 3       | Consolidated upgrade (`20261206120001_v3_0_0_upgrade`) finished                                                                      | Pass immediately as an ordinary v3 restart                                                                                                                                                          |
+| 4       | Neither `20261103120000_notification_preferences` nor `20261206120000_rsvp_linked_vote_claim_foreign_keys` finished                  | Reject with two-step `v1.5.0 → v2.2.1 → v3.0.0` instructions                                                                                                                                        |
+| 5       | `20261103120000_notification_preferences` finished, `20261206120000_rsvp_linked_vote_claim_foreign_keys` missing                     | Reject with `v2.2.1` upgrade instructions                                                                                                                                                           |
+| 6       | v2.2.1 floor finished and consolidated upgrade absent                                                                                | Run login identity precheck (malformed contacts of non-administrators only warn), verify `ENCRYPTION_KEY`/`SESSION_SECRET` against encrypted secrets, and verify surviving administrator continuity |
+
+The v3 upgrade is one migration from v2.2.1, and its content was not final until v3.0.0 was published. A database that ran any earlier v3 build must be rebuilt or restored from a v2.2.1 backup. Prisma does not notice that an applied migration has changed, so the guard cannot detect every such database.
 
 Outcome 2 recognizes the five finished June 2026 PostgreSQL migrations consolidated into `20260623000000_init` by `8f7a584aa`. Leave those historical rows intact. Unresolved attempts, unknown finished migrations and installations below the v2.2.1 floor still block the upgrade.
 
@@ -230,8 +232,8 @@ After `v3.0.0` starts, **Admin → Overview** displays a retirement notice linki
 **Everyone upgrading from v2.2.1 signs in again once**, including administrators. Existing sessions and outstanding links and codes expire when the delivery identities are created. Verified notification and RSVP preferences remain separate. Confirm an administrator can receive a fresh email or text before starting.
 
 1. Pause writes, back up the database and uploads, and run the [read-only candidate checks](#check-the-candidate-before-it-can-write).
-2. Investigate malformed email or SMS values, duplicate normalized addresses and unexpected contactless accounts privately. Email comparison ignores case and surrounding spaces. Phone comparison removes formatting and preserves country codes. Confirm ownership independently, correct only the relevant legacy record with a supported maintenance procedure, and rerun the check. Never merge accounts by a shared address or mark live users deleted to bypass the check.
-3. Proceed only after a clean result. The migration marks known Deleted User records, creates unverified methods and checks counts before commit. Rehearse with `bash scripts/upgrade-rehearsal.sh --from v2.2.1`. Verify fresh administrator entry before reopening traffic. Restore the protected pre-upgrade backup if rollback is necessary.
+2. Resolve every blocking record: a malformed contact on an administrator, duplicate normalized contacts and unexpected contactless accounts. Email comparison ignores case and surrounding spaces. Phone comparison removes formatting and preserves country codes. Follow [Correct a sign-in contact](#correct-a-sign-in-contact). Never merge accounts by a shared address or mark live users deleted to bypass the check.
+3. Review the warnings, then proceed once nothing blocks. A malformed contact on a guest or host does not stop the upgrade. The person keeps the account and RSVPs but gets no sign-in method for that contact. The migration marks known Deleted User records, creates unverified methods for valid contacts and checks counts before commit. Rehearse with `bash scripts/upgrade-rehearsal.sh --from v2.2.1`. Verify fresh administrator entry before reopening traffic. Restore the protected pre-upgrade backup if rollback is necessary.
 
 The first successful sign-in activates the imported account. Verify any remaining unverified contacts from Profile before using them to sign in. The separate passkey migration preserves existing sign-in methods and sessions. It does not require users to create a passkey.
 
@@ -1018,7 +1020,7 @@ rehearsal:
      exist and hold the pre-conversion credentials;
    - all four secrets converted to v2 and still decrypt;
    - the startup sweep keeps old referenced uploads and removes the stale one;
-   - legacy email and SMS reminder offsets of 8,760, 8,761 and 9,999 hours resolve to one-year occurrences, preserving sent and future state when offsets merge;
+   - malformed guest and host contacts produce a warning without printing the contact, get no sign-in method, and keep their accounts and RSVPs;
    - every existing row and column is unchanged except the declared rewrites
      below. Vote counts, potluck quantities, display settings and event URLs are
      also compared directly;
@@ -1181,7 +1183,7 @@ docker compose -f docker-compose.release.yml pull
 docker compose -f docker-compose.release.yml run --rm --no-deps app node scripts/check-v3-readiness.cjs
 ```
 
-If the guard reports identity conflicts, run this diagnostic in a private maintenance session. Resolve conflicts and rerun readiness before proceeding.
+If the guard reports identity conflicts or malformed contacts, run this diagnostic in a private maintenance session. It prints record IDs, reasons and the commands to inspect and correct each record. It never prints an address or phone number.
 
 ```bash
 docker compose -f docker-compose.release.yml run --rm --no-deps app node scripts/check-login-identities.cjs
@@ -1191,7 +1193,36 @@ Source checkouts can use `npm run db:check-v3-readiness` and `npm run db:check-l
 
 **Legacy SMS warning.** The guard counts non-admin accounts whose only sign-in route is SMS with a non-E.164 number. This warning does not block migration. Apprise requires a leading `+` and country code. Privately verify ownership with each affected person on v2.2.1, then have them verify their full international number or add a verified email or another sign-in method. Never infer country codes, publish contacts or merge accounts. Rerun the check.
 
-**Legacy reminder intervals.** During the v3.0.0 upgrade, any v2 email or SMS reminder interval longer than one year (8,760 hours) is automatically shortened to 8,760 hours. If an already-sent reminder falls at the same offset after shortening, the merged occurrence is treated as already sent and will be skipped. Review the new timing in **Event settings → Auto-Reminders** after upgrading.
+#### Correct a sign-in contact
+
+| Reason                                             | Effect                                                                                       |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `malformed_email`, `malformed_sms`                 | Stops the upgrade for an administrator, even one with another valid contact. Otherwise warns |
+| `ambiguous_email`, `ambiguous_sms`                 | Always stops the upgrade: two accounts share a contact after normalization                   |
+| `unknown_contactless`                              | Always stops the upgrade: an account has no contact and is not a known deleted user          |
+| `conflicting_identity` (only after the v3 upgrade) | A sign-in method does not match its account                                                  |
+
+The diagnostic exits with 1 only when a record stops the upgrade. To correct a record:
+
+1. Back up the database and stop the app. Keep PostgreSQL running, then [open the database](installation.md#connecting-database-tools) with `docker compose -f docker-compose.release.yml exec postgres psql -U postgres -d rsvp_db`. In a container manager, run `psql -U postgres -d rsvp_db` in the PostgreSQL container's terminal.
+2. Inspect the record, using the ID from the diagnostic:
+
+   ```sql
+   SELECT id, role, name, email, phone FROM "User" WHERE id = '<record ID>';
+   ```
+
+3. Confirm the right contact with its owner through another channel. Then correct that record only:
+
+   ```sql
+   UPDATE "User" SET email = 'name@example.com' WHERE id = '<record ID>';
+   UPDATE "User" SET phone = '+15551234567' WHERE id = '<record ID>';
+   ```
+
+   For a duplicate, find out who owns the contact and give the other account its own. If an account must have only one contact, set the wrong one to `NULL`, but never leave an account with neither.
+
+4. Rerun the diagnostic, then readiness.
+
+You can correct a warned guest or host before or after the upgrade. After it, the same `UPDATE` creates the missing sign-in method, and the first sign-in verifies it. This changes the account only. RSVPs keep their own copy of the contact.
 
 ### Recreate the stack
 
@@ -1232,7 +1263,7 @@ The order is the same in Dockhand, Portainer and similar managers. Only the cont
 4. Redeploy. For v3.0.0, startup first runs the same check as [Check the candidate before it can write](#check-the-candidate-before-it-can-write). If it fails, the app stops before changing the database, and its logs show `[v3-readiness]` lines with the reason. Stop the app container while you fix the cause, because the restart policy repeats the check. Nothing was migrated, so you can set the image back to the recorded previous release and redeploy to fix the cause there.
 5. If the only blocker is that no administrator can sign in, startup opens [Administrator recovery](#recover-a-blocked-upgrade-in-the-browser) instead.
 
-If startup reports login identity conflicts, run the read-only diagnostic in a one-off container from the new image. It needs only the database address. If your manager can't start a one-off container, run this on the Docker host. Use the stack's network, usually `<stack>_default`; `docker network ls` lists them.
+If startup reports login identity conflicts or malformed contacts, run the read-only diagnostic in a one-off container from the new image. It needs only the database address. If your manager can't start a one-off container, run this on the Docker host. Use the stack's network, usually `<stack>_default`; `docker network ls` lists them.
 
 ```bash
 docker run --rm --network <stack>_default \
@@ -1240,7 +1271,7 @@ docker run --rm --network <stack>_default \
   ghcr.io/joe-cole1/rsvp-to-me:3.0.0 node scripts/check-login-identities.cjs
 ```
 
-Then [verify the upgrade](#verifying-the-upgrade).
+Fix blocking records as described in [Correct a sign-in contact](#correct-a-sign-in-contact). Then [verify the upgrade](#verifying-the-upgrade).
 
 ---
 

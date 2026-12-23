@@ -139,21 +139,6 @@ it("counts only correctly scoped passkeys and accepts a recent passkey for conta
 });
 it("exports only safe credential details and removes all credential material on deletion", async () => {
   await passkey("a");
-  await db.signInMethod.create({
-    data: {
-      userId: "owner",
-      kind: "federated",
-      service: "oidc:google",
-      verifiedAt: new Date(),
-      federated: {
-        create: {
-          provider: "google",
-          issuer: "https://accounts.google.com",
-          subject: "opaque-subject",
-        },
-      },
-    },
-  });
   await db.authTransaction.create({
     data: {
       id: "pending",
@@ -170,11 +155,10 @@ it("exports only safe credential details and removes all credential material on 
     lastUsedAt: null,
   });
   expect(JSON.stringify(exported)).not.toMatch(
-    /opaque-subject|credential-a|passkeyHandle|publicKey|browserHash|aaguid/
+    /credential-a|passkeyHandle|publicKey|browserHash|aaguid/
   );
   await performImmediateUserDeletion("owner");
   expect(await db.passkey.count()).toBe(0);
-  expect(await db.federatedIdentity.count()).toBe(0);
   expect(await db.authTransaction.count()).toBe(0);
   expect(await db.session.count()).toBe(0);
 });

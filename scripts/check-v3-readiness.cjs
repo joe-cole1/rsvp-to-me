@@ -251,16 +251,33 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
     return { ok: false, outcome: 2, reason: "intermediate_v3" };
   }
   // Step 6a: Run read-only Phase 5 identity precheck (never bypassed by override).
-  const identityIssues = await checkLoginIdentities(client);
-  if (identityIssues.length > 0) {
-    const reasonCounts = {};
-    for (const issue of identityIssues) {
-      reasonCounts[issue.reason] = (reasonCounts[issue.reason] || 0) + 1;
-    }
-    const summary = Object.entries(reasonCounts)
+  const allIdentityIssues = await checkLoginIdentities(client);
+  const identityWarnings = allIdentityIssues.filter((issue) => !issue.blocking);
+  const identityIssues = allIdentityIssues.filter((issue) => issue.blocking);
+  const countReasons = (issues) => {
+    const counts = {};
+    for (const issue of issues) counts[issue.reason] = (counts[issue.reason] || 0) + 1;
+    return counts;
+  };
+  const summarize = (counts) =>
+    Object.entries(counts)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([reason, count]) => `${reason}=${count}`)
       .join(", ");
+  if (identityWarnings.length > 0) {
+    const hosts = new Set(
+      identityWarnings.filter((issue) => issue.role === "HOST").map((issue) => issue.id)
+    );
+    log.warn(
+      `[v3-readiness] WARN: ${identityWarnings.length} malformed contact(s) on non-administrator accounts (${summarize(countReasons(identityWarnings))}; hosts affected: ${hosts.size}). The upgrade continues and creates no sign-in method for them. RSVPs are kept.`
+    );
+    log.warn(
+      "[v3-readiness] WARN: Run `node scripts/check-login-identities.cjs` in a private maintenance session for the record IDs and correction commands."
+    );
+  }
+  if (identityIssues.length > 0) {
+    const reasonCounts = countReasons(identityIssues);
+    const summary = summarize(reasonCounts);
     log.error(
       `[v3-readiness] BLOCKED: login identity precheck failed (${identityIssues.length} issue(s): ${summary}).`
     );

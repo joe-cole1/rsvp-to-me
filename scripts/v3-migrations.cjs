@@ -1,4 +1,5 @@
-// The upgrade file is immutable. Add incremental migrations after it.
+// The upgrade file becomes immutable when v3.0.0 is published. From then on, add
+// incremental migrations after it.
 const V3_UPGRADE = "20261206120001_v3_0_0_upgrade";
 const V3_FLOOR = "20261206120000_rsvp_linked_vote_claim_foreign_keys";
 // Rejection list only. None of these development histories can be resumed.

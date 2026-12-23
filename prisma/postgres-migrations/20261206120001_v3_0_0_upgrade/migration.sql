@@ -21,26 +21,29 @@ LOCK TABLE "CronLock", "Event", "EventReminderSettings", "MagicToken",
 LOCK TABLE "EventCoHost", "NotificationCategoryPreference", "NotificationSchedule"
   IN SHARE ROW EXCLUSIVE MODE;
 
--- The read-only preflight runs this exact query before migrating.
+-- The read-only preflight runs this exact query before migrating. A malformed
+-- contact stops the upgrade only for an administrator. Anyone else keeps the
+-- account but gets no sign-in method for it. Its two format rules must match
+-- login_contact_valid() below.
 DO $guard$
 BEGIN
-IF EXISTS (
+IF EXISTS (SELECT 1 FROM (
 -- identity precheck begin
 WITH legacy AS (
- SELECT id, name, email, phone, lower(btrim(email)) AS mail,
+ SELECT id, role::text AS role, name, email, phone, lower(btrim(email)) AS mail,
  regexp_replace(phone, '[[:space:]().-]', '', 'g') AS mobile
  FROM "User" WHERE id <> 'system'
 ), issues AS (
- SELECT id, 'malformed_email' AS reason FROM legacy WHERE mail IS NOT NULL AND
- (length(mail)>100 OR mail !~ '^[^[:space:]@,;<>]+@[^[:space:]@,;<>]+[.][^[:space:]@,;<>]+$')
- UNION ALL SELECT id, 'malformed_sms' FROM legacy WHERE mobile IS NOT NULL AND mobile !~ '^[+]?[0-9]{7,15}$'
- UNION ALL SELECT id, 'ambiguous_email' FROM legacy WHERE mail IN (SELECT mail FROM legacy GROUP BY mail HAVING count(*)>1)
- UNION ALL SELECT id, 'ambiguous_sms' FROM legacy WHERE mobile IN (SELECT mobile FROM legacy GROUP BY mobile HAVING count(*)>1)
- UNION ALL SELECT id, 'unknown_contactless' FROM legacy WHERE email IS NULL AND phone IS NULL AND name IS DISTINCT FROM 'Deleted User'
+ SELECT id, role, 'malformed_email' AS reason, role = 'ADMIN' AS blocking FROM legacy WHERE mail IS NOT NULL AND
+ (length(mail)>100 OR mail !~ '^([A-Za-z0-9_''+-]+[.])*[A-Za-z0-9_''+-]*[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*[.])+[A-Za-z]{2,}$')
+ UNION ALL SELECT id, role, 'malformed_sms', role = 'ADMIN' FROM legacy WHERE mobile IS NOT NULL AND mobile !~ '^[+]?[0-9]{7,15}$'
+ UNION ALL SELECT id, role, 'ambiguous_email', true FROM legacy WHERE mail IN (SELECT mail FROM legacy GROUP BY mail HAVING count(*)>1)
+ UNION ALL SELECT id, role, 'ambiguous_sms', true FROM legacy WHERE mobile IN (SELECT mobile FROM legacy GROUP BY mobile HAVING count(*)>1)
+ UNION ALL SELECT id, role, 'unknown_contactless', true FROM legacy WHERE email IS NULL AND phone IS NULL AND name IS DISTINCT FROM 'Deleted User'
 )
-SELECT id,reason FROM issues
+SELECT id,role,reason,blocking FROM issues
 -- identity precheck end
-) THEN RAISE EXCEPTION 'Identity precheck failed. Run db:check-login-identities in a private maintenance session.'; END IF;
+) found WHERE found.blocking) THEN RAISE EXCEPTION 'Identity precheck failed. Run db:check-login-identities in a private maintenance session.'; END IF;
 END $guard$;
 
 -- PostgreSQL runtime
@@ -157,7 +160,6 @@ WHERE "guestPhone" IS NOT NULL
 
 -- Invitation and authentication purposes (first used after commit)
 ALTER TYPE "InviteChannel" ADD VALUE 'SIGNAL';
-ALTER TYPE "InviteChannel" ADD VALUE 'WHATSAPP';
 ALTER TYPE "InviteChannel" ADD VALUE 'TELEGRAM';
 ALTER TYPE "MagicTokenType" ADD VALUE 'METHOD_CHANGE';
 ALTER TYPE "MagicTokenType" ADD VALUE 'IDENTITY_CHECK';
@@ -294,7 +296,6 @@ CREATE UNIQUE INDEX "active_method_service" ON "SignInMethod" ("userId",service)
 ALTER TABLE "SignInMethod" ADD CONSTRAINT "method_kind_service" CHECK (
   (kind='delivery' AND service IN ('email','sms','signal','telegram','pushover','pushbullet','personal_telegram','barks'))
   OR (kind='passkey' AND service='passkey' AND "verifiedAt" IS NOT NULL)
-  OR (kind='federated' AND service IN ('oidc:google','oidc:custom','oidc:telegram') AND "verifiedAt" IS NOT NULL)
 );
 CREATE UNIQUE INDEX "active_login_destination" ON "AccountLoginIdentity" (channel,destination) WHERE "revokedAt" IS NULL;
 CREATE UNIQUE INDEX "active_login_connection" ON "AccountLoginIdentity" ("connectionId","connectionGeneration") WHERE "revokedAt" IS NULL;
@@ -308,13 +309,22 @@ DELETE FROM "Session";
 DELETE FROM "MagicToken";
 UPDATE "User" SET "deletedAt"=CURRENT_TIMESTAMP WHERE email IS NULL AND phone IS NULL AND name='Deleted User' AND id <> 'system';
 
+-- Matches the app's sign-in validation. The upgrade, its row counts and the
+-- account trigger all use this rule, so none can create an unusable method.
+CREATE FUNCTION login_contact_valid(service text, destination text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
+ SELECT CASE service
+  WHEN 'email' THEN length(destination)<=100 AND destination ~ '^([A-Za-z0-9_''+-]+[.])*[A-Za-z0-9_''+-]*[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*[.])+[A-Za-z]{2,}$'
+  WHEN 'sms' THEN destination ~ '^[+]?[0-9]{7,15}$'
+  ELSE false END
+$$;
+
 -- Provision normalized v2 identities without treating notification proof as login proof.
 UPDATE "User" SET email=lower(btrim(email)),phone=regexp_replace(phone,'[[:space:]().-]','','g') WHERE id <> 'system' AND "deletedAt" IS NULL;
 WITH contacts AS MATERIALIZED (
   SELECT gen_random_uuid()::text AS id, u.id AS owner, c.service, c.destination
   FROM "User" u
   CROSS JOIN LATERAL (VALUES ('email', u.email), ('sms', u.phone)) c(service, destination)
-  WHERE u.id <> 'system' AND u."deletedAt" IS NULL AND c.destination IS NOT NULL
+  WHERE u.id <> 'system' AND u."deletedAt" IS NULL AND login_contact_valid(c.service, c.destination)
 ), methods AS (
   INSERT INTO "SignInMethod" (id, "userId", service)
   SELECT id, owner, service FROM contacts RETURNING id
@@ -325,7 +335,8 @@ SELECT id, service, destination FROM contacts JOIN methods USING (id);
 DO $$
 BEGIN
  IF EXISTS(SELECT 1 FROM "SignInMethod" WHERE "verifiedAt" IS NOT NULL OR service NOT IN ('email','sms'))
- OR (SELECT count(*) FROM "AccountLoginIdentity") <> (SELECT count(email)+count(phone) FROM "User" WHERE id<>'system' AND "deletedAt" IS NULL)
+ OR (SELECT count(*) FROM "AccountLoginIdentity") <> (SELECT count(*) FILTER (WHERE login_contact_valid('email',email))+count(*) FILTER (WHERE login_contact_valid('sms',phone))
+  FROM "User" WHERE id<>'system' AND "deletedAt" IS NULL)
  THEN RAISE EXCEPTION 'Login eligibility invariant failed'; END IF;
 END $$;
 
@@ -336,7 +347,7 @@ BEGIN
  IF NEW.id='system' OR NEW."deletedAt" IS NOT NULL THEN RETURN NEW; END IF;
  FOR entry IN SELECT * FROM (VALUES ('email',lower(btrim(NEW.email))),('sms',regexp_replace(NEW.phone,'[[:space:]().-]','','g'))) AS c(service,dest)
  LOOP
-  IF entry.dest IS NULL THEN CONTINUE; END IF;
+  IF login_contact_valid(entry.service,entry.dest) IS NOT TRUE THEN CONTINUE; END IF;
   IF EXISTS (SELECT 1 FROM "SignInMethod" WHERE "userId"=NEW.id AND service=entry.service AND "revokedAt" IS NULL) THEN CONTINUE; END IF;
   mid := gen_random_uuid()::text;
   INSERT INTO "SignInMethod"(id,"userId",service) VALUES(mid,NEW.id,entry.service);
@@ -367,7 +378,7 @@ BEGIN
 END $$;
 CREATE TRIGGER invalidate_login BEFORE UPDATE OR DELETE ON "NotificationConnection" FOR EACH ROW EXECUTE FUNCTION invalidate_connection_login();
 
--- Passkeys, federation and WhatsApp
+-- Passkeys
 ALTER TABLE "User" ADD COLUMN "passkeyHandle" TEXT NOT NULL DEFAULT gen_random_uuid()::text,
 ADD COLUMN "passkeyOfferedAt" TIMESTAMP(3);
 CREATE UNIQUE INDEX "User_passkeyHandle_key" ON "User"("passkeyHandle");
@@ -386,17 +397,6 @@ CREATE TABLE "Passkey" (
     "lastUsedAt" TIMESTAMP(3)
 );
 
-CREATE TABLE "FederatedIdentity" (
-    "id" TEXT PRIMARY KEY REFERENCES "SignInMethod"("id") ON DELETE CASCADE ON UPDATE CASCADE,
-    "provider" TEXT NOT NULL,
-    "issuer" TEXT NOT NULL,
-    "subject" TEXT NOT NULL,
-    "botId" TEXT,
-    "lastUsedAt" TIMESTAMP(3),
-    CONSTRAINT "federated_bot_binding" CHECK (("provider"='telegram') = ("botId" IS NOT NULL)),
-    UNIQUE ("issuer","subject")
-);
-
 CREATE TABLE "AuthTransaction" (
     "id" TEXT PRIMARY KEY,
     "purpose" TEXT NOT NULL,
@@ -411,7 +411,6 @@ CREATE TABLE "AuthTransaction" (
 );
 CREATE INDEX "AuthTransaction_expiresAt_idx" ON "AuthTransaction"("expiresAt");
 CREATE INDEX "AuthTransaction_userId_idx" ON "AuthTransaction"("userId");
-ALTER TABLE "User" ADD COLUMN "whatsappNumber" TEXT;
 
 -- Administrator recovery codes
 -- Administrator recovery codes saved in advance (#1050, ADR 0011).
@@ -512,20 +511,8 @@ CROSS JOIN LATERAL (VALUES
 WHERE legacy.channels IS DISTINCT FROM ARRAY['email', 'sms']
 ON CONFLICT DO NOTHING;
 
--- 4. Backfill missing reminder schedules, capping legacy custom offsets at one year.
--- A sent custom offset above the cap can collapse into an existing one-year
--- occurrence. Consume that occurrence once without replacing its v2 settings.
-UPDATE "NotificationSchedule" ns
-SET "consumedAt" = CURRENT_TIMESTAMP
-FROM "EventReminderSettings" rs
-WHERE ns."eventId" = rs."eventId"
-  AND ns."kind" = 'reminder' AND ns."hoursBefore" = 8760 AND ns."consumedAt" IS NULL
-  AND EXISTS (
-    SELECT 1 FROM "SentReminder" s WHERE s."eventId" = rs."eventId"
-      AND ((rs."emailHoursBefore" > 8760 AND s."type" = 'email_hours')
-        OR (rs."smsHoursBefore" > 8760 AND s."type" = 'sms_hours'))
-  );
-
+-- 4. Safety-backfill any EventReminderSettings / SentReminder rows missing from NotificationSchedule
+-- and preserve consumedAt markers for SentReminder rows.
 INSERT INTO "NotificationSchedule" ("id", "eventId", "kind", "hoursBefore", "legacyChannels", "recipientRouting", "consumedAt")
 SELECT
   'legacy:' || rs."eventId" || ':' || slot.kind || ':' || slot.hours,
@@ -544,19 +531,19 @@ JOIN "Event" e ON e."id" = rs."eventId"
 CROSS JOIN LATERAL (VALUES
   ('reminder', 168, 'email', rs."emailWeekBefore", 'email_week'),
   ('reminder', 24, 'email', rs."emailDayBefore", 'email_day'),
-  ('reminder', LEAST(rs."emailHoursBefore", 8760), 'email', rs."emailHoursBefore" > 0, 'email_hours'),
+  ('reminder', rs."emailHoursBefore", 'email', rs."emailHoursBefore" > 0, 'email_hours'),
   ('reminder', 168, 'sms', rs."smsWeekBefore", 'sms_week'),
   ('reminder', 24, 'sms', rs."smsDayBefore", 'sms_day'),
-  ('reminder', LEAST(rs."smsHoursBefore", 8760), 'sms', rs."smsHoursBefore" > 0, 'sms_hours'),
+  ('reminder', rs."smsHoursBefore", 'sms', rs."smsHoursBefore" > 0, 'sms_hours'),
   ('nudge', 72, 'email', rs."nudgeUnresponded", 'nudge_email'),
   ('nudge', 72, 'sms', rs."nudgeUnresponded", 'nudge_sms')
 ) slot(kind, hours, channel, enabled, marker)
-WHERE slot.enabled AND slot.hours > 0
+WHERE slot.enabled AND slot.hours > 0 AND slot.hours <= 8760
 GROUP BY rs."eventId", slot.kind, slot.hours, e."startAt"
 ON CONFLICT DO NOTHING;
 
--- A v2 schedule may have been re-armed after postponement. Apart from the
--- capped collision above, only missing slots inherit historical sent markers.
+-- Existing v2 schedules may have been re-armed after postponement. Only
+-- the missing slots inserted above inherit historical sent markers.
 
 -- 5. Verify invariants inside the same atomic block immediately before any DROP.
   EXECUTE 'SELECT e."id" FROM "Event" e WHERE e."hostAlertsEnabled" IS DISTINCT FROM (e."hostAlertEmail" OR e."hostAlertSms") LIMIT 1'
@@ -611,10 +598,10 @@ ON CONFLICT DO NOTHING;
   CROSS JOIN LATERAL (VALUES
     ('reminder', 168, rs."emailWeekBefore"),
     ('reminder', 24, rs."emailDayBefore"),
-    ('reminder', LEAST(rs."emailHoursBefore", 8760), rs."emailHoursBefore" > 0),
+    ('reminder', rs."emailHoursBefore", rs."emailHoursBefore" > 0),
     ('reminder', 168, rs."smsWeekBefore"),
     ('reminder', 24, rs."smsDayBefore"),
-    ('reminder', LEAST(rs."smsHoursBefore", 8760), rs."smsHoursBefore" > 0),
+    ('reminder', rs."smsHoursBefore", rs."smsHoursBefore" > 0),
     ('nudge', 72, rs."nudgeUnresponded")
   ) slot(kind, hours, enabled)
   WHERE slot.enabled AND slot.hours > 0

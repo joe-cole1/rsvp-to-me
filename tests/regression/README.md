@@ -10,13 +10,21 @@ Removing these safeguards used to leave every test passing. The cases run on Pos
 - `issue-986-backup-scheduler.test.ts` sometimes saw an eleventh failure because the Apprise probe loads its module on demand and failed against the fake database. The probe is now controlled and expected.
 - `v3-scrypt-key-cache.test.ts` ran over 500 real derivations against a 30-second limit. The eviction case now uses a cheap stand-in derivation.
 
-## #1059 · Legacy reminder interval cap
+## F-02 · Malformed contacts during the v3 upgrade
 
-`issue-998-route-equivalence.integration.ts` (loaded by `tests/integration/lib/phase7-route-equivalence.test.ts`) runs the full upgrade against the v2.2.1 schema. It covers 8,760, 8,761 and 9,999 hours, email and SMS, elapsed and sent occurrences, merged slots, and the identity, routing, enabled state and original consumption timestamp of existing schedules. The independent #998 late rollback case reserves the backfill ID with a different valid occurrence and still requires the missing-slot invariant, atomic rollback, Outcome 2 and P3009.
+v2.2.1 accepted loosely checked contacts, and one mistyped guest address stopped the whole upgrade.
+
+- `issue-996-migration.integration.ts` (loaded by `tests/integration/auth/phase-five.test.ts`) runs one set of contacts through the application validator, readiness query, provisioning, row count and account trigger, and requires them to agree. The one known difference is an address wrapped in tabs or line breaks: the app would trim it, while the upgrade warns. It also covers administrators, later corrections and the printed commands.
+- `issue-997-v3-readiness.integration.ts` covers the warning, the administrator block and private log output.
+- `issue-998-phase7-rollback.integration.ts` refuses duplicates, including two malformed ones, with no v3 schema applied.
+
+## #1059 · Reminder intervals over 8,760 hours
+
+No v2.x release can hold such a value: its own `NotificationSchedule_hours_check` stops the v2.0.0 migration. The automatic cap was removed. `issue-998-phase7-rollback.integration.ts` proves that the upgrade stops with a named error and keeps the data if one appears.
 
 ## #1056 · v3 upgrade boundary
 
-`issue-1056-migration-history.test.ts` pins the v2.2.1 files and consolidated upgrade. Append future migrations. The #997 and #998 PostgreSQL suites exercise rejection, backup eligibility, identity failure and late rollback. The former #995 stale dual-write mirror and #1018 development-only Apprise backfill fixtures have no intervening deployment on this path. Contact normalization and runtime host routing remain covered.
+`issue-1056-migration-history.test.ts` pins the v2.2.1 files and consolidated upgrade. Once v3.0.0 is published, never change the upgrade digest. Append migrations instead. The #997 and #998 PostgreSQL suites exercise rejection, backup eligibility, identity failure and late rollback. The former #995 stale dual-write mirror and #1018 development-only Apprise backfill fixtures have no intervening deployment on this path. Contact normalization and runtime host routing remain covered.
 
 - `admin-recovery.test.ts` and `admin-recovery.integration.ts` cover server and mailbox proof, expiry, replay, cross-origin submissions, delivery failure, address conflicts, role checks and stale configuration during administrator recovery.
 - `admin-recovery-root-shell.test.ts` covers recovery commands run from a container manager's root terminal. The command never creates recovery storage, adopts the app user's identity from a root shell, and names the right account to any other user. Storage the app cannot use is reported as unavailable instead of "Code invalid or expired".

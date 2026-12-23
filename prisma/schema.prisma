@@ -15,7 +15,6 @@ model User {
   id                  String         @id @default(cuid())
   email               String?        @unique
   phone               String?        @unique
-  whatsappNumber      String?
   name                String?
   avatarUrl           String?
   preferredLocale     String?
@@ -78,7 +77,6 @@ model SignInMethod {
   user       User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   delivery   AccountLoginIdentity?
   passkey    Passkey?
-  federated  FederatedIdentity?
   sessions   Session[]
 
   @@index([userId, revokedAt])
@@ -97,18 +95,6 @@ model Passkey {
   name           String
   rpId           String
   lastUsedAt     DateTime?
-}
-
-model FederatedIdentity {
-  id         String       @id
-  method     SignInMethod @relation(fields: [id], references: [id], onDelete: Cascade)
-  provider   String
-  issuer     String
-  subject    String
-  botId      String?
-  lastUsedAt DateTime?
-
-  @@unique([issuer, subject])
 }
 
 model AuthTransaction {
@@ -732,7 +718,6 @@ enum InviteChannel {
   EMAIL
   SMS
   SIGNAL
-  WHATSAPP
   TELEGRAM
 }
 

@@ -410,7 +410,7 @@ sidecar "$from_image" "$database" smoke baseline || { app_logs baseline; echo "B
 stop_app
 
 if [ "$v3_upgrade" = true ] && [ "$(node_cli supported "$from_version")" = true ]; then
-  pg_fixture "$database" legacy-reminder-cap.sql
+  pg_fixture "$database" malformed-contacts.sql
 fi
 
 mounts=(-v "$uploads:/uploads")

@@ -142,7 +142,6 @@ async function executeUserDeletion(
       data: {
         email: null,
         phone: null,
-        whatsappNumber: null,
         name: "Deleted User",
         deletedAt: new Date(),
         activatedAt: null,
