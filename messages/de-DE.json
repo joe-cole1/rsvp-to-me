@@ -1757,6 +1757,7 @@
       "failedToUpdateConfiguration": "Konfiguration konnte nicht aktualisiert werden.",
       "enabled": "aktiviert",
       "disabled": "deaktiviert",
+      "turnOffSms": "SMS deaktivieren",
       "presetUpdated": "Vorlage aktualisiert.",
       "presetCreated": "Vorlage erstellt.",
       "failedToSavePreset": "Vorlage konnte nicht gespeichert werden.",

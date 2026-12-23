@@ -30,7 +30,7 @@ export function SmsTab({
         !(await saveDelivery(
           { type: "enabled", service: "sms", enabled },
           (message) => setFeedback({ type: "error", message }),
-          enabled ? undefined : { title: tr("smsNotifications"), confirmLabel: tr("disabled") }
+          enabled ? undefined : { title: tr("smsNotifications"), confirmLabel: tr("turnOffSms") }
         ))
       )
         return;

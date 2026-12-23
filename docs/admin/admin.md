@@ -338,7 +338,7 @@ See the [Email Setup Guide](email.md) and [Notifications & Apprise](notification
 
 Go to `/admin` > **Notifications** to configure [Apprise SMS](notifications.md). Apprise supports `twilio://`, `msgbird://`, `vonage://` and `telnyx://` gateways. Direct Twilio REST credentials were retired in `v3.0.0`.
 
-- **SMS Notifications toggle:** when on, guests receive SMS confirmations, blast updates, reminders, and link-based invites once an active Apprise SMS gateway is configured.
+- **SMS Notifications toggle:** when on, guests receive SMS confirmations, blast updates, reminders, and link-based invites once an active Apprise SMS gateway is configured. Turning it off asks you to confirm with **Turn off SMS**.
 - **Test gateway:** send a test SMS through your configured Apprise SMS gateway to verify delivery.
 
 ---

@@ -1757,6 +1757,7 @@
       "failedToUpdateConfiguration": "Failed to update configuration.",
       "enabled": "enabled",
       "disabled": "disabled",
+      "turnOffSms": "Turn off SMS",
       "presetUpdated": "Preset updated.",
       "presetCreated": "Preset created.",
       "failedToSavePreset": "Failed to save preset.",
