@@ -32,7 +32,7 @@ vi.mock("@/app/actions/admin", () => ({
 vi.mock("@/app/actions/legacy-cleanup", () => ({ getLegacyNotificationStatusAction: vi.fn() }));
 vi.mock("@/app/actions/gateways", () => ({
   previewDelivery: m.previewDelivery,
-  configureGateway: vi.fn().mockResolvedValue(true),
+  configureGateway: vi.fn().mockResolvedValue({ ok: true }),
 }));
 vi.mock("@/app/actions/signin-settings", () => ({}));
 vi.mock("next/navigation", () => ({

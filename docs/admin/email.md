@@ -166,7 +166,8 @@ If you use the optional [native WSL development workflow](local-development.md),
 **In production**, configure SMTP, Cloudflare Email REST API, or Apprise Email. A console-only
 admin test returns a configuration error and emits `email.test_unavailable`.
 For failed sign-in and welcome messages, check `auth.delivery_failed` and
-`admin.welcome_failed` alongside the admin delivery diagnostics. Check
+`admin.welcome_failed` alongside the admin delivery diagnostics. The `reason`
+names the step that failed, such as `connection`, `tls` or `authentication`. Check
 provider acceptance before retrying an uncertain send to avoid duplicates.
 
 The published image and the repository's Dockerfile both run in production mode. `SEED_TEST_DATA=true` loads sample content; it does not enable development logging or make production magic links appear in container logs.

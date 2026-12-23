@@ -222,10 +222,13 @@ const job = z.enum([
 export type CronJob = z.infer<typeof job>;
 const phase = z.enum(["startup", "scheduled"]);
 const httpStatus = z.int().min(100).max(599);
+const connectionReason = z.enum(["authentication", "connection", "tls", "timeout"]);
 const transportFailure = failure.extend({
   httpStatus: httpStatus.optional(),
   outcome: z.enum(["failed", "uncertain"]).optional(),
-  reason: z.enum(["unavailable", "rejected", "unconfirmed"]).optional(),
+  reason: z
+    .enum(["unavailable", "rejected", "unconfirmed", ...connectionReason.options])
+    .optional(),
 });
 const request = {
   requestId: z.string().refine(isValidRequestId),
@@ -303,7 +306,24 @@ const events = {
   "background.failed": failure.extend({ context }),
   "account.export": z.object({ userId: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/) }),
   "apprise.config.invalid_auth": failure,
-  "apprise.gateway_failed": failure,
+  "apprise.gateway_failed": failure.extend({
+    reason: z
+      .enum([
+        "incompleteSmtpAuth",
+        "invalidCredentials",
+        "invalidGateway",
+        "invalidOrigins",
+        "invalidServer",
+        "missingConfiguration",
+        "missingServer",
+        "providerUnavailable",
+        "reenterCloudflareApiToken",
+        "reenterSmtpPassword",
+        "saveFailed",
+        "settingsChanged",
+      ])
+      .optional(),
+  }),
   "apprise.telegram.invalid_token": failure,
   "notifications.action_failed": failure,
   "notifications.blast_failed": empty,
@@ -347,6 +367,9 @@ const events = {
   "auth.passkey_counter": empty,
   "auth.delivery_failed": transportFailure.extend({
     channel: z.enum(["email", "sms", "telegram", "signal", "apprise"]),
+  }),
+  "auth.setup_email_unavailable": z.object({
+    reason: z.enum(["configuration", ...connectionReason.options]),
   }),
   "admin.welcome_failed": transportFailure,
   "admin.backup_delete_failed": failure,

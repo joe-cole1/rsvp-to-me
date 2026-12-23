@@ -45,6 +45,8 @@ vi.mock("@/lib/login-delivery", () => ({ enqueueProof: m.send, enqueue: m.notice
 vi.mock("@/lib/email", async (original) => ({
   ...(await original<typeof import("@/lib/email")>()),
   sendSavedEffectiveEmailTestNoFallback: m.sendEmailTest,
+  // The fixture's SMTP host does not exist; /setup checks the service first.
+  checkEmailService: async () => "ready",
 }));
 vi.mock("@/lib/sms", async (original) => ({
   ...(await original<typeof import("@/lib/sms")>()),

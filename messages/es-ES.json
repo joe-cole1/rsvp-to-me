@@ -2375,7 +2375,16 @@
         "loadFailed": "No se pudieron cargar estos ajustes.",
         "staleClient": "Esta página está desactualizada. Recárgala para continuar.",
         "telegramPrivateChatOnly": "Introduce un ID de chat privado de usuario. No se permiten grupos ni canales.",
-        "telegramStartRequired": "Abre un chat privado con el bot de Telegram y pulsa Iniciar antes de verificar."
+        "telegramStartRequired": "Abre un chat privado con el bot de Telegram y pulsa Iniciar antes de verificar.",
+        "incompleteSmtpAuth": "Introduce tanto el usuario como la contraseña SMTP, o desactiva la autenticación SMTP.",
+        "invalidCredentials": "Introduce el acceso a Apprise como usuario:contraseña.",
+        "invalidGateway": "Esta dirección de pasarela no es válida. Revísala e inténtalo de nuevo.",
+        "invalidOrigins": "Introduce direcciones de servidor válidas, una por línea.",
+        "invalidServer": "Introduce una dirección válida del servidor Apprise.",
+        "missingConfiguration": "Configura este servicio antes de activar el acceso con él.",
+        "missingServer": "Guarda primero la dirección del servidor Apprise.",
+        "reenterCloudflareApiToken": "Vuelve a introducir el token de API de Cloudflare.",
+        "reenterSmtpPassword": "Vuelve a introducir la contraseña SMTP."
       },
       "telegram": "Telegram",
       "signal": "Signal",

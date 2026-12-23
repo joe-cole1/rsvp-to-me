@@ -22,6 +22,8 @@ import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 import { assertCaptcha } from "@/lib/captcha";
 import { hasRealAdmin, matchesInitialAdminEmail } from "@/lib/admin-promotion";
+import { checkEmailService } from "@/lib/email";
+import { logger } from "@/lib/logger";
 
 /**
  * A sign-in message uses the recipient's saved language. Without one, it uses
@@ -47,6 +49,28 @@ async function registrationRateLimited(email: string): Promise<boolean> {
   return false;
 }
 
+/**
+ * Whether a setup message could be sent at all. Asked before the address is
+ * looked at, so every address gets the same answer. Checks have their own
+ * budget: correcting a wrong SMTP password must not use up the setup attempts.
+ */
+async function setupEmailProblem(email: string): Promise<string | null> {
+  const t = await getRequestTranslator();
+  const keys = [authRateKey("id", "setup-check", email)];
+  if (isTrustedIpConfigured()) keys.unshift(authRateKey("ip", "setup-check", await getClientIp()));
+  for (const key of keys) {
+    const limit = await rateLimit(key, 10, 600);
+    if (!limit.success)
+      return t("Ui.Login.limit", {
+        minutes: Math.max(1, Math.ceil((limit.reset.getTime() - Date.now()) / 60000)),
+      });
+  }
+  const state = await checkEmailService();
+  if (state === "ready") return null;
+  logger.error("auth.setup_email_unavailable", { reason: state });
+  return t("Ui.Auth.setupDeliveryFailed");
+}
+
 export async function startAdminSetupAction(
   rawEmail: string,
   rawName: string,
@@ -60,12 +84,18 @@ export async function startAdminSetupAction(
   }
   const { email, name } = parsed.data;
   await assertCaptcha("register", captchaToken);
+  // Once an administrator exists, setup is closed and always answers the same way.
+  const open = !(await hasRealAdmin());
+  if (open) {
+    const problem = await setupEmailProblem(email);
+    if (problem) return { success: false, error: problem };
+  }
   if (await registrationRateLimited(email)) {
     return { success: false, error: t("Ui.Errors.Auth.registrationLimit") };
   }
 
   const started = Date.now();
-  const allowed = matchesInitialAdminEmail(email) && !(await hasRealAdmin());
+  const allowed = open && matchesInitialAdminEmail(email);
   if (allowed)
     await db.user.upsert({ where: { email }, create: { email, role: "GUEST" }, update: {} });
   const result = await requestLogin(

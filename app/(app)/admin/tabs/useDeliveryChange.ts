@@ -18,7 +18,7 @@ export function useDeliveryChange(confirm: ReturnType<typeof useConfirm>["confir
   ) => {
     try {
       const preview = await previewDelivery(operation);
-      if (!preview) return fail(t("errors.saveFailed"));
+      if (preview.error) return fail(t(`errors.${preview.error}`));
       const message = login("impact", { count: preview.blocked });
       if (preview.blocked) return fail(message);
       if (
@@ -26,7 +26,9 @@ export function useDeliveryChange(confirm: ReturnType<typeof useConfirm>["confir
         !(await confirm({ ...confirmation, message: confirmation.message ?? message }))
       )
         return;
-      if (await configureGateway(operation, preview.revision)) return preview;
+      const saved = await configureGateway(operation, preview.revision);
+      if (saved.ok) return preview;
+      return fail(t(`errors.${saved.error}`));
     } catch {
       // Never expose provider or network errors in the admin UI.
     }

@@ -14,6 +14,7 @@ import { passkeyOrigin } from "./passkey-origin";
 import { configDigest } from "./crypto";
 import { deliveryRoutes, supportsDestination } from "./delivery-routes";
 import { retireProofs } from "./login-controls";
+import { SettingsRefusal } from "./settings-refusal";
 
 type Settings = Record<string, string>;
 const select = {
@@ -164,7 +165,8 @@ export async function applyAuthChange(
   expectedRevision: string
 ) {
   const { blocked, revision, changed } = await evaluate(tx, before, after);
-  if (revision !== expectedRevision) throw new Error("Stale sign-in settings");
+  if (revision !== expectedRevision)
+    throw new SettingsRefusal("settingsChanged", "Stale sign-in settings");
   if (blocked) throw new Error("Sign-in required");
   await retireProofs(tx, changed);
 }

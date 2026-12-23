@@ -136,6 +136,12 @@ is not disclosed on the page. SYSTEM does not count as an existing administrator
 but another administrator blocks bootstrap. When setup is already complete,
 `/setup` sends administrators to the panel and other visitors to sign-in.
 
+Before it sends anything, `/setup` checks the email service. SMTP is contacted and
+signed in to; Cloudflare is only checked for complete settings and Apprise for
+availability. If the check fails, the page says so for every address, and the log
+event `auth.setup_email_unavailable` names the reason. These checks don't count
+towards the setup attempts per hour.
+
 If no real administrator remains, set the configured address and verify a fresh
 LOGIN to recover access. Existing sessions, profile changes and co-host invitations
 cannot trigger promotion.

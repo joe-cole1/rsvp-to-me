@@ -12,6 +12,7 @@ import {
   type EmailDiagnosticReason,
 } from "./delivery-diagnostics";
 import { cloudflareApiSendUrl, emailConfig, configuredCloudflare } from "./delivery-config";
+import { available, getAppriseCapabilities } from "./apprise/capabilities";
 import { hasCompleteSmtpCredentials, resolveEffectiveDeliveryDetails } from "./delivery-policy.cjs";
 import { getFreshSystemConfigMap, isChannelEnabled, getSystemConfigMap } from "./config";
 import { appShellEmailTheme, resolveEmailTheme, type EmailThemeInput } from "./email-theme";
@@ -224,21 +225,21 @@ function isSmtpRejection(error: unknown): boolean {
   );
 }
 
-export async function verifySavedSmtp() {
-  const delivery = resolveEffectiveDeliveryDetails(await getSystemConfigMap(), process.env, {
-    allowConsole: false,
-  });
-  const smtp = delivery.smtpValid && delivery.smtpConfig ? delivery.smtpConfig : null;
-  if (!smtp) {
-    return "configuration" as const;
-  }
+/** Connects and signs in without sending a message. */
+function verifySmtp(smtp: SmtpTransportConfig, requireTls: boolean, limitMs?: number) {
   let transport: ReturnType<typeof getSmtpTransport> = null;
   return createTransportContext().run<"verified" | SmtpFailureReason>(
-    async (signal) => {
+    async (outer) => {
+      const limit = limitMs ? AbortSignal.timeout(limitMs) : undefined;
       try {
-        transport = getSmtpTransport(smtp, signal, true)!;
+        transport = getSmtpTransport(
+          smtp,
+          limit ? AbortSignal.any([outer, limit]) : outer,
+          requireTls
+        )!;
         return (await transport.verify()) ? "verified" : "connection";
       } catch (error) {
+        if (limit?.aborted) return "timeout";
         return smtpFailureReason(error) ?? "connection";
       } finally {
         transport?.close();
@@ -247,6 +248,50 @@ export async function verifySavedSmtp() {
     () => "timeout" as const,
     () => transport?.close()
   );
+}
+
+export async function verifySavedSmtp() {
+  const delivery = resolveEffectiveDeliveryDetails(await getSystemConfigMap(), process.env, {
+    allowConsole: false,
+  });
+  const smtp = delivery.smtpValid && delivery.smtpConfig ? delivery.smtpConfig : null;
+  return smtp ? verifySmtp(smtp, true) : ("configuration" as const);
+}
+
+const SERVICE_CHECK_MS = 10_000;
+type EmailServiceState = "ready" | "configuration" | SmtpFailureReason;
+let serviceCheck: Promise<EmailServiceState> | undefined;
+
+/**
+ * Whether the selected email service can be used right now, without sending
+ * anything. SMTP is contacted under the same TLS rules as a real message.
+ * Cloudflare has no harmless request to make, so only its settings are checked;
+ * Apprise is asked whether it is up and supports the gateway.
+ * Simultaneous callers share one check.
+ */
+export function checkEmailService(): Promise<EmailServiceState> {
+  serviceCheck ??= inspectEmailService().finally(() => {
+    serviceCheck = undefined;
+  });
+  return serviceCheck;
+}
+async function inspectEmailService(): Promise<EmailServiceState> {
+  const delivery = resolveEffectiveDeliveryDetails(await getFreshSystemConfigMap(), process.env, {
+    allowConsole: process.env.NODE_ENV !== "production",
+  });
+  if (!delivery.emailOperational) return "configuration";
+  const { provider } = delivery.emailSelection;
+  if (provider === "smtp") {
+    const result = await verifySmtp(delivery.smtpConfig!, false, SERVICE_CHECK_MS);
+    return result === "verified" ? "ready" : result;
+  }
+  if (provider === "apprise") {
+    const { api, raw } = delivery.appriseEmailGateway!;
+    const result = await getAppriseCapabilities(api, true);
+    if (!result.ok) return "connection";
+    if (available(result, raw.split(":")[0]) === "unavailable_on_server") return "configuration";
+  }
+  return "ready";
 }
 
 export { EmailDeliveryError } from "./delivery-error";
@@ -276,6 +321,7 @@ async function send(
   const mail: OutboundMailPayload = { from: config.from, ...opts, to: resolvedTo };
   const context = createTransportContext();
   let outcome: AttemptOutcome = { status: "failed", reason: "unavailable" };
+  let reason: EmailDiagnosticReason | undefined;
 
   const throwUnavailable = (): never => {
     // Sign-in and welcome actions own their diagnostics. Template tests
@@ -286,7 +332,7 @@ async function send(
     ) {
       logger.warn("email.test_unavailable");
     }
-    throw new EmailDeliveryError(outcome);
+    throw new EmailDeliveryError(outcome, reason);
   };
 
   if (
@@ -337,7 +383,7 @@ async function send(
     throw new EmailDeliveryError(outcome);
   }
   if (cloudflare) {
-    ({ outcome } = await runDiagnosed(
+    ({ outcome, reason } = await runDiagnosed(
       context,
       category,
       cloudflare.provider,
@@ -357,13 +403,13 @@ async function send(
     ));
     if (outcome.status === "accepted") return outcome;
     // Only a definitive rejection or an unavailable primary permits SMTP fallback.
-    if (outcome.status === "uncertain") throw new EmailDeliveryError(outcome);
+    if (outcome.status === "uncertain") throw new EmailDeliveryError(outcome, reason);
   }
 
   const smtp = effectiveSmtp;
   if (smtp) {
     let transport: ReturnType<typeof getSmtpTransport> = null;
-    ({ outcome } = await runDiagnosed(
+    ({ outcome, reason } = await runDiagnosed(
       context,
       category,
       "smtp",
@@ -411,7 +457,7 @@ async function send(
       () => transport?.close()
     ));
     if (outcome.status === "accepted") return outcome;
-    throw new EmailDeliveryError(outcome);
+    throw new EmailDeliveryError(outcome, reason);
   }
 
   return throwUnavailable();

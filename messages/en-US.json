@@ -2375,7 +2375,16 @@
         "loadFailed": "Could not load these settings.",
         "staleClient": "This page is out of date. Reload to continue.",
         "telegramPrivateChatOnly": "Enter a private user Telegram chat ID. Group and channel chats are not allowed.",
-        "telegramStartRequired": "Open a private chat with the Telegram bot and tap Start before verifying."
+        "telegramStartRequired": "Open a private chat with the Telegram bot and tap Start before verifying.",
+        "incompleteSmtpAuth": "Enter both an SMTP username and password, or turn off SMTP authentication.",
+        "invalidCredentials": "Enter the Apprise sign-in as username:password.",
+        "invalidGateway": "This gateway address is not valid. Check it and try again.",
+        "invalidOrigins": "Enter valid server addresses, one per line.",
+        "invalidServer": "Enter a valid Apprise server address.",
+        "missingConfiguration": "Set up this service before you turn on sign-in with it.",
+        "missingServer": "Save the Apprise server address first.",
+        "reenterCloudflareApiToken": "Re-enter the Cloudflare API token.",
+        "reenterSmtpPassword": "Re-enter the SMTP password."
       },
       "telegram": "Telegram",
       "signal": "Signal",

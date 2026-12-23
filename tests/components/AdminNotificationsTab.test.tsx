@@ -44,7 +44,7 @@ beforeEach(() => {
     revokedBindings: 3,
   });
   m.testTelegram.mockResolvedValue({ success: true });
-  m.configure.mockResolvedValue(true);
+  m.configure.mockResolvedValue({ ok: true });
 });
 
 vi.mock("@/app/actions/gateways", () => ({
@@ -204,7 +204,7 @@ describe("Admin NotificationsTab", () => {
     expect(m.configure).not.toHaveBeenCalled();
     expect(toggle).toHaveAttribute("aria-checked", "true");
     await waitFor(() => expect(toggle).toBeEnabled());
-    m.configure.mockResolvedValueOnce(false);
+    m.configure.mockResolvedValueOnce({ error: "saveFailed" });
     fireEvent.click(toggle);
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: /Remove/ }));
