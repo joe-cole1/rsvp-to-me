@@ -144,6 +144,10 @@ export function resolveSmtpPassword(
   env?: Record<string, string | undefined>,
   decodeStrict?: (value: string) => string
 ): string | null;
+export function smtpPasswordHostMismatch(
+  map: Record<string, string>,
+  env?: Record<string, string | undefined>
+): boolean;
 export function resolveSmtpConfig(
   map: Record<string, string>,
   env?: Record<string, string | undefined>,

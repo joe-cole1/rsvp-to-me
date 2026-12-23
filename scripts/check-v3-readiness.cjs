@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 require("dotenv/config");
 const fs = require("node:fs");
+const net = require("node:net");
 const path = require("node:path");
 const { Client } = require("pg");
 const { checkLoginIdentities } = require("./check-login-identities.cjs");
@@ -11,6 +12,7 @@ const {
   detectLegacyTransportStatus,
   evaluateAdminEligibility,
   getConfigEncryptionSecret,
+  smtpPasswordHostMismatch,
 } = require("../lib/delivery-policy.cjs");
 
 // Commit 8f7a584aa squashed these PostgreSQL migrations into 20260623000000_init.
@@ -67,6 +69,42 @@ function listImageMigrations(migrationsDir) {
       .filter((entry) => entry.isDirectory() && MIGRATION_DIR_PATTERN.test(entry.name))
       .map((entry) => entry.name)
   );
+}
+
+/**
+ * Asks an SMTP server whether it offers TLS: "yes", "no" or "unknown".
+ * Sends no user name, password or message.
+ */
+function smtpOffersTls({ host, port }, limitMs = 5000) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host, port });
+    const finish = (answer) => {
+      clearTimeout(timer);
+      socket.destroy();
+      resolve(answer);
+    };
+    const timer = setTimeout(finish, limitMs, "unknown");
+    let reply = "";
+    let asked = false;
+    socket.setEncoding("latin1");
+    socket.on("error", () => finish("unknown"));
+    socket.on("close", () => finish("unknown"));
+    socket.on("data", (chunk) => {
+      reply += chunk;
+      if (reply.length > 65536) return finish("unknown");
+      // The last line of a reply has a space, or nothing, after its code.
+      const code = /^(\d{3})(?: .*)?\r?\n/m.exec(reply)?.[1];
+      if (!code) return;
+      if (asked) {
+        const offered = /^250[- ]STARTTLS\s*$/im.test(reply);
+        return finish(code !== "250" ? "unknown" : offered ? "yes" : "no");
+      }
+      if (code !== "220") return finish("unknown");
+      asked = true;
+      reply = "";
+      socket.write("EHLO [127.0.0.1]\r\n");
+    });
+  });
 }
 
 async function getSchemaInventory(client) {
@@ -359,6 +397,30 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
     );
   }
 
+  const { emailSelection, smtpConfig } = eligibility.details;
+  const passwordMismatch =
+    emailSelection.provider === "smtp" && !smtpConfig && smtpPasswordHostMismatch(map, env);
+  if (passwordMismatch)
+    log.warn(
+      "[v3-readiness] WARN: The SMTP server saved in Admin has no matching password. SMTP_PASS belongs to SMTP_HOST, and v3 does not send it to another server, so email stops after the upgrade. Set SMTP_HOST to the saved server, or save the password in Admin -> Notifications before upgrading."
+    );
+  // Cloudflare falls back to SMTP. With implicit TLS there is nothing to ask.
+  if (
+    ["smtp", "cloudflare_api"].includes(emailSelection.provider) &&
+    smtpConfig?.user &&
+    !smtpConfig.secure
+  ) {
+    const offered = await smtpOffersTls(smtpConfig);
+    if (offered === "no")
+      log.warn(
+        "[v3-readiness] WARN: The SMTP server does not offer TLS on this port, and a user name is set. v3 never sends a password without TLS, so email through this server stops after the upgrade, including sign-in codes. Before upgrading, use a port with STARTTLS (usually 587) or TLS (usually 465 with SMTP_SECURE=true). If the server accepts mail without a login, remove the user name and password instead."
+      );
+    else if (offered === "unknown")
+      log.warn(
+        "[v3-readiness] WARN: Could not ask the SMTP server whether it offers TLS. v3 needs TLS when an SMTP user name is set. Check the server before upgrading."
+      );
+  }
+
   if (eligibility.pendingAdmins > eligibility.viablePendingAdmins)
     log.warn(
       "[v3-readiness] WARN: Some administrators scheduled for deletion have no surviving route. They still block /setup. Cancel deletion and configure a surviving provider before upgrading."
@@ -421,9 +483,16 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
   log.error(
     `[v3-readiness] BLOCKED: ${eligibility.totalAdmins} administrator(s) exist, and none retain a surviving configured sign-in route.`
   );
-  log.error(
-    "[v3-readiness] Cloudflare Email Worker and direct Twilio do not satisfy v3 sign-in readiness. Remediate using one of:"
+  const retired = [legacyStatus.email.state, legacyStatus.sms.state].some((state) =>
+    ["retired_selected", "replacement_missing"].includes(state)
   );
+  if (passwordMismatch)
+    log.error("[v3-readiness] The SMTP server saved in Admin has no matching password.");
+  if (retired)
+    log.error(
+      "[v3-readiness] Cloudflare Email Worker and direct Twilio do not satisfy v3 sign-in readiness."
+    );
+  log.error("[v3-readiness] Remediate using one of:");
   log.error(
     "[v3-readiness]   1. Back up first. Start v3 to open Administrator recovery, or verify an administrator email on v2.2.1. See docs/admin/upgrading.md."
   );
@@ -505,6 +574,7 @@ module.exports = {
   checkV3Readiness,
   evaluateReadinessInTransaction,
   listImageMigrations,
+  smtpOffersTls,
 };
 
 if (require.main === module) {
