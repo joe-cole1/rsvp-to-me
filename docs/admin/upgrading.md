@@ -1222,7 +1222,7 @@ The diagnostic exits with 1 only when a record stops the upgrade. To correct a r
 
 4. Rerun the diagnostic, then readiness.
 
-You can correct a warned guest or host before or after the upgrade. After it, the same `UPDATE` creates the missing sign-in method, and the first sign-in verifies it. This changes the account only. RSVPs keep their own copy of the contact.
+You can correct a warned guest or host before or after the upgrade. After it, the same `UPDATE` creates the missing sign-in method, still unverified. Someone who has never signed in on v3 can use the corrected contact to sign in, which verifies it. Someone who has already signed in another way must sign in that way again and verify the corrected contact in Profile before using it to sign in. This changes the account only. RSVPs keep their own copy of the contact.
 
 ### Recreate the stack
 
