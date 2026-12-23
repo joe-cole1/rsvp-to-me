@@ -2,7 +2,9 @@ import { seedLoginProof, proofHash } from "./login-proof";
 import { test, expect } from "@playwright/test";
 import { Pool } from "pg";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { sealData } from "iron-session";
 import { readMagicToken } from "./fixtures";
+import { openProfileMenu } from "./profile-menu";
 
 test.describe("Auth flow", () => {
   // Verify test must run before sign-in test: createMagicLink invalidates all
@@ -15,7 +17,7 @@ test.describe("Auth flow", () => {
     await expect(page).toHaveURL(/dashboard/);
 
     expect((await page.request.get("/auth/sign-out")).status()).toBe(405);
-    await page.getByRole("button", { name: "Open profile menu" }).click();
+    await openProfileMenu(page);
     await page.getByRole("menuitem", { name: /Sign Out/ }).click();
     await expect(page).toHaveURL(/\/auth\/sign-in/);
     await page.goto("/dashboard");
@@ -115,6 +117,59 @@ test("keyboard recovery and a stale-session contact change keep only the renewed
   }
 });
 
+// Root cause: the sign-out steps clicked the profile menu as soon as it was visible. Under
+// load that was before the page's scripts had run, so the click was lost.
+test("the profile menu opens when the page's scripts arrive late", async ({ page, baseURL }) => {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const userId = randomUUID();
+  const sessionId = randomUUID();
+  const email = `${userId}@test.internal`;
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  try {
+    await pool.query(`INSERT INTO "User" (id,email,role,"createdAt") VALUES ($1,$2,'HOST',now())`, [
+      userId,
+      email,
+    ]);
+    await pool.query(
+      `INSERT INTO "Session" (id,token,"userId","expiresAt","createdAt") VALUES ($1,$1,$2,now()+interval '1 day',now())`,
+      [sessionId, userId]
+    );
+    await page.context().addCookies([
+      {
+        name: "rsvp-session",
+        value: await sealData(
+          { userId, email, role: "HOST", sessionId },
+          { password: process.env.SESSION_SECRET!, ttl: 86400 }
+        ),
+        url: baseURL!,
+        httpOnly: true,
+        sameSite: "Lax",
+      },
+    ]);
+    await page.route("**/_next/static/**/*.js*", async (route) => {
+      await released;
+      await route.continue();
+    });
+    await page.goto("/dashboard", { waitUntil: "commit" });
+    const button = page.getByRole("button", { name: "Open profile menu" });
+    await expect(button).toBeVisible();
+    // The old steps clicked here: the button is ready to the eye, but nothing listens yet.
+    await button.click();
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+
+    const opened = openProfileMenu(page);
+    release();
+    await opened;
+    await expect(page.getByRole("menuitem", { name: /Sign Out/ })).toBeVisible();
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await pool.query('DELETE FROM "User" WHERE id=$1', [userId]);
+    await pool.end();
+  }
+});
+
 // Replace only the submitted challenge's secrets with known test fixtures. The
 // production app never logs credentials, and no test-only endpoint is needed.
 test.describe("code sign-in (#844)", () => {
@@ -175,7 +230,7 @@ test.describe("code sign-in (#844)", () => {
     await page.getByLabel("6-digit code", { exact: true }).fill("012345");
     await submit.click();
     await expect(page).toHaveURL(/dashboard/);
-    await page.getByRole("button", { name: "Open profile menu" }).click();
+    await openProfileMenu(page);
     await page.getByRole("menuitem", { name: /Sign Out/ }).click();
     await page.goto(`/auth/verify?token=${raw}`);
     await expect(page).toHaveURL(/error=invalid-token/);

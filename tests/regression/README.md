@@ -981,3 +981,4 @@ conditional recovery guidance, transient retries, and database URL privacy.
 ## v3.0.0 pre-release fixes (c49f54b0)
 
 - `v3-admin-events-deleted-host.test.ts`: `/admin` showed "Something went wrong" when an event and its host were deleted while the list loaded, because Prisma reads the two in separate queries. The deleted event is left out, the others stay, and paging still follows the rows the database returned.
+- `tests/e2e/auth.e2e.ts`: two sign-out steps clicked the profile menu as soon as it was visible, sometimes before the page's scripts had run, so the menu never opened and a full preflight failed. `openProfileMenu` (`tests/e2e/profile-menu.ts`) waits until the button has its click handler and clicks once. A case that holds the scripts back proves both the lost click and the fix.
