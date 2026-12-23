@@ -175,6 +175,9 @@ export function LoginControl({
         )
       )}
       {invalid && <InlineAlert theme={T}>{t("unavailable")}</InlineAlert>}
+      {step?.state === "country" && (
+        <InlineAlert theme={T}>{common("phoneCountryCode")}</InlineAlert>
+      )}
       {(step?.state === "error" || step?.state === "last") && (
         <InlineAlert theme={T}>{t(step.state === "last" ? "last" : "unavailable")}</InlineAlert>
       )}

@@ -39,6 +39,7 @@ export function RecipientRows({
   onPasteTooLong: () => void;
 }) {
   const t = useTranslations("Ui.Event.InvitationComposer");
+  const common = useTranslations("Ui.Common");
   const container = useRef<HTMLDivElement>(null);
   const [touched, setTouched] = useState<Set<string>>(() => new Set());
   // Rows keep stable ids, so the target input already exists when focus moves.
@@ -82,6 +83,8 @@ export function RecipientRows({
       case "invalidContact":
       case "invalidName":
         return t(`problems.${status.kind}`);
+      case "needsCountryCode":
+        return common("phoneCountryCode");
       case "duplicate":
         return t("problems.duplicate", { number: status.of });
       case "channelDisabled":

@@ -26,7 +26,7 @@ const deliveryCategorySchema = z.enum([
   "endpoint_test",
   "host_test",
 ]);
-const deliveryOutcomeSchema = z.enum(["accepted", "failed", "uncertain", "partial"]);
+const deliveryOutcomeSchema = z.enum(["accepted", "failed", "uncertain", "partial", "skipped"]);
 const deliveryReasonSchema = z.enum([
   "rejected",
   "provider_failed",
@@ -37,6 +37,7 @@ const deliveryReasonSchema = z.enum([
   "connection",
   "tls",
   "timeout",
+  "country_code",
 ]);
 
 const entrySchema = z.object({
@@ -124,6 +125,20 @@ export function startDeliveryDiagnostic(
           : undefined,
     });
   };
+}
+
+/** Texts that were never attempted because a number has no country code: one row per batch. */
+export function recordMissingCountryCode(category: DeliveryDiagnosticCategory) {
+  recordDiagnosticFireAndForget({
+    id: randomUUID(),
+    at: Date.now(),
+    elapsedMs: 0,
+    channel: "sms",
+    provider: "apprise",
+    category,
+    outcome: "skipped",
+    reason: "country_code",
+  });
 }
 
 export function startEmailDiagnostic(

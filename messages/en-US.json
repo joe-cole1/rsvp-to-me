@@ -141,7 +141,8 @@
       "dismissNotification": "Dismiss notification",
       "siteDescription": "Beautiful, personal event pages for wine nights, dinner parties, and everything in between.",
       "loading": "Loading…",
-      "skipToContent": "Skip to content"
+      "skipToContent": "Skip to content",
+      "phoneCountryCode": "Start the phone number with + and its country code, for example +1 555 123 4567."
     },
     "Navigation": {
       "user": "User",
@@ -892,7 +893,8 @@
         "processingFailed": "Update posted. Notifications could not be processed.",
         "acceptedHint": "Accepted means the service accepted the message for processing; delivery is not confirmed.",
         "uncertainHint": "Some submissions could not be confirmed. Retrying could send duplicate notifications.",
-        "blastSummary": "Notifications: {accepted} accepted, {skipped} skipped, {failed} failed, {uncertain} uncertain."
+        "blastSummary": "Notifications: {accepted} accepted, {skipped} skipped, {failed} failed, {uncertain} uncertain.",
+        "needsCountryCode": "{count, plural, one {# text was skipped because the phone number has no country code.} other {# texts were skipped because the phone numbers have no country code.}} The guest list marks them."
       },
       "ActivityFeed": {
         "activity": "Activity",
@@ -1094,7 +1096,8 @@
         "cannotBeUndone": "This can't be undone.",
         "declineRequestTitle": "Decline this RSVP request?",
         "declineRequestMessage": "We'll let the guest know, and the request is removed. This can't be undone.",
-        "termsAgreed": "Agreed"
+        "termsAgreed": "Agreed",
+        "needsCountryCode": "Needs country code"
       },
       "EventPage": {
         "failedAddReply": "Failed to add reply",
@@ -1871,7 +1874,8 @@
           "accepted": "Accepted by provider",
           "failed": "Failed",
           "uncertain": "Unconfirmed",
-          "partial": "Mixed results"
+          "partial": "Mixed results",
+          "skipped": "Skipped"
         },
         "reasons": {
           "rejected": "Rejected by provider",
@@ -1882,7 +1886,8 @@
           "authentication": "Authentication rejected",
           "connection": "Connection failed",
           "tls": "TLS negotiation failed",
-          "timeout": "Timed out"
+          "timeout": "Timed out",
+          "country_code": "Phone number without a country code"
         },
         "handshake": {
           "verified": "The SMTP server verified the connection over TLS.",

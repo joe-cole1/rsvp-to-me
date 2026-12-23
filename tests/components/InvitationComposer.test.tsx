@@ -59,7 +59,10 @@ describe("InvitationComposer — adding recipients", () => {
     expect(contactField(1)).toHaveFocus();
     await user.type(contactField(1), "alice@test.internal{Enter}");
     expect(nameField(2)).toHaveFocus();
-    await user.type(contactField(2), "555-123-4567");
+    await user.type(contactField(2), "555-123-4567{Tab}");
+    expect(screen.getByText(/^Start the phone number with \+/)).toBeVisible();
+    await user.clear(contactField(2));
+    await user.type(contactField(2), "+1 555-123-4567");
     expect(screen.getByText("Email")).toBeVisible();
     expect(screen.getByText("Text message")).toBeVisible();
     expect(reviewButton()).toHaveTextContent("Review 2 invitations");

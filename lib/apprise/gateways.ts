@@ -7,6 +7,7 @@ import { z } from "zod";
 import { decryptConfigStrict, encryptConfig } from "@/lib/crypto";
 import { getFreshSystemConfigMap } from "@/lib/config";
 import {
+  recordMissingCountryCode,
   startDeliveryDiagnostic,
   type DeliveryDiagnosticCategory,
 } from "@/lib/delivery-diagnostics";
@@ -127,8 +128,10 @@ export async function sendGateway(input: {
     if (!cfg) return skip;
     if (authorize && !(await authorize())) return skip;
     if (signal.aborted) return unconfirmed();
-    if (channel !== "email" && !E164_PHONE_PATTERN.test(to))
+    if (channel !== "email" && !E164_PHONE_PATTERN.test(to)) {
+      if (channel === "sms") recordMissingCountryCode(category);
       return { status: "skipped", reason: "invalid_destination" };
+    }
     let request;
     try {
       request = gatewayRequest(channel, cfg.raw, to, body, input.mail);

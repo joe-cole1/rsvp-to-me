@@ -30,6 +30,7 @@ async function result<T>(operation: () => Promise<T>) {
       "settingsChanged",
       "invalidPreferences",
       "invalidDestination",
+      "phoneCountryCode",
       "rateLimited",
       "testUnconfirmed",
       "providerUnavailable",
@@ -45,7 +46,11 @@ async function result<T>(operation: () => Promise<T>) {
     return {
       success: false as const,
       code: key ?? "saveFailed",
-      error: (await getRequestTranslator())(`Ui.Notifications.errors.${key ?? "saveFailed"}`),
+      error: (await getRequestTranslator())(
+        key === "phoneCountryCode"
+          ? "Ui.Common.phoneCountryCode"
+          : `Ui.Notifications.errors.${key ?? "saveFailed"}`
+      ),
     };
   }
 }

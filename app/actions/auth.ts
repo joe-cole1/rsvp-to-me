@@ -16,6 +16,7 @@ import {
 } from "@/lib/auth";
 import { enqueueProof } from "@/lib/login-delivery";
 import { normalizeSource, budget, digest } from "@/lib/login-methods";
+import { hasCountryCode } from "@/lib/phone";
 import { RegisterHostSchema } from "@/lib/schemas";
 import { authRateKey } from "@/lib/auth-rate-key";
 import { rateLimit } from "@/lib/rateLimit";
@@ -140,6 +141,9 @@ export async function sendMagicLinkAction(
   const source = options.source ?? defaultSource(rawIdentifier);
   const identifier = normalizeSource(source, rawIdentifier);
   if (!identifier) return { success: false, error: t("Ui.Errors.Auth.invalidIdentifier") };
+  // Checks the format only, before any lookup, so it says nothing about accounts.
+  if (source === "sms" && !hasCountryCode(identifier))
+    return { success: false, error: t("Ui.Common.phoneCountryCode") };
   await assertCaptcha("signin", captchaToken);
   const keys = [authRateKey("id", "magic-link", budget(source, identifier))];
   if (isTrustedIpConfigured()) keys.unshift(authRateKey("ip", "magic-link", await getClientIp()));
@@ -187,6 +191,8 @@ export async function registerHostAction(
   const value = normalizeSource(source, rawEmail);
   if (!value || !parsed.success)
     return { success: false, error: t("Ui.Errors.Auth.invalidRegistration") };
+  if (source === "sms" && !hasCountryCode(value))
+    return { success: false, error: t("Ui.Common.phoneCountryCode") };
   await assertCaptcha("register", captchaToken);
   if (await registrationRateLimited(source === "email" ? value : budget(source, value)))
     return { success: false, error: t("Ui.Errors.Auth.registrationLimit") };

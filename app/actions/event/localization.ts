@@ -7,3 +7,7 @@ export async function eventActionMessage(key: EventActionMessageKey, values?: Tr
   const t = await getRequestTranslator();
   return t(`Ui.Errors.EventActions.${key}`, values);
 }
+
+export async function phoneCountryCodeMessage() {
+  return (await getRequestTranslator())("Ui.Common.phoneCountryCode");
+}

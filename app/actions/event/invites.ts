@@ -1,6 +1,6 @@
 "use server";
 
-import { eventActionMessage } from "./localization";
+import { eventActionMessage, phoneCountryCodeMessage } from "./localization";
 
 import { resolveLocale, type Locale } from "@/i18n/config";
 import { getEventFallbackLocale } from "@/i18n/event-locale";
@@ -24,6 +24,7 @@ import {
   isValidInvitationName,
   type InvitationRecipient,
 } from "@/lib/invitation-draft";
+import { hasCountryCode } from "@/lib/phone";
 import {
   invitationRecipientChannel,
   validateInvitationRecipients,
@@ -32,7 +33,7 @@ import {
 } from "@/lib/invitation-recipients";
 import type { InvitationSendResult, ReviewedInvitationRecipient } from "@/lib/invitation-types";
 import type { Prisma } from "@/app/generated/prisma/client";
-import { InvitationStateError } from "@/lib/invitation-recipients";
+import { InvitationStateError, PhoneCountryCodeError } from "@/lib/invitation-recipients";
 import { eventContact, lockEventContacts, syncRsvpLegacyContacts } from "@/lib/rsvp-contacts";
 
 async function unnamedGuestLabel() {
@@ -44,8 +45,12 @@ async function validateInput(raw: unknown): Promise<InvitationRecipient[]>;
 async function validateInput(raw: unknown, reviewed?: true) {
   try {
     return reviewed ? validateInvitationRecipients(raw, true) : validateInvitationRecipients(raw);
-  } catch {
-    throw new Error(await eventActionMessage("invalidInvitationRecipients"));
+  } catch (error) {
+    throw new Error(
+      error instanceof PhoneCountryCodeError
+        ? await phoneCountryCodeMessage()
+        : await eventActionMessage("invalidInvitationRecipients")
+    );
   }
 }
 
@@ -409,6 +414,8 @@ export async function inviteFriendAsGuest(
   };
   const entry = recipient.contact;
   const isEmail = entry.includes("@");
+  if (!isEmail && !hasCountryCode(entry))
+    return { success: false, error: await phoneCountryCodeMessage() };
   // SEC-18: per-token burst limit + per-RSVP daily cap. Checked only after the
   // token is validated/authorized and the target is well-formed, so legitimate
   // rejections (bad token, typo'd address) don't burn the inviting guest's cap.

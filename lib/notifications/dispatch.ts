@@ -4,6 +4,7 @@ import { createTransportContext, unconfirmed } from "./transport";
 import type {
   AttemptOutcome,
   DeliveryResult,
+  DeliverySummary,
   DispatchReport,
   NotificationMessage,
   NotificationAdapter,
@@ -95,7 +96,15 @@ export async function dispatchNotification(
       })
     );
   }
-  const summary = { accepted: 0, skipped: 0, failed: 0, uncertain: 0 };
+  const summary: DeliverySummary = { accepted: 0, skipped: 0, failed: 0, uncertain: 0 };
   for (const delivery of deliveries) summary[delivery.status]++;
+  const needsCountryCode = deliveries.filter(
+    ({ status, attempts }) =>
+      status === "skipped" &&
+      attempts.some(
+        ({ channel, outcome }) => channel === "sms" && outcome.reason === "invalid_destination"
+      )
+  ).length;
+  if (needsCountryCode) summary.needsCountryCode = needsCountryCode;
   return { deliveries, summary };
 }

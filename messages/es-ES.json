@@ -141,7 +141,8 @@
       "dismissNotification": "Descartar notificación",
       "siteDescription": "Páginas de eventos bonitas y personales para noches de vino, cenas y todo lo que se te ocurra.",
       "loading": "Cargando…",
-      "skipToContent": "Saltar al contenido"
+      "skipToContent": "Saltar al contenido",
+      "phoneCountryCode": "Empieza el número de teléfono con + y el prefijo del país, por ejemplo, +34 612 345 678."
     },
     "Navigation": {
       "user": "Usuario",
@@ -892,7 +893,8 @@
         "processingFailed": "Actualización publicada. No se pudieron procesar las notificaciones.",
         "acceptedHint": "Aceptada significa que el servicio aceptó el mensaje para procesarlo; la entrega no está confirmada.",
         "uncertainHint": "No se pudieron confirmar algunos envíos. Reintentarlos podría enviar notificaciones duplicadas.",
-        "blastSummary": "Notificaciones: {accepted} aceptadas, {skipped} omitidas, {failed} fallidas, {uncertain} inciertas."
+        "blastSummary": "Notificaciones: {accepted} aceptadas, {skipped} omitidas, {failed} fallidas, {uncertain} inciertas.",
+        "needsCountryCode": "{count, plural, one {Se omitió # SMS porque el número de teléfono no tiene prefijo del país.} other {Se omitieron # SMS porque los números de teléfono no tienen prefijo del país.}} Aparecen marcados en la lista de invitados."
       },
       "ActivityFeed": {
         "activity": "Actividad",
@@ -1094,7 +1096,8 @@
         "cannotBeUndone": "No se puede deshacer.",
         "declineRequestTitle": "¿Rechazar esta solicitud?",
         "declineRequestMessage": "Avisaremos al invitado y la solicitud se eliminará. No se puede deshacer.",
-        "termsAgreed": "Aceptado"
+        "termsAgreed": "Aceptado",
+        "needsCountryCode": "Falta el prefijo del país"
       },
       "EventPage": {
         "failedAddReply": "No se ha podido añadir la respuesta",
@@ -1871,7 +1874,8 @@
           "accepted": "Aceptado por el proveedor",
           "failed": "Fallido",
           "uncertain": "Sin confirmar",
-          "partial": "Resultados mixtos"
+          "partial": "Resultados mixtos",
+          "skipped": "Omitido"
         },
         "reasons": {
           "rejected": "Rechazado por el proveedor",
@@ -1882,7 +1886,8 @@
           "authentication": "Autenticación rechazada",
           "connection": "Error de conexión",
           "tls": "Error en la negociación TLS",
-          "timeout": "Tiempo de espera agotado"
+          "timeout": "Tiempo de espera agotado",
+          "country_code": "Número de teléfono sin prefijo del país"
         },
         "handshake": {
           "verified": "El servidor SMTP verificó la conexión mediante TLS.",

@@ -179,13 +179,17 @@ export function RsvpStepDetails({
                 theme={t}
                 label={notificationText("newSignal")}
                 hint={notificationText("signalConsentHint")}
+                error={fieldErrors.signal}
               >
                 <Input
                   type="tel"
                   theme={t}
                   placeholder="+15551234567"
                   value={details.signal}
-                  onChange={(e) => onChange({ signal: e.target.value })}
+                  onChange={(e) => {
+                    onChange({ signal: e.target.value });
+                    clearFieldError("signal");
+                  }}
                 />
               </Field>
             )}
@@ -193,6 +197,7 @@ export function RsvpStepDetails({
               <Field
                 theme={t}
                 label={translate("phoneOptionalSmsUpdates")}
+                error={fieldErrors.phone}
                 style={{ marginBottom: 0 }}
               >
                 <Input
@@ -202,7 +207,10 @@ export function RsvpStepDetails({
                   autoComplete="tel"
                   placeholder={translate("phoneOptionalSmsUpdates")}
                   value={details.phone}
-                  onChange={(e) => onChange({ phone: e.target.value })}
+                  onChange={(e) => {
+                    onChange({ phone: e.target.value });
+                    clearFieldError("phone");
+                  }}
                 />
               </Field>
             )}

@@ -3,6 +3,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button, buttonProps } from "@/components/ui/Button";
+import { hasCountryCode } from "@/lib/phone";
 import type { ResolvedTheme } from "@/lib/theme";
 import type { CheckIn } from "./types";
 
@@ -106,6 +107,17 @@ export function ArrivedPill({ t }: { t: ResolvedTheme }) {
   return (
     <StatusPill t={t} style={{ background: t.accentBg, color: t.accentText }}>
       {translate("arrived2")}
+    </StatusPill>
+  );
+}
+
+/** Beside a number saved without a country code: texts to it are skipped. */
+export function CountryCodePill({ t, phone }: { t: ResolvedTheme; phone: string }) {
+  const translate = useTranslations("Ui.Event.GuestListFilter");
+  if (hasCountryCode(phone)) return null;
+  return (
+    <StatusPill t={t} style={{ color: t.textSecondary, whiteSpace: "nowrap" }}>
+      {translate("needsCountryCode")}
     </StatusPill>
   );
 }

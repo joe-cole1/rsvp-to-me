@@ -394,7 +394,8 @@ export async function requestDestinationProof(rawScope: unknown, rawInput: unkno
           ? AddRsvpSchema.shape.guestSignal
           : AddRsvpSchema.shape.guestPhone
     ).safeParse(input.destination);
-    if (!parsed.success || !parsed.data) throw new Error("invalidDestination");
+    if (!parsed.success || !parsed.data)
+      throw new Error(input.channel === "email" ? "invalidDestination" : "phoneCountryCode");
     destination = normalizeDestination(input.channel, parsed.data);
   }
   const keys = [`owner:${context.id}`, `destination:${hashToken(destination)}`];

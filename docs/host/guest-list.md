@@ -33,6 +33,11 @@ Filter the list by status to focus on what matters:
 
 Hosts and co-hosts can also search by guest name, email, phone, named plus-one, or host-only questionnaire answers (such as collected phone numbers and mailing addresses), and filter the list to **Arrived** or **Not arrived** parties.
 
+**Needs country code** marks a phone number saved without `+` and a country code. Texts to it are
+skipped. The guest stays on the list and you can still edit or check them in. They can add the
+full number from the notification settings behind their private RSVP link. Inviting the full
+number instead adds a second guest, so remove the old entry afterwards.
+
 ---
 
 ## Event Check-In and Walk-Ins
@@ -48,6 +53,9 @@ Use **+ Add walk-in** when someone arrives without an RSVP. Enter their name, to
 optionally an enabled email or SMS contact. The host-only action creates an approved Going RSVP and
 checks the party in without sending a message. If the contact matches an existing RSVP, that party
 is checked in instead of creating a duplicate.
+
+A new phone number needs its country code. To find a guest already on the list, enter the number
+they were saved with.
 
 Unanswered invitees also have a **Resend invite** action. Before sending, Resend checks the
 guest's current record the same way **Invite guests** reviews a list: it sends only if the guest

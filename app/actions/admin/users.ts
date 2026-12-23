@@ -16,7 +16,7 @@ import {
   adminUserFiltersSchema,
   type AdminUserFilters,
 } from "@/lib/admin-pagination";
-import { normalizePhone } from "@/lib/auth";
+import { hasCountryCode, normalizePhone } from "@/lib/phone";
 import { assertAdmin } from "@/lib/auth-guards";
 import { db } from "@/lib/db";
 import { deliveryErrorFields } from "@/lib/delivery-error";
@@ -148,6 +148,8 @@ export async function createAdminUser(data: {
 
   const rawPhone = data.phone?.trim() || undefined;
   const phone = rawPhone ? normalizePhone(rawPhone) : undefined;
+  if (phone && !hasCountryCode(phone))
+    return { success: false, error: tr("Ui.Common.phoneCountryCode") };
   const name = data.name?.trim() || undefined;
   const role = data.role;
 

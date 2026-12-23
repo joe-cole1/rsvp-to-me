@@ -1181,16 +1181,16 @@ describe("app/actions/admin", () => {
 
         await createAdminUser({
           email: "norm@example.com",
-          phone: " (555) 867-5309 ",
+          phone: " +1 (555) 867-5309 ",
           role: "GUEST",
         });
 
         expect(mockUserFindUnique).toHaveBeenNthCalledWith(
           2,
-          expect.objectContaining({ where: { phone: "5558675309" } })
+          expect.objectContaining({ where: { phone: "+15558675309" } })
         );
         expect(mockUserCreate).toHaveBeenCalledWith({
-          data: expect.objectContaining({ phone: "5558675309" }),
+          data: expect.objectContaining({ phone: "+15558675309" }),
         });
       });
     });

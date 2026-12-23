@@ -141,7 +141,8 @@
       "dismissNotification": "Benachrichtigung schließen",
       "siteDescription": "Schöne, persönliche Veranstaltungsseiten für Weinabende, Dinnerpartys und alles dazwischen.",
       "loading": "Wird geladen …",
-      "skipToContent": "Zum Inhalt springen"
+      "skipToContent": "Zum Inhalt springen",
+      "phoneCountryCode": "Beginne die Telefonnummer mit + und der Ländervorwahl, zum Beispiel +49 151 23456789."
     },
     "Navigation": {
       "user": "Benutzer",
@@ -892,7 +893,8 @@
         "processingFailed": "Update veröffentlicht. Die Benachrichtigungen konnten nicht verarbeitet werden.",
         "acceptedHint": "Angenommen bedeutet, dass der Dienst die Nachricht zur Verarbeitung angenommen hat; die Zustellung ist nicht bestätigt.",
         "uncertainHint": "Einige Übermittlungen konnten nicht bestätigt werden. Ein erneuter Versuch könnte doppelte Benachrichtigungen senden.",
-        "blastSummary": "Benachrichtigungen: {accepted} angenommen, {skipped} übersprungen, {failed} fehlgeschlagen, {uncertain} unklar."
+        "blastSummary": "Benachrichtigungen: {accepted} angenommen, {skipped} übersprungen, {failed} fehlgeschlagen, {uncertain} unklar.",
+        "needsCountryCode": "{count, plural, one {# SMS wurde übersprungen, weil der Telefonnummer die Ländervorwahl fehlt.} other {# SMS wurden übersprungen, weil den Telefonnummern die Ländervorwahl fehlt.}} In der Gästeliste sind sie markiert."
       },
       "ActivityFeed": {
         "activity": "Aktivitäten",
@@ -1094,7 +1096,8 @@
         "cannotBeUndone": "Das lässt sich nicht rückgängig machen.",
         "declineRequestTitle": "Diese Anfrage ablehnen?",
         "declineRequestMessage": "Wir benachrichtigen den Gast und die Anfrage wird entfernt. Das lässt sich nicht rückgängig machen.",
-        "termsAgreed": "Zugestimmt"
+        "termsAgreed": "Zugestimmt",
+        "needsCountryCode": "Ländervorwahl fehlt"
       },
       "EventPage": {
         "failedAddReply": "Antwort konnte nicht hinzugefügt werden",
@@ -1871,7 +1874,8 @@
           "accepted": "Vom Anbieter angenommen",
           "failed": "Fehlgeschlagen",
           "uncertain": "Unbestätigt",
-          "partial": "Gemischte Ergebnisse"
+          "partial": "Gemischte Ergebnisse",
+          "skipped": "Übersprungen"
         },
         "reasons": {
           "rejected": "Vom Anbieter abgelehnt",
@@ -1882,7 +1886,8 @@
           "authentication": "Anmeldung abgelehnt",
           "connection": "Verbindung fehlgeschlagen",
           "tls": "TLS-Aushandlung fehlgeschlagen",
-          "timeout": "Zeitlimit überschritten"
+          "timeout": "Zeitlimit überschritten",
+          "country_code": "Telefonnummer ohne Ländervorwahl"
         },
         "handshake": {
           "verified": "Der SMTP-Server hat die Verbindung über TLS bestätigt.",

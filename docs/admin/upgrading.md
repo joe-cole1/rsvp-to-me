@@ -375,9 +375,11 @@ Check each item before upgrading:
 - [ ] **Event URLs.** Existing URLs are kept. New Unlisted and Private events get
       random six-character URLs, and renaming a URL breaks the old link with no
       redirect. See [Event links](#event-links-880). (#880, #884)
-- [ ] **Phone numbers outside North America need a `+` country code.** Existing
-      North American numbers without one still match their invitations. See the
-      [Notifications guide](notifications.md). (#848, #874)
+- [ ] **Phone numbers need a `+` country code.** Texts are only sent to numbers
+      that have one, and v3 asks for it on every new number, including North
+      American ones. Guests saved with an older number keep their RSVP, but texts
+      to them are skipped and the guest list marks them **Needs country code**.
+      See the [Notifications guide](notifications.md). (#848, #874)
 - [ ] **Redeploy the optional Cloudflare email worker** (or replace the copied
       **Admin → Email** template) to enable its new auto-reply guards. The
       upgrade does not deploy it. See the [email guide](email.md). (#849, #875)

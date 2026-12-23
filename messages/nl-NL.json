@@ -141,7 +141,8 @@
       "dismissNotification": "Melding sluiten",
       "siteDescription": "Mooie, persoonlijke evenementpagina’s voor wijnavonden, etentjes en alles daartussenin.",
       "loading": "Laden…",
-      "skipToContent": "Ga naar inhoud"
+      "skipToContent": "Ga naar inhoud",
+      "phoneCountryCode": "Begin het telefoonnummer met + en de landcode, bijvoorbeeld +31 6 12345678."
     },
     "Navigation": {
       "user": "Gebruiker",
@@ -892,7 +893,8 @@
         "processingFailed": "Mededeling geplaatst. De meldingen konden niet worden verwerkt.",
         "acceptedHint": "Geaccepteerd betekent dat de dienst het bericht voor verwerking heeft geaccepteerd; de bezorging is niet bevestigd.",
         "uncertainHint": "Sommige verzendpogingen konden niet worden bevestigd. Opnieuw proberen kan tot dubbele meldingen leiden.",
-        "blastSummary": "Meldingen: {accepted} geaccepteerd, {skipped} overgeslagen, {failed} mislukt, {uncertain} onzeker."
+        "blastSummary": "Meldingen: {accepted} geaccepteerd, {skipped} overgeslagen, {failed} mislukt, {uncertain} onzeker.",
+        "needsCountryCode": "{count, plural, one {# sms is overgeslagen omdat het telefoonnummer geen landcode heeft.} other {# sms'en zijn overgeslagen omdat de telefoonnummers geen landcode hebben.}} In de gastenlijst zijn ze gemarkeerd."
       },
       "ActivityFeed": {
         "activity": "Activiteit",
@@ -1094,7 +1096,8 @@
         "cannotBeUndone": "Dit kan niet ongedaan worden gemaakt.",
         "declineRequestTitle": "Dit verzoek afwijzen?",
         "declineRequestMessage": "We laten het de gast weten en het verzoek wordt verwijderd. Dit kan niet ongedaan worden gemaakt.",
-        "termsAgreed": "Akkoord"
+        "termsAgreed": "Akkoord",
+        "needsCountryCode": "Landcode ontbreekt"
       },
       "EventPage": {
         "failedAddReply": "Antwoord plaatsen is mislukt",
@@ -1871,7 +1874,8 @@
           "accepted": "Geaccepteerd door provider",
           "failed": "Mislukt",
           "uncertain": "Onbevestigd",
-          "partial": "Gemengde resultaten"
+          "partial": "Gemengde resultaten",
+          "skipped": "Overgeslagen"
         },
         "reasons": {
           "rejected": "Geweigerd door provider",
@@ -1882,7 +1886,8 @@
           "authentication": "Authenticatie geweigerd",
           "connection": "Verbinding mislukt",
           "tls": "TLS-onderhandeling mislukt",
-          "timeout": "Time-out"
+          "timeout": "Time-out",
+          "country_code": "Telefoonnummer zonder landcode"
         },
         "handshake": {
           "verified": "De SMTP-server heeft de verbinding via TLS geverifieerd.",

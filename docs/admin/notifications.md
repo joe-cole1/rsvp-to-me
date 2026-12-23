@@ -109,3 +109,9 @@ In Personal notification services, enter up to 32 space-separated origins such a
 | Prowl            | `prowl://API_KEY`          | Private    |
 
 Use dedicated personal accounts for private destinations. Google Chat and Prowl use fixed service hosts. None of the four additions enables sign-in.
+
+## Phone numbers without a country code
+
+Texts are only sent to numbers that start with `+` and a country code. The app asks for it wherever a new number is entered: sign-in, registration, Profile, **Create user**, invitations, RSVPs and walk-ins. It never guesses one.
+
+Older numbers stay as they are. Their guests can still be edited and checked in, and the guest list marks them **Needs country code**. When a message skips such numbers, the host sees how many, and **Admin → Notifications** shows one **Skipped** entry per batch without the numbers. Reminders have no host watching, so check the delivery log for those.

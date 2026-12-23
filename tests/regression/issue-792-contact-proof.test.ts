@@ -150,7 +150,6 @@ describe("#792 proof issuance without invitation enumeration", () => {
   it.each([
     { ...request, channel: "bad" },
     { ...request, destination: "invalid" },
-    { ...request, channel: "sms", destination: "bad" },
     { ...request, channel: "sms", destination: "" },
     { ...request, extra: true },
   ])("rejects invalid request %j", async (input) => {
@@ -158,6 +157,15 @@ describe("#792 proof issuance without invitation enumeration", () => {
       success: false,
       reason: "invalidRsvp",
     });
+    expect(m.create).not.toHaveBeenCalled();
+  });
+  it.each(["bad", "5551234567"])("asks for the country code instead of texting %s", async (sms) => {
+    expect(await requestRsvpContactProof({ ...request, channel: "sms", destination: sms })).toEqual(
+      {
+        success: false,
+        reason: "phoneCountryCode",
+      }
+    );
     expect(m.create).not.toHaveBeenCalled();
   });
   it("fails closed on CAPTCHA rejection", async () => {

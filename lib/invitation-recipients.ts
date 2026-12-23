@@ -6,7 +6,10 @@ import {
   normalizeInvitationContact,
   type InvitationRecipient,
 } from "./invitation-draft";
+import { hasCountryCode } from "./phone";
 import type { InvitationPreviewRecipient, ReviewedInvitationRecipient } from "./invitation-types";
+
+export class PhoneCountryCodeError extends Error {}
 
 export class InvitationStateError extends Error {
   constructor(
@@ -53,6 +56,7 @@ export function validateInvitationRecipients(
     const contact = normalizeInvitationContact(item.contact);
     if (!contact || keys.has(contact)) throw new Error("Invalid or duplicate invitation contact");
     keys.add(contact);
+    if (!contact.includes("@") && !hasCountryCode(contact)) throw new PhoneCountryCodeError();
     if (
       item.name !== undefined &&
       (typeof item.name !== "string" || !isValidInvitationName(item.name))

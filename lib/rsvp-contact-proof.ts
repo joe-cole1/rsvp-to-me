@@ -28,12 +28,13 @@ type RsvpProofFailure =
   | "rsvpProofRateLimited"
   | "rsvpProofUnavailable"
   | "invalidRsvp"
+  | "phoneCountryCode"
   | "forbidden"
   | "rsvpsDisabled"
   | "eventNotFound"
   | "eventStarted"
   | "deadlinePassed";
-const failure = (reason: RsvpProofFailure) => ({ success: false as const, reason });
+const failure = <T extends RsvpProofFailure>(reason: T) => ({ success: false as const, reason });
 const LIFETIME_MS = 15 * 60 * 1000;
 
 export function rsvpContacts(input: {
@@ -64,7 +65,8 @@ export async function requestRsvpContactProof(raw: unknown) {
         ? AddRsvpSchema.shape.guestSignal
         : AddRsvpSchema.shape.guestPhone
   ).safeParse(input.destination);
-  if (!contact.success || !contact.data) return failure("invalidRsvp");
+  if (!contact.success || !contact.data)
+    return failure(input.channel === "email" ? "invalidRsvp" : "phoneCountryCode");
   const destination = input.channel === "email" ? contact.data : normalizePhone(contact.data);
   if (
     !(

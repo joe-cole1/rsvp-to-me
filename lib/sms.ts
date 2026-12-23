@@ -1,5 +1,6 @@
 import { gatewayConfig, sendGateway } from "./apprise/gateways";
 import { createTransportContext } from "./notifications/transport";
+import { recordMissingCountryCode } from "./delivery-diagnostics";
 import { normalizePhone } from "./phone";
 import { logger, safeErrorFields } from "@/lib/logger";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n/config";
@@ -9,6 +10,7 @@ import { isChannelEnabled, getSystemConfigMap } from "./config";
 import { AddRsvpSchema } from "./schemas";
 import { getChannelDescriptor } from "./notifications/channels";
 import type {
+  AttemptOutcome,
   ApprovalMessage,
   ConfirmationMessage,
   HostAlertMessage,
@@ -173,8 +175,10 @@ export async function createSmsNotificationAdapter(): Promise<NotificationAdapte
     kinds: getChannelDescriptor("sms").adapterKinds,
     available: (await isChannelEnabled("sms")) && appriseReady,
     async deliver(message, targets, context) {
-      return Promise.all(
-        targets.map(async (target) => {
+      const category =
+        message.kind === "connection_verification" ? ("verification" as const) : ("event" as const);
+      const outcomes = await Promise.all(
+        targets.map(async (target): Promise<AttemptOutcome> => {
           const parsed = AddRsvpSchema.shape.guestPhone.safeParse(target.destination);
           if (!parsed.success || !parsed.data)
             return { status: "skipped" as const, reason: "invalid_destination" as const };
@@ -186,13 +190,17 @@ export async function createSmsNotificationAdapter(): Promise<NotificationAdapte
             channel: "sms",
             to: normalizePhone(parsed.data),
             body,
-            category: message.kind === "connection_verification" ? "verification" : "event",
+            category,
             context,
             authorize: target.authorize,
             requireEnabled: true,
           });
         })
       );
+      // Reminders have nobody to report to, so the delivery log is where this shows.
+      if (outcomes.some(({ reason }) => reason === "invalid_destination"))
+        recordMissingCountryCode(category);
+      return outcomes;
     },
   };
 }

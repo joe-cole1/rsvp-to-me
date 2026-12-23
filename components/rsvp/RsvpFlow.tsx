@@ -14,7 +14,7 @@ import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { RsvpContactVerification } from "./RsvpContactVerification";
 import { EventTitleBlock } from "@/components/event/event-page/EventTitleBlock";
 import { isFieldVisibleForRsvpStatus } from "@/lib/rsvp-fields";
-import { normalizePhone } from "@/lib/phone";
+import { hasCountryCode, normalizePhone } from "@/lib/phone";
 import type { RsvpContactReceipt } from "@/lib/rsvp-contact-proof";
 import { RsvpClosedScreen, RsvpDoneScreen } from "./RsvpDoneScreen";
 import { RsvpBody, RsvpFooter, RsvpHeader, rsvpPageStyle } from "./RsvpLayout";
@@ -52,6 +52,7 @@ export function RsvpFlow({
   readOnlyReason?: string;
 }) {
   const translate = useTranslations("Ui.Rsvp.RsvpFlow");
+  const common = useTranslations("Ui.Common");
 
   const isEdit = !!existingRsvp;
   // An invited guest answers for the first time through their edit link. Pin
@@ -121,6 +122,8 @@ export function RsvpFlow({
     const emailInput = formRef.current?.elements.namedItem("email") as HTMLInputElement | null;
     if (email.trim() && emailInput && !emailInput.validity.valid)
       errors.email = translate("emailInvalidError");
+    if (signal.trim() && !hasCountryCode(signal)) errors.signal = common("phoneCountryCode");
+    if (phone.trim() && !hasCountryCode(phone)) errors.phone = common("phoneCountryCode");
     if (status === "GOING" && event.plusOneNamesRequired) {
       plusOneNames.forEach((value, i) => {
         if (!value.trim()) errors[`guest-${i}`] = translate("requiredFieldError");

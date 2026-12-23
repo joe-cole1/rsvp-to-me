@@ -104,6 +104,9 @@ export async function sendBlast(
       for (const status of ["accepted", "skipped", "failed", "uncertain"] as const) {
         summary[status] += report.summary[status];
       }
+      if (report.summary.needsCountryCode)
+        summary.needsCountryCode =
+          (summary.needsCountryCode ?? 0) + report.summary.needsCountryCode;
       if (rsvps.length < CHUNK_SIZE) break;
     }
   } catch {
