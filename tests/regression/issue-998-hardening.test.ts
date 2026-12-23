@@ -4,7 +4,7 @@
 //    tokens/paths, duplicate title==slug copies, reminder body, and non-public counts in
 //    submitPush, while unanchored 4+ char substring scans false-positived on common words.
 // 2. emailConfig() did not trim email_from/EMAIL_FROM like delivery-policy.cjs.
-// 3. maskPII() omitted Phase 5B OIDC secret keys and canonical Cloudflare/Twilio DB keys.
+// 3. maskPII() omitted canonical Cloudflare/Twilio DB keys.
 
 import "@/tests/helpers/english-request-locale";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -268,12 +268,9 @@ describe("Phase 5-6 hardening unit regressions", () => {
     expect(emailConfig({ email_from: "  trimmed@example.com  " }).from).toBe("trimmed@example.com");
   });
 
-  it("masks Phase 5B OIDC and canonical legacy secret keys in maskPII", () => {
+  it("masks canonical legacy secret keys in maskPII", () => {
     const masked = maskPII({
       clientSecret: "sec-1",
-      oidc_google_secret: "sec-2",
-      oidc_telegram_secret: "sec-3",
-      oidc_custom_secret: "sec-4",
       cloudflare_api_token: "sec-5",
       cloudflare_worker_api_secret: "sec-6",
       twilio_auth_token: "sec-7",

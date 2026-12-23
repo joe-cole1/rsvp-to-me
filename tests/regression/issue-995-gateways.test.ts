@@ -191,7 +191,6 @@ it("masks nested gateway and provider fields", () => {
   for (const key of [
     "apprise_signal_url",
     "apprise_sms_url",
-    "apprise_whatsapp_url",
     "apprise_email_url",
     "destination",
     "topic",

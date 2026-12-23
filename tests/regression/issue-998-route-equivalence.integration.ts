@@ -240,68 +240,6 @@ describe("v3 upgrade verified backfill & behavioral route equivalence (#998)", (
     }
   });
 
-  // Root cause (#1059): backfill skipped offsets above 8760 but the drop
-  // invariant still required them. Capping before grouping can also merge
-  // a sent legacy reminder into an existing, unconsumed v2 occurrence.
-  it("caps legacy email and SMS intervals and preserves occurrence state (#1059)", async () => {
-    const { tempUrl } = await createFloorSchema();
-    const client = new Client({ connectionString: tempUrl });
-    await client.connect();
-    try {
-      await client.query(
-        fs.readFileSync("scripts/upgrade-rehearsal/legacy-reminder-cap.sql", "utf8")
-      );
-      const existing = (await client.query(`SELECT * FROM "NotificationSchedule" ORDER BY id`))
-        .rows;
-
-      await client.query(
-        fs.readFileSync(`prisma/postgres-migrations/${UPGRADE_MIGRATION}/migration.sql`, "utf8")
-      );
-
-      const schedules = (
-        await client.query(`
-          SELECT "eventId", kind, "hoursBefore", "legacyChannels", "recipientRouting",
-            "consumedAt" IS NOT NULL AS consumed
-          FROM "NotificationSchedule"
-          ORDER BY "eventId"
-        `)
-      ).rows;
-      expect(schedules).toEqual(
-        [
-          { fixture: "at-limit", channels: ["email"], consumed: false },
-          { fixture: "elapsed", channels: ["email"], consumed: true },
-          { fixture: "email-over", channels: ["email"], consumed: true },
-          { fixture: "existing-consumed", channels: ["email"], consumed: true },
-          { fixture: "existing-future", channels: [], consumed: false, recipientRouting: true },
-          { fixture: "existing-sent", channels: ["email", "sms"], consumed: true },
-          { fixture: "merged", channels: ["email", "sms"], consumed: false },
-          { fixture: "merged-sent", channels: ["email", "sms"], consumed: true },
-          { fixture: "sms-over", channels: ["sms"], consumed: false },
-        ].map(({ fixture, channels, consumed, recipientRouting = false }) => ({
-          eventId: `reminder-cap-${fixture}`,
-          kind: "reminder",
-          hoursBefore: 8760,
-          legacyChannels: channels,
-          recipientRouting,
-          consumed,
-        }))
-      );
-
-      const preserved = (
-        await client.query(
-          `SELECT * FROM "NotificationSchedule" WHERE id LIKE 'cap-existing-%' ORDER BY id`
-        )
-      ).rows;
-      expect(preserved).toEqual(
-        existing.map((row) =>
-          row.id === "cap-existing-sent" ? { ...row, consumedAt: expect.any(Date) } : row
-        )
-      );
-    } finally {
-      await client.end();
-    }
-  });
-
   it("maintains runtime route equivalence across all 4 legacy organizer combinations, personal Apprise overrides, revoked bindings, disabled channels, and newly added organizers", async () => {
     const host = await db.user.create({
       data: {

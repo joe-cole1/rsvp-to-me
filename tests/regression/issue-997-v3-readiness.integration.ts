@@ -40,7 +40,7 @@ let sharedDbUrl = "";
 
 async function resetTempSchema(client: Client) {
   await client.query(`
-    DROP TABLE IF EXISTS "_prisma_migrations", "User", "SystemConfig", "NotificationConnection", "SignInMethod", "AccountLoginIdentity", "Passkey", "FederatedIdentity" CASCADE;
+    DROP TABLE IF EXISTS "_prisma_migrations", "User", "SystemConfig", "NotificationConnection", "SignInMethod", "AccountLoginIdentity", "Passkey" CASCADE;
   `);
 }
 
@@ -448,6 +448,24 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
           id === "admin-email" ? "appoint another" : "block /setup"
         );
       }
+      // A mistyped guest or host contact only warns, and no value is printed (F-02).
+      await client.query(
+        `INSERT INTO "User" (id,email,phone,name,role) VALUES ('typo','jane..doe@example.org',NULL,'Typo','GUEST'),('typo-host',NULL,'1234567890123456','Typo Host','HOST')`
+      );
+      const typo = makeLogger();
+      expect(await check({}, typo)).toMatchObject({ ok: true, outcome: 6 });
+      expect(typo.warns.join(" ")).toContain(
+        "malformed_email=1, malformed_sms=1; hosts affected: 1"
+      );
+      expect(typo.warns.join(" ")).toContain("node scripts/check-login-identities.cjs");
+      expect(typo.warns.join(" ")).not.toMatch(/jane|1234567890/);
+      await client.query(`UPDATE "User" SET role='ADMIN' WHERE id='typo'`);
+      expect(await check({ RSVP_V3_ACCEPT_NO_ADMIN_ROUTE: "1" })).toMatchObject({
+        ok: false,
+        reason: "identity_check_failed",
+        counts: { malformed_email: 1 },
+      });
+      await client.query(`DELETE FROM "User" WHERE id IN ('typo','typo-host')`);
       // Even a viable administrator and an override cannot bypass a collision.
       await client.query(
         `INSERT INTO "User" (id,email,name,role) VALUES ('collision','ADMIN@example.org','Collision','GUEST')`

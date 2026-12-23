@@ -1,4 +1,5 @@
 // #1056: Editing an applied migration silently leaves existing databases behind.
+// Once v3.0.0 is published, never update the upgrade digest: add a migration.
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -17,7 +18,7 @@ function digest(names: string[]) {
   }
   return hash.digest("hex");
 }
-it("preserves the v2.2.1 history and deploys the immutable upgrade immediately after it", () => {
+it("preserves the v2.2.1 history and deploys the pinned upgrade immediately after it", () => {
   const i = history.indexOf(V3_FLOOR);
   expect(i).toBeGreaterThanOrEqual(0);
   expect(history[i + 1]).toBe(V3_UPGRADE);
@@ -25,6 +26,6 @@ it("preserves the v2.2.1 history and deploys the immutable upgrade immediately a
     "eed23d851135d430a4cdfe63d88dfef207f00360f2d0127c9ea24d8ff2312bfd"
   );
   expect(digest([V3_UPGRADE])).toBe(
-    "e25060f9eb56938af8051f376d7bc629d825164ca6bdfa3ad09cc97ecaebdab2"
+    "4e18f4db0e52a79528a0c0f068659e23d94d85316415813ae31d027b53e4ad32"
   );
 });

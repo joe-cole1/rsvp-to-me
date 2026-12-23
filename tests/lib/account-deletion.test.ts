@@ -193,7 +193,6 @@ describe("lib/account-deletion.ts", () => {
         data: {
           email: null,
           phone: null,
-          whatsappNumber: null,
           name: "Deleted User",
           deletedAt: expect.any(Date),
           activatedAt: null,

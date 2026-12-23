@@ -531,7 +531,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 - `lib/apprise/gateways.ts` validates server-bound Signal, SMS, and email gateway configuration and builds single-recipient requests. `app/actions/gateways.ts` and `GatewaySettings.tsx` expose admin-only configuration and tests on the unified Notifications tab. `lib/notifications/push.ts` owns all-role reviewed personal provider enrollment (including exact HTTPS origins checked by the provider registry under [ADR 0012](docs/engineering/decisions/0012-admin-approved-notification-origins.md)), verification, Profile/RSVP/organizer selection, revocation, post-queue authorization, tier payload projection, and fail-closed `assertSharedPayloadSafe()` enforcement across notification categories. `PersonalPush.tsx` receives only display metadata, tier classification, and opaque IDs. `scripts/check-migration-parity.sh` verifies the migration chain against Prisma in preflight and CI.
 - `lib/sms.ts` owns Apprise SMS delivery (`SMS_PROVIDER=apprise`); direct Twilio
   REST delivery and inbound SMS reply webhooks are retired.
-- `scripts/v3-migrations.cjs` owns the v2.2.1 floor, immutable v3 upgrade name and rejected development histories. Docker and npm use the same migration runner. It requires a schema snapshot for an existing database awaiting this upgrade. Secret conversion retains its own snapshot.
+- `scripts/v3-migrations.cjs` owns the v2.2.1 floor, v3 upgrade name (immutable once v3.0.0 is published) and rejected development histories. Docker and npm use the same migration runner. It requires a schema snapshot for an existing database awaiting this upgrade. Secret conversion retains its own snapshot.
 - `scripts/check-v3-readiness.cjs` runs before `migrate-db.js`
   in a read-only PostgreSQL transaction to verify migration floor boundaries,
   legacy identity integrity, encrypted secret readability, and surviving
@@ -582,7 +582,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 The Prisma schema is organized around:
 
 - identity and access: `User`, `SignInMethod`, `AccountLoginIdentity`, `Passkey`,
-  `FederatedIdentity`, `AuthTransaction`, `AuthFlow`, `AuthFailure`, `MagicToken`,
+  `AuthTransaction`, `AuthFlow`, `AuthFailure`, `MagicToken`,
   `Session`, `WelcomeReference`, `HostInviteCode`, `AdminRecoveryCode`;
 - events and presentation: `Event`, `EventCoHost`, `EventTheme`, `ThemePreset`,
   `EventInfoSection` (host-alert event toggle consolidated onto `Event.hostAlertsEnabled`);

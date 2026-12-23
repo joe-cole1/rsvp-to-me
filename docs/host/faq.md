@@ -14,7 +14,7 @@ Quick answers to the things hosts run into most.
 
 ## What changes for hosts in v3.0.0?
 
-- **Sign in again once.** Old sessions, links and codes expire during the upgrade. Request a fresh link or code and verify any other imported contacts in Profile.
+- **Sign in again once.** Old sessions, links and codes expire during the upgrade. Request a fresh link or code and verify any other imported contacts in Profile. If an imported address or number was mistyped, it can't receive one. Ask your site administrator to correct it.
 - **Choose how to sign in.** Depending on site settings, you can add passkeys or codes delivered through Signal, Telegram or personal push.
 - **Manage host alerts in one place.** One event switch controls host alerts. Each recipient chooses how to receive notifications.
 - **Use the RSVP link in texts.** Guests can no longer reply YES, NO or MAYBE by SMS.

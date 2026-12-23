@@ -442,7 +442,6 @@ describe("app/actions/admin", () => {
         { key: "twilio_auth_token", value: "iv:tag:encrypted-twilio-token" },
         { key: "apprise_api_auth", value: "v2:salt:iv:tag:cipher" },
         { key: "telegram_bot_token", value: "v2:salt:iv:tag:cipher" },
-        { key: "oidc_example_secret", value: "hidden" },
       ]);
       const config = await getSystemConfig();
       expect(config.open_registration).toBe("true");
@@ -453,7 +452,6 @@ describe("app/actions/admin", () => {
       expect(config).not.toHaveProperty("twilio_auth_token");
       expect(config.apprise_api_auth).toBe("••••••••");
       expect(config.telegram_bot_token).toBe("••••••••");
-      expect(config).not.toHaveProperty("oidc_example_secret");
     });
 
     it("masks surviving env secrets and omits legacy env secrets from admin config (L-5)", async () => {
@@ -549,7 +547,6 @@ describe("app/actions/admin", () => {
       "apprise_api_auth",
       "apprise_api_auth_url",
       "apprise_sms_url",
-      "oidc_google_secret",
       "passkeys_enabled",
     ])("rejects raw writes to %s outside the validated preview flow", async (key) => {
       mockSystemConfigUpsert.mockClear();
@@ -1319,7 +1316,6 @@ describe("app/actions/admin", () => {
           data: {
             email: null,
             phone: null,
-            whatsappNumber: null,
             name: "Deleted User",
             deletedAt: expect.any(Date),
             activatedAt: null,

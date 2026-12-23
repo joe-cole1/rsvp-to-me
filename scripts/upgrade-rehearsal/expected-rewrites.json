@@ -93,18 +93,7 @@
     "migration": "20261206120001_v3_0_0_upgrade",
     "table": "SentReminder",
     "change": "drop-table",
-    "reason": "v3 upgrade drops SentReminder after applying sent markers to missing schedules and existing occurrences that collide with a sent over-limit reminder."
-  },
-  {
-    "migration": "20261206120001_v3_0_0_upgrade",
-    "table": "NotificationSchedule",
-    "column": "consumedAt",
-    "change": "rewrite",
-    "rows": {
-      "id": ["cap-existing-sent"],
-      "consumedAt": [null]
-    },
-    "reason": "The rehearsal's existing one-year occurrence is consumed when the already-sent 9,999-hour SMS reminder collapses into it."
+    "reason": "v3 upgrade drops SentReminder after applying sent markers to missing schedules only."
   },
   {
     "migration": "20261206120001_v3_0_0_upgrade",

@@ -42,8 +42,6 @@ export async function getSystemConfig() {
   await assertAdmin();
 
   const configMap = { ...(await getSystemConfigMap()) };
-  // Databases that ran an earlier v3 build may hold provider secrets. Never expose them.
-  for (const key of Object.keys(configMap)) if (key.startsWith("oidc_")) delete configMap[key];
 
   // Never leak retired transport credentials or secrets to client payloads.
   const delivery = resolveEffectiveDeliveryDetails(configMap, process.env, {
@@ -113,7 +111,6 @@ export async function updateSystemConfig(key: string, value: string) {
 
   // Delivery, retired, and sign-in settings cannot be written through generic config updates.
   if (
-    key.startsWith("oidc_") ||
     key === "passkeys_enabled" ||
     key === "email_provider" ||
     key === "sms_provider" ||

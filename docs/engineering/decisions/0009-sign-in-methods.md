@@ -15,6 +15,8 @@ The login registry in `lib/notifications/channels.ts` supplies the following dec
 | phoneBudgetGroup | Shared normalized phone quotas across accounts and services     |
 | recipientTier    | Personal app admission and secret-bearing payload restrictions  |
 
+**Malformed imported contacts (ff38e242).** An account can exist without a sign-in method. The upgrade and the account trigger create a method only for a contact that passes `login_contact_valid()`, which matches the application's validators. A malformed contact stops the upgrade for an administrator and warns for anyone else, whose account and RSVPs are kept. Correcting the contact creates the method through the trigger. Contacts shared after normalization always stop the upgrade.
+
 SQL snapshots the allowed delivery shapes. Extend the database check and adapter tests with any registry change. Shared topics, webhooks and arbitrary URLs cannot receive credentials. Approved private device endpoints remain subject to role, provider and generation checks. No secret URL is copied into a challenge, session or export.
 
 ## Verification and recovery
