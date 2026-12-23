@@ -193,7 +193,7 @@ function makeDraftEvent(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function routeProps(searchParams: Record<string, string> = {}) {
+function routeProps(searchParams: Record<string, string | string[]> = {}) {
   return {
     params: Promise.resolve({ slug: SLUG }),
     searchParams: Promise.resolve(searchParams),
@@ -361,5 +361,33 @@ describe("#1042: draft events are restricted strictly to their organizers", () =
     const rsvpView = render(await RsvpPage(routeProps({ organizerRsvp: "rsvp-1" })));
     expect(rsvpView.getByTestId("rsvp-flow").textContent).toBe("Secret Draft Picnic");
     rsvpView.unmount();
+  });
+});
+
+// v3.0.0 final QC: the RSVP page failed on a repeated query parameter. It now counts as missing.
+describe("repeated query parameters", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    m.user = null;
+    m.cookies.clear();
+    m.headers.clear();
+    m.event = makeDraftEvent({ status: "PUBLISHED", passwordHash: null });
+    m.rsvpFindFirst.mockResolvedValue(null);
+  });
+
+  it("open the event page without a token", async () => {
+    render(await EventRoute(routeProps({ token: ["a", "b"] })));
+    expect(m.eventPageRendered).toHaveBeenCalledOnce();
+    expect(m.rsvpFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("open the RSVP page without a token, or return to the event without a status", async () => {
+    render(await RsvpPage(routeProps({ token: ["a", "b"], status: "GOING" })));
+    expect(m.rsvpFlowRendered).toHaveBeenCalledOnce();
+    await expect(RsvpPage(routeProps({ status: ["GOING", "NO"] }))).rejects.toThrow(
+      `REDIRECT /e/${SLUG}`
+    );
+    expect(m.rsvpFindFirst).not.toHaveBeenCalled();
+    expect(m.rsvpFindUnique).not.toHaveBeenCalled();
   });
 });

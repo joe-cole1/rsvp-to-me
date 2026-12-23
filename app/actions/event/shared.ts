@@ -31,11 +31,8 @@ export function isHostOrCohost(
 // page, so matching them proved nothing — anyone could act as any approved
 // guest. Returns the approved RSVP (id + authoritative guestName) or null; the
 // caller uses rsvp.guestName as the identity and never trusts a client name.
-export async function findApprovedGuestByToken(
-  editToken: string | undefined | null,
-  eventId: string
-) {
-  if (!editToken) return null;
+export async function findApprovedGuestByToken(editToken: unknown, eventId: string) {
+  if (typeof editToken !== "string" || !editToken) return null;
   return db.rSVP.findFirst({
     where: { editToken, eventId, approved: true },
     select: { id: true, guestName: true, status: true, responded: true },
@@ -56,11 +53,12 @@ export async function findApprovedGuestByToken(
  */
 export async function findOwnedRsvpIds(
   eventId: string,
-  { editToken, userId }: { editToken?: string | null; userId?: string | null }
+  { editToken, userId }: { editToken?: unknown; userId?: string | null }
 ): Promise<{ provenByToken: boolean; rsvpIds: string[] }> {
-  const byToken = editToken
-    ? await db.rSVP.findFirst({ where: { editToken, eventId }, select: { id: true } })
-    : null;
+  const byToken =
+    typeof editToken === "string" && editToken
+      ? await db.rSVP.findFirst({ where: { editToken, eventId }, select: { id: true } })
+      : null;
   const byAccount = userId
     ? await db.rSVP.findMany({ where: { eventId, userId }, select: { id: true } })
     : [];

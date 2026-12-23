@@ -38,7 +38,7 @@ export default async function EventRoute(props: PageProps<"/e/[slug]">) {
   const translate = await getRequestTranslator();
   const searchParams = await props.searchParams;
   const isPreview = searchParams?.preview === "1";
-  const token = searchParams?.token as string | undefined;
+  const token = typeof searchParams?.token === "string" ? searchParams.token : undefined;
 
   const event = await getEventPageData(slug);
 
