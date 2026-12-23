@@ -4,6 +4,7 @@
 // legacy tables/columns intact), record a failed migration row, trigger check-v3-readiness
 // Outcome 2, and cause migrate-db.js to exit on P3009 without retrying.
 
+import { createRequire } from "node:module";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -114,6 +115,31 @@ describe("v3 upgrade failing-invariant migration rollback (#998)", () => {
     } finally {
       await writer.query("ROLLBACK");
       await Promise.all([writer.end(), upgrade.end()]);
+    }
+  }, 45000);
+  it("probes the same locks first and leaves a busy database untouched", async () => {
+    const { dbUrl } = await createFloorSchema("lock_probe");
+    const { upgradeLocksFree } = createRequire(import.meta.url)("../../scripts/migrate-db.js");
+    const writer = new Client({ connectionString: dbUrl });
+    await writer.connect();
+    const history = async () =>
+      (await writer.query("SELECT count(*)::int AS n FROM _prisma_migrations")).rows[0].n;
+    try {
+      const before = await history();
+      await writer.query('BEGIN; LOCK TABLE "User" IN ROW EXCLUSIVE MODE');
+      const quick = { attempts: 2, lockTimeoutMs: 100, delayMs: 10 };
+      expect(await upgradeLocksFree(dbUrl, quick)).toBe(false);
+      // Released while the probe is waiting: it goes ahead by itself.
+      const waiting = upgradeLocksFree(dbUrl, { attempts: 50, lockTimeoutMs: 100, delayMs: 50 });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await writer.query("ROLLBACK");
+      expect(await waiting).toBe(true);
+      // Nothing recorded, and the probe holds no locks of its own.
+      expect(await history()).toBe(before);
+      await writer.query("SET lock_timeout = '500ms'");
+      await writer.query('BEGIN; LOCK TABLE "User" IN ACCESS EXCLUSIVE MODE; ROLLBACK');
+    } finally {
+      await writer.end();
     }
   }, 45000);
   it("records an early identity guard failure without applying any v3 schema", async () => {

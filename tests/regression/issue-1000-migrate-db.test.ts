@@ -4,6 +4,8 @@
 // could print connection details from a malformed URL or its query string.
 // v3.0.0 audit F-09: only the v3 upgrade took a snapshot, so every later migration
 // ran without one, and a failed snapshot gave no reason.
+// F-14: a busy table made the v3 upgrade time out, which left a failed migration to
+// repair by hand. The runner now probes the same locks first.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createRequire } from "node:module";
@@ -27,6 +29,10 @@ beforeEach(() => {
   for (const name of ["floor", V3_UPGRADE, "later"])
     fs.mkdirSync(path.join(root, "prisma/postgres-migrations", name), { recursive: true });
   fs.writeFileSync(
+    path.join(root, "prisma/postgres-migrations", V3_UPGRADE, "migration.sql"),
+    'LOCK TABLE "User"\n  IN ACCESS EXCLUSIVE MODE;\n'
+  );
+  fs.writeFileSync(
     path.join(root, "node_modules/pg.js"),
     `
     exports.Client = class {
@@ -35,6 +41,12 @@ beforeEach(() => {
       async query(sql) {
         const mode = process.env.HISTORY;
         if (mode === "error") throw new Error("private");
+        if (sql.startsWith("LOCK TABLE")) {
+          const fs = require("node:fs");
+          fs.appendFileSync("locks", "x");
+          if (fs.statSync("locks").size <= Number(process.env.BUSY))
+            throw Object.assign(new Error("private"), {code: "55P03"});
+        }
         if (sql.includes("to_regclass")) return {rows: [{history: mode !== "fresh"}]};
         const row = (name, finished = true) => ({name, finished, rolled_back: false});
         const v3 = require(process.cwd() + "/scripts/v3-migrations.cjs").V3_UPGRADE;
@@ -65,7 +77,8 @@ async function run(
   body: string | null,
   url = "",
   history = "fresh",
-  systemPath = ":/usr/bin:/bin"
+  systemPath = ":/usr/bin:/bin",
+  busy = 0
 ) {
   if (body !== null) {
     executable(
@@ -77,7 +90,10 @@ attempt=$(wc -l < calls)
 ${body}`
     );
   }
-  const child = spawn(process.execPath, ["scripts/migrate-db.js"], {
+  const args = busy
+    ? ["-e", 'require("./scripts/migrate-db.js").main({ attempts: 3, delayMs: 10 })']
+    : ["scripts/migrate-db.js"];
+  const child = spawn(process.execPath, args, {
     cwd: root,
     env: {
       NODE_ENV: "test",
@@ -85,6 +101,7 @@ ${body}`
       NODE_PATH: path.resolve("node_modules"),
       DATABASE_URL: url,
       HISTORY: history,
+      BUSY: String(busy),
     },
     timeout: 20000,
   });
@@ -101,9 +118,9 @@ ${body}`
   expect(signal).toBeNull();
   expect(stderr).not.toContain("unexpected-path-tool");
   const calls = path.join(root, "calls");
-  const args = fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").trim().split("\n") : [];
-  for (const invocation of args) expect(invocation).toBe("migrate deploy");
-  return { code, stdout, stderr, attempts: args.length };
+  const deploys = fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").trim().split("\n") : [];
+  for (const invocation of deploys) expect(invocation).toBe("migrate deploy");
+  return { code, stdout, stderr, attempts: deploys.length };
 }
 
 describe("#1000 migration startup", () => {
@@ -235,6 +252,25 @@ it.each([
   const { stdout, stderr } = await run("exit 0", "postgresql://private-user@h/db", "pending");
   expect(stderr).toMatch(new RegExp("Pre-migration backup failed: .*" + reason));
   expect(stdout + stderr).not.toContain("private-");
+});
+it("waits for busy tables, and stops before the snapshot and Prisma if they stay busy", async () => {
+  const url = "postgresql://localhost/db";
+  const waited = await run("exit 0", url, "pending", undefined, 2);
+  expect([waited.code, waited.attempts]).toEqual([0, 1]);
+  expect(waited.stderr).toContain("Tables are in use (2/3)");
+  for (const name of ["locks", "backups", "calls"]) fs.rmSync(path.join(root, name));
+  const busy = await run("exit 0", url, "pending", undefined, 9);
+  expect([busy.code, busy.attempts]).toEqual([1, 0]);
+  expect(busy.stderr).toContain("Nothing was changed");
+  expect(busy.stdout + busy.stderr).not.toContain("private");
+  expect(fs.existsSync(path.join(root, "backups"))).toBe(false);
+  // Free before the snapshot but busy after it: Prisma still does not start.
+  fs.rmSync(path.join(root, "locks"));
+  executable("bin/pg_dump", "rm -f locks; exit 0");
+  const later = await run("exit 0", url, "pending", undefined, 3);
+  expect([later.code, later.attempts]).toEqual([1, 0]);
+  // Only the v3 upgrade needs these locks.
+  expect((await run("exit 0", url, "ordinary", undefined, 9)).code).toBe(0);
 });
 it("says when pg_dump is missing or the folder is unusable", async () => {
   fs.rmSync(path.join(root, "bin/pg_dump"));

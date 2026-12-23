@@ -234,7 +234,52 @@ async function migrationState(connectionString, migrationsDir = MIGRATIONS_DIR) 
   }
 }
 
-async function main() {
+/**
+ * Takes and releases the v3 upgrade's table locks before Prisma starts. The upgrade
+ * gives up after 15 seconds without them, and Prisma then records a failed migration
+ * that needs repair by hand. A failed probe leaves the database untouched.
+ */
+async function upgradeLocksFree(
+  connectionString,
+  { attempts = 6, lockTimeoutMs = 5000, delayMs = 5000 } = {}
+) {
+  // Read from the migration itself, so the two can't differ.
+  const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, V3_UPGRADE, "migration.sql"), "utf8");
+  const locks = sql.match(/^LOCK TABLE [^;]+;/gm) ?? [];
+  const { Client } = require("pg");
+  const client = new Client({ connectionString, connectionTimeoutMillis: 10000 });
+  try {
+    await client.connect();
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        await client.query("BEGIN");
+        await client.query(`SET LOCAL lock_timeout = ${Number(lockTimeoutMs)}`);
+        for (const lock of locks) await client.query(lock);
+        return true;
+      } catch (error) {
+        // Lock timeout or deadlock. The migration reports any other problem itself.
+        if (!["55P03", "40P01"].includes(error.code)) return true;
+      } finally {
+        await client.query("ROLLBACK");
+      }
+      if (attempt < attempts) {
+        console.warn(
+          "[migrate-db] Tables are in use (%d/%d). Waiting for the other connection...",
+          attempt,
+          attempts
+        );
+        await sleep(delayMs);
+      }
+    }
+    return false;
+  } catch {
+    return true;
+  } finally {
+    await client.end();
+  }
+}
+
+async function main(lockOptions) {
   const rawUrl = process.env.DATABASE_URL || "";
   console.log("[migrate-db] DATABASE_URL: %s", rawUrl ? "set" : "unset");
 
@@ -248,6 +293,16 @@ async function main() {
     process.exitCode = 1;
     return;
   }
+  const locked = async () => {
+    if (state !== "v3" || (await upgradeLocksFree(rawUrl, lockOptions))) return false;
+    console.error(
+      "[migrate-db] Another connection is using tables that the v3 upgrade needs, for example a second app container, a backup or a database tool. Nothing was changed. Stop it, then restart."
+    );
+    process.exitCode = 1;
+    return true;
+  };
+  // Checked before the snapshot too, so restarts don't fill the backup folder.
+  if (await locked()) return;
   if (state === "unresolved") {
     // Only seven snapshots are kept. Restarting must not push out the one from
     // before the failure.
@@ -267,6 +322,7 @@ async function main() {
     );
   }
 
+  if (await locked()) return;
   console.log("[migrate-db] Deploying database migrations...");
   if (await runMigrations()) {
     console.log("[migrate-db] Database migrations deployed successfully.");
@@ -275,5 +331,5 @@ async function main() {
   }
 }
 
-module.exports = { migrationState, runPreMigrationBackup };
+module.exports = { main, migrationState, runPreMigrationBackup, upgradeLocksFree };
 if (require.main === module) main();
