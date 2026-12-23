@@ -171,11 +171,10 @@ async function runMigrations() {
         "[migrate-db] A previous migration failed (P3009). Preserve backups and inspect partial changes."
       );
       console.error(
-        "[migrate-db] See docs/admin/upgrading.md#if-a-migration-fails for recovery steps."
+        "[migrate-db] Run this read-only check. It says what to do, and which command to run if one is needed:"
       );
-      console.error("[migrate-db] Only after confirming all changes were rolled back, run:");
-      console.error("[migrate-db]   prisma migrate resolve --rolled-back <migration_name>");
-      console.error("[migrate-db] (In a source checkout, prefix it with npx.)");
+      console.error("[migrate-db]   node scripts/check-v3-readiness.cjs");
+      console.error("[migrate-db] See docs/admin/upgrading.md#if-a-migration-fails.");
       return false;
     }
     if (attempt === MAX_RETRIES) {
