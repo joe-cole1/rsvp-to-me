@@ -3,6 +3,11 @@
 // migration must roll back atomically (leaving Event.hostAlertsEnabled absent and all
 // legacy tables/columns intact), record a failed migration row, trigger check-v3-readiness
 // Outcome 2, and cause migrate-db.js to exit on P3009 without retrying.
+//
+// v3.0.0 QC: PostgreSQL can finish the upgrade after the app that sent it was killed.
+// Prisma then never records it, and the readiness check told people to mark the finished
+// upgrade as rolled back. The next start refused the database as an intermediate build.
+// Root cause: the advice looked only at the history row, never at the schema.
 
 import { createRequire } from "node:module";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -14,7 +19,7 @@ import { Client } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import readiness from "@/scripts/check-v3-readiness.cjs";
 
-const { checkV3Readiness } = readiness;
+const { checkV3Readiness, V3_UNFINISHED } = readiness;
 const baseUrl =
   process.env.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:5432/rsvp_test";
 const FLOOR_MIGRATION = "20261206120000_rsvp_linked_vote_claim_foreign_keys";
@@ -93,6 +98,84 @@ async function createFloorSchema(prefix: string) {
   });
   return { schemaName, dbUrl, prismaBin };
 }
+
+const resolve = (how: "applied" | "rolled-back") =>
+  `prisma migrate resolve --${how} ${UPGRADE_MIGRATION}`;
+
+/** Readiness and everything it printed, once Prisma's connection has let go of its lock. */
+async function settledReadiness(databaseUrl: string) {
+  for (let attempt = 1; ; attempt++) {
+    const lines: string[] = [];
+    const add = (line: string) => lines.push(line);
+    const result = await checkV3Readiness({
+      databaseUrl,
+      env: { ...process.env, EMAIL_PROVIDER: "smtp", SMTP_HOST: "smtp.example.org" },
+      logger: { log: add, warn: add, error: add },
+    });
+    if (result.reason !== "migration_running" || attempt === 50)
+      return { result, text: lines.join("\n") };
+    await new Promise((done) => setTimeout(done, 100));
+  }
+}
+
+function prisma(prismaBin: string, dbUrl: string, ...args: string[]) {
+  const { status, stdout, stderr } = spawnSync(prismaBin, ["migrate", ...args], {
+    encoding: "utf8",
+    env: { ...process.env, DATABASE_URL: dbUrl },
+  });
+  return { status, output: stdout + stderr };
+}
+
+describe("interrupted v3 upgrade that PostgreSQL finished", () => {
+  it.each([
+    ["is unfinished in the history", false],
+    ["was already marked as rolled back", true],
+  ])(
+    "recovers with --applied when it %s",
+    async (_, markedRolledBack) => {
+      const { dbUrl, prismaBin } = await createFloorSchema("interrupted");
+      const client = new Client({ connectionString: dbUrl });
+      await client.connect();
+      try {
+        await client.query(
+          `INSERT INTO "User" (id, email, role) VALUES ('kept', 'kept@example.test', 'ADMIN')`
+        );
+        expect(prisma(prismaBin, dbUrl, "deploy")).toMatchObject({ status: 0 });
+        // What an app killed during the statement leaves: the schema, but no recorded end.
+        await client.query(
+          "UPDATE _prisma_migrations SET finished_at = NULL, applied_steps_count = 0 WHERE migration_name = $1",
+          [UPGRADE_MIGRATION]
+        );
+        expect(prisma(prismaBin, dbUrl, "deploy").output).toContain("P3009");
+        if (markedRolledBack)
+          expect(
+            prisma(prismaBin, dbUrl, "resolve", "--rolled-back", UPGRADE_MIGRATION)
+          ).toMatchObject({ status: 0 });
+
+        const blocked = await settledReadiness(dbUrl);
+        expect(blocked.result).toMatchObject({ ok: false, outcome: 2, v3Schema: "complete" });
+        expect(blocked.text).toContain(V3_UNFINISHED.complete.says);
+        expect(blocked.text).toContain(resolve("applied"));
+        expect(blocked.text).not.toContain(resolve("rolled-back"));
+        expect(blocked.text).not.toContain("intermediate v3");
+
+        expect(prisma(prismaBin, dbUrl, "resolve", "--applied", UPGRADE_MIGRATION)).toMatchObject({
+          status: 0,
+        });
+        expect((await settledReadiness(dbUrl)).result).toMatchObject({ ok: true, outcome: 3 });
+        const deploy = prisma(prismaBin, dbUrl, "deploy");
+        expect(deploy).toMatchObject({ status: 0 });
+        expect(deploy.output).toContain("No pending migrations");
+        expect((await client.query('SELECT id FROM "User" WHERE id = $1', ["kept"])).rows).toEqual([
+          { id: "kept" },
+        ]);
+      } finally {
+        await client.end();
+      }
+    },
+    60000
+  );
+});
 
 describe("v3 upgrade failing-invariant migration rollback (#998)", () => {
   it("times out under contention without applying schema changes", async () => {
@@ -279,12 +362,16 @@ describe("v3 upgrade failing-invariant migration rollback (#998)", () => {
     }
 
     // Readiness guard must fail closed with Outcome 2 (unresolved_migration)
-    const readinessResult = await checkV3Readiness({ databaseUrl: dbUrl, env: process.env });
-    expect(readinessResult).toMatchObject({
+    const blocked = await settledReadiness(dbUrl);
+    expect(blocked.result).toMatchObject({
       ok: false,
       outcome: 2,
       reason: "unresolved_migration",
+      v3Schema: "absent",
     });
+    expect(blocked.text).toContain(V3_UNFINISHED.absent.says);
+    expect(blocked.text).toContain(resolve("rolled-back"));
+    expect(blocked.text).not.toContain(resolve("applied"));
 
     // migrate-db.js must report P3009 and stop without retrying
     const backupRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rsvp-p7-bk-"));
@@ -309,6 +396,12 @@ describe("v3 upgrade failing-invariant migration rollback (#998)", () => {
     const combined = migrateDbRes.stdout + migrateDbRes.stderr;
     expect(combined).toContain("P3009");
     expect(combined).not.toContain("retrying in");
+
+    // After a real rollback the printed command clears the way for a new attempt.
+    expect(prisma(prismaBin, dbUrl, "resolve", "--rolled-back", UPGRADE_MIGRATION)).toMatchObject({
+      status: 0,
+    });
+    expect((await settledReadiness(dbUrl)).result).toMatchObject({ outcome: 6 });
   }, 60000);
 
   it.each([

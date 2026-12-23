@@ -13,10 +13,10 @@ import { eventSubpageMetadata } from "../event-metadata";
 type Props = {
   params: Promise<{ slug: string }>;
   searchParams: Promise<{
-    organizerRsvp?: string;
-    token?: string;
-    status?: string;
-    return?: string;
+    organizerRsvp?: string | string[];
+    token?: string | string[];
+    status?: string | string[];
+    return?: string | string[];
   }>;
 };
 
@@ -29,7 +29,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function RsvpPage({ params, searchParams }: Props) {
   const translate = await getRequestTranslator();
   const { slug } = await params;
-  const { organizerRsvp, token, status, return: returnTo } = await searchParams;
+  const query = await searchParams;
+  // A repeated parameter counts as missing.
+  const [organizerRsvp, token, status, returnTo] = [
+    query.organizerRsvp,
+    query.token,
+    query.status,
+    query.return,
+  ].map((value) => (typeof value === "string" ? value : undefined));
 
   const [sessionUser, channelConfig] = await Promise.all([getSessionUser(), getChannelConfig()]);
 

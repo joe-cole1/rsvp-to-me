@@ -43,7 +43,7 @@ The Admin Panel is strictly gated to users with the `ADMIN` role. If you attempt
 
 The sidebar includes **Overview**, **User management**, **Event moderation**, **Defaults**, **Host settings**, **Sign-in methods**, **Notifications**, **Theme presets**, **Database backups**, and **Documentation**. On phones and small tablets the sidebar is replaced by a hamburger button (☰) in the top-left of the page — tap it to open a slide-in drawer with the same tabs. The active tab is reflected in the URL (e.g. `/admin?tab=backups`), so you can bookmark or refresh without losing your place.
 
-> **Tip:** All of these admin guides — this one plus installation, configuration, email, SMS, and upgrading — are also readable inside the app in the **Documentation** tab at the bottom of the Admin Panel menu.
+> **Tip:** All of these admin guides — this one plus installation, configuration, email, notifications and Apprise, and upgrading — are also readable inside the app in the **Documentation** tab at the bottom of the Admin Panel menu.
 
 ---
 
@@ -122,8 +122,11 @@ There are two ways to promote an account to Admin.
 ### Method 1: First-administrator setup
 
 Configure email delivery and set `INITIAL_ADMIN_EMAIL` to your email address on
-the server, then restart the app. Open the homepage or `/setup`, enter your name
-and that email, choose the **Site language**, and request a setup link and code.
+the server, then recreate the app container
+(`docker compose -f docker-compose.release.yml up -d --force-recreate app`, or
+redeploy in a container manager). Restarting the container does not load changed
+settings. Source installations restart the app instead. Open the homepage or
+`/setup`, enter your name and that email, choose the **Site language**, and request a setup link and code.
 Verify either to finish setup and open the Admin Panel. The site language starts
 at the language the page is shown in and becomes the
 [default language](#defaults) only after verification. Neither sample seeding nor a host invite code is needed,
@@ -151,10 +154,8 @@ cannot trigger promotion.
 If you already have one active Admin account, you can promote other users:
 
 1. Navigate to `/admin` > **User management**.
-2. Search for the user by name or email address.
-3. Click the user's row to open their details.
-4. Select `ADMIN` from the **Role** dropdown.
-5. Save the change.
+2. Search for the user by name, email address or phone number.
+3. Choose **ADMIN** in the **Role** column. It saves at once.
 
 ---
 
@@ -166,13 +167,12 @@ Anything that deletes or overwrites (deleting a user, event, backup or theme pre
 
 The **Overview** tab shows how many [recovery codes](#save-recovery-codes-in-advance) you have left, warns when one was used, and gives a snapshot of your installation:
 
-| Stat             | What it counts                                                |
-| ---------------- | ------------------------------------------------------------- |
-| **Total Users**  | All registered guest, host, and admin accounts.               |
-| **Total Events** | Every event page created (published and cancelled).           |
-| **Total RSVPs**  | The sum of all RSVPs submitted by guests across all events.   |
-| **Check-ins**    | Active whole-party check-ins recorded from event guest lists. |
-| **Invite Codes** | The number of active host-registration invite codes.          |
+| Stat                | What it counts                                                |
+| ------------------- | ------------------------------------------------------------- |
+| **Total Users**     | All registered guest, host, and admin accounts.               |
+| **Total Events**    | Every event page created.                                     |
+| **Total RSVPs**     | The sum of all RSVPs submitted by guests across all events.   |
+| **Guest Check-Ins** | Active whole-party check-ins recorded from event guest lists. |
 
 ---
 
@@ -266,7 +266,7 @@ Search for events by title, slug, or the host's email, and filter by status.
 - Admins can use the host guest-list check-in, undo, walk-in, invitation resend, search, attendance summary, and CSV export controls. Check-in is available for every RSVP status, including no-reply, Can't make it, and awaiting-approval guests. These actions are attributed in the host-only activity feed.
 - Invitation resend uses the same reviewed preview-and-send path as **Invite guests**, including its CAPTCHA, rate limits, and invitation lock. It sends nothing when the guest has replied, been renamed, or started conflicting with another record since the list loaded. A renamed card asks the organizer to refresh and review; a guest whose record already has a reply (which a reload may still show as unanswered, such as an invitation whose contact matches a responded RSVP) is directed to **Invite → Invite people**, where already-responded guests can be selected deliberately; a conflict must be resolved first. The older unreviewed host invite action has been removed; every host invitation is now sent through the reviewed path.
 - The guest list's **All** filter includes both RSVP responses and invited guests who have not responded.
-- In Settings → **Questionnaire**, Admins follow the same rules as hosts: a question's type is locked once any guest has answered it, so stored answers keep their meaning; add a new question instead. Choices carry over between dropdown and checkbox, and any other type change starts the question's settings empty. Questions are not changed on upgrade; stored settings are rechecked only when a question's type or settings are next saved.
+- In Settings → **Questionnaire**, Admins follow the same rules as hosts: a question's type is locked once any guest has answered it, so stored answers keep their meaning; add a new question instead. Choices carry over between **Multiple choice** and **Checkboxes**, and any other type change starts the question's settings empty. Questions are not changed on upgrade; stored settings are rechecked only when a question's type or settings are next saved.
 
 ---
 
@@ -274,7 +274,7 @@ Search for events by title, slug, or the host's email, and filter by status.
 
 Go to `/admin` > **Defaults** for site-wide defaults that apply to people who have not set their own.
 
-- **Default language:** the language for pages, emails and texts when someone has no saved account language and no language selected in their browser. It saves as soon as you pick a language and confirms with a status line; if saving fails, the previous language stays selected and in effect. People who chose a language keep it, and event details such as titles and descriptions stay as written. Hosts can give an event its own language in **Event Settings → Language**, which applies to that event before this default; see [Event Language](localization.md#event-language). See [Languages and Translation Contributions](localization.md#site-default-language) for the full order.
+- **Default language:** the language for pages, emails and texts when someone has no saved account language and no language selected in their browser. It saves as soon as you pick a language and confirms with a status line; if saving fails, the previous language stays selected and in effect. People who chose a language keep it, and event details such as titles and descriptions stay as written. Hosts can give an event its own language in **Event settings → Language**, which applies to that event before this default; see [Event Language](localization.md#event-language). See [Languages and Translation Contributions](localization.md#site-default-language) for the full order.
 
 ---
 
@@ -284,20 +284,20 @@ Go to `/admin` > **Host settings** to control how new hosts join the platform.
 
 ### Open Registration
 
-- **Open Registration toggle:** turn on to let anyone register as a host without a code. Turn off to require a valid invite code at registration.
+- **Open Host Registration:** turn on to let anyone register as a host without a code. Turn off to require a valid invite code at registration.
 
 ### Creating an Invite Code
 
-When open registration is off, hosts need an invite code. Click **Create New Code** and configure:
+When open registration is off, hosts need an invite code. Fill in **Generate Host Invite Code** and choose **Generate Code**:
 
-- **Code:** type a custom string, or leave blank to generate a random one.
-- **Note:** a description (e.g. "For Book Club").
-- **Max Uses:** limit how many times the code can be redeemed.
-- **Expires At:** an optional date after which the code stops working.
+- **Invite Code String:** the code people will type.
+- **Note / Description:** a description (e.g. "For Book Club").
+- **Max Uses (Optional):** limit how many times the code can be redeemed.
+- **Expires At (Optional):** a date after which the code stops working.
 
 ### Managing Codes
 
-Toggle the status next to any code in the table to deactivate or reactivate it instantly.
+Choose **Revoke** next to a code to stop it from working. A revoked code can't be turned on again here. Create a new one instead.
 
 ### Existing environment-provisioned codes
 
@@ -326,9 +326,9 @@ Review the impact before disabling or replacing a method. If a change would remo
 Go to `/admin` > **Notifications** to configure outbound email. Settings saved here are stored in the database and override the matching `.env` values immediately, without a container restart.
 
 - **Guest Email Notifications toggle:** when off, no emails are sent to guests (RSVP confirmations, blast updates, reminders, invites). Host sign-in links and admin emails are always sent regardless of this setting.
-- **Email Provider:** choose **SMTP**, **Cloudflare REST API**, **Apprise**, or (in development) **Console**.
+- **Email Provider:** choose **SMTP Server**, **Cloudflare Email REST API** or **Apprise**. **Console Fallback (Local Dev / Logging)** is for development only.
 - **Provider fields:** enter the credentials for the selected provider (SMTP host/port/secure/authentication/username/password, or the relevant Cloudflare REST API fields) plus the **From Address**. Token and secret fields are hidden as you type; the eye button inside the field shows or hides the value, and it starts hidden each time the page loads. Inherited `.env` SMTP credentials stay active when the relay matches `SMTP_HOST`. Turn off **SMTP authentication** explicitly to switch to an anonymous relay. Changing the **SMTP Host** requires re-entering the SMTP password. If an older configuration stored the password without a host, confirm the displayed host and save before sending. Saving a different primary provider leaves saved SMTP settings untouched.
-- **Send Test Email:** enter an address and send a test to verify your settings.
+- **Send test email:** enter an address and send a test to verify your settings.
 
 See the [Email Setup Guide](email.md) and [Notifications & Apprise](notifications.md) for provider-by-provider walkthroughs.
 
@@ -339,7 +339,7 @@ See the [Email Setup Guide](email.md) and [Notifications & Apprise](notification
 Go to `/admin` > **Notifications** to configure [Apprise SMS](notifications.md). Apprise supports `twilio://`, `msgbird://`, `vonage://` and `telnyx://` gateways. Direct Twilio REST credentials were retired in `v3.0.0`.
 
 - **SMS Notifications toggle:** when on, guests receive SMS confirmations, blast updates, reminders, and link-based invites once an active Apprise SMS gateway is configured. Turning it off asks you to confirm with **Turn off SMS**.
-- **Test gateway:** send a test SMS through your configured Apprise SMS gateway to verify delivery.
+- **Send test:** send a test SMS through your configured Apprise SMS gateway to verify delivery.
 
 ---
 
@@ -349,9 +349,9 @@ Go to `/admin` > **Database backups** to manage PostgreSQL database snapshots. B
 
 ### Backup Schedule
 
-Pick a schedule from the preset dropdown: **Disabled**, **Every hour**, **Every 6 hours**, **Daily at midnight**, **Every 3 days**, **Weekly**, or **Custom**. Choosing **Custom** reveals a field for a standard 5-field cron expression (e.g. `0 0 * * *` for daily at midnight).
+Pick a schedule from the preset dropdown: **Disabled**, **Every hour**, **Every 6 hours**, **Daily at midnight**, **Every 3 days**, **Weekly (Sundays at midnight)**, or **Custom**. Choosing **Custom** reveals a field for a standard 5-field cron expression (e.g. `0 0 * * *` for daily at midnight).
 
-- **Backups to Retain:** set how many snapshots to keep. When a new backup runs, the oldest files beyond this limit are deleted automatically to control disk usage.
+- **Backups to retain (rotation limit):** set how many snapshots to keep. When a new backup runs, the oldest files beyond this limit are deleted automatically to control disk usage.
 
 ### Manual Actions
 
@@ -423,7 +423,7 @@ can manage those copies directly on disk after verifying recovery needs.
 
 Go to `/admin` > **Theme presets** to manage the preset themes hosts can choose from in their event settings.
 
-- **Create / Edit / Delete presets:** configure a preset's base style, accent colors, gradients, decorations, title, and description.
+- **Create / Edit / Delete presets:** choose **+ New Preset**, or edit an existing one, to configure a preset's base style, accent colors, gradients, decorations, title, and description.
 - **Heading font:** each preset can optionally carry a **heading font** chosen from the curated registry (`lib/fonts.ts`) — 12 Google Fonts self-hosted at build time (no runtime requests to Google, works offline/air-gapped). Hosts applying the preset get the font automatically and can override it per event. Leave it on **Theme default** to use the base style's built-in typography.
 - **Active vs. inactive:** inactive presets are hidden from hosts but kept for later use.
 - **Readable text is automatic:** you choose colors only. Every text color on the event page
@@ -458,5 +458,6 @@ These presets populate the theme picker that hosts see when customizing an event
 - Actions taken within the Admin Panel are not currently recorded in the public activity feed.
 - **Event visibility and password gates are enforced consistently across every event sub-route.** A single access check (`resolveEventAccess` in `lib/eventAccess.ts`) backs the event page, the guest list (`/e/[slug]/guests`), the RSVP form (`/e/[slug]/rsvp`), and the calendar export (`/e/[slug]/calendar.ics`). A `PRIVATE` or password-protected event cannot be reached through any of these by guessing the URL — access requires a host/co-host session, an admin moderating with `?admin=1`, the signed unlock cookie set after entering the password, or a valid guest RSVP token.
 - **Guest contact details never leave the server for non-hosts.** On the guest list, per-guest edit tokens, email addresses, phone numbers, and private questionnaire answers are stripped from the page data unless the viewer is a host, co-host, or admin — they are not merely hidden in the UI.
+- **Guests see names, not contacts, of hosts, co-hosts and commenters.** Someone without a profile name appears with the part of their email address before the @, or with a general word such as **Host** or **Guest**. This covers the event page, activity feed, comments, polls and guest dashboard. Older entries whose author name was an email address or phone number are masked before they are sent. Four limits remain: replies to event emails [go to the host's address](email.md), hosts and co-hosts still see guests' contact details, contacts that someone types into a comment, note or other free text stay as written, and so do activity lines from v1.x that name an invited guest by phone number.
 
 Administrators can choose [system alerts](notifications.md#system-alerts) in their profile.

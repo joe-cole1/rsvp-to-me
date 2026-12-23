@@ -13,6 +13,7 @@ import { StatePage } from "@/components/ui/StatePage";
 import { getChannelConfig } from "@/lib/config";
 import { isTelegramOffered } from "@/lib/apprise/telegram";
 import { invitedGuestsForViewer } from "@/lib/guestList";
+import { maskContactName } from "@/lib/public-name";
 import { isGuestRowShown, resolveGuestRsvpDisplay } from "@/lib/guestRsvpDisplay";
 import { buildEventSocialMetadata } from "@/lib/event-social";
 import { readPollVoterTokenHash } from "@/lib/poll-voter-token";
@@ -38,7 +39,7 @@ export default async function EventRoute(props: PageProps<"/e/[slug]">) {
   const translate = await getRequestTranslator();
   const searchParams = await props.searchParams;
   const isPreview = searchParams?.preview === "1";
-  const token = searchParams?.token as string | undefined;
+  const token = typeof searchParams?.token === "string" ? searchParams.token : undefined;
 
   const event = await getEventPageData(slug);
 
@@ -158,7 +159,9 @@ export default async function EventRoute(props: PageProps<"/e/[slug]">) {
   const initialVoterName =
     isHost || guestRsvp
       ? ""
-      : sessionUser?.name?.trim() || latestVoterName(voterTokenHash, submission, event);
+      : // The name goes into a public vote or comment, so it is never a contact.
+        maskContactName(sessionUser?.name, null) ||
+        maskContactName(latestVoterName(voterTokenHash, submission, event), "");
 
   const { eventForClient, hasPassword } = buildEventPayload(
     event,

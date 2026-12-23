@@ -5,6 +5,7 @@ import { eventActionMessage } from "./localization";
 import { createElement } from "react";
 import { getRequestLocale, getTranslator } from "@/i18n/server";
 import { db } from "@/lib/db";
+import { publicName } from "@/lib/public-name";
 import { getSession } from "@/lib/session";
 import { rateLimit } from "@/lib/rateLimit";
 import { resolveEmailTheme } from "@/lib/email-theme";
@@ -59,11 +60,7 @@ async function renderEventEmail(eventId: string, templateId: TemplateId, guestNa
 
   // Real event data + the event's real current theme, with a sample guest.
   const theme = resolveEmailTheme(event.theme);
-  const hostName =
-    event.hostDisplayName ??
-    event.host.name ??
-    event.host.email?.split("@")[0] ??
-    t("Email.yourHostCapital");
+  const hostName = event.hostDisplayName ?? publicName(event.host, t("Email.yourHostCapital"));
   const eventUrl = `${APP_URL}/e/${event.slug}`;
   const details: EventEmailDetails = {
     id: event.id,

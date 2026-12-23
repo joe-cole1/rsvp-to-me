@@ -22,8 +22,8 @@ export type DashboardEvent = {
   maybe: number;
   pending: number;
   isCohost: boolean;
-  host?: { name: string | null; email: string | null; avatarUrl: string | null } | null;
-  coHosts?: { id: string; name: string | null; email: string | null; avatarUrl: string | null }[];
+  host?: { name: string | null; avatarUrl: string | null } | null;
+  coHosts?: { id: string; name: string | null; avatarUrl: string | null }[];
   commentCount: number;
   rsvpDeadline: Date | null;
   hostDisplayName: string | null;

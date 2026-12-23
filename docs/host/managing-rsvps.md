@@ -63,7 +63,9 @@ The guest's Going confirmation uses a green circled checkmark beside its status 
 
 ## Approval
 
-Turn on **Approval Required** when you want to vet responses. New RSVPs then wait in a **pending** state until you **Approve** or **Decline** them from the guest list, and the guest is notified of your decision. (A pending guest's response is still recorded — they're just not approved yet.)
+Turn on **Require host approval for each RSVP** when you want to vet responses. New RSVPs then wait in a **pending** state until you **Approve** or **Decline** them from the guest list, and the guest is notified of your decision. (A pending guest's response is still recorded — they're just not approved yet.)
+
+An RSVP can appear in the event's activity feed, with the guest's name, answer and note, before you approve it. Who sees it follows your guest-list setting. If that matters for your event, choose **Host only** for the guest list.
 
 ---
 
@@ -96,12 +98,12 @@ clears the companion count and names.
 
 ## RSVP Deadlines & Editing Gates
 
-You can set an optional **RSVP deadline** on your event under Settings → RSVP.
+You can set an optional **RSVP deadline** on your event under **Settings → RSVP options**.
 
 - **Before the deadline:** Guests can RSVP and edit their RSVP at any time.
 - **After the deadline:**
   - New guests are prevented from RSVPing, and they will see a "RSVPs Closed" notice.
-  - Existing guests cannot edit their RSVP from their unique edit link unless the **Allow guests to edit RSVPs after deadline** option is enabled in settings. If disabled, their edit links will be hidden/gated.
+  - Existing guests cannot edit their RSVP from their unique edit link unless the **Allow editing RSVPs after deadline** option is enabled in settings. If disabled, their edit links will be hidden/gated.
   - A direct submission through an existing private edit link can still decline
     before the event starts, even when other post-deadline edits are disabled.
   - Hosts and co-hosts are exempt from these deadline restrictions and can manage RSVPs at any time.
@@ -119,8 +121,8 @@ future, guest RSVP access automatically reopens under the normal deadline rules.
 Add your own questions to the RSVP form (dietary needs, mailing addresses, phone numbers, emergency contacts, or event terms — whatever you need):
 
 - **Quick-add templates:** Start with one click from built-in templates for **Mailing address**, **Phone number**, **Dietary restrictions**, **Emergency contact** (with a prefilled privacy explanation for guests), **Accessibility**, and **Terms / waiver**, then customize any label, blurb, or requirement before saving.
-- **Field types:** single-line text, multi-line text, dropdown, checkbox, **Phone number** (works even when SMS notifications are off, and never sends text alerts or verification codes), **Mailing address** (structured street, optional apt/suite, city, optional state/region, postal/ZIP code, and optional country), and **Terms / waiver** (scrollable text box and/or external `http(s)` link with an agreement checkbox).
-- **Changing a question's type:** You can switch a question to another type until someone answers it. After that its type is locked, so existing answers keep their meaning; add a new question instead. Choices carry over when you switch between dropdown and checkbox. Any other switch starts the question's settings empty, so after switching to **Terms / waiver**, add its text or link.
+- **Field types:** **Short text**, **Long text**, **Multiple choice**, **Checkboxes**, **Phone number** (works even when SMS notifications are off, and never sends text alerts or verification codes), **Mailing address** (structured street, optional apt/suite, city, optional state/region, postal/ZIP code, and optional country), and **Terms / waiver** (scrollable text box and/or external `http(s)` link with an agreement checkbox).
+- **Changing a question's type:** You can switch a question to another type until someone answers it. After that its type is locked, so existing answers keep their meaning; add a new question instead. Choices carry over when you switch between **Multiple choice** and **Checkboxes**. Any other switch starts the question's settings empty, so after switching to **Terms / waiver**, add its text or link.
 - **Helper text & Going-only questions:** Add an optional helper blurb under any question, mark questions as **Required**, or check **Going guests only** so guests replying **Maybe** or **Can't make it** skip them (switching away from Going clears Going-only answers).
 - **Reordering:** drag questions to set their order on the form.
 

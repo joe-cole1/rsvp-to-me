@@ -25,13 +25,7 @@ If nothing arrives, check your address or number and the selected service. On th
 
 Sessions last seven days. Sign out from your profile menu. Keep a [second way to sign in](faq.md#what-if-i-lose-access) in case you lose access to a device or provider.
 
-### Signing up with a provider
-
-If you're already signed in, signing in through a provider linked to another account switches you to that account. To connect a provider to your current account, start in Profile. Cancel to keep your current session. If you cancel on the final registration or linking screen, you'll need to start that request again.
-
-You can create a host account with a provider even if it supplies no email or phone number. Enter your name and, if registration is closed, a host invite code. If your verified email or private Telegram chat matches an existing account, sign in to that account first and confirm that you want to link the provider.
-
-Signing in with a provider or passkey does not verify an invitation address or sign you up for notifications. For a co-host invitation, verify the invited email and then accept the invitation. For an unlinked guest invitation, you may see **Claim a matching invitation** on the dashboard after verifying the matching contact.
+Signing in with a passkey does not verify an invitation address or sign you up for notifications. For a co-host invitation, verify the invited email and then accept the invitation. For an unlinked guest invitation, you may see **Claim a matching invitation** on the dashboard after verifying the matching contact.
 
 ---
 

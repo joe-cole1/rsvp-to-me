@@ -36,15 +36,7 @@ Als er al evenementen bestaan, slaat het script de voorbeeldgegevens over. Het o
 
 Logregistratie voor ontwikkeling vereist dat `NODE_ENV` niet op `production` staat. **De gepubliceerde image en de Dockerfile van de repository draaien in productiemodus**, ook als er voorbeeldgegevens zijn geladen. Deze containers vereisen werkende e-mailbezorging; `SEED_TEST_DATA=true` schakelt het loggen van inloglinks niet in. Gebruik een lokale ontwikkelapp voor de werkwijze met testaccounts en voorbeeldgegevens. Zie [E-mail instellen](email.md#what-happens-without-email-configured) voor het verschil.
 
-Voor een **ontwikkelapp in Docker** vraag je een inloglink aan voor `host@test.com` en lees je vervolgens de logboeken van de app-container:
-
-```bash
-docker compose -f docker-compose.yml logs --since 10m app
-```
-
-Zoek naar `[email:dev]` (`host@test.com`) en open de link op een machine die het lokale app-adres kan bereiken. Links verlopen na 15 minuten en kunnen maar één keer worden gebruikt. De link wordt aangemaakt bij het inloggen; het is geen vaste inlogcode die in de seedgegevens staat.
-
-Gebruik je de optionele [native WSL-werkwijze](local-development.md), lees dan de terminal waarin `npm run dev` draait in plaats van de Docker-logboeken.
+Vraag in de [native ontwikkelwerkwijze](local-development.md) een inloglink aan voor `host@test.com` en lees de terminal waarin `npm run dev` draait. Zoek naar `[email:dev]` (`host@test.com`) en open de link op een machine die het lokale app-adres kan bereiken. Links verlopen na 15 minuten en kunnen maar één keer worden gebruikt. De link wordt aangemaakt bij het inloggen; het is geen vaste inlogcode die in de seedgegevens staat.
 
 ## Checklist voor desktopschermafbeeldingen {#desktop-screenshot-checklist}
 

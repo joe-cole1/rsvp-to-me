@@ -34,7 +34,7 @@ The site default also applies to emails and texts for recipients without a saved
 
 ## Event Language
 
-Hosts and co-hosts choose an event's language in **Event Settings → Language**. The first option, **Site default**, names the current site default language and keeps following it if an administrator changes it. A new event starts in the creating host's saved account language, or on Site default if the host has none. Events created before this setting existed use Site default.
+Hosts and co-hosts choose an event's language in **Event settings → Language**. The first option, **Site default**, names the current site default language and keeps following it if an administrator changes it. A new event starts in the creating host's saved account language, or on Site default if the host has none. Events created before this setting existed use Site default.
 
 For visitors who have not chosen a language, the event's language is used on the event's pages: the event page, RSVP and guest-list pages, the guest notification settings page, event settings, and social preview images. It is also used for every email and text about the event — invitations, RSVP confirmations and approvals, reminders, updates, host alerts, co-host invitations, and contact verification for the event's guests — for recipients without a saved language. A guest's RSVP confirmation still uses the language of the browser the guest submitted from, if the guest chose one there.
 

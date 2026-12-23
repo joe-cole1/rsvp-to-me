@@ -15,10 +15,11 @@ import { rateLimit } from "@/lib/rateLimit";
 import { getClientIp, isTrustedIpConfigured } from "@/lib/clientIp";
 import { createGuestRsvp, updateGuestRsvp, type RsvpFailure } from "@/lib/rsvp-service";
 import { normalizePhone } from "@/lib/phone";
+import { maskContactName } from "@/lib/public-name";
 import { getBrowserLocale } from "@/i18n/server";
 import bcrypt from "bcryptjs";
 import { getSession } from "@/lib/session";
-import { assertHostOrCohost } from "./shared";
+import { actingHostName, assertHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
 import { requestRsvpContactProof, verifyRsvpContactProof } from "@/lib/rsvp-contact-proof";
 import { readPollVoterTokenHash } from "@/lib/poll-voter-token";
@@ -315,12 +316,16 @@ export async function updateRsvpAsHost(
 
   const statusText =
     data.status === "GOING" ? "going" : data.status === "MAYBE" ? "maybe" : "not going";
-  logActivity(
-    rsvp.eventId,
-    "rsvp_update",
-    `updated ${data.guestName ?? rsvp.guestName} to ${statusText}`,
-    session.email
-  ).catch(logSafe("updateRsvpAsHost"));
+  actingHostName(session.userId)
+    .then((hostName) =>
+      logActivity(
+        rsvp.eventId,
+        "rsvp_update",
+        `updated ${maskContactName(data.guestName ?? rsvp.guestName, "Guest")} to ${statusText}`,
+        hostName
+      )
+    )
+    .catch(logSafe("updateRsvpAsHost"));
   revalidatePath(`/e/${rsvp.event.slug}/guests`);
   revalidatePath(`/e/${rsvp.event.slug}`);
   return { success: true as const, rsvpId: rsvp.id };
@@ -342,9 +347,11 @@ export async function deleteRsvpAsHost(rsvpId: string) {
   // an info-only event never traps guest data (#954 L5). Its poll votes and
   // potluck claims cascade with it (#969, #982).
   await db.rSVP.deleteMany({ where: { id: rsvpId } });
-  logActivity(rsvp.event.id, "rsvp_delete", `${rsvp.guestName}'s RSVP was removed`).catch(
-    logSafe("deleteRsvpAsHost")
-  );
+  logActivity(
+    rsvp.event.id,
+    "rsvp_delete",
+    `${maskContactName(rsvp.guestName, "Guest")}'s RSVP was removed`
+  ).catch(logSafe("deleteRsvpAsHost"));
   revalidatePath(`/e/${rsvp.event.slug}/guests`);
   revalidatePath(`/e/${rsvp.event.slug}`);
   return { success: true };

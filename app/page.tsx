@@ -11,6 +11,7 @@ import Image from "@/components/ui/UploadedImage";
 import { resolveEventTheme } from "@/lib/theme";
 import { MessageSquare } from "lucide-react";
 import { GUEST_COUNT_CAP } from "@/lib/guestRsvpDisplay";
+import { publicName } from "@/lib/public-name";
 import { getSetupState } from "@/lib/setup-state";
 
 function AvatarBubble({
@@ -151,7 +152,7 @@ export default async function Home() {
                 const resolved = resolveEventTheme(event.theme);
                 const accent = resolved.accent;
                 const coverUrl = event.theme?.coverImageUrl;
-                const hostName = event.host?.name || event.host?.email?.split("@")[0] || "Host";
+                const hostName = publicName(event.host, tr("Ui.Dashboard.hostFallback"));
                 const goingLabel = event.goingLabel;
                 const isCapped = goingLabel === `${GUEST_COUNT_CAP}+`;
                 const commentCount = event.commentCount;

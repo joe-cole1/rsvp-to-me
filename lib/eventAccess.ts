@@ -48,7 +48,7 @@ type EventAccess = {
 
 type ResolveEventAccessOptions = {
   /** RSVP editToken from the URL — lets INVITED guests through the private gate. */
-  token?: string;
+  token?: unknown;
   /** `?preview=1` — host is intentionally viewing the guest experience. */
   isPreview?: boolean;
   /** `?admin=1` — an ADMIN is moderating this event. */
@@ -74,7 +74,8 @@ export async function resolveEventAccess(
   slug: string,
   opts: ResolveEventAccessOptions = {}
 ): Promise<EventAccess> {
-  const { token, isPreview = false, admin = false } = opts;
+  const { isPreview = false, admin = false } = opts;
+  const token = typeof opts.token === "string" ? opts.token : undefined;
 
   const sessionUser = await getSessionUser();
   const isHostOwner = sessionUser?.id === event.hostId;
@@ -172,7 +173,7 @@ export type ParticipationEvent = GateEvent & { slug: string };
  */
 export async function canGuestParticipate(
   event: ParticipationEvent,
-  { token }: { token?: string }
+  { token }: { token?: unknown }
 ): Promise<boolean> {
   if (event.status !== "PUBLISHED") return false;
   return (await resolveEventAccess(event, event.slug, { token })).decision === "granted";

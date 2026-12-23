@@ -17,7 +17,10 @@ Quick answers to the things hosts run into most.
 - **Sign in again once.** Old sessions, links and codes expire during the upgrade. Request a fresh link or code and verify any other imported contacts in Profile. If an imported address or number was mistyped, it can't receive one. Ask your site administrator to correct it.
 - **Choose how to sign in.** Depending on site settings, you can add passkeys or codes delivered through Signal, Telegram or personal push.
 - **Manage host alerts in one place.** One event switch controls host alerts. Each recipient chooses how to receive notifications.
+- **Messages follow each guest's settings.** You no longer choose email or SMS when you write to guests. You can send ten messages an hour per event, shared by all its hosts.
+- **Phone numbers need a country code.** Start new numbers with `+`, for example `+1`.
 - **Use the RSVP link in texts.** Guests can no longer reply YES, NO or MAYBE by SMS.
+- **Contact details of hosts and commenters stay private.** Without a profile name, you, your co-hosts and signed-in commenters no longer appear to guests with a full email address or phone number. See [Names Guests See](visibility-and-privacy.md#names-guests-see).
 
 ## What changes for hosts in v2.2.1?
 
@@ -33,7 +36,7 @@ Quick answers to the things hosts run into most.
 
 ## What changes for hosts in v2.2.0?
 
-- **Event language:** choose **Event Settings → Language** to set the language
+- **Event language:** choose **Event settings → Language** to set the language
   of an event's pages and of every message about it, for guests who haven't
   chosen their own. New events start in your saved language; existing events
   follow the site default. Text you wrote isn't translated. See
@@ -74,7 +77,7 @@ upgrade after a brief restart.
   individual questions **Going only**. See [Managing RSVPs](managing-rsvps.md).
 - **Potluck and open polls:** guests see the potluck list and remaining
   quantities before RSVPing (claiming still requires an approved **Going**
-  RSVP), and you can turn off **Require RSVP to respond** on individual polls so
+  RSVP), and you can turn off **Require RSVP (Going or Maybe) to respond** on individual polls so
   visitors can vote before RSVPing. See
   [Polls, Potluck & Comments](polls-potluck-comments.md).
 - **Event header:** the dark background scrim behind the hero has been removed
@@ -156,7 +159,7 @@ Each guest's edit link is unique and arrives in their confirmation email. If the
 
 ## Guests see my event, or get its messages, in another language
 
-Guests who chose a language keep it. Everyone else gets the event's language from **Event Settings → Language**, or the site default if the event is set to **Site default**. Text you wrote isn't translated. See [Event Language](customizing-your-page.md#event-language).
+Guests who chose a language keep it. Everyone else gets the event's language from **Event settings → Language**, or the site default if the event is set to **Site default**. Text you wrote isn't translated. See [Event Language](customizing-your-page.md#event-language).
 
 ## "The event is full"
 
@@ -168,7 +171,7 @@ Open the event's **Settings** and mark it cancelled. This closes RSVPs and shows
 
 ## How do I delete an event?
 
-Open the event's **Settings**, scroll to the **Danger Zone** at the bottom of the main settings page, and click **Delete Event**. You will be prompted to type `DELETE` to confirm. Once deleted, the event and all guest data are permanently and irreversibly removed.
+Open the event's **Settings**, scroll to the **Danger Zone** (only the original host sees it) at the bottom of the main settings page, and click **Delete Event**. You will be prompted to type `DELETE` to confirm. Once deleted, the event and all guest data are permanently and irreversibly removed.
 
 Deletion also removes pending co-host invitations, theme settings, custom RSVP
 fields and reminder settings. Its cover file is deleted when no other event or
@@ -189,7 +192,7 @@ Manage your profile at `/profile`:
 - **Details:** edit your display name and upload a profile picture.
 - **Sign-in methods:** see which method you're using and when you last used each passkey. Choose **Rename** or **Remove** for a passkey.
 - **Contact methods:** verify a new email address or number with a code or manage personal app endpoints. After your first sign-in following an upgrade, verify any other imported contact here before using it to sign in.
-- **Notification preferences:** turn email or SMS notifications on or off, and (when both are available) choose whether you'd like to be reached by **Email**, **SMS**, or **Both**.
+- **Notifications:** choose the channels you want for each kind of message. See [Your Notification Preferences](notification-preferences.md).
 - **Your data:** download a copy of your account data (see below).
 
 ### How do I add a passkey?
@@ -211,7 +214,7 @@ JSON file with your profile, RSVPs and answers, poll votes, potluck claims,
 comments, co-host roles and the details of events you host. It doesn't include
 your guests' names, contact details or answers. You can download it up to five
 times an hour. The file includes passkey names and dates. It cannot restore a
-passkey or sign you into a provider. If you plan to delete your account, download it first.
+passkey. If you plan to delete your account, download it first.
 
 ### Deleting your account
 

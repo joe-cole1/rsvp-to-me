@@ -4,6 +4,8 @@
 // before running migrations so unsupported baselines (v1.5.0 / v2.0.0), failed/future
 // migrations, login-identity conflicts, corrupt secrets, and total admin lockouts
 // fail closed without modifying database state.
+// v3.0.0 QC: an unfinished v3 upgrade always got the advice to mark it rolled back, even
+// while PostgreSQL was still running it or when the schema was neither v2.2.1 nor v3.
 import { createServer, type AddressInfo, type Server } from "node:net";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,6 +21,7 @@ const {
   V2_FIRST_MIGRATION,
   V3_REQUIRED_FLOOR_MIGRATION,
   V3_MARKER_MIGRATION,
+  V3_UNFINISHED,
   checkV3Readiness,
   evaluateReadinessInTransaction,
   listImageMigrations,
@@ -44,7 +47,7 @@ let sharedDbUrl = "";
 
 async function resetTempSchema(client: Client) {
   await client.query(`
-    DROP TABLE IF EXISTS "_prisma_migrations", "User", "SystemConfig", "NotificationConnection", "SignInMethod", "AccountLoginIdentity", "Passkey" CASCADE;
+    DROP TABLE IF EXISTS "_prisma_migrations", "User", "SystemConfig", "NotificationConnection", "SignInMethod", "AccountLoginIdentity", "Passkey", "CronLock" CASCADE;
   `);
 }
 
@@ -346,6 +349,81 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
       ).toMatchObject({ ok: false, reason: "intermediate_v3" });
     });
   });
+  it("waits for a running v3 upgrade before it judges the schema", async () => {
+    await withTempDb(async (client, databaseUrl) => {
+      await createMigrationsTable(client);
+      await seedMigration(client, V2_FIRST_MIGRATION);
+      await seedMigration(client, V3_REQUIRED_FLOOR_MIGRATION);
+      await client.query('CREATE TABLE "CronLock" (id text)');
+      const check = async () => {
+        const cap = makeLogger();
+        const result = await checkV3Readiness({ databaseUrl, logger: cap.logger });
+        return { result, text: cap.errors.join("\n") };
+      };
+      const other = new Client({ connectionString: databaseUrl });
+      await other.connect();
+      try {
+        // Unfinished, then marked as rolled back while the server is still busy.
+        for (const rolledBack of [false, true]) {
+          await seedMigration(client, V3_MARKER_MIGRATION, { finished: false, rolledBack });
+          for (const [lock, release] of [
+            ['BEGIN; LOCK TABLE "CronLock" IN ACCESS EXCLUSIVE MODE', "ROLLBACK"],
+            // What the Prisma schema engine takes for the whole migrate command.
+            ["SELECT pg_advisory_lock(72707369)", "SELECT pg_advisory_unlock(72707369)"],
+          ]) {
+            await other.query(lock);
+            const busy = await check();
+            expect(busy.result).toMatchObject({
+              ok: false,
+              outcome: 2,
+              reason: "migration_running",
+              v3Schema: "running",
+            });
+            expect(busy.text).toContain(V3_UNFINISHED.running.says);
+            expect(busy.text).not.toContain("--applied");
+            expect(busy.text).not.toContain("--rolled-back");
+            await other.query(release);
+            expect((await check()).result.reason).toBe("unresolved_migration");
+          }
+          await client.query("DELETE FROM _prisma_migrations WHERE migration_name = $1", [
+            V3_MARKER_MIGRATION,
+          ]);
+        }
+      } finally {
+        await other.end();
+      }
+    });
+  });
+
+  it("offers no resolve command when the schema is neither v2.2.1 nor v3", async () => {
+    await withTempDb(async (client, databaseUrl) => {
+      await createMigrationsTable(client);
+      await seedMigration(client, V2_FIRST_MIGRATION);
+      await seedMigration(client, V3_REQUIRED_FLOOR_MIGRATION);
+      const unclear = async () => {
+        const cap = makeLogger();
+        const result = await checkV3Readiness({ databaseUrl, logger: cap.logger });
+        expect(result).toMatchObject({ ok: false, outcome: 2, v3Schema: "unclear" });
+        const text = cap.errors.join("\n");
+        expect(text).toContain(V3_UNFINISHED.unclear.says);
+        expect(text).not.toContain("--applied");
+        expect(text).not.toContain("--rolled-back");
+        await client.query("DELETE FROM _prisma_migrations WHERE migration_name = $1", [
+          V3_MARKER_MIGRATION,
+        ]);
+      };
+      await client.query('CREATE TABLE "SignInMethod" (id text)');
+      for (const rolledBack of [false, true]) {
+        await seedMigration(client, V3_MARKER_MIGRATION, { finished: false, rolledBack });
+        await unclear();
+      }
+      // An earlier development build is never declared complete or untouched.
+      await seedMigration(client, [...RETIRED_V3][0]);
+      await seedMigration(client, V3_MARKER_MIGRATION, { finished: false });
+      await unclear();
+    });
+  });
+
   // v3.0.0 audit F-03 and F-11: v3 requires TLS before an SMTP password and never
   // sends SMTP_PASS to another host. Neither was explained before the upgrade.
   it("explains SMTP settings that stop working, without sending credentials", async () => {

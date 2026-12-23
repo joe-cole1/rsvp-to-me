@@ -7,6 +7,7 @@
 // the ./index barrel, preserving the pre-split public API.
 import { db } from "@/lib/db";
 import { assertHost, assertHostOrCohost } from "@/lib/auth-guards";
+import { publicName } from "@/lib/public-name";
 import type { SessionData } from "@/lib/session";
 
 export { assertHost, assertHostOrCohost };
@@ -25,17 +26,27 @@ export function isHostOrCohost(
   );
 }
 
+/**
+ * The name guests see for a host's or co-host's action. `session.email` is not a name: it
+ * holds the full address, or the phone number of an account without an address. Callers run
+ * this with the activity log, whose errors never undo the saved change.
+ */
+export async function actingHostName(userId: string): Promise<string> {
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { name: true, email: true },
+  });
+  return publicName(user, "Host");
+}
+
 // SEC-24: authorize an unauthenticated guest action by the secret per-RSVP
 // editToken (which only the guest holds), not a public rsvpId + client-supplied
 // name. Both the RSVP id and guestName are shipped to every viewer of the event
 // page, so matching them proved nothing — anyone could act as any approved
 // guest. Returns the approved RSVP (id + authoritative guestName) or null; the
 // caller uses rsvp.guestName as the identity and never trusts a client name.
-export async function findApprovedGuestByToken(
-  editToken: string | undefined | null,
-  eventId: string
-) {
-  if (!editToken) return null;
+export async function findApprovedGuestByToken(editToken: unknown, eventId: string) {
+  if (typeof editToken !== "string" || !editToken) return null;
   return db.rSVP.findFirst({
     where: { editToken, eventId, approved: true },
     select: { id: true, guestName: true, status: true, responded: true },
@@ -56,11 +67,12 @@ export async function findApprovedGuestByToken(
  */
 export async function findOwnedRsvpIds(
   eventId: string,
-  { editToken, userId }: { editToken?: string | null; userId?: string | null }
+  { editToken, userId }: { editToken?: unknown; userId?: string | null }
 ): Promise<{ provenByToken: boolean; rsvpIds: string[] }> {
-  const byToken = editToken
-    ? await db.rSVP.findFirst({ where: { editToken, eventId }, select: { id: true } })
-    : null;
+  const byToken =
+    typeof editToken === "string" && editToken
+      ? await db.rSVP.findFirst({ where: { editToken, eventId }, select: { id: true } })
+      : null;
   const byAccount = userId
     ? await db.rSVP.findMany({ where: { eventId, userId }, select: { id: true } })
     : [];

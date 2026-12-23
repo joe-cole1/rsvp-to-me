@@ -32,6 +32,44 @@ const {
   RETIRED_V3,
 } = require("./v3-migrations.cjs");
 
+// PostgreSQL applies the v3 upgrade completely or not at all, but Prisma records the
+// result afterwards. An unfinished history row can therefore belong to a database that is
+// fully upgraded. docs/admin/upgrading.md#if-a-migration-fails quotes every `says` text,
+// and tests/regression/v3-upgrade-guide.test.ts compares them.
+const V3_UNFINISHED = {
+  running: {
+    says: "A database migration is still running.",
+    advice: [
+      "It may belong to a stopped container. Wait until it ends, then run this check again. Do not restore a backup and do not run prisma migrate resolve.",
+    ],
+  },
+  complete: {
+    says: "The v3 upgrade is complete, but it was not recorded.",
+    advice: [
+      "No data is missing. Do not restore a backup and do not use --rolled-back. Run this command, then start the app again:",
+      `  prisma migrate resolve --applied ${V3_MARKER_MIGRATION}`,
+      "(In a source checkout, prefix it with npx.)",
+    ],
+  },
+  absent: {
+    says: "Nothing from the v3 upgrade is in the database.",
+    advice: [
+      "If the earlier log shows an error, fix its cause first. Then run this command and start the app again:",
+      `  prisma migrate resolve --rolled-back ${V3_MARKER_MIGRATION}`,
+      "(In a source checkout, prefix it with npx.) Or restore your verified v2.2.1 backup instead.",
+    ],
+  },
+  unclear: {
+    says: "The database matches neither v2.2.1 nor a complete v3 upgrade.",
+    advice: [
+      "Do not run prisma migrate resolve. Keep the app stopped and restore your verified v2.2.1 backup.",
+    ],
+  },
+};
+
+// The key of the advisory lock that Prisma holds while it migrates.
+const PRISMA_MIGRATE_LOCK = 72707369;
+
 const MAX_RETRIES = 3;
 const RETRY_DELAYS_MS = [2000, 5000];
 const MIGRATION_DIR_PATTERN = /^\d{14}_[A-Za-z0-9_]+$/;
@@ -130,6 +168,50 @@ async function getSchemaInventory(client) {
   };
 }
 
+/** What an unfinished v3 upgrade left behind, as a key of V3_UNFINISHED. */
+async function v3UpgradeState(client, migrationsDir, migRows) {
+  // First, because the schema can still change while the upgrade runs. The server finishes
+  // the statement and keeps its locks even if the app that sent it is gone. "CronLock" is
+  // the first table the upgrade locks.
+  const { rows: running } = await client.query(
+    `SELECT 1 FROM pg_locks
+     WHERE pid <> pg_backend_pid()
+       AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+       AND ((locktype = 'advisory' AND classid = 0 AND objid = $1 AND objsubid = 1)
+         OR (mode = 'AccessExclusiveLock' AND relation = to_regclass('"CronLock"')))
+     LIMIT 1`,
+    [PRISMA_MIGRATE_LOCK]
+  );
+  if (running.length > 0) return "running";
+  if (migRows.some((row) => RETIRED_V3.has(row.migration_name))) return "unclear";
+
+  // Read from the migration itself, so the two can't differ.
+  const sql = fs.readFileSync(
+    path.join(migrationsDir, V3_MARKER_MIGRATION, "migration.sql"),
+    "utf8"
+  );
+  const created = [...sql.matchAll(/^\s*CREATE TABLE "(\w+)"/gm)].map((match) => match[1]);
+  const dropped = [...sql.matchAll(/^\s*DROP TABLE "(\w+)"/gm)].map((match) => match[1]);
+  if (created.length === 0 || dropped.length === 0) return "unclear";
+  const { hasTable } = await getSchemaInventory(client);
+  if (created.every(hasTable) && !dropped.some(hasTable)) return "complete";
+  if (!created.some(hasTable) && dropped.every(hasTable)) return "absent";
+  return "unclear";
+}
+
+function reportUnfinishedV3(log, state) {
+  const { says, advice } = V3_UNFINISHED[state];
+  for (const line of [says, ...advice, "See docs/admin/upgrading.md#if-a-migration-fails."])
+    log.error(`[v3-readiness] ${line}`);
+  return {
+    ok: false,
+    outcome: 2,
+    reason: state === "running" ? "migration_running" : "unresolved_migration",
+    migrations: [V3_MARKER_MIGRATION],
+    v3Schema: state,
+  };
+}
+
 async function countLegacySmsOnly(client, schema) {
   if (!schema.hasTable("User")) return 0;
   const contactFilter = "u.email IS NULL AND u.phone IS NOT NULL AND u.phone !~ $1";
@@ -217,6 +299,8 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
     log.error(
       `[v3-readiness] BLOCKED: unresolved failed or interrupted migration(s): ${unresolved.join(", ")}.`
     );
+    if (unresolved.every((name) => name === V3_MARKER_MIGRATION))
+      return reportUnfinishedV3(log, await v3UpgradeState(client, migrationsDir, migRows));
     log.error(
       "[v3-readiness] Inspect partial changes, restore your pre-upgrade backup if needed, or after confirming rollback run:"
     );
@@ -275,6 +359,18 @@ async function evaluateReadinessInTransaction(client, { env, migrationsDir, log 
       "[v3-readiness] Upgrade to v2.2.1 first, then upgrade to v3.0.0. See docs/admin/upgrading.md."
     );
     return { ok: false, outcome: 5, reason: "unsupported_v2_floor" };
+  }
+
+  // The history says that the v3 upgrade was rolled back. Someone may have marked it so
+  // after PostgreSQL had finished it. Only a real rollback may continue.
+  if (migRows.some((row) => row.migration_name === V3_MARKER_MIGRATION)) {
+    const state = await v3UpgradeState(client, migrationsDir, migRows);
+    if (state !== "absent") {
+      log.error(
+        `[v3-readiness] BLOCKED: ${V3_MARKER_MIGRATION} is marked as rolled back, but the database does not confirm that.`
+      );
+      return reportUnfinishedV3(log, state);
+    }
   }
 
   // Outcome 6: Required floor completed and consolidated upgrade absent.
@@ -571,6 +667,7 @@ module.exports = {
   V2_FIRST_MIGRATION,
   V3_REQUIRED_FLOOR_MIGRATION,
   V3_MARKER_MIGRATION,
+  V3_UNFINISHED,
   checkV3Readiness,
   evaluateReadinessInTransaction,
   listImageMigrations,

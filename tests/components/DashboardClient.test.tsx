@@ -17,7 +17,7 @@ const event = (id: string): DashboardEvent => ({
   maybe: 0,
   pending: 0,
   isCohost: false,
-  host: { name: "Hank", email: null, avatarUrl: null },
+  host: { name: "Hank", avatarUrl: null },
   coHosts: [],
   commentCount: 0,
   rsvpDeadline: null,

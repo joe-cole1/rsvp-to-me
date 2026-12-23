@@ -25,13 +25,7 @@ Si no llega el mensaje, comprueba tus datos y el servicio. En la pantalla del c�
 
 La sesión dura siete días. Puedes cerrarla desde el menú de tu perfil. Configura [otro método para iniciar sesión](faq.md#what-if-i-lose-access) por si pierdes el acceso a un dispositivo o proveedor.
 
-### Registrarse con un proveedor {#signing-up-with-a-provider}
-
-Si ya has iniciado sesión y accedes con un proveedor vinculado a otra cuenta, pasarás a esa cuenta. Para vincular un proveedor a tu cuenta actual, empieza desde tu perfil. Si cancelas, la sesión seguirá abierta. Si cancelas en el último paso del registro o de la vinculación, tendrás que empezar el proceso de nuevo.
-
-Puedes crear una cuenta de anfitrión con un proveedor aunque no facilite un correo ni un número de teléfono. Introduce tu nombre y, si el registro está cerrado, un código de invitación para anfitriones. Si tu correo verificado o tu chat privado de Telegram ya está asociado a una cuenta, inicia sesión en esa cuenta y confirma que quieres vincular el proveedor.
-
-Iniciar sesión con un proveedor o una llave de acceso no verifica la dirección de una invitación ni activa las notificaciones. Si te invitan como coanfitrión, verifica el correo al que llegó la invitación y acéptala. Si tienes una invitación de invitado sin vincular, al verificar el contacto correspondiente puede aparecer la opción **Reclamar una invitación coincidente** en el panel.
+Iniciar sesión con una llave de acceso no verifica la dirección de una invitación ni activa las notificaciones. Si te invitan como coanfitrión, verifica el correo al que llegó la invitación y acéptala. Si tienes una invitación de invitado sin vincular, al verificar el contacto correspondiente puede aparecer la opción **Reclamar una invitación coincidente** en el panel.
 
 ---
 

@@ -21,7 +21,7 @@ Gather input from guests — vote on a date, the menu, the playlist:
 - **Anonymity:** show or hide voter names.
 - **Locking:** lock a poll to freeze voting once you've decided.
 - **Identity:** guests with the same display name have separate votes.
-- **Require RSVP to respond:** enabled by default so approved _Going_ and _Maybe_ guests can vote and suggest options. Hosts can turn this off per poll (such as a date-picking poll) so visitors can enter their name and vote before RSVPing, with their votes staying linked to their browser and automatically attaching if they RSVP later. On info-only events where **Collect RSVPs** is off, all polls are automatically open to visitors who have access to the event page.
+- **Require RSVP (Going or Maybe) to respond:** enabled by default so approved _Going_ and _Maybe_ guests can vote and suggest options. Hosts can turn this off per poll (such as a date-picking poll) so visitors can enter their name and vote before RSVPing, with their votes staying linked to their browser and automatically attaching if they RSVP later. On info-only events where **Collect RSVPs** is off, all polls are automatically open to visitors who have access to the event page.
 
 Hidden voter names and write-in creator names are withheld from other guests in
 the poll data sent to their browser. Poll names also follow guest-list privacy;
@@ -59,7 +59,7 @@ resistance. Ask your administrator to configure both. Browser identity is not
 proof of a unique person: clearing cookies or using another browser can create
 a new anonymous identity. These responses are not tamper-proof, especially
 without those protections. For stricter one-vote-per-guest integrity, keep
-**Collect RSVPs** and **Require RSVP to respond** enabled.
+**Collect RSVPs** and **Require RSVP (Going or Maybe) to respond** enabled.
 
 ---
 
@@ -85,7 +85,7 @@ Coordinate who's bringing what (available on RSVP-enabled events; hidden when **
 
 A threaded comment board sits at the bottom of the event page:
 
-- Guests and hosts can post and reply. On info-only events (**Collect RSVPs** off), any visitor who has access to the event page (including password-unlocked Private events) can comment and reply using their signed-in account or an entered display name.
+- Guests and hosts can post and reply. On info-only events (**Collect RSVPs** off), any visitor who has access to the event page (including password-unlocked Private events) can comment and reply using their signed-in account or an entered display name. A signed-in commenter without a profile name appears with the part of their email address before the @, or as **Guest**. See [Names Guests See](visibility-and-privacy.md#names-guests-see).
 - Hosts and co-hosts can remove any comment or reply using its **Remove comment**
   trash button. Confirm **Remove** to delete it and all replies underneath it;
   removing one reply keeps its parent and sibling replies. **Cancel** leaves it

@@ -141,7 +141,7 @@ Info sections show short, scannable details — parking, dress code, links — a
 
 ## Event Language
 
-Choose the language guests see your event in under **Event Settings → Language**. It applies to guests who haven't picked a language themselves (anyone who has keeps their own choice):
+Choose the language guests see your event in under **Event settings → Language**. It applies to guests who haven't picked a language themselves (anyone who has keeps their own choice):
 
 - **Pages:** the event page, RSVP and guest list, guest notification settings, and the preview image shown when your link is shared.
 - **Messages:** invitations, RSVP confirmations, approvals, reminders, updates, host alerts and co-host invitations to people without a saved language.

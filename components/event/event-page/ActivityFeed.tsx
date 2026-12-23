@@ -27,6 +27,8 @@ import { useCaptcha } from "@/components/ui/CaptchaProvider";
 import { timeAgo } from "./helpers";
 import { pendingNoticeStyle } from "./styles";
 import type { EventData, GuestRsvp, RenderAvatar, SessionUser, SetEvent } from "./types";
+import { publicName } from "@/lib/public-name";
+import { useOrganizerName } from "./organizer-name";
 import type { ResolvedTheme } from "@/lib/theme";
 import { EventCard } from "./EventCard";
 import { Button } from "@/components/ui/Button";
@@ -71,6 +73,7 @@ export function ActivityFeed({
   const translate = useTranslations("Ui.Event.ActivityFeed");
   const pageText = useTranslations("Ui.Event.EventPage");
   const common = useTranslations("Ui.Common");
+  const organizerName = useOrganizerName(event);
   const locale = useLocale();
   const { confirm, dialog } = useConfirm(t);
   const { runWithCaptcha } = useCaptcha();
@@ -107,7 +110,7 @@ export function ActivityFeed({
   const selfAuthorName =
     isApprovedGuest && !isHost && !isAdmin
       ? guestName
-      : sessionUser?.name || sessionUser?.email || guestName;
+      : publicName(sessionUser, isHost || isAdmin ? "Host" : guestName);
   const needsCommentName = !rsvpEnabled && !isHost && !sessionUser;
   const authorName = needsCommentName ? voterNameDraft.trim() : selfAuthorName;
 
@@ -384,7 +387,7 @@ export function ActivityFeed({
                             <span
                               style={{ fontWeight: 700, fontSize: "13px", color: t.accentText }}
                             >
-                              {translate("update")} {event.host.name ?? event.host.email}
+                              {translate("update")} {organizerName}
                             </span>
                             {isHost && (
                               <Button

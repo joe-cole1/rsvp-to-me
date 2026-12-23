@@ -75,6 +75,8 @@ it("confirms the preview, then submits the saved version and reports a concurren
     view.version,
     preview.token
   );
+  // The message appears just before the switch is enabled again.
+  await waitFor(() => expect(toggle).toBeEnabled());
   fireEvent.click(toggle);
   expect(await screen.findByText(/Settings changed/)).toBeVisible();
   expect(actions.changeSignInSettings).toHaveBeenLastCalledWith(

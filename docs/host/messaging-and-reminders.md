@@ -74,7 +74,7 @@ and manual blasts also enforce recipient preferences. Invitations remain separat
 
 Get notified the moment someone responds. When a guest RSVPs to your event — including an invited guest answering their invitation for the first time — you and any co-hosts receive a **"New RSVP" alert** with the guest's name, their status (Going / Maybe / Can't Go), any plus-ones and note, and your event's running Going / Maybe / Can't-Go totals. Later changes to an existing RSVP don't send another alert. If an invited guest's first answer can't be saved, nothing is sent and the answer stays unanswered, so the alert and their confirmation go out when they try again.
 
-Control whether alerts exist with **Settings → RSVP Options → Notification Settings → Notify organizers of new RSVPs**. Directly below it, **Your RSVP alerts** sets how you personally receive them: follow your profile's settings or check this event's own channels, and optionally choose an address you verified in your profile. Each organizer changes only their own alerts.
+Control whether alerts exist with **Settings → RSVP options → Notification settings → Notify organizers of new RSVPs**. Directly below it, **Your RSVP alerts** sets how you personally receive them: follow your profile's settings or check this event's own channels, and optionally choose an address you verified in your profile. Each organizer changes only their own alerts.
 
 Alerts use each organizer's account email by default. An account phone, or any other address, is used only once it is verified; turning **Notify organizers** on never turns on text alerts by itself. Enrolling a verified address alone does not redirect event messages. Events whose alerts were text-only before the upgrade keep texting existing organizers. Host-alert email keeps working when the site guest-email toggle is off; SMS still respects the site SMS toggle.
 
@@ -135,8 +135,13 @@ The **activity feed** is a timeline on your event page. It records:
 - Potluck claims and releases
 - Invitations and update blasts you've sent
 
-Guest-facing RSVP identity entries follow **Settings → RSVP Options → guest-list visibility**:
+Guest-facing RSVP identity entries follow **Settings → Display options → Guest list visibility**:
 everyone can see them for a public guest list, only authenticated event guests or valid personal
 invite-link holders can see them for **Going guests only**, and only hosts/co-hosts/admins can see
 them for **Host only**. The server removes restricted entries—including guest names and RSVP note
 text—before sending the page. Check-in, check-in undo, and walk-in activity is always organizer-only.
+
+Entries name the person who acted by their profile name, or by the part of their
+email address before the @, or with a general word such as **Host** or **Guest**.
+Entries from before v3.0.0 that were stored under an email address or phone number
+follow the same rule when guests see them.

@@ -69,7 +69,7 @@ This section gets your **RSVP to Me** installation up and running in a few steps
 ### Prerequisites
 
 - [Docker and Docker Compose](https://docs.docker.com/compose/install/) installed on your machine.
-- A stable URL or IP address (e.g., `http://localhost:3000` or `https://rsvp.yourdomain.com`) where you and your guests can reach the application.
+- A stable URL or IP address (e.g., `http://localhost:3000` or `https://rsvp.yourdomain.com`) where you and your guests can reach the application. A plain-HTTP address other than `localhost` needs an [extra setting](docs/admin/configuration.md#disable_hsts).
 
 ### Step-by-Step Setup
 
@@ -120,7 +120,7 @@ This section gets your **RSVP to Me** installation up and running in a few steps
    docker compose -f docker-compose.release.yml logs -f app
    ```
 
-   Press `Ctrl+C` to exit the logs view once you see `▲ Next.js ready on http://0.0.0.0:3000`.
+   Press `Ctrl+C` to exit the logs view once you see a line with `Ready in`.
 
 6. **Log in and configure Admin Access**
    - Open your browser and navigate to the URL you configured in `NEXT_PUBLIC_APP_URL`.

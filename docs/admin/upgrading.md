@@ -32,13 +32,21 @@ This guide explains how to safely pull new versions of **RSVP to Me**, perform d
 
 ## v3.0.0 release
 
-1. Upgrade to **v2.2.1** first. Verify a surviving administrator sign-in route before stopping writers.
-2. Record the image digest and verify a full backup of PostgreSQL, uploads, Compose and secrets. [Rollback requires a complete restore](#rolling-back-v300-to-v221).
-3. [Refresh Compose, pin the candidate and run the read-only checks](#performing-the-upgrade). Recreate the stack with `--remove-orphans`.
-4. Everyone signs in again once. Test administrator access, delivery, reminders and uploads before resuming traffic.
+1. Be on **v2.2.1**. Check that an administrator can still sign in after the upgrade.
+2. Pin the v2.2.1 image and [run the read-only check](#check-before-any-downtime) while the site stays online. Fix what it reports.
+3. Save the Compose file, `.env` and image digest. Stop the app and [back up](#before-you-upgrade--back-up-your-data) the database and uploads. The backup is [the only way back](#rolling-back-v300-to-v221).
+4. Put the v3 Compose file in place with the pinned v3 image, run the check again and start. [Performing the Upgrade](#performing-the-upgrade) has every command.
+5. Everyone signs in again once. Test administrator access, delivery, reminders and uploads before resuming traffic.
 
 Check these before you start:
 
+- [ ] **Pin v2.2.1 until you are ready.** Its Compose file uses `latest`, which now means
+      v3. A pull or redeploy could start the upgrade by accident. Set the app image to
+      `ghcr.io/joe-cole1/rsvp-to-me:2.2.1` or to the digest you recorded.
+- [ ] **`OPEN_REGISTRATION` is now read from `.env`.** v2.2.1's Compose file ignored it
+      and kept registration closed. If your `.env` says `true`, anyone can register as a
+      host after the upgrade, unless registration was switched off in the Admin Panel.
+      Set it to `false` or remove the line unless you want that.
 - [ ] **An SMTP server with a user name must offer TLS.** v2.2.1 sent the password
       without it. v3 does not, so email stops, including sign-in codes. Use port 587
       with STARTTLS, or port 465 with `SMTP_SECURE="true"`. If your server accepts mail
@@ -138,6 +146,7 @@ Run the application's own tools instead. They are on the container's `PATH`:
 | Downgrade the saved credentials     | `tsx scripts/migrate-config-secrets.ts --rollback` | `npm run db:secrets -- --rollback`                |
 | Load sample data                    | `tsx prisma/seed.ts`                               | `npm run db:seed`                                 |
 | Mark a failed migration rolled back | `prisma migrate resolve --rolled-back <name>`      | `npx prisma migrate resolve --rolled-back <name>` |
+| Mark a finished migration applied   | `prisma migrate resolve --applied <name>`          | `npx prisma migrate resolve --applied <name>`     |
 
 To run one in the running app container, use any shell there: your container
 manager's terminal, `docker compose -f docker-compose.release.yml exec app <command>`
@@ -146,7 +155,8 @@ root. That is fine, because these commands change only the database. To run one
 in a new container from the image, for example to check a new image before it
 starts, use `docker compose -f docker-compose.release.yml run --rm --no-deps app <command>`.
 Source installations keep using the npm scripts. See the [equivalent actions](installation.md#container-managers-and-other-setups)
-for other setups.
+for other setups. Use the two `prisma migrate resolve` commands only as described in
+[If a Migration Fails](#if-a-migration-fails).
 
 ### Who can publish container images
 
@@ -188,7 +198,7 @@ The guard uses a read-only PostgreSQL transaction with bounded transient connect
 | Outcome | Database state                                                                                                                       | Result                                                                                                                                                                                              |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1       | `_prisma_migrations` absent or empty                                                                                                 | Pass as fresh installation                                                                                                                                                                          |
-| 2       | Intermediate v3 record, unresolved failed migration (`finished_at IS NULL AND rolled_back_at IS NULL`) or unknown finished migration | Fail closed (exit 1) with recovery/restore instructions                                                                                                                                             |
+| 2       | Intermediate v3 record, unresolved failed migration (`finished_at IS NULL AND rolled_back_at IS NULL`) or unknown finished migration | Fail closed (exit 1). For an unfinished v3 upgrade the message says [what state the database is in](#if-the-v3-upgrade-is-unfinished) and what to do                                                |
 | 3       | Consolidated upgrade (`20261206120001_v3_0_0_upgrade`) finished                                                                      | Pass immediately as an ordinary v3 restart                                                                                                                                                          |
 | 4       | Neither `20261103120000_notification_preferences` nor `20261206120000_rsvp_linked_vote_claim_foreign_keys` finished                  | Reject with two-step `v1.5.0 → v2.2.1 → v3.0.0` instructions                                                                                                                                        |
 | 5       | `20261103120000_notification_preferences` finished, `20261206120000_rsvp_linked_vote_claim_foreign_keys` missing                     | Reject with `v2.2.1` upgrade instructions                                                                                                                                                           |
@@ -216,9 +226,9 @@ Run the candidate readiness command below before deploying. On an existing v2.2.
 
 #### Readiness commands by installation
 
-- **Dockhand and Portainer** — use the stack editor to run a one-off candidate app container with the same database, network and configuration. Override the normal startup command with `node scripts/check-v3-readiness.cjs`.
+- **Dockhand and Portainer** — add a temporary service as shown in [Check before upgrading with a container manager](#check-before-upgrading-with-a-container-manager).
 - **Unraid** — use the candidate app template with the same settings and set Post Arguments to `node scripts/check-v3-readiness.cjs` for the check. Restore the normal command afterward.
-- **Compose** — with the database running and the candidate image selected, run `docker compose -f docker-compose.release.yml run --rm --no-deps app node scripts/check-v3-readiness.cjs`.
+- **Compose** — while v2.2.1 is running, use [Check before any downtime](#check-before-any-downtime). With the v3 Compose file in place, run `docker compose -f docker-compose.release.yml run --rm --no-deps app node scripts/check-v3-readiness.cjs`.
 - **Source** — from the candidate checkout, run `npm run db:check-v3-readiness`.
 
 Check the exit status and resolve any refusal before proceeding. For a blocked intermediate installation, use the original platform’s database restore procedure with a new volume and retain the old volume until verification.
@@ -236,8 +246,8 @@ Replace the Worker with Cloudflare Email API, SMTP or a configured Apprise gatew
 After `v3.0.0` starts, **Admin → Overview** displays a retirement notice linking to **Admin → Notifications** while retired Cloudflare Worker or direct Twilio settings remain in the database or environment:
 
 1. Configure and save a surviving replacement provider in **Admin → Notifications** (for example SMTP / [Cloudflare Email Sending SMTP](email.md#cloudflare-email-sending-smtp), Cloudflare Email REST API, or Apprise).
-2. Enter an email address or E.164 phone number you control and send a replacement test message. Only positive acceptance from that exact provider (no fallback) unlocks cleanup for that channel.
-3. Review the list of database keys to delete and surviving settings kept, then confirm **Clear legacy settings**. Ordinary configuration saves never delete legacy secrets implicitly, and any remaining `.env` variables are listed for manual removal.
+2. Enter an email address or E.164 phone number you control and choose **Verify replacement**. Only positive acceptance from that exact provider (no fallback) unlocks cleanup for that channel.
+3. Review the list of database keys to delete and surviving settings kept, then choose **Clear legacy settings** and confirm with **Clear keys**. Ordinary configuration saves never delete legacy secrets implicitly, and any remaining `.env` variables are listed for manual removal.
 4. Decommission external infrastructure:
    - Delete or disable any external Twilio webhook URL pointing at `/api/webhooks/twilio` (now returns `404`), and rotate/revoke unused direct Twilio tokens if not reused via Apprise `twilio://`.
    - Decommission the deployed Cloudflare Email Worker and remove `CLOUDFLARE_WORKER_*` / `INBOUND_FORWARD_TO` / `WORKER_API_SECRET` secrets.
@@ -250,6 +260,14 @@ After `v3.0.0` starts, **Admin → Overview** displays a retirement notice linki
 3. Review the warnings, then proceed once nothing blocks. A malformed contact on a guest or host does not stop the upgrade. The person keeps the account and RSVPs but gets no sign-in method for that contact. The migration marks known Deleted User records, creates unverified methods for valid contacts and checks counts before commit. Rehearse with `bash scripts/upgrade-rehearsal.sh --from v2.2.1`. Verify fresh administrator entry before reopening traffic. Restore the protected pre-upgrade backup if rollback is necessary.
 
 The first successful sign-in activates the imported account. Verify any remaining unverified contacts from Profile before using them to sign in. Nobody has to create a passkey.
+
+**Organizer alerts after the upgrade (`hostAlertsEnabled`):** existing hosts and
+co-hosts at upgrade time retain their exact pre-upgrade alert channels on
+their canonical `organizer:<eventId>:<userId>` settings row. Co-hosts added
+_after_ upgrading to v3.0.0 who have no organizer settings row default to
+email-only unproved account contact eligibility whenever
+`Event.hostAlertsEnabled` is enabled, and can customize channels or bind
+verified contacts in notification settings.
 
 Confirm the [canonical application URL](configuration.md#next_public_app_url) before anyone creates a [passkey](admin.md#sign-in-methods). Test a second way into the administrator account before changing domains or disabling a sign-in method. Keep the previous domain available until affected users have another way to sign in.
 
@@ -300,7 +318,7 @@ privacy, questionnaire edits, RSVP deletion cleanup and failed settings saves.
   that covers the hostname. Redirects are not followed. If your Worker URL
   doesn't meet this, emails fall back to SMTP (if configured) or fail. Run
   **Send test email** after upgrading. See
-  [Deploy the Worker](email.md#2-deploy-the-worker). (#349, #958)
+  [Deploy the Worker](https://github.com/joe-cole1/rsvp-to-me/blob/v2.2.1/docs/admin/email.md#2-deploy-the-worker). (#349, #958)
 - **Rollback:** see [Rolling back v2.2.0 to v2.1.1](#rolling-back-v220-to-v211).
   If you are upgrading from v2.0.0, also read the
   [v2.1.0 release](#v210-release) notes; from v1.5.0, complete the
@@ -1120,40 +1138,69 @@ snapshot (discarding responses received after the upgrade). See
 Always perform a backup before upgrading, and record the running image digest
 ([Checking the Current Version](#checking-the-current-version)).
 
-> **Also back up your `.env` file.** Your secrets (`SESSION_SECRET`, `ENCRYPTION_KEY`, provider credentials) live only in `.env`. If you ever need to roll back or rebuild, you'll need the original values — losing `ENCRYPTION_KEY` in particular means stored credentials can no longer be decrypted. Copy it somewhere safe: `cp .env ./env-backup-$(date +%Y%m%d)`. In a container manager, copy the stack's environment settings instead.
+> **Also back up your `.env` file.** Your secrets (`SESSION_SECRET`, `ENCRYPTION_KEY`, provider credentials) live only in `.env`. If you ever need to roll back or rebuild, you'll need the original values. Without `ENCRYPTION_KEY`, stored credentials can no longer be decrypted. The commands below copy the file. In a container manager, copy the stack's environment settings instead.
 
 ### Method 1: pg_dump via the Postgres Container (recommended)
 
-Use `pg_dump` to create a consistent SQL snapshot with PostgreSQL running and application writers stopped:
+These commands work in a Linux or macOS shell and in PowerShell 7. Run them in the deployment folder as your normal user. They write to a new folder in your home directory, because `./data/backups` belongs to the app's own user. The folder name here is for an upgrade from v2.2.1. Use another name for another version or a second attempt.
+
+1. Save the settings and the Compose file. The app can keep running.
+
+   ```bash
+   mkdir "$HOME/rsvp-backup-v2.2.1" &&
+   cp .env "$HOME/rsvp-backup-v2.2.1/.env" &&
+   cp docker-compose.release.yml "$HOME/rsvp-backup-v2.2.1/docker-compose.release.yml"
+   ```
+
+   Write the [image digest](#checking-the-current-version) in a text file in the same folder.
+
+2. Stop the app, so that nothing changes during the backup. Keep PostgreSQL running.
+
+   ```bash
+   docker compose -f docker-compose.release.yml stop app
+   ```
+
+3. Save the database and the uploaded images.
+
+   ```bash
+   mkdir "$HOME/rsvp-backup-v2.2.1/data" &&
+   docker compose -f docker-compose.release.yml exec -T postgres pg_dump -U postgres -f /tmp/rsvp-backup.sql rsvp_db &&
+   docker compose -f docker-compose.release.yml cp postgres:/tmp/rsvp-backup.sql "$HOME/rsvp-backup-v2.2.1/data/database.sql" &&
+   docker compose -f docker-compose.release.yml exec -T postgres rm /tmp/rsvp-backup.sql &&
+   cp -r ./data/uploads "$HOME/rsvp-backup-v2.2.1/data/uploads"
+   ```
+
+   If your stack mounts a different host folder at `/app/data/uploads`, copy that folder.
+
+4. Check the result. This must print `PostgreSQL database dump complete`:
+
+   ```bash
+   tail -n 5 "$HOME/rsvp-backup-v2.2.1/data/database.sql"
+   ```
+
+   In PowerShell, use `Get-Content -Tail 5 "$HOME/rsvp-backup-v2.2.1/data/database.sql"`.
+
+**If a command says that the folder already exists, stop.** An earlier backup is in it, and the commands leave it alone. Choose another folder name in every command. Do the same if step 3 stopped halfway. After an upgrade, never back up into the folder that holds your old version.
+
+The folder holds your secrets and your guests' data. Keep it private and copy it to another machine.
+
+With plain Docker, use these three commands in step 3 instead of the three `docker compose` lines. Run them on the Docker host, not in a container terminal:
 
 ```bash
-mkdir -p ./data/backups
-docker compose -f docker-compose.release.yml exec -T postgres pg_dump -U postgres rsvp_db > ./data/backups/pre-upgrade-$(date +%Y%m%d-%H%M%S).sql
+docker exec <postgres-container> pg_dump -U postgres -f /tmp/rsvp-backup.sql rsvp_db
+docker cp <postgres-container>:/tmp/rsvp-backup.sql "$HOME/rsvp-backup-v2.2.1/data/database.sql"
+docker exec <postgres-container> rm /tmp/rsvp-backup.sql
 ```
-
-With plain Docker, use the PostgreSQL container's name. Run it on the Docker host, not in a container terminal, so the file lands on the host:
-
-```bash
-docker exec <postgres-container> pg_dump -U postgres rsvp_db > ./data/backups/pre-upgrade-$(date +%Y%m%d-%H%M%S).sql
-```
-
-Also back up your uploaded images:
-
-```bash
-cp -r ./data/uploads ./uploads-backup-$(date +%Y%m%d-%H%M%S)
-```
-
-If your stack mounts a different host folder at `/app/data/uploads`, copy that folder.
 
 ### Method 2: Built-in Admin Backup Panel
 
-Navigate to `/admin` → **Backups** and click **Create Backup Now** to create a `pg_dump` snapshot via the Admin UI. It works on every setup. The file is written to the host folder mounted at `/app/data/backups`, usually `./data/backups`. It needs the running app, so take it right before you stop the app, with external writers paused. Copy the file off the server.
+Open **Admin → Database backups** and choose **Create Backup Now** to create a `pg_dump` snapshot. It works on every setup. The file is written to the host folder mounted at `/app/data/backups`, usually `./data/backups`. Choose **Download** in the list and keep the file off the server. This saves the database only. Copy the uploads folder, the Compose file and the environment settings yourself. It needs the running app, so take it right before you stop the app, with external writers paused.
 
 ### Where to Store Backups
 
 - On a separate machine, drive, or local NAS.
 - Encrypted cloud storage (e.g. Google Drive, Dropbox, Backblaze B2).
-- SQL dump files compress well with gzip: `gzip ./data/backups/pre-upgrade-*.sql`.
+- SQL dump files compress well with gzip, for example `gzip database.sql`. Unpack the file again before you restore it.
 
 ---
 
@@ -1180,17 +1227,36 @@ With plain Docker, use the app container's name in the first line: `image_id=$(d
 
 These steps use Docker Compose. With Dockhand, Portainer or another container manager, follow [Upgrade with a container manager](#upgrade-with-a-container-manager).
 
-### Prepare the deployment
+### Check before any downtime
 
-1. Confirm the running release is **v2.2.1**. For older installations, complete and verify the intermediate upgrade first (`v1.5.0 → v2.2.1 → v3.0.0`). Keep PostgreSQL on its existing major version.
-2. Record the [running image digest](#checking-the-current-version) and save the current Compose file. Pause external writers and stop the app. Keep PostgreSQL running.
+Run the v3 check while v2.2.1 is running. The site stays online and the check only reads the database.
 
-   ```bash
-   docker compose -f docker-compose.release.yml stop app
+1. In `docker-compose.release.yml`, set the app image to `ghcr.io/joe-cole1/rsvp-to-me:2.2.1`, or to the [digest you recorded](#checking-the-current-version). The v2.2.1 file says `latest`, which now means v3. You don't need to restart anything for this.
+2. Next to it, create a file named `v3-check.yml` with this content:
+
+   ```yaml
+   services:
+     app:
+       image: ghcr.io/joe-cole1/rsvp-to-me:3.0.0
    ```
 
-3. Take an independent [PostgreSQL dump and uploads backup](#before-you-upgrade--back-up-your-data). Save `./data/uploads`, `.env`, `SESSION_SECRET` and `ENCRYPTION_KEY` together in protected storage. Test the dump in an isolated database and verify the files and keys are readable before proceeding.
-4. Refresh `docker-compose.release.yml` from the v3.0.0 release. Preserve the project name, mounts, overrides, environment and original secrets. Set the app image to `ghcr.io/joe-cole1/rsvp-to-me:3.0.0`. Check `OPEN_REGISTRATION` because Compose now honors the value in `.env` and defaults to false.
+3. Run the check with both files. It starts a separate container and removes it again:
+
+   ```bash
+   docker compose -f docker-compose.release.yml -f v3-check.yml run --rm --no-deps app node scripts/check-v3-readiness.cjs
+   ```
+
+4. Read every `[v3-readiness]` line. `BLOCKED` stops the upgrade. `WARN` does not, but says what will stop working, such as email or texts to some numbers. Fix it now, while v2.2.1 is running, and run the check again.
+
+Never use `v3-check.yml` with `up`. That would start the upgrade.
+
+### Prepare the deployment
+
+1. Confirm the running release is **v2.2.1**. For older installations, complete and verify the intermediate upgrade first (`v1.5.0 → v2.2.1 → v3.0.0`). Keep PostgreSQL on its existing major version. Check that the Compose file names the v2.2.1 image and not `latest`.
+2. Pause external writers. Follow [Method 1](#method-1-pg_dump-via-the-postgres-container-recommended). It saves the Compose file, `.env` and digest, stops the app, and then backs up the database and uploads. Test the dump in an isolated database and keep a copy in protected storage before proceeding.
+3. Download `docker-compose.release.yml` from the [v3.0.0 release](https://github.com/joe-cole1/rsvp-to-me/blob/v3.0.0/docker-compose.release.yml) and replace the old file. Repeat your own changes in it, such as ports and mounts. Keep the project folder, `.env` and original secrets.
+4. In the new file, set the app image to `ghcr.io/joe-cole1/rsvp-to-me:3.0.0`.
+5. Check `OPEN_REGISTRATION` in `.env`. v2.2.1 ignored it. v3 reads it, and `true` lets anyone register as a host unless the Admin Panel says otherwise.
 
 ### Check the candidate before it can write
 
@@ -1198,6 +1264,20 @@ These steps use Docker Compose. With Dockhand, Portainer or another container ma
 docker compose -f docker-compose.release.yml pull
 docker compose -f docker-compose.release.yml run --rm --no-deps app node scripts/check-v3-readiness.cjs
 ```
+
+Compose may warn about an orphan `redis` container here. That is expected. The last step removes it.
+
+**If the check refuses before the upgrade has ever started, nothing has changed.** You can fix most causes while the app is stopped, then run the check again. To run v2.2.1 again in the meantime, put back both files:
+
+```bash
+cp "$HOME/rsvp-backup-v2.2.1/docker-compose.release.yml" docker-compose.release.yml
+cp "$HOME/rsvp-backup-v2.2.1/.env" .env
+docker compose -f docker-compose.release.yml up -d
+```
+
+Changing only the image is not enough. v2.2.1 needs the `redis` service, `REDIS_URL` and `REDIS_PASSWORD`, and the v3 Compose file has none of them. Check that the app image in the old file is `:2.2.1` or your digest, not `latest`. Once v2.2.1 runs again, your data changes again. Make a new backup in another folder before the next attempt.
+
+**If the check reports an unresolved or running migration, do not start v2.2.1.** The database may already be on v3. Follow [If a Migration Fails](#if-a-migration-fails).
 
 If the guard reports identity conflicts or malformed contacts, run this diagnostic in a private maintenance session. It prints record IDs, reasons and the commands to inspect and correct each record. It never prints an address or phone number.
 
@@ -1250,7 +1330,7 @@ docker compose -f docker-compose.release.yml up -d --remove-orphans
 docker compose -f docker-compose.release.yml --profile apprise up -d --remove-orphans
 ```
 
-Compose removes the retired Redis container. The app ignores `REDIS_*` variables. Keep `./redis_data/` until verification is complete.
+Compose removes the retired Redis container. The app ignores `REDIS_*` variables. Keep `./redis_data/` and `REDIS_PASSWORD` until you are sure that you won't go back, because v2.2.1 needs them.
 
 For an existing v2.2.1 database, startup repeats readiness, then `migrate-db.js` takes a database snapshot with a nine-minute timeout. **On an existing database awaiting the v3 upgrade, a failed snapshot stops deployment before migrations.** The log says why, for example that the backup folder is not writable. Fix that and restart. The upgrade also needs every table to itself for a moment. If something else is using the database, such as a second app container, a backup or a database tool, startup waits up to a minute, then stops without changing anything. Close it and restart. Later updates take a snapshot whenever they have a migration to apply, but continue with a warning if it fails. Fresh installs and restarts with nothing to apply skip it. Keep the independently verified backup even when the automatic snapshot succeeds.
 
@@ -1273,14 +1353,48 @@ vulnerable 0.34.x line.
 
 The order is the same in Dockhand, Portainer and similar managers. Only the controls differ.
 
-1. Confirm the running release and record its image ([Checking the Current Version](#checking-the-current-version)). Copy the stack's Compose file and environment settings somewhere safe.
-2. Pause external writers. Take a backup with **Admin → Backups → Create Backup Now** and copy it, with the uploads folder, off the server. Verify it as in [Prepare the deployment](#prepare-the-deployment). Then stop the app container and keep PostgreSQL running.
-3. Update the stack from the new release's `docker-compose.release.yml`. Keep the stack name, mounts and environment. Set the app image to the new tag, for example `ghcr.io/joe-cole1/rsvp-to-me:3.0.0`. To use Apprise, also [turn on its sidecar](notifications.md#start-the-sidecar-without-a-command-line).
-4. Redeploy. For v3.0.0, startup first runs the same check as [Check the candidate before it can write](#check-the-candidate-before-it-can-write). If it fails, the app stops before changing the database, and its logs show `[v3-readiness]` lines with the reason. Stop the app container while you fix the cause, because the restart policy repeats the check. Nothing was migrated, so you can set the image back to the recorded previous release and redeploy to fix the cause there.
+#### Check before upgrading with a container manager
+
+Run the v3 check beside your running v2.2.1 site first. The site stays online and the check only reads the database. During the upgrade the same check runs at startup, but if it passes there, the upgrade begins at once. So this is the only time to read the warnings and act on them.
+
+1. In the stack editor, set the image of `app` to `ghcr.io/joe-cole1/rsvp-to-me:2.2.1`, or to the digest you recorded. The v2.2.1 file says `latest`, which now means v3. Without this step the next deploy could start v3 by accident.
+2. Add this service next to `app`. Keep everything else unchanged.
+
+   ```yaml
+   services:
+     v3-check:
+       image: ghcr.io/joe-cole1/rsvp-to-me:3.0.0
+       command: ["node", "scripts/check-v3-readiness.cjs"]
+       env_file: .env
+       environment:
+         DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/rsvp_db
+       restart: "no"
+       depends_on:
+         postgres:
+           condition: service_healthy
+   ```
+
+   The file already has a `services:` line. Add only the lines below it. If your `app` service has no `env_file` line, copy its `environment` entries instead. The check needs the same keys and mail settings as the app.
+
+3. Deploy the stack and open the log of `v3-check`. The container stops by itself. Exit code 0 means that the upgrade can start.
+4. Read every `[v3-readiness]` line. `BLOCKED` stops the upgrade. `WARN` does not, but says what will stop working, such as email or texts to some numbers. Fix it now.
+5. If it reports contacts, change the command to `["node", "scripts/check-login-identities.cjs"]` and deploy again. The log then names the records. It stays empty if there is nothing to correct. See [Correct a sign-in contact](#correct-a-sign-in-contact).
+6. Repeat until you are satisfied. Then remove the `v3-check` service and deploy again. If its stopped container is still listed, remove that too.
+
+The same service can run other [commands inside the app container](#commands-inside-the-app-container). Write each word as its own list item.
+
+#### Upgrade the stack
+
+1. Confirm the running release and record its image ([Checking the Current Version](#checking-the-current-version)). Copy the stack's Compose file and environment settings somewhere safe. You need both, with `REDIS_PASSWORD`, to run v2.2.1 again.
+2. Pause external writers. Take a backup with **Admin → Database backups → Create Backup Now**, choose **Download** in the list, and copy the uploads folder off the server. Verify the backup as in [Prepare the deployment](#prepare-the-deployment). Then stop the app container and keep PostgreSQL running.
+3. Update the stack from the new release's `docker-compose.release.yml`. Keep the stack name, mounts and environment. Set the app image to the new tag, for example `ghcr.io/joe-cole1/rsvp-to-me:3.0.0`. Check `OPEN_REGISTRATION` in the environment. v2.2.1 ignored it, and with `true` anyone can now register as a host unless the Admin Panel says otherwise. To use Apprise, also [turn on its sidecar](notifications.md#start-the-sidecar-without-a-command-line).
+4. Redeploy. Startup first runs the check again. If it refuses, the app stops and its log shows `[v3-readiness]` lines with the reason. Stop the app container while you fix the cause, because the restart policy repeats the check.
+   - **It reports an unresolved or running migration:** do not start v2.2.1. The database may already be on v3. Follow [If a Migration Fails](#if-a-migration-fails).
+   - **Any other refusal:** nothing was migrated, so you don't need to restore the database. You can fix most causes while the app is stopped. To run v2.2.1 again instead, put back **both** the Compose file and the environment settings you saved. v2.2.1 doesn't work without its `redis` service, `REDIS_URL` and `REDIS_PASSWORD`, and the v3 file has none of them. Set the app image to the digest you recorded or `ghcr.io/joe-cole1/rsvp-to-me:2.2.1`, because the saved file may say `latest`, and redeploy. Make a new backup before the next attempt.
 5. If the only blocker is that no administrator can sign in, startup opens [Administrator recovery](#recover-a-blocked-upgrade-in-the-browser) instead.
 6. v3 has no Redis. If the old `redis` container is still listed after the redeploy, stop and remove that container. Some managers do this for you, or offer an option to remove orphaned or unused services. Remove only `redis`, never the PostgreSQL container or a volume. Keep the `redis_data` folder until you have verified the upgrade, because a rollback to v2.2.1 starts Redis again.
 
-If startup reports login identity conflicts or malformed contacts, run the read-only diagnostic in a one-off container from the new image. It needs only the database address. If your manager can't start a one-off container, run this on the Docker host. Use the stack's network, usually `<stack>_default`; `docker network ls` lists them.
+If you can't add a service to the stack, run the contact check on the Docker host. It is read-only and needs only the database address. Use the stack's network, usually `<stack>_default`; `docker network ls` lists them.
 
 ```bash
 docker run --rm --network <stack>_default \
@@ -1294,7 +1408,7 @@ Fix blocking records as described in [Correct a sign-in contact](#correct-a-sign
 
 ## Database Migrations
 
-RSVP to Me handles database migrations automatically when the container starts. On boot, the `app` container runs a migration script (`scripts/migrate-db.js`) that takes an automatic database snapshot if an existing database has updates waiting, then applies them with `prisma migrate deploy`. While an earlier migration is failed and unresolved, it takes no new snapshot, so restarts can't rotate out the one from before the failure. If a migration step errors transiently, the script retries a few times with a short backoff before giving up, and surfaces an actionable hint (e.g. a `prisma migrate resolve` command) in the logs for a stuck migration.
+RSVP to Me handles database migrations automatically when the container starts. On boot, the `app` container runs a migration script (`scripts/migrate-db.js`) that takes an automatic database snapshot if an existing database has updates waiting, then applies them with `prisma migrate deploy`. While an earlier migration is failed and unresolved, it takes no new snapshot, so restarts can't rotate out the one from before the failure. If a migration step errors transiently, the script retries a few times with a short backoff before giving up, and points to the read-only check that says what to do about a stuck migration.
 
 ### Guest RSVP Display Preferences (#667)
 
@@ -1412,9 +1526,12 @@ Rolling back to v2.2.0 needs no database change: see
 
 ### PostgreSQL-only Runtime and Timestamp Migrations (#991)
 
-The consolidated `20261206120001_v3_0_0_upgrade` migration runs atomically in a
-single PostgreSQL statement, so a failure or interruption leaves none of it behind. It
-makes `RateLimit` `UNLOGGED` and empties it, adds `CronLock.owner`, creates
+The consolidated `20261206120001_v3_0_0_upgrade` migration is a single PostgreSQL
+statement, so PostgreSQL applies all of it or none of it. Prisma records the result
+afterwards. If the app is stopped while the statement runs, PostgreSQL can still finish
+it. The database is then fully upgraded, but the history shows an unfinished migration
+and the next start stops. See
+[If the v3 upgrade is unfinished](#if-the-v3-upgrade-is-unfinished). The migration makes `RateLimit` `UNLOGGED` and empties it, adds `CronLock.owner`, creates
 `DeliveryDiagnostic` and its index, and caps existing `CronLock` expiries at `600`
 seconds. It also converts `RateLimit.expireAt`, `CronLock.lockedAt` and
 `CronLock.expireAt` from `TIMESTAMP(3)` to `TIMESTAMPTZ(3)`, so non-UTC PostgreSQL
@@ -1433,12 +1550,53 @@ If a migration fails on startup (in a container manager, use its stop control an
    ```bash
    docker compose -f docker-compose.release.yml logs app
    ```
-3. Look for errors containing `migrate deploy` or database locking.
-4. **Do not repeatedly restart the container.** If a migration failed halfway through, continuous restarts may corrupt the database structure.
-5. Preserve the logs and backups, review [Rolling Back](#rolling-back), and open an issue on the project's GitHub before attempting database recovery.
+3. Look for the first error that mentions `[v3-readiness]`, `[migrate-db]`, `migrate deploy` or database locking.
+4. **Do not keep restarting the container.** It stops at the same point each time.
+5. Preserve the logs and backups. If the steps below don't cover your case, open an issue on the project's GitHub before attempting database recovery.
 
-**If Prisma reports `P3009`**, startup stops without retrying that attempt.
-An earlier migration failed. Preserve the pre-migration snapshot, inspect the
+#### If the v3 upgrade is unfinished
+
+The log then names `20261206120001_v3_0_0_upgrade` as an unresolved, failed or interrupted migration. It can also say that the upgrade is marked as rolled back but the database does not confirm that. Keep the app stopped and run the read-only check. In a container manager, read the app's log instead, or run the check in a [temporary service](#check-before-upgrading-with-a-container-manager).
+
+```bash
+docker compose -f docker-compose.release.yml run --rm --no-deps app node scripts/check-v3-readiness.cjs
+```
+
+The check looks at the database and gives one of four answers. Do only what it says for this database.
+
+**"A database migration is still running."** PostgreSQL is still working, even if the app has stopped. Wait until it ends, then run the check again. Do not restore a backup and do not run `prisma migrate resolve`.
+
+**"The v3 upgrade is complete, but it was not recorded."** The app was stopped just as PostgreSQL finished. No data is missing. Do not restore a backup and do not use `--rolled-back`. Record the upgrade, then start the app:
+
+```bash
+docker compose -f docker-compose.release.yml run --rm --no-deps app prisma migrate resolve --applied 20261206120001_v3_0_0_upgrade
+docker compose -f docker-compose.release.yml up -d --remove-orphans
+```
+
+**"Nothing from the v3 upgrade is in the database."** PostgreSQL undid the whole upgrade, and your v2.2.1 data is unchanged. If the earlier log shows an error, fix its cause first. Then clear the failed attempt and start the app, which tries the upgrade again:
+
+```bash
+docker compose -f docker-compose.release.yml run --rm --no-deps app prisma migrate resolve --rolled-back 20261206120001_v3_0_0_upgrade
+docker compose -f docker-compose.release.yml up -d --remove-orphans
+```
+
+You can also [restore the pre-upgrade backup](#rolling-back-v300-to-v221) instead. It has no failed upgrade in its history, so do not run `prisma migrate resolve` after a restore.
+
+**"The database matches neither v2.2.1 nor a complete v3 upgrade."** Do not run `prisma migrate resolve`. Keep the app stopped and [restore the pre-upgrade backup](#rolling-back-v300-to-v221).
+
+**Never run `--applied` unless the check printed it for this database.** On a database without the upgrade it would skip the upgrade.
+
+In a source checkout, run `npm run db:check-v3-readiness` and prefix the `prisma` commands with `npx`. In a container manager, use the temporary service with the image `ghcr.io/joe-cole1/rsvp-to-me:3.0.0` and this command, then remove the service and start the app:
+
+```yaml
+command: ["prisma", "migrate", "resolve", "--applied", "20261206120001_v3_0_0_upgrade"]
+```
+
+If the check printed `--rolled-back`, write that instead of `--applied`.
+
+#### If another migration failed
+
+If Prisma reports `P3009`, an earlier migration failed, and startup stops without retrying it. Preserve the pre-migration snapshot, inspect the
 original failure and compare the database with the failed migration's SQL.
 Some migrations can leave partial changes. Marking a migration rolled back
 does **not** undo those changes.
@@ -1447,21 +1605,9 @@ does **not** undo those changes.
   fix the underlying cause before retrying. Mark the migration rolled back with
   `prisma migrate resolve --rolled-back <migration_name>` in the app image or
   `npx prisma migrate resolve --rolled-back <migration_name>` in a source checkout.
-- **v3 upgrade invariant failure (`20261206120001_v3_0_0_upgrade`)**
-  1. On the original failure PostgreSQL rolls back the entire atomic upgrade statement, including all drops. Prisma records an unfinished row in `_prisma_migrations`.
-  2. On restart, readiness Outcome 2 stops the Docker `&&` chain before `migrate-db.js`. Running the migration runner directly bypasses that guard and reaches Prisma `P3009` without taking another snapshot.
-  3. For in-place repair, inspect `_prisma_migrations.logs` privately, confirm rollback, fix the offending data and run `prisma migrate resolve --rolled-back 20261206120001_v3_0_0_upgrade` against that database before restarting.
-  4. Alternatively, [restore the complete clean pre-upgrade backup](#rolling-back-v300-to-v221). It has no failed v3 upgrade row. Do not run `migrate resolve` after that restore.
-- **Post-upgrade organizer alerts (`hostAlertsEnabled`):** existing hosts and
-  co-hosts at upgrade time retain their exact pre-upgrade alert channels on
-  their canonical `organizer:<eventId>:<userId>` settings row. Co-hosts added
-  _after_ upgrading to v3.0.0 who have no organizer settings row default to
-  email-only unproved account contact eligibility whenever
-  `Event.hostAlertsEnabled` is enabled, and can customize channels or bind
-  verified contacts in notification settings.
-- If you verified that all statements completed, follow the migration-specific
-  recovery instructions for marking it applied. If the state is uncertain,
-  keep writes stopped and seek help or restore a verified pre-migration backup.
+- Mark it applied only if its own notes say how to confirm that it completed. If the
+  state is uncertain, keep writes stopped and seek help or restore a verified
+  pre-migration backup.
 
 Restart only after reconciling the database and migration history. The startup
 script logs whether `DATABASE_URL` is set and forwards Prisma's live output.
@@ -1492,7 +1638,7 @@ Go to your event page and test functionality:
 
 - Log in and verify that your dashboard loads.
 - Open an event in an incognito window and test submitting an RSVP.
-- Go to `/admin` > **System Configuration** and click **Send Test Email** to verify mail delivery.
+- Go to **Admin → Notifications → Email Setup** and choose **Send test email** to verify mail delivery.
 
 ---
 
@@ -1504,9 +1650,85 @@ These steps use Docker Compose. In a container manager, do the same with its con
 
 **Never roll back only the image across the v3 upgrade.** Migration `20261206120001_v3_0_0_upgrade` permanently drops `EventReminderSettings`, `SentReminder`, `Event.hostAlertEmail`, `Event.hostAlertSms`, `User.emailNotifications`, `User.smsNotifications`, `User.notificationChannel` and the `NotificationChannel` enum.
 
-1. Stop external writes and run `docker compose -f docker-compose.release.yml stop app`. Preserve the current state for diagnosis. **Activity since the backup will be lost.**
-2. Restore the matching verified pre-upgrade dump into a clean database. Restore uploads, the original `.env`, both keys and the v2.2.1 Compose file including Redis.
-3. Pin the recorded v2.2.1 image digest, bring up the restored stack and verify administrator sign-in, events, uploads and notifications before reopening access.
+**Everything received after the backup is lost:** RSVPs, votes, comments, accounts and settings. You need the backup folder from [Before You Upgrade](#before-you-upgrade--back-up-your-data). Run the commands in the deployment folder, one step at a time. **If a command reports an error, stop there.** Do not go on to the next one.
+
+1. Stop the app and keep PostgreSQL running. Pause external writers and close every database tool, because an open connection blocks the next step.
+
+   ```bash
+   docker compose -f docker-compose.release.yml stop app
+   ```
+
+2. Move the upgraded database aside. It stays available as `rsvp_db_v3`.
+
+   ```bash
+   docker compose -f docker-compose.release.yml exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -d postgres -c 'ALTER DATABASE rsvp_db RENAME TO rsvp_db_v3'
+   ```
+
+   - "is being accessed by other users": a tool is still connected. Close it and repeat the command.
+   - "already exists": `rsvp_db_v3` is left from an earlier rollback. Don't drop it. Use another name, such as `rsvp_db_v3b`, here and in step 8.
+
+3. Restore the backup into a new, empty `rsvp_db`.
+
+   ```bash
+   docker compose -f docker-compose.release.yml exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -d postgres -c 'CREATE DATABASE rsvp_db'
+   docker compose -f docker-compose.release.yml cp "$HOME/rsvp-backup-v2.2.1/data/database.sql" postgres:/tmp/rsvp-restore.sql
+   docker compose -f docker-compose.release.yml exec -T postgres psql -q -U postgres -v ON_ERROR_STOP=1 -d rsvp_db -f /tmp/rsvp-restore.sql
+   docker compose -f docker-compose.release.yml exec -T postgres rm /tmp/rsvp-restore.sql
+   ```
+
+   The restore stops at the first error. If that happens, fix the cause, drop the new `rsvp_db` (never `rsvp_db_v3`) and repeat this step:
+
+   ```bash
+   docker compose -f docker-compose.release.yml exec -T postgres psql -U postgres -d postgres -c 'DROP DATABASE rsvp_db'
+   ```
+
+4. Put the uploaded images back.
+
+   ```bash
+   docker compose -f docker-compose.release.yml cp "$HOME/rsvp-backup-v2.2.1/data/uploads/." app:/app/data/uploads/
+   ```
+
+5. Keep copies of the v3 files, then put back the v2.2.1 environment and Compose file. They include Redis and the original keys.
+
+   ```bash
+   cp .env "$HOME/rsvp-backup-v2.2.1/v3.env"
+   cp docker-compose.release.yml "$HOME/rsvp-backup-v2.2.1/v3-docker-compose.release.yml"
+   cp "$HOME/rsvp-backup-v2.2.1/.env" .env
+   cp "$HOME/rsvp-backup-v2.2.1/docker-compose.release.yml" docker-compose.release.yml
+   ```
+
+6. Open `docker-compose.release.yml` and check the app image. It must be the digest you recorded or the `2.2.1` tag. **Do not leave `latest`.** It now means v3, and starting it would upgrade the database again.
+
+   ```yaml
+   services:
+     app:
+       image: ghcr.io/joe-cole1/rsvp-to-me:2.2.1
+   ```
+
+7. Start v2.2.1. This also starts Redis again and removes the Apprise container if you had one.
+
+   ```bash
+   docker compose -f docker-compose.release.yml up -d --remove-orphans
+   ```
+
+8. [Verify](#verifying-the-upgrade) health, administrator sign-in, events, uploads and notifications before you reopen access. People may need to sign in again. Keep `rsvp_db_v3` until you have checked v2.2.1. When you no longer need the v3 data, delete it for good:
+
+   ```bash
+   docker compose -f docker-compose.release.yml exec -T postgres psql -U postgres -d postgres -c 'DROP DATABASE rsvp_db_v3'
+   ```
+
+Do not run `prisma migrate resolve` or the credential downgrade (`db:secrets --rollback`) after this restore. The backup is older than both.
+
+**No backup folder?** The first v3 start saved a dump before it changed anything. List the dumps and choose the `pre-migration-schema_*.sql` file from the time of the **first** v3 start:
+
+```bash
+docker compose -f docker-compose.release.yml cp app:/app/data/backups/pre-migration "$HOME/rsvp-pre-migration"
+ls "$HOME/rsvp-pre-migration"
+```
+
+Use that file in step 3 instead of `database.sql`, and skip step 4. Only the last seven dumps are kept. You still need the original `.env` values and the [v2.2.1 Compose file](https://github.com/joe-cole1/rsvp-to-me/blob/v2.2.1/docker-compose.release.yml), with its image changed from `latest` to `2.2.1`.
+
+**Container managers:** stop the app container. Put the dump where the PostgreSQL container can read it, for example at `/tmp/rsvp-restore.sql` with the manager's file upload. In that container's terminal, run the `psql` commands from steps 2 and 3 without the `docker compose -f docker-compose.release.yml exec -T postgres` part. Then restore the uploads folder, the saved Compose file and the environment settings, check the image as in step 6 and redeploy.
 
 The following rollback procedures apply only to the historical releases named.
 
@@ -1605,10 +1827,16 @@ comments, accounts and settings changes.
 
 2. Choose the backup to restore. Either one restores exactly the pre-upgrade
    data, including migration history:
-   - your operator dump, for example `./data/backups/pre-upgrade-YYYYMMDD-HHMMSS.sql`; or
+   - the `pg_dump` file you made before the upgrade; or
    - the **first** `./data/backups/pre-migration/pre-migration-schema_*.sql`
      file, which v2.0.0 wrote when it first started. (v1.5.0's own startup
-     snapshots are named `pre-migration_*.sql`.)
+     snapshots are named `pre-migration_*.sql`.) The folder belongs to the app's
+     own user, so copy it out through the container and use the file from there:
+
+     ```bash
+     docker compose -f docker-compose.release.yml cp app:/app/data/backups/pre-migration "$HOME/rsvp-pre-migration"
+     ls "$HOME/rsvp-pre-migration"
+     ```
 
 3. Move the upgraded database aside and restore into a fresh `rsvp_db`. Keeping
    the renamed copy lets you recover data received after the upgrade by hand
@@ -1617,7 +1845,9 @@ comments, accounts and settings changes.
    ```bash
    docker compose -f docker-compose.release.yml exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -d postgres -c 'ALTER DATABASE rsvp_db RENAME TO rsvp_db_v2'
    docker compose -f docker-compose.release.yml exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -d postgres -c 'CREATE DATABASE rsvp_db'
-   docker compose -f docker-compose.release.yml exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -d rsvp_db < ./data/backups/pre-upgrade-YYYYMMDD-HHMMSS.sql
+   docker compose -f docker-compose.release.yml cp <your-dump>.sql postgres:/tmp/rsvp-restore.sql
+   docker compose -f docker-compose.release.yml exec -T postgres psql -q -U postgres -v ON_ERROR_STOP=1 -d rsvp_db -f /tmp/rsvp-restore.sql
+   docker compose -f docker-compose.release.yml exec -T postgres rm /tmp/rsvp-restore.sql
    ```
 
    `ON_ERROR_STOP` makes the restore stop at the first error instead of leaving
@@ -1648,7 +1878,7 @@ comments, accounts and settings changes.
    24 hours. v2 does delete a cover or avatar once it is replaced or removed and
    nothing else uses it, so if hosts changed images after the upgrade, copy the
    backup back without overwriting newer files:
-   `cp -rn ./uploads-backup-YYYYMMDD-HHMMSS/. ./data/uploads/`.
+   `cp -rn <your-uploads-copy>/. ./data/uploads/`.
 
 **Not safe:**
 
@@ -1703,7 +1933,7 @@ database while the app is connected.
 
 ### Option A: Built-in Admin Backup Scheduler
 
-Navigate to `/admin` → **Backups** and configure a cron schedule (e.g. `0 3 * * *` for daily at 3 AM). The application runs `pg_dump` on schedule and stores the results in `./data/backups/`. Rotation and download are also managed from this panel.
+Open **Admin → Database backups** and configure a cron schedule (e.g. `0 3 * * *` for daily at 3 AM). The application runs `pg_dump` on schedule and stores the results in `./data/backups/`. Rotation and download are also managed from this panel.
 
 ---
 
@@ -1755,7 +1985,7 @@ RSVP to Me uses PostgreSQL 18. When a new major PostgreSQL version is released a
 
 **This procedure requires a brief maintenance window.**
 
-1. **Back up your data** (follow Method 1 above).
+1. **Back up your data** with [Method 1](#method-1-pg_dump-via-the-postgres-container-recommended). Use a new folder name, for example `rsvp-backup-postgres18`, in every command. Step 4 moves the old database aside, so check the end of `database.sql` first.
 
 2. **Stop the application:**
 
@@ -1772,10 +2002,10 @@ RSVP to Me uses PostgreSQL 18. When a new major PostgreSQL version is released a
 
    > **Note:** The volume mount uses `./pg_data:/var/lib/postgresql` (not `/var/lib/postgresql/data`). This is intentional for Postgres 18+: Postgres creates a `data/` subdirectory within the mount automatically, which enables link-mode upgrades without crossing filesystem mount boundaries.
 
-4. **Delete the old data directory** (incompatible between major versions):
+4. **Move the old data directory aside** (incompatible between major versions):
 
    ```bash
-   rm -rf ./pg_data
+   mv ./pg_data ./pg_data-18
    ```
 
 5. **Start only the new Postgres container** and wait for it to initialize:
@@ -1788,7 +2018,9 @@ RSVP to Me uses PostgreSQL 18. When a new major PostgreSQL version is released a
 6. **Restore your backup:**
 
    ```bash
-   docker compose -f docker-compose.release.yml exec -T postgres psql -U postgres -d rsvp_db < ./data/backups/pre-upgrade-YYYYMMDD.sql
+   docker compose -f docker-compose.release.yml cp "$HOME/rsvp-backup-postgres18/data/database.sql" postgres:/tmp/rsvp-restore.sql
+   docker compose -f docker-compose.release.yml exec -T postgres psql -q -U postgres -v ON_ERROR_STOP=1 -d rsvp_db -f /tmp/rsvp-restore.sql
+   docker compose -f docker-compose.release.yml exec -T postgres rm /tmp/rsvp-restore.sql
    ```
 
 7. **Start all services:**
@@ -1798,4 +2030,4 @@ RSVP to Me uses PostgreSQL 18. When a new major PostgreSQL version is released a
    docker compose -f docker-compose.release.yml logs -f app
    ```
 
-8. **Verify** by navigating to your app URL and running a quick sanity check on the dashboard and a public event page.
+8. **Verify** by navigating to your app URL and running a quick sanity check on the dashboard and a public event page. When everything works, delete the old copy with `sudo rm -rf ./pg_data-18`. The files belong to the database's own user.

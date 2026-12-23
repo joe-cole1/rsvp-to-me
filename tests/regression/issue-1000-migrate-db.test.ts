@@ -6,6 +6,8 @@
 // ran without one, and a failed snapshot gave no reason.
 // F-14: a busy table made the v3 upgrade time out, which left a failed migration to
 // repair by hand. The runner now probes the same locks first.
+// v3.0.0 QC: the runner recommended --rolled-back for every failure, although PostgreSQL may
+// have finished the v3 upgrade. It now points to the check that looks at the database.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createRequire } from "node:module";
@@ -16,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const { V3_UPGRADE } = createRequire(import.meta.url)("../../scripts/v3-migrations.cjs");
 let root: string;
-const hint = "prisma migrate resolve --rolled-back <migration_name>";
+const hint = "node scripts/check-v3-readiness.cjs";
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(tmpdir(), "rsvp-migrate-db-"));
@@ -131,7 +133,7 @@ describe("#1000 migration startup", () => {
       expect([code, attempts]).toEqual([1, 1]);
       expect(stderr.split(hint)).toHaveLength(2);
       expect(stderr).toContain("docs/admin/upgrading.md");
-      expect(stderr.split(hint)[0]).toMatch(/only after .*rolled back/i);
+      expect(stderr).not.toContain("migrate resolve");
       expect(stderr).not.toMatch(/retrying|All 3 migration attempts failed/);
       expect(stdout).not.toContain("deployed successfully");
     }

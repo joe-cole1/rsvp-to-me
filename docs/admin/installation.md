@@ -37,7 +37,7 @@ Before you begin, you need:
 
 - **A machine to run the app on.** This can be a local server, a continuously running desktop/laptop, a Raspberry Pi (4 or 5), a virtual private server (VPS), or a NAS (e.g. Synology, Unraid) supporting Docker.
 - **Docker and Docker Compose** installed on that machine.
-- **A stable URL or IP address** (e.g., `http://192.168.1.50:3000` or `https://rsvp.yourdomain.com`) where guests can reach the application.
+- **A stable URL or IP address** where guests can reach the application, preferably with HTTPS (e.g. `https://rsvp.yourdomain.com`). A plain-HTTP address such as `http://192.168.1.50:3000` is only for a private network. It needs [`DISABLE_HSTS`](configuration.md#disable_hsts) and has limits.
 - **An email account** to send invitation blasts, magic links, and reminders (e.g. Gmail, Outlook, or Amazon SES).
 
 ---
@@ -295,7 +295,7 @@ Your data is stored in these paths:
 
 ### Built-in Backups Manager (Recommended)
 
-**RSVP to Me** features a database backup manager located in the **Backups** tab in the **Admin Panel**.
+**RSVP to Me** features a database backup manager located in the **Database backups** tab in the **Admin Panel**.
 
 With this panel, you can:
 
@@ -309,18 +309,30 @@ With this panel, you can:
 
 ### Manual Backups
 
-Use `pg_dump` via the postgres container to create a backup at any time:
+Use `pg_dump` via the postgres container to create a backup at any time. Run these commands in the deployment folder. They save the backup in a new folder in your home directory, because `./data/backups` belongs to the app's own user.
 
-**Backup command (Linux/macOS shell):**
+**Backup commands (Linux, macOS and PowerShell 7):**
 
 ```bash
-docker compose -f docker-compose.release.yml exec -T postgres pg_dump -U postgres rsvp_db > ./data/backups/manual-backup-$(date +%Y%m%d).sql
+mkdir "$HOME/rsvp-backup" &&
+docker compose -f docker-compose.release.yml exec -T postgres pg_dump -U postgres -f /tmp/rsvp-backup.sql rsvp_db &&
+docker compose -f docker-compose.release.yml cp postgres:/tmp/rsvp-backup.sql "$HOME/rsvp-backup/manual-backup.sql" &&
+docker compose -f docker-compose.release.yml exec -T postgres rm /tmp/rsvp-backup.sql
 ```
 
-With plain Docker, run it on the Docker host with the PostgreSQL container's name:
+- **The folder already exists?** The commands stop, so an earlier backup is never overwritten. Choose another folder name and use it in both places.
+- **Windows PowerShell 5.1** does not know `&&`. Leave it out and run the lines one at a time. Stop if one reports an error.
+- Near the end of `manual-backup.sql` there must be a line that says `PostgreSQL database dump complete`.
+- The file contains guests' contact details. Keep it private, and copy it to another machine.
+- It holds the database only. Copy `./data/uploads` and `.env` as well.
+
+With plain Docker, run the same steps on the Docker host with the PostgreSQL container's name:
 
 ```bash
-docker exec <postgres-container> pg_dump -U postgres rsvp_db > ./data/backups/manual-backup-$(date +%Y%m%d).sql
+mkdir "$HOME/rsvp-backup" &&
+docker exec <postgres-container> pg_dump -U postgres -f /tmp/rsvp-backup.sql rsvp_db &&
+docker cp <postgres-container>:/tmp/rsvp-backup.sql "$HOME/rsvp-backup/manual-backup.sql" &&
+docker exec <postgres-container> rm /tmp/rsvp-backup.sql
 ```
 
 In a container manager without a host shell, use the [Built-in Backups Manager](#built-in-backups-manager-recommended). It writes to the host folder mounted at `/app/data/backups`.
@@ -411,19 +423,19 @@ The commands in these guides use Docker Compose from the folder that holds `dock
 
 ### Equivalent actions
 
-| Task                    | Docker Compose                                                                           | Container manager                                                  | Plain Docker                                                                  |
-| ----------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
-| Apply changed settings  | `docker compose -f docker-compose.release.yml up -d --force-recreate app`                | Edit the environment and redeploy                                  | Recreate the container with the new values                                    |
-| Read the app's logs     | `docker compose -f docker-compose.release.yml logs app`                                  | The app container's log view                                       | `docker logs <app-container>`                                                 |
-| Open a shell in the app | `docker compose -f docker-compose.release.yml exec app sh`                               | The app container's terminal, with `sh`                            | `docker exec -it <app-container> sh`                                          |
-| Open the database       | `docker compose -f docker-compose.release.yml exec postgres psql -U postgres -d rsvp_db` | The PostgreSQL container's terminal: `psql -U postgres -d rsvp_db` | `docker exec -it <postgres-container> psql -U postgres -d rsvp_db`            |
-| Back up the database    | [Manual Backups](#manual-backups)                                                        | **Admin → Backups → Create Backup Now**                            | [Manual Backups](#manual-backups)                                             |
-| Stop only the app       | `docker compose -f docker-compose.release.yml stop app`                                  | Stop the app container                                             | `docker stop <app-container>`                                                 |
-| Update the image        | `docker compose -f docker-compose.release.yml pull`, then `up -d`                        | Change or re-pull the image tag and redeploy                       | Pull the new tag and recreate the container with the same settings and mounts |
+| Task                    | Docker Compose                                                                           | Container manager                                                                                              | Plain Docker                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Apply changed settings  | `docker compose -f docker-compose.release.yml up -d --force-recreate app`                | Edit the environment and redeploy                                                                              | Recreate the container with the new values                                    |
+| Read the app's logs     | `docker compose -f docker-compose.release.yml logs app`                                  | The app container's log view                                                                                   | `docker logs <app-container>`                                                 |
+| Open a shell in the app | `docker compose -f docker-compose.release.yml exec app sh`                               | The app container's terminal, with `sh`                                                                        | `docker exec -it <app-container> sh`                                          |
+| Open the database       | `docker compose -f docker-compose.release.yml exec postgres psql -U postgres -d rsvp_db` | The PostgreSQL container's terminal: `psql -U postgres -d rsvp_db`                                             | `docker exec -it <postgres-container> psql -U postgres -d rsvp_db`            |
+| Back up the database    | [Manual Backups](#manual-backups)                                                        | **Admin → Database backups → Create Backup Now**. Copy the uploads folder and the environment settings as well | [Manual Backups](#manual-backups)                                             |
+| Stop only the app       | `docker compose -f docker-compose.release.yml stop app`                                  | Stop the app container                                                                                         | `docker stop <app-container>`                                                 |
+| Update the image        | `docker compose -f docker-compose.release.yml pull`, then `up -d`                        | Change or re-pull the image tag and redeploy                                                                   | Pull the new tag and recreate the container with the same settings and mounts |
 
 - A restart keeps the old settings. Changed settings take effect only when the container is recreated, which is what redeploying does.
 - Container terminals open in `/app`, often as root. The image has `sh`, not `bash`. The [commands inside the app container](upgrading.md#commands-inside-the-app-container) change only the database, so they work from that terminal.
-- `docker compose run --rm --no-deps app <command>` runs a command in a new container from the image, for example to check a new image before it starts. Managers may not offer this. [Upgrade with a container manager](upgrading.md#upgrade-with-a-container-manager) gives the alternative.
+- `docker compose run --rm --no-deps app <command>` runs a command in a new container from the image, for example to check a new image before it starts. Managers may not offer this. Use a [temporary service](upgrading.md#check-before-upgrading-with-a-container-manager) instead.
 - [Administrator recovery](admin.md#administrator-recovery) works on every setup. See [Get a server code on your setup](admin.md#get-a-server-code-on-your-setup).
 - Source installations run the npm scripts from the checkout instead.
 
@@ -431,7 +443,7 @@ The commands in these guides use Docker Compose from the folder that holds `dock
 
 ## HTTPS and Custom Domains
 
-Next.js session cookies rely on secure contexts. Browsers will block authentication cookies over unencrypted HTTP on public domains. **HTTPS is required for internet-facing installations.**
+Browsers accept the app's sign-in cookies only over HTTPS or on `localhost`. **HTTPS is required for internet-facing installations.** For a private network without HTTPS, see [`DISABLE_HSTS`](configuration.md#disable_hsts).
 
 You do not configure HTTPS inside RSVP to Me. Instead, run a **reverse proxy** in front of port `3000` to handle SSL certificates (like Let's Encrypt) and forward traffic.
 

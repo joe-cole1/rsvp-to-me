@@ -25,13 +25,7 @@ Komt er niets aan, controleer dan je gegevens en de gekozen dienst. Vraag op het
 
 Je sessie blijft zeven dagen geldig. Log uit via je profielmenu. Stel een [tweede inlogmethode](faq.md#what-if-i-lose-access) in voor het geval je geen toegang meer hebt tot een apparaat of aanbieder.
 
-### Registreren via een aanbieder {#signing-up-with-a-provider}
-
-Als je al bent ingelogd en inlogt via een aanbieder die aan een ander account is gekoppeld, wissel je naar dat account. Wil je een aanbieder aan je huidige account koppelen, begin dan in je profiel. Bij annuleren blijf je ingelogd. Als je bij de laatste stap van de registratie of koppeling annuleert, moet je opnieuw beginnen.
-
-Je kunt via een aanbieder een organisatorenaccount maken, ook als de aanbieder geen e-mailadres of telefoonnummer doorgeeft. Vul je naam in en bij gesloten registratie ook een uitnodigingscode voor organisatoren. Als je geverifieerde e-mailadres of je privéchat in Telegram al aan een account is gekoppeld, log dan eerst in op dat account en bevestig de koppeling.
-
-Inloggen via een aanbieder of passkey bevestigt geen uitnodigingsadres en schakelt geen meldingen in. Ben je uitgenodigd als medeorganisator, verifieer dan het e-mailadres van de uitnodiging en accepteer de uitnodiging. Bij een nog niet gekoppelde uitnodiging voor een gast kun je na verificatie van de juiste contactgegevens op het dashboard soms **Bijpassende uitnodiging claimen** kiezen.
+Inloggen via een passkey bevestigt geen uitnodigingsadres en schakelt geen meldingen in. Ben je uitgenodigd als medeorganisator, verifieer dan het e-mailadres van de uitnodiging en accepteer de uitnodiging. Bij een nog niet gekoppelde uitnodiging voor een gast kun je na verificatie van de juiste contactgegevens op het dashboard soms **Bijpassende uitnodiging claimen** kiezen.
 
 ---
 

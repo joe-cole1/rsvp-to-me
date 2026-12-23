@@ -32,8 +32,8 @@ To turn the sidecar off again, undo the change, redeploy, and remove the `appris
 
 ### Sidecar settings
 
-- **Sidecar URL (`apprise_api_url` / `APPRISE_API_URL`):** Use `http://apprise:8000` when running the bundled Compose sidecar. External servers must use `https://` unless their literal hostname is `localhost`, `apprise`, a private IP literal (loopback / RFC 1918 / ULA), or a single-label service name listed in `APPRISE_TRUSTED_PLAINTEXT_HOSTS`.
-- **Sidecar Basic Auth (`apprise_api_auth` / `APPRISE_API_AUTH`):** Optional `username:password` credentials stored encrypted at rest (`v2:...`) and bound to the normalized server URL. Changing `apprise_api_url` in **Admin → Notifications** atomically clears saved database credentials so secrets never follow a changed endpoint.
+- **Apprise API URL (`apprise_api_url` / `APPRISE_API_URL`):** Use `http://apprise:8000` when running the bundled Compose sidecar. External servers must use `https://` unless their literal hostname is `localhost`, `apprise`, a private IP literal (loopback / RFC 1918 / ULA), or a single-label service name listed in `APPRISE_TRUSTED_PLAINTEXT_HOSTS`.
+- **Apprise Basic Auth (`apprise_api_auth` / `APPRISE_API_AUTH`):** Optional `username:password` credentials stored encrypted at rest (`v2:...`) and bound to the normalized server URL. Changing `apprise_api_url` in **Admin → Notifications** atomically clears saved database credentials so secrets never follow a changed endpoint.
 - **Health checks:** **Check server health** probes `GET /status` (`degraded: false`, `stateless_enabled: true`, all `status.details` equal to `"OK"`) and `GET /details` (`version` and `schemas`) with `Accept: application/json`.
 
 ---
@@ -60,7 +60,7 @@ The **Telegram notifications** switch defaults to on. Recipients can use Telegra
 
 ### Testing & Diagnostics
 
-- Use **Send a test message** in **Admin → Notifications** to verify private-chat onboarding and end-to-end Apprise submission.
+- Under **Send a test message** in **Admin → Notifications**, choose **Send test message** to verify private-chat onboarding and end-to-end Apprise submission.
 - **Recent delivery attempts** shows the last 24 hours of bounded PostgreSQL diagnostics by channel, provider, category and outcome. It excludes recipients, credentials and content.
 
 ## Gateways and personal push
@@ -109,7 +109,7 @@ Administrators can choose verified email (default) and selected personal destina
 
 ## Approved HTTPS origins
 
-In Personal notification services, enter up to 32 space-separated origins such as `https://notify.example.org https://chat.example.org:8443`. Enable each provider separately. Approved names are visible to users. The sidecar may reach internal services. Approve only servers you control or trust with private data. Review DNS and restrict network egress. Removing approval pauses affected destinations. Administrators retain their previous Bark and ntfy exception.
+In **Allow personal notification services**, enter up to 32 space-separated origins such as `https://notify.example.org https://chat.example.org:8443`. Enable each provider separately. Approved names are visible to users. The sidecar may reach internal services. Approve only servers you control or trust with private data. Review DNS and restrict network egress. Removing approval pauses affected destinations. Administrators retain their previous Bark and ntfy exception.
 
 | Provider         | Input                      | Visibility |
 | ---------------- | -------------------------- | ---------- |
