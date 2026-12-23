@@ -30,25 +30,28 @@ export async function cspViolations(page: Page): Promise<string[]> {
 
 export async function waitForReactHandlers(
   locator: Locator,
-  names: readonly string[]
+  names: readonly string[],
+  timeout?: number
 ): Promise<void> {
   await expect
-    .poll(() =>
-      locator.evaluate(
-        (element, handlerNames: string[]) => {
-          const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps$"));
-          const props = propsKey
-            ? (element as unknown as Record<string, unknown>)[propsKey]
-            : undefined;
-          if (!props || typeof props !== "object") {
-            return false;
-          }
+    .poll(
+      () =>
+        locator.evaluate(
+          (element, handlerNames: string[]) => {
+            const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps$"));
+            const props = propsKey
+              ? (element as unknown as Record<string, unknown>)[propsKey]
+              : undefined;
+            if (!props || typeof props !== "object") {
+              return false;
+            }
 
-          const reactProps = props as Record<string, unknown>;
-          return handlerNames.every((name) => typeof reactProps[name] === "function");
-        },
-        [...names]
-      )
+            const reactProps = props as Record<string, unknown>;
+            return handlerNames.every((name) => typeof reactProps[name] === "function");
+          },
+          [...names]
+        ),
+      { timeout }
     )
     .toBe(true);
 }

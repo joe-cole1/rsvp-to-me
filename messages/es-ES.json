@@ -1757,6 +1757,7 @@
       "failedToUpdateConfiguration": "No se ha podido actualizar la configuración.",
       "enabled": "activadas",
       "disabled": "desactivadas",
+      "turnOffSms": "Desactivar SMS",
       "presetUpdated": "Tema predefinido actualizado.",
       "presetCreated": "Tema predefinido creado.",
       "failedToSavePreset": "No se ha podido guardar el tema predefinido.",

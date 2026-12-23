@@ -62,7 +62,8 @@ open the site bot link first and tap **Start** in a private chat, then enter you
 positive numeric Telegram chat ID (group and channel IDs are rejected). Enter the
 eight-digit code within 15 minutes; five attempts are allowed. Wait at least one
 minute between requests. Telegram attempts count toward the request limit even
-if Telegram cannot find the chat. **+ Add** offers only channels that don't have
+if Telegram cannot find the chat. If something goes wrong, the reason appears in the
+form, just above its buttons. **+ Add** offers only channels that don't have
 an address yet. You can have one verified address per channel. To replace one,
 remove it and add the new one.
 

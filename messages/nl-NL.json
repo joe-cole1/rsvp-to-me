@@ -1757,6 +1757,7 @@
       "failedToUpdateConfiguration": "Bijwerken van de instellingen is mislukt.",
       "enabled": "ingeschakeld",
       "disabled": "uitgeschakeld",
+      "turnOffSms": "Sms uitschakelen",
       "presetUpdated": "Thema bijgewerkt.",
       "presetCreated": "Thema aangemaakt.",
       "failedToSavePreset": "Opslaan van het thema is mislukt.",
