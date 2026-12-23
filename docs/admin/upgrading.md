@@ -109,7 +109,8 @@ Keep them private under your retention policy.
 
 Update log filters before cutover. Match the JSON `message` field instead of
 bracketed prefixes, collect stdout and stderr, and remove dependencies on
-`meta.frames` and account-deletion user IDs. After rollout, verify request
+account-deletion user IDs. `meta.frames` now holds only file positions such as
+`lib/db.ts:3:7`, without function names. After rollout, verify request
 correlation, the next backup and sign-in delivery. See the
 [diagnostic guide](configuration.md#troubleshooting-application-events).
 

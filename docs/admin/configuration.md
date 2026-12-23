@@ -493,8 +493,8 @@ on demand during account deletion. No baseline-seeding flag is needed.
 
 The default `info` level includes warnings and errors. Use `debug` for successful
 health checks or `error` to suppress warnings. Best-effort background failures
-emit warnings even at the default level. Debug mode never enables stack traces
-or credential output in production. Info and debug use stdout. Warnings and
+emit warnings even at the default level. Debug mode never enables full stack
+traces or credential output in production. Info and debug use stdout. Warnings and
 errors use stderr.
 
 #### Request IDs and request logs
@@ -515,16 +515,19 @@ The JSON request records carry a top-level `requestId` field.
   (5xx) are logged at `error` and other responses at `info`. Successful
   `/api/health` checks are logged only at `debug`. If a route fails
   unexpectedly, it answers with an empty 500 that still carries the request ID.
-  Its request record includes the error category and an approved code if available.
+  Its request record includes the error category, where it happened (`frames`)
+  and an approved code if available.
 - **Pages and form actions** report framework failures as `http.request.error`
-  with the route pattern, method, route type, error category and a numeric
-  Next.js digest when available. Use the request ID to match access logs for
+  with the route pattern, method, route type, error category, `frames` and a
+  numeric Next.js digest when available. Use the request ID to match access logs for
   status and duration. Unknown route patterns appear as `unknown`.
 
 **What stays out of the logs.** Production application events use a fixed set
 of fields. Request records omit actual URL paths, query strings and bodies.
-Caught errors contribute no messages, stack frames, commands, file paths,
-database URLs, provider response bodies or raw causes. The same rule covers
+Caught errors contribute no messages, commands, database URLs, provider
+response bodies or raw causes. `frames` holds at most five positions
+(`file:line:column`) in the app's own code files, never function names or paths
+to your data. The same rule covers
 backups, scheduler jobs, sign-in, SMS, language fallbacks and admin actions.
 No rate-limit keys are logged. The `account.export` audit event retains the
 internal user ID.
@@ -533,6 +536,12 @@ Treat logs as private. Next.js, database servers, reverse proxies, providers
 and startup tools can write their own output. Development email, welcome
 link, sign-in and SMS previews can contain addresses, links and live codes.
 Do not forward these previews into production log storage.
+
+**Reading `frames`.** The first entry is closest to the failure. A published image
+names compiled bundles such as `.next/server/chunks/ssr/_07_fhf._.js:1:2098`, not
+source files. Failures with the same `frames` have the same origin. When you
+report a problem, include the whole JSON line and the exact app version, because
+the names change with every build.
 
 #### Troubleshooting application events
 
@@ -576,8 +585,9 @@ Example of a failed request
     "route": "/api/upload",
     "status": 500,
     "durationMs": 8.1,
-    "error": "TypeError",
-    "code": "EACCES"
+    "error": "Error",
+    "code": "EACCES",
+    "frames": [".next/server/chunks/_root-of-the-server__0x1f._.js:1:4210"]
   }
 }
 ```

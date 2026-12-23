@@ -120,8 +120,9 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   Register stable event names and closed metadata schemas there. Request IDs
   are promoted after validation. Only registered operation contexts reach
   `logSafe`. Use `safeErrorFields` for caught values and `requestErrorFields`
-  for the framework hook's numeric digest. No messages, frames or arbitrary
-  error properties are serialized. The delivery and backup boundaries add
+  for the framework hook's numeric digest. No messages, stack text or
+  arbitrary error properties are serialized. `lib/code-references.ts` adds only
+  positions in app files that exist. The delivery and backup boundaries add
   typed HTTP and subprocess diagnostics. Development credential output and
   framework-owned logs have separate rules (see the admin configuration guide).
 - `lib/csp.ts` is the shared CSP policy source of truth for the request-time
