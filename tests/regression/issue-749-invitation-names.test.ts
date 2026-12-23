@@ -288,7 +288,7 @@ describe("#749 event-scoped invitation preview", () => {
   });
 
   it("matches historical phone punctuation but rejects history aliases and cross-event links", async () => {
-    mocks.rows.push(row({ guestPhone: "(555) 123-4567", guestEmail: null }));
+    mocks.rows.push(row({ guestPhone: "+1 (555) 123-4567", guestEmail: null }));
     mocks.history.push(
       { id: "alias", eventId: EVENT, sentTo: "alias@example.com", rsvpId: "rsvp" },
       { id: "orphan", eventId: EVENT, sentTo: "orphan@example.com", rsvpId: null },
@@ -297,7 +297,7 @@ describe("#749 event-scoped invitation preview", () => {
     );
     mocks.rows.push(row({ id: "outside", eventId: "other", guestName: "Private foreign name" }));
     const result = await previewGuestInvitations(EVENT, [
-      { contact: "5551234567" },
+      { contact: "+15551234567" },
       { contact: "alias@example.com" },
       { contact: "orphan@example.com", name: "New Name" },
       { contact: "foreign@example.com" },

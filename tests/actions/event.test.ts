@@ -1873,8 +1873,8 @@ describe("sendGuestInvitations", () => {
 
   it("normalizes raw phone contacts before saving and sending SMS", async () => {
     const { sendEventInviteSms } = await import("@/lib/sms");
-    const rawPhone = " (555) 867-5309 ";
-    const normalized = "5558675309";
+    const rawPhone = " +1 (555) 867-5309 ";
+    const normalized = "+15558675309";
     const result = await sendGuestInvitations(EVENT_ID, [reviewed(rawPhone)]);
 
     expect(result).toEqual({
@@ -2333,8 +2333,8 @@ describe("inviteFriendAsGuest", () => {
   });
 
   it("normalizes raw phone inputs before saving and sending SMS in inviteFriendAsGuest", async () => {
-    const rawPhone = " (555) 867-5309 ";
-    const normalized = "5558675309";
+    const rawPhone = " +1 (555) 867-5309 ";
+    const normalized = "+15558675309";
     const res = await inviteFriendAsGuest(EVENT_ID, "token", rawPhone);
 
     expect(res).toEqual({ success: true });

@@ -7,13 +7,14 @@ import { appCardStyle } from "@/components/ui/AppPrimitives";
 import { Toggle } from "@/components/ui/Toggle";
 import { InlineAlert } from "@/components/ui/Feedback";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { useSignInImpact } from "./useSignInImpact";
 
 type View = Awaited<ReturnType<typeof loadSignInSettings>>;
 const panel = { ...appCardStyle, padding: 24, display: "grid", gap: 16, minWidth: 0 };
 
 function useSave(saved: (view: View) => void) {
   const t = useTranslations("Ui.ProviderSettings");
-  const login = useTranslations("Ui.Login");
+  const impactOf = useSignInImpact();
   const common = useTranslations("Ui.Common");
   const { confirm, dialog } = useConfirm(theme);
   const [busy, start] = useTransition();
@@ -24,8 +25,8 @@ function useSave(saved: (view: View) => void) {
       try {
         let result = await changeSignInSettings(data, version);
         if (result.state === "preview") {
-          const message = login("impact", { count: result.blocked });
-          if (result.blocked) return setNotice({ ok: false, text: message });
+          const { refusal, message } = impactOf(result);
+          if (refusal) return setNotice({ ok: false, text: refusal });
           if (
             !(await confirm({
               title: t("confirm"),

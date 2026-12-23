@@ -20,6 +20,18 @@ The Apprise container is opt-in and runs under the `apprise` Compose profile on 
 docker compose -f docker-compose.release.yml --profile apprise up -d
 ```
 
+### Start the sidecar without a command line
+
+1. Add `COMPOSE_PROFILES=apprise` to the stack's environment, or to the `.env` file beside the Compose file.
+2. Redeploy the stack. An `apprise` container should now be running next to the app and PostgreSQL.
+3. Set the server URL below to `http://apprise:8000` and choose **Check server health** in **Admin → Notifications**.
+
+`COMPOSE_PROFILES` is a standard Docker Compose setting. We checked it with Docker Compose itself, but **not in Dockhand, Portainer or another manager**, which may handle it differently. If no `apprise` container appears, edit the stack's Compose file instead: delete the two lines `profiles:` and `- apprise` under the `apprise` service and redeploy. A service without a profile always starts. Repeat that edit when you replace the Compose file in a later update.
+
+To turn the sidecar off again, undo the change, redeploy, and remove the `apprise` container if it is still listed.
+
+### Sidecar settings
+
 - **Sidecar URL (`apprise_api_url` / `APPRISE_API_URL`):** Use `http://apprise:8000` when running the bundled Compose sidecar. External servers must use `https://` unless their literal hostname is `localhost`, `apprise`, a private IP literal (loopback / RFC 1918 / ULA), or a single-label service name listed in `APPRISE_TRUSTED_PLAINTEXT_HOSTS`.
 - **Sidecar Basic Auth (`apprise_api_auth` / `APPRISE_API_AUTH`):** Optional `username:password` credentials stored encrypted at rest (`v2:...`) and bound to the normalized server URL. Changing `apprise_api_url` in **Admin → Notifications** atomically clears saved database credentials so secrets never follow a changed endpoint.
 - **Health checks:** **Check server health** probes `GET /status` (`degraded: false`, `stateless_enabled: true`, all `status.details` equal to `"OK"`) and `GET /details` (`version` and `schemas`) with `Accept: application/json`.
@@ -63,7 +75,7 @@ Gateway and personal endpoint secrets use authenticated encryption. Changing the
 
 ## Sign-in delivery
 
-Signal and Telegram allow sign-in by default with a working, enabled gateway. Private personal notification apps (`pushover`, `pushbullet`, `personal_telegram`, and admin-only `barks`) default to allowed for all eligible users (including guests for reviewed providers) when enabled. Each user must explicitly prove a method. Review the account impact before disabling delivery or changing the bot. If an account would lose its only route, have the owner enroll another first. Rotation on the same Telegram bot preserves methods. Replacement or clearing invalidates site-bot login methods, affected challenges and sessions.
+Signal and Telegram allow sign-in by default with a working, enabled gateway. Private personal notification apps (`pushover`, `pushbullet`, `personal_telegram`, and admin-only `barks`) default to allowed for all eligible users (including guests for reviewed providers) when enabled. Each user must explicitly prove a method. Before you turn off a service, change the bot or turn off passkeys, the app checks who would lose their only way to sign in. It refuses if that includes an administrator: add another sign-in method for them first. For everyone else it shows how many people are affected and asks you to confirm. Those guests can still open their RSVP links. If the number changes before you confirm, you are asked again. Rotation on the same Telegram bot preserves methods. Replacement or clearing invalidates site-bot login methods, affected challenges and sessions.
 
 The server checks the effective delivery route again when you save settings. Removing a saved gateway can restore an environment default unless a retired transport is still active (retired settings never auto-promote dormant environment credentials). If the route stays the same, pending codes and links still work. If you replace an active route, people with pending codes or links for that route need to request new ones. Test the replacement with an address or number you control.
 
@@ -109,3 +121,9 @@ In Personal notification services, enter up to 32 space-separated origins such a
 | Prowl            | `prowl://API_KEY`          | Private    |
 
 Use dedicated personal accounts for private destinations. Google Chat and Prowl use fixed service hosts. None of the four additions enables sign-in.
+
+## Phone numbers without a country code
+
+Texts are only sent to numbers that start with `+` and a country code. The app asks for it wherever a new number is entered: sign-in, registration, Profile, **Create user**, invitations, RSVPs and walk-ins. It never guesses one.
+
+Older numbers stay as they are. Their guests can still be edited and checked in, and the guest list marks them **Needs country code**. When a message skips such numbers, the host sees how many, and **Admin → Notifications** shows one **Skipped** entry per batch without the numbers. Reminders have no host watching, so check the delivery log for those.

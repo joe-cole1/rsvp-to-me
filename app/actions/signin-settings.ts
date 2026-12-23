@@ -40,9 +40,9 @@ export async function changeSignInSettings(raw: unknown, expected: string, confi
       const patch = { passkeys_enabled: String(op.enabled) };
       const after = { ...before, ...patch };
       if (op.enabled && !passkeyOrigin(after)) return { state: "invalid" } as const;
-      const { blocked, revision } = await previewAuthChange(tx, before, after);
+      const { blocked, affected, revision } = await previewAuthChange(tx, before, after);
       const token = configDigest("signin-confirm", admin.sessionId, revision, JSON.stringify(op));
-      if (!confirmation || blocked) return { state: "preview", blocked, token } as const;
+      if (!confirmation || blocked) return { state: "preview", blocked, affected, token } as const;
       if (confirmation !== token) return { state: "stale" } as const;
       await applyAuthChange(tx, before, after, revision);
       for (const [key, value] of Object.entries(patch)) {

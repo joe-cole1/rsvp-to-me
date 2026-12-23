@@ -22,6 +22,7 @@ import {
   type Binding,
   type Tx,
 } from "@/lib/login-methods";
+import { hasCountryCode } from "@/lib/phone";
 import { completeMethodChange, usableMethodIds } from "@/lib/method-policy";
 import { enqueue, enqueueProof } from "@/lib/login-delivery";
 import { claimable } from "@/lib/login-claims";
@@ -118,7 +119,10 @@ type Intent = {
   authority: string;
   checkedAt: number;
 };
-type Result = { state: "error" | "last" | "identity" | "done" | "code" | "check"; flow?: string };
+type Result = {
+  state: "error" | "country" | "last" | "identity" | "done" | "code" | "check";
+  flow?: string;
+};
 const error = { state: "error" } as const;
 
 class RollbackResult<T> extends Error {
@@ -281,6 +285,14 @@ export async function changeMethod(raw: unknown): Promise<Result> {
   const next = continuation.safeParse(raw);
   const begin = request.safeParse(raw);
   if (!next.success && !begin.success) return error;
+  if (
+    begin.success &&
+    begin.data.service === "sms" &&
+    !begin.data.remove &&
+    !begin.data.contact &&
+    !hasCountryCode(begin.data.value)
+  )
+    return { state: "country" };
   if (
     !(
       await rateLimit(

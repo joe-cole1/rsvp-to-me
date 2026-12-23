@@ -9,6 +9,7 @@ import {
   MAX_INVITATION_RECIPIENTS,
   type InvitationRecipient,
 } from "./invitation-draft";
+import { hasCountryCode } from "./phone";
 import type { PastedRecipient } from "./invitation-paste";
 
 export interface InvitationDraftRow {
@@ -26,6 +27,7 @@ export type InvitationRowStatus =
   | { kind: "ready"; channel: InvitationChannel; recipient: InvitationRecipient }
   | { kind: "missingContact" }
   | { kind: "invalidContact" }
+  | { kind: "needsCountryCode" }
   | { kind: "invalidName" }
   | { kind: "channelDisabled"; channel: InvitationChannel }
   /** `of` is the 1-based position of the row that already has this contact. */
@@ -61,6 +63,7 @@ export function describeInvitationRows(
     if (!channelConfig.sms) {
       return { kind: "channelDisabled", channel: "SMS" };
     }
+    if (!hasCountryCode(contact)) return { kind: "needsCountryCode" };
     return { kind: "ready", channel: "SMS", recipient: { contact, ...(name ? { name } : {}) } };
   });
 }

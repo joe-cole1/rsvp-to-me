@@ -5,7 +5,14 @@ import { useLocale, useTranslations } from "next-intl";
 import Image from "@/components/ui/UploadedImage";
 import { formatRsvpAnswerForDisplay } from "@/lib/rsvp-fields";
 import type { ResolvedTheme } from "@/lib/theme";
-import { ArrivedPill, CheckedInTime, GuestCard, GuestNameRow, StatusPill } from "./GuestCard";
+import {
+  ArrivedPill,
+  CheckedInTime,
+  CountryCodePill,
+  GuestCard,
+  GuestNameRow,
+  StatusPill,
+} from "./GuestCard";
 import type { Rsvp } from "./types";
 
 /** A guest who has an RSVP. Contact details, plus-one names and answers are for hosts only. */
@@ -83,7 +90,10 @@ export function GuestRow({
             <span style={{ color: t.textMuted, fontSize: "12px" }}>{r.guestEmail}</span>
           )}
           {r.guestPhone && (
-            <span style={{ color: t.textMuted, fontSize: "12px" }}>{r.guestPhone}</span>
+            <>
+              <span style={{ color: t.textMuted, fontSize: "12px" }}>{r.guestPhone}</span>
+              <CountryCodePill t={t} phone={r.guestPhone} />
+            </>
           )}
         </div>
       )}

@@ -7,8 +7,10 @@
 // same way. An error message (and the first stack line, which repeats it) can
 // hold an email address, a phone number or a token taken from the request.
 //
-// #986/#999 extend this to all production app events. Frames, names and
-// digests can contain injected text, even when the first stack line is removed.
+// #986/#999 extend this to all production app events. Names and digests can contain
+// injected text, and so can stack lines. v3.0.0 audit F-10: leaving out every
+// position made failures impossible to locate, so positions of real app files are
+// back, without function names (tests/regression/v3-log-references.test.ts).
 import { format } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -52,9 +54,11 @@ function expectNoSecrets() {
   for (const secret of SECRETS) expect(everything()).not.toContain(secret);
   expect(everything()).not.toContain("RSVP failed");
 }
-function expectNoFrames(meta: Record<string, unknown> | undefined) {
-  expect(meta).not.toHaveProperty("frames");
+/** Only positions in app files: this test file is not one, and no text comes along. */
+function expectOnlyPositions(meta: Record<string, unknown> | undefined) {
   expect(meta).not.toHaveProperty("stack");
+  for (const frame of (meta?.frames as string[] | undefined) ?? [])
+    expect(frame).toMatch(/^(?:app|i18n|lib)\/[\w./-]+\.ts:\d+:\d+$/);
 }
 beforeEach(() => {
   output = [];
@@ -68,11 +72,11 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("#981 safeErrorFields", () => {
-  it("keeps the name without stack frames, never the message or the first stack line", () => {
+  it("keeps the name, never the message or the first stack line", () => {
     const error = secretError();
     const fields = safeErrorFields(error);
     expect(fields.error).toBe("TypeError");
-    expectNoFrames(fields as unknown as Record<string, unknown>);
+    expectOnlyPositions(fields as unknown as Record<string, unknown>);
     const json = JSON.stringify(fields);
     for (const secret of SECRETS) expect(json).not.toContain(secret);
     expect(json).not.toContain(error.stack!.split("\n")[0]);
@@ -96,7 +100,7 @@ describe("#981 safeErrorFields", () => {
 });
 
 describe("#981 request logs", () => {
-  it("a thrown route handler logs one line with ID, route, status and safe error type", async () => {
+  it("a thrown route handler logs one line with ID, route, status, position and safe error type", async () => {
     const GET = withRequestLogging("/api/uploads/[filename]", () => {
       throw secretError();
     });
@@ -120,11 +124,11 @@ describe("#981 request logs", () => {
         }),
       }),
     ]);
-    expectNoFrames(lines()[0].meta);
+    expectOnlyPositions(lines()[0].meta);
     expectNoSecrets();
   });
 
-  it("onRequestError logs ID, route, digest without frames", () => {
+  it("onRequestError logs ID, route and digest without stack text", () => {
     logRequestError(
       Object.assign(secretError(), { digest: "981" }),
       { method: "POST", headers: { [REQUEST_ID_HEADER]: "upstream-9811" } },
@@ -137,11 +141,11 @@ describe("#981 request logs", () => {
         meta: expect.objectContaining({ route: "/e/[slug]", digest: "981", error: "TypeError" }),
       }),
     ]);
-    expectNoFrames(lines()[0].meta);
+    expectOnlyPositions(lines()[0].meta);
     expectNoSecrets();
   });
 
-  it("logSafe records a swallowed error without frames", async () => {
+  it("logSafe records a swallowed error without stack text", async () => {
     expect(await Promise.reject(secretError()).catch(logSafe("guestRSVP"))).toBeNull();
     expect(lines()).toEqual([
       expect.objectContaining({
@@ -149,7 +153,7 @@ describe("#981 request logs", () => {
         meta: expect.objectContaining({ error: "TypeError" }),
       }),
     ]);
-    expectNoFrames(lines()[0].meta);
+    expectOnlyPositions(lines()[0].meta);
     expectNoSecrets();
   });
 });
@@ -188,7 +192,7 @@ describe("#981 language fallbacks", () => {
         meta: expect.objectContaining({ source, error: "TypeError" }),
       }),
     ]);
-    expectNoFrames(lines()[0].meta);
+    expectOnlyPositions(lines()[0].meta);
     expectNoSecrets();
   });
 });

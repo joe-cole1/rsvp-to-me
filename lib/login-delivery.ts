@@ -18,6 +18,7 @@ import {
 } from "./apprise/telegram";
 import { sendAppriseNotificationWithSignal } from "./apprise/client";
 import { logger, safeErrorFields } from "./logger";
+import { deliveryErrorFields, outcomeFields } from "./delivery-error";
 import type { AttemptOutcome } from "./notifications/types";
 
 const context = createTransportContext();
@@ -42,17 +43,19 @@ export function enqueueProof(challenge: NonNullable<Message["challenge"]>, local
 }
 export function enqueue(message: Message) {
   after(async () => {
+    const ch = message.target.channel;
+    const channel =
+      ch === "email" || ch === "sms" || ch === "signal" || ch === "telegram" ? ch : "apprise";
     try {
       const result = await deliver(message);
       if (result.status === "failed" || result.status === "uncertain")
-        throw new Error("Delivery failed");
+        logger.warn("auth.delivery_failed", {
+          ...safeErrorFields(new Error()),
+          ...outcomeFields(result),
+          channel,
+        });
     } catch (err) {
-      const ch = message.target.channel;
-      logger.warn("auth.delivery_failed", {
-        ...safeErrorFields(err),
-        channel:
-          ch === "email" || ch === "sms" || ch === "signal" || ch === "telegram" ? ch : "apprise",
-      });
+      logger.warn("auth.delivery_failed", { ...deliveryErrorFields(err), channel });
     }
   });
 }
@@ -81,7 +84,10 @@ async function deliver({ userId, target, challenge, locale, notice = "notice" }:
       requireEnabled: true,
     });
   if ((channel === "sms" || channel === "email") && destination) {
-    return context.run<AttemptOutcome>(async () => {
+    // The transport context turns a thrown error into "unconfirmed". Keep the
+    // original so the log can say why the message failed.
+    let failure: { error: unknown } | undefined;
+    const send = async (): Promise<AttemptOutcome> => {
       if (!(await authorize())) return skip;
       if (challenge?.link) {
         const send = channel === "email" ? sendMagicLinkEmail : sendMagicLinkSms;
@@ -98,7 +104,17 @@ async function deliver({ userId, target, challenge, locale, notice = "notice" }:
         );
       } else await sendAccountSms(destination, body);
       return { status: "accepted" };
-    }, unconfirmed);
+    };
+    const result = await context.run(
+      () =>
+        send().catch((error: unknown) => {
+          failure = { error };
+          throw error;
+        }),
+      unconfirmed
+    );
+    if (failure) throw failure.error;
+    return result;
   }
   const finish = startDeliveryDiagnostic(
     channel === "telegram" ? "telegram" : "apprise",

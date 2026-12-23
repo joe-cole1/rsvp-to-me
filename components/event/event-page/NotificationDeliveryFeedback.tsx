@@ -25,6 +25,11 @@ export function NotificationDeliveryFeedback({
           ? t("processingFailed")
           : t(kind === "blast" ? "blastSummary" : "summary", feedback.summary)}
       </p>
+      {feedback.status === "completed" && !!feedback.summary.needsCountryCode && (
+        <p style={{ margin: "4px 0 0" }}>
+          {t("needsCountryCode", { count: feedback.summary.needsCountryCode })}
+        </p>
+      )}
       {feedback.status === "completed" && (
         <p style={{ margin: "4px 0 0", opacity: 0.8 }}>
           {feedback.summary.uncertain > 0 ? t("uncertainHint") : t("acceptedHint")}

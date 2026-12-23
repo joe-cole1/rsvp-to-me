@@ -1,7 +1,7 @@
 "use server";
 import { lockEventContacts } from "@/lib/rsvp-contacts";
 
-import { eventActionMessage } from "./localization";
+import { eventActionMessage, phoneCountryCodeMessage } from "./localization";
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
@@ -9,7 +9,7 @@ import { logActivity } from "@/lib/activity";
 import { logSafe } from "@/lib/logger";
 import { getSession } from "@/lib/session";
 import { getChannelConfig } from "@/lib/config";
-import { normalizePhone } from "@/lib/auth";
+import { hasCountryCode, normalizePhone } from "@/lib/phone";
 import { AddWalkInSchema } from "@/lib/schemas";
 import { assertHostOrCohost } from "./shared";
 import { assertCaptcha } from "@/lib/captcha";
@@ -165,6 +165,11 @@ export async function addWalkIn(rawInput: unknown, captchaToken?: string | null)
         };
       }
     }
+
+    // A guest already on the list is found by the number they were saved with.
+    // Only a new number needs its country code.
+    if (guestPhone && !hasCountryCode(guestPhone))
+      return { success: false as const, error: await phoneCountryCodeMessage() };
 
     let userId: string | undefined;
     if (guestEmail) {

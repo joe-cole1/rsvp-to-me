@@ -328,10 +328,10 @@ put_work_file() {
   docker run --rm -i -v "$work:/work" --network none --entrypoint sh "$to_image" -c "cat > /work/$1"
 }
 
-print_report() {
+print_report() { # --complete only when every step ran
   mounts=()
   local output status=0
-  output=$(sidecar "$to_image" "$database" report) || status=$?
+  output=$(sidecar "$to_image" "$database" report "$@") || status=$?
   printf '%s\n' "$output"
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then printf '%s\n' "$output" >> "$GITHUB_STEP_SUMMARY"; fi
   report_done=true
@@ -478,7 +478,7 @@ if [ "$(node_cli supported "$from_version")" != "true" ]; then
   fi
   mounts=()
   sidecar "$to_image" "$database" compare-exact refusal "Snapshot exact match after readiness refusal" || true
-  print_report
+  print_report --complete
   exit $?
 fi
 
@@ -593,6 +593,24 @@ if [ "$v3_upgrade" = true ]; then
   else
     record "P7 backup" fail blocking "Read-only snapshot storage prevents v3 upgrade deployment" "exit $p7_backup_status"
   fi
+  # The saved server offers TLS. A relay without it must be named before the upgrade.
+  smtp_readiness() {
+    docker run --rm --network "$network" --entrypoint node \
+      -e DATABASE_URL="postgresql://postgres:$pg_password@postgres:5432/probe_p7_fail" \
+      -e SESSION_SECRET="$session_secret" -e NEXT_PUBLIC_APP_URL=http://app:3000 \
+      "$to_image" scripts/check-v3-readiness.cjs 2>&1
+  }
+  smtp_status=0
+  smtp_tls=$(smtp_readiness) || smtp_status=$?
+  pg_sql -d probe_p7_fail -c "UPDATE \"SystemConfig\" SET value='2526' WHERE key='smtp_port'"
+  smtp_plain=$(smtp_readiness) || smtp_status=$?
+  pg_sql -d probe_p7_fail -c "UPDATE \"SystemConfig\" SET value='2525' WHERE key='smtp_port'"
+  if [ "$smtp_status" = 0 ] && [[ "$smtp_tls" != *"TLS"* ]] && [[ "$smtp_plain" == *"does not offer TLS"* ]]; then
+    record "P7 smtp-readiness" ok blocking "Readiness warns about an SMTP login without TLS and does not block"
+  else
+    printf '%s\n' "$smtp_tls" "$smtp_plain" >&2
+    record "P7 smtp-readiness" fail blocking "Readiness warns about an SMTP login without TLS and does not block" "exit $smtp_status"
+  fi
   pg_fixture probe_p7_fail invalid-reminder-schedule.sql
   clone_storage p7fail
   p7_fail_app=$(docker run -d --name "$prefix-p7-fail" --network "$network" \
@@ -644,4 +662,4 @@ if [ "$v3_upgrade" = true ]; then
   fi
 fi
 
-print_report
+print_report --complete

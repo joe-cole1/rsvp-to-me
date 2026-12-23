@@ -419,14 +419,15 @@ export async function previewBotChange(
   const { config } = await import("../login-methods");
   const { lockoutCount } = await import("../login-controls");
   const map = await config(tx);
-  const blocked = await lockoutCount(["telegram"], tx);
+  const { administrators, others } = await lockoutCount(["telegram"], tx);
   return {
-    blocked,
+    blocked: administrators,
+    affected: others,
     revision: configDigest(
       "telegram-change",
       sessionId,
       token.trim(),
-      String(blocked),
+      JSON.stringify([administrators, others]),
       JSON.stringify(
         Object.keys(map)
           .sort()

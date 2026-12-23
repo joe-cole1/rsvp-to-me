@@ -55,12 +55,13 @@ describe("#960 review: request ID on a thrown API error", () => {
     expect(id).toBeTruthy();
     const line = JSON.parse(logged[0]) as {
       requestId: string;
-      meta: { status: number; error: string };
+      meta: { status: number; error: string; frames: string[] };
     };
     expect(line.requestId).toBe(id);
     expect(line.meta.status).toBe(500);
-    // No stack or raw error may follow the request record.
-    expect(line.meta).not.toHaveProperty("frames");
+    // No stack or raw error may follow the request record, only where it happened.
+    expect(line.meta).not.toHaveProperty("stack");
+    expect(line.meta.frames).toEqual([expect.stringMatching(/^lib\/request-logging\.ts:\d+:\d+$/)]);
     expect(logged).toHaveLength(1);
   });
 });

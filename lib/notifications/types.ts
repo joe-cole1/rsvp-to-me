@@ -2,7 +2,10 @@ import type { Locale } from "@/i18n/config";
 import type { EmailThemeInput } from "@/lib/email-theme";
 
 type DeliveryStatus = "accepted" | "skipped" | "failed" | "uncertain";
-export type DeliverySummary = Record<DeliveryStatus, number>;
+export type DeliverySummary = Record<DeliveryStatus, number> & {
+  /** How many of the skipped were texts to a number without a country code. */
+  needsCountryCode?: number;
+};
 export type NotificationFeedback =
   { status: "completed"; summary: DeliverySummary } | { status: "failed" } | null;
 

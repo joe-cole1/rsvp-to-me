@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isValidRequestId } from "./request-id";
 import { CAPTCHA_ACTIONS } from "./captcha-types";
+import { codeReferences, isCodeReference } from "./code-references";
 
 type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -75,7 +76,8 @@ export function maskPII(obj: unknown): unknown {
 }
 
 // #986/#999: never serialize a thrown value. Even name, code and stack can be
-// controlled by a remote provider. Only recognized scalar diagnostics survive.
+// controlled by a remote provider. Only recognized scalar diagnostics survive,
+// and the positions of real app files (lib/code-references.ts).
 const errorKind = z.enum([
   "Error",
   "TypeError",
@@ -121,6 +123,14 @@ const diagnosticCode = z.enum([
   "EMFILE",
   "ENOTDIR",
   "EISDIR",
+  "EPIPE",
+  // Nodemailer
+  "EAUTH",
+  "ECONNECTION",
+  "EDNS",
+  "EENVELOPE",
+  "ESOCKET",
+  "ETLS",
   "P1000",
   "P1001",
   "P1002",
@@ -136,9 +146,14 @@ const diagnosticCode = z.enum([
   "P2022",
   "P2024",
   "P2025",
+  "P2028",
   "P2034",
 ]);
-const failure = z.object({ error: errorKind, code: diagnosticCode.optional() });
+const failure = z.object({
+  error: errorKind,
+  code: diagnosticCode.optional(),
+  frames: z.array(z.string().refine(isCodeReference)).max(5).optional(),
+});
 export type SafeErrorFields = z.infer<typeof failure>;
 
 function codeOf(value: unknown) {
@@ -153,7 +168,8 @@ export function safeErrorFields(error: unknown): SafeErrorFields {
     const code =
       codeOf(error) ??
       (error && typeof error === "object" && "cause" in error ? codeOf(error.cause) : undefined);
-    return code ? { error: kind, code } : { error: kind };
+    const frames = error instanceof Error ? codeReferences(error) : [];
+    return { error: kind, ...(code && { code }), ...(frames.length && { frames }) };
   } catch {
     // Revoked proxies and throwing getters cannot break the caller.
     return { error: "unknown" };
@@ -222,10 +238,13 @@ const job = z.enum([
 export type CronJob = z.infer<typeof job>;
 const phase = z.enum(["startup", "scheduled"]);
 const httpStatus = z.int().min(100).max(599);
+const connectionReason = z.enum(["authentication", "connection", "tls", "timeout"]);
 const transportFailure = failure.extend({
   httpStatus: httpStatus.optional(),
   outcome: z.enum(["failed", "uncertain"]).optional(),
-  reason: z.enum(["unavailable", "rejected", "unconfirmed"]).optional(),
+  reason: z
+    .enum(["unavailable", "rejected", "unconfirmed", ...connectionReason.options])
+    .optional(),
 });
 const request = {
   requestId: z.string().refine(isValidRequestId),
@@ -249,6 +268,8 @@ const request = {
           "/api/upload",
           "/api/uploads/[filename]",
           "/auth/accept-cohost",
+          "/auth/recover",
+          "/auth/recover/submit",
           "/auth/register",
           "/auth/sign-in",
           "/auth/sign-out",
@@ -303,7 +324,25 @@ const events = {
   "background.failed": failure.extend({ context }),
   "account.export": z.object({ userId: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/) }),
   "apprise.config.invalid_auth": failure,
-  "apprise.gateway_failed": failure,
+  "apprise.gateway_failed": failure.extend({
+    reason: z
+      .enum([
+        "administratorLockout",
+        "incompleteSmtpAuth",
+        "invalidCredentials",
+        "invalidGateway",
+        "invalidOrigins",
+        "invalidServer",
+        "missingConfiguration",
+        "missingServer",
+        "providerUnavailable",
+        "reenterCloudflareApiToken",
+        "reenterSmtpPassword",
+        "saveFailed",
+        "settingsChanged",
+      ])
+      .optional(),
+  }),
   "apprise.telegram.invalid_token": failure,
   "notifications.action_failed": failure,
   "notifications.blast_failed": empty,
@@ -347,6 +386,9 @@ const events = {
   "auth.passkey_counter": empty,
   "auth.delivery_failed": transportFailure.extend({
     channel: z.enum(["email", "sms", "telegram", "signal", "apprise"]),
+  }),
+  "auth.setup_email_unavailable": z.object({
+    reason: z.enum(["configuration", ...connectionReason.options]),
   }),
   "admin.welcome_failed": transportFailure,
   "admin.backup_delete_failed": failure,

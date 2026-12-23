@@ -1,6 +1,6 @@
 "use server";
 
-import { eventActionMessage } from "./localization";
+import { eventActionMessage, phoneCountryCodeMessage } from "./localization";
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
@@ -30,7 +30,13 @@ export async function requestRsvpVerification(input: unknown, captchaToken?: str
   await assertCaptcha("rsvp_create", captchaToken);
   const result = await requestRsvpContactProof(input);
   if (!result.success)
-    return { success: false as const, error: await eventActionMessage(result.reason) };
+    return {
+      success: false as const,
+      error:
+        result.reason === "phoneCountryCode"
+          ? await phoneCountryCodeMessage()
+          : await eventActionMessage(result.reason),
+    };
   return result;
 }
 
@@ -102,8 +108,7 @@ export async function verifyEventPassword(
 async function rsvpValidationError(issues: { path: PropertyKey[] }[]): Promise<string> {
   const fields = new Set(issues.flatMap((i) => i.path.map(String)));
   if (fields.has("guestEmail")) return eventActionMessage("invalidEmail");
-  if (fields.has("guestPhone") || fields.has("guestSignal"))
-    return eventActionMessage("invalidPhone");
+  if (fields.has("guestPhone") || fields.has("guestSignal")) return phoneCountryCodeMessage();
   if (fields.has("answers")) return eventActionMessage("answerTooLong");
   return eventActionMessage("invalidRsvp");
 }

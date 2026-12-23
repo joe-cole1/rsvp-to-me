@@ -493,8 +493,8 @@ on demand during account deletion. No baseline-seeding flag is needed.
 
 The default `info` level includes warnings and errors. Use `debug` for successful
 health checks or `error` to suppress warnings. Best-effort background failures
-emit warnings even at the default level. Debug mode never enables stack traces
-or credential output in production. Info and debug use stdout. Warnings and
+emit warnings even at the default level. Debug mode never enables full stack
+traces or credential output in production. Info and debug use stdout. Warnings and
 errors use stderr.
 
 #### Request IDs and request logs
@@ -515,16 +515,19 @@ The JSON request records carry a top-level `requestId` field.
   (5xx) are logged at `error` and other responses at `info`. Successful
   `/api/health` checks are logged only at `debug`. If a route fails
   unexpectedly, it answers with an empty 500 that still carries the request ID.
-  Its request record includes the error category and an approved code if available.
+  Its request record includes the error category, where it happened (`frames`)
+  and an approved code if available.
 - **Pages and form actions** report framework failures as `http.request.error`
-  with the route pattern, method, route type, error category and a numeric
-  Next.js digest when available. Use the request ID to match access logs for
+  with the route pattern, method, route type, error category, `frames` and a
+  numeric Next.js digest when available. Use the request ID to match access logs for
   status and duration. Unknown route patterns appear as `unknown`.
 
 **What stays out of the logs.** Production application events use a fixed set
 of fields. Request records omit actual URL paths, query strings and bodies.
-Caught errors contribute no messages, stack frames, commands, file paths,
-database URLs, provider response bodies or raw causes. The same rule covers
+Caught errors contribute no messages, commands, database URLs, provider
+response bodies or raw causes. `frames` holds at most five positions
+(`file:line:column`) in the app's own code files, never function names or paths
+to your data. The same rule covers
 backups, scheduler jobs, sign-in, SMS, language fallbacks and admin actions.
 No rate-limit keys are logged. The `account.export` audit event retains the
 internal user ID.
@@ -534,22 +537,30 @@ and startup tools can write their own output. Development email, welcome
 link, sign-in and SMS previews can contain addresses, links and live codes.
 Do not forward these previews into production log storage.
 
+**Reading `frames`.** The first entry is closest to the failure. A published image
+names compiled bundles such as `.next/server/chunks/ssr/_07_fhf._.js:1:2098`, not
+source files. Failures with the same `frames` have the same origin. When you
+report a problem, include the whole JSON line and the exact app version, because
+the names change with every build.
+
 #### Troubleshooting application events
 
 Filter by the JSON `message` field. Check the timestamp, operation and
 approved metadata together. Unknown error codes are omitted. A downstream
 failure may appear under a network code from its immediate cause.
 
-| Event or field                                                    | What to check                                                                                                                                                                                            |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `P1000`, `P1001`, `P2024`                                         | Verify database credentials, connectivity or connection pool availability, respectively.                                                                                                                 |
-| `ENOTFOUND`, `ECONNREFUSED`, `ETIMEDOUT`                          | Check DNS, the listening service or network timeouts from the application environment.                                                                                                                   |
-| `backup.failed`                                                   | Check `phase` and `reason`. For `configuration`, verify the database URL. For `pg_dump`, check the executable, client version and database permissions. An exit status alone cannot establish the cause. |
-| `ENOENT`, `EACCES`, `ENOSPC`                                      | Check executable and mount availability, app-user permissions and disk space.                                                                                                                            |
-| `scheduler.job_failed`, `scheduler.backup_invalid`                | Check the job, startup or scheduled phase, database availability and the configured cron expression.                                                                                                     |
-| `auth.delivery_failed`, `admin.welcome_failed`, `sms.test_failed` | Check the selected transport, HTTP status where available and provider history. Verify uncertain delivery before resending.                                                                              |
-| `captcha.failed`                                                  | Check the reason, site keys, configured hostname and outbound connectivity.                                                                                                                              |
-| `logging.invalid_event`                                           | The app rejected a diagnostic. Report its timestamp and app version to the maintainer.                                                                                                                   |
+| Event or field                                     | What to check                                                                                                                                                                                            |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `P1000`, `P1001`, `P2024`                          | Verify database credentials, connectivity or connection pool availability, respectively.                                                                                                                 |
+| `ENOTFOUND`, `ECONNREFUSED`, `ETIMEDOUT`           | Check DNS, the listening service or network timeouts from the application environment.                                                                                                                   |
+| `backup.failed`                                    | Check `phase` and `reason`. For `configuration`, verify the database URL. For `pg_dump`, check the executable, client version and database permissions. An exit status alone cannot establish the cause. |
+| `ENOENT`, `EACCES`, `ENOSPC`                       | Check executable and mount availability, app-user permissions and disk space.                                                                                                                            |
+| `scheduler.job_failed`, `scheduler.backup_invalid` | Check the job, startup or scheduled phase, database availability and the configured cron expression.                                                                                                     |
+| `auth.delivery_failed`, `admin.welcome_failed`     | Check the selected transport, HTTP status where available and provider history. Verify uncertain delivery before resending.                                                                              |
+| `auth.setup_email_unavailable`                     | `/setup` could not use the email service. `configuration`: no usable provider is set up. `connection`, `timeout`, `tls`, `authentication`: the step that failed. Correct it, then submit the form again. |
+| `apprise.gateway_failed`                           | An administrator's delivery settings change was refused. The `reason` matches the message on the screen.                                                                                                 |
+| `captcha.failed`                                   | Check the reason, site keys, configured hostname and outbound connectivity.                                                                                                                              |
+| `logging.invalid_event`                            | The app rejected a diagnostic. Report its timestamp and app version to the maintainer.                                                                                                                   |
 
 ```json
 {
@@ -574,8 +585,9 @@ Example of a failed request
     "route": "/api/upload",
     "status": 500,
     "durationMs": 8.1,
-    "error": "TypeError",
-    "code": "EACCES"
+    "error": "Error",
+    "code": "EACCES",
+    "frames": [".next/server/chunks/_root-of-the-server__0x1f._.js:1:4210"]
   }
 }
 ```
@@ -723,6 +735,7 @@ Do not add recipients or custom query options. The app constructs one destinatio
 
 Compose runs UID/GID 1000 with no capabilities or privilege escalation and a read-only root. Temporary writes use RAM at `/tmp`, `/config` and `/attach`. Fixed settings enable `STRICT_MODE` and `APPRISE_CONFIG_LOCK`, disable `APPRISE_ADMIN`, leave `APPRISE_STATELESS_URLS` empty and point `APPRISE_PLUGIN_PATHS` to a nonexistent directory. `APPRISE_ATTACH_REJECT_URL=internal 127.0.* localhost*` guards attachment sources only. Attachments remain disabled.
 
+- **`COMPOSE_PROFILES`**: set to `apprise` to start the sidecar without the `--profile apprise` option. Docker Compose reads it, not the app. See [Start the sidecar without a command line](notifications.md#start-the-sidecar-without-a-command-line).
 - **`APPRISE_WORKER_COUNT`**: Gunicorn worker processes (default `1`). A single gevent worker handles concurrent requests. Extra workers increase memory use.
 - **`LOG_LEVEL=ERROR` (pinned)**: Hardcoded on the `apprise` container so warning-level plugin logs are suppressed and never expose rejected credentials.
 - **`APPRISE_AUTH_REQUIRED`**, **`APPRISE_USER`**, **`APPRISE_PASSWORD`**: Optional HTTP Basic Auth enforcement on the sidecar container (default `APPRISE_AUTH_REQUIRED="no"`). Both `APPRISE_USER` (non-empty) and `APPRISE_PASSWORD` are required when `APPRISE_AUTH_REQUIRED="yes"` (or any truthy value such as `true` or `1`).
@@ -833,6 +846,7 @@ a backup tool you already run. See
 | `APPRISE_API_AUTH`                | No              | _(none)_                      | Optional `"username:password"` Basic Auth credential for the Apprise sidecar (paired to env URL).                                                   |
 | `APPRISE_ALLOWED_HOSTS`           | No              | `apprise localhost 127.0.0.1` | Space-separated server names accepted by the sidecar. Include custom service aliases here as well as in `APPRISE_TRUSTED_PLAINTEXT_HOSTS` for HTTP. |
 | `APPRISE_WORKER_TIMEOUT`          | No              | `60`                          | Gunicorn watchdog in seconds. Keep above the 30-second client deadline. It cannot cancel individual provider requests.                              |
+| `COMPOSE_PROFILES`                | No              | _(none)_                      | Set to `apprise` to start the optional sidecar. Read by Docker Compose, not by the app.                                                             |
 | `APPRISE_WORKER_COUNT`            | No              | `"1"`                         | Worker count for the optional `apprise` sidecar container.                                                                                          |
 | `APPRISE_AUTH_REQUIRED`           | No              | `"no"`                        | Set `"yes"` with non-empty `APPRISE_USER` and `APPRISE_PASSWORD` to require Basic Auth on the sidecar.                                              |
 | `APPRISE_DENY_SERVICES`           | No              | _(hardened list)_             | Comma-separated schemes denied by the sidecar. App restrictions still apply.                                                                        |

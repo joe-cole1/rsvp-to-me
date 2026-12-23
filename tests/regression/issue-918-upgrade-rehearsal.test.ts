@@ -9,6 +9,8 @@
 // #949: unconditional dual-arch builds duplicated merged PR runs and spent
 // runners on unrelated changes. Build selection must still report one required
 // check that blocks on a failed plan or selected build.
+// v3.0.0 audit: a rehearsal that stopped early printed "All 0 blocking checks passed",
+// because the summary only looked for failures.
 import { spawnSync } from "node:child_process";
 import {
   cpSync,
@@ -62,6 +64,10 @@ type Lib = {
   validateRules(rules: Rule[], migrations: string[]): string[];
   summarizeDifferences(differences: Row[]): string[];
   markdownCell(value: unknown): string;
+  reportSummary(
+    results: { ok: boolean; blocking: boolean }[],
+    complete: boolean
+  ): { ok: boolean; text: string };
 };
 const require = createRequire(import.meta.url);
 const lib = require("../../scripts/upgrade-rehearsal/lib.cjs") as Lib;
@@ -728,4 +734,28 @@ describe("#949 Container QC PR path selection", () => {
       }
     }
   );
+});
+
+describe("rehearsal summary", () => {
+  const pass = { ok: true, blocking: true };
+  const fail = { ok: false, blocking: true };
+  const reported = { ok: false, blocking: false };
+  it.each([
+    [[pass, pass, reported], true, true, "All 2 blocking checks passed."],
+    [[], false, false, "stopped early"],
+    [[], true, false, "stopped early"],
+    [[pass, pass], false, false, "stopped early"],
+    [[pass, fail], true, false, "1 blocking check(s) failed"],
+    [[pass, fail], false, false, "stopped early"],
+  ])("%j, complete=%s", (results, complete, ok, text) => {
+    const summary = lib.reportSummary(results, complete);
+    expect(summary.ok).toBe(ok);
+    expect(summary.text).toContain(text);
+    if (!ok) expect(summary.text).not.toContain("All ");
+  });
+  it("calls the run complete only after the last step", () => {
+    const script = readFileSync("scripts/upgrade-rehearsal.sh", "utf8");
+    expect(script.trimEnd().endsWith("\nprint_report --complete")).toBe(true);
+    expect(script).toMatch(/cleanup\(\) \{[^}]*print_report \|\| true/);
+  });
 });

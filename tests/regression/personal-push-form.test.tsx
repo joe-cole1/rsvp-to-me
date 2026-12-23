@@ -11,7 +11,7 @@ import en from "@/messages/en-US.json";
 const updatePush = vi.hoisted(() => vi.fn());
 const gateway = vi.hoisted(() => ({
   previewDelivery: vi.fn(async () => ({ blocked: 0, revision: "r", smsProvider: "apprise" })),
-  configureGateway: vi.fn(async () => true),
+  configureGateway: vi.fn(async () => ({ ok: true })),
   testGateway: vi.fn(async () => true),
 }));
 vi.mock("@/app/actions/notifications", () => ({ updatePush }));

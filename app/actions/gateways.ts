@@ -28,6 +28,7 @@ import {
   sealGateway,
   sendGateway,
   smsProvider,
+  validateGateway,
 } from "@/lib/apprise/gateways";
 import { approvedOrigins } from "@/lib/apprise/provider-registry.cjs";
 import { providers } from "@/lib/apprise/personal-providers";
@@ -37,6 +38,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { logger, safeErrorFields } from "@/lib/logger";
 import { configDigest, encryptConfig } from "@/lib/crypto";
 import { hasCompleteSmtpCredentials, matchesEnvironmentSmtpHost } from "@/lib/delivery-policy.cjs";
+import { refusalReason, SettingsRefusal, type SettingsRefusalReason } from "@/lib/settings-refusal";
 
 const field = z.string().trim().max(2048);
 const mask = "••••••••";
@@ -105,7 +107,7 @@ function applySmtpEmailConfig(before: Settings, after: Settings, values: EmailVa
   const rawPass = values.smtp_pass;
 
   if (mode === "none") {
-    if (user || rawPass) throw new Error("incompleteSmtpAuth");
+    if (user || rawPass) throw new SettingsRefusal("incompleteSmtpAuth");
     after.smtp_auth_mode = "none";
     after.smtp_user = "";
     after.smtp_pass = "";
@@ -113,7 +115,7 @@ function applySmtpEmailConfig(before: Settings, after: Settings, values: EmailVa
   }
 
   if (!user && !rawPass) {
-    if (mode === "credentials") throw new Error("incompleteSmtpAuth");
+    if (mode === "credentials") throw new SettingsRefusal("incompleteSmtpAuth");
     if (before.smtp_auth_mode === "none") {
       after.smtp_auth_mode = "none";
       after.smtp_user = "";
@@ -127,10 +129,10 @@ function applySmtpEmailConfig(before: Settings, after: Settings, values: EmailVa
       Boolean(process.env.SMTP_USER || process.env.SMTP_PASS)
     ) {
       if (!hasCompleteSmtpCredentials(envUser, process.env.SMTP_PASS)) {
-        throw new Error("incompleteSmtpAuth");
+        throw new SettingsRefusal("incompleteSmtpAuth");
       }
       if (!envHostMatches) {
-        throw new Error("reenterSmtpPassword");
+        throw new SettingsRefusal("reenterSmtpPassword");
       }
       delete after.smtp_auth_mode;
       preserveKey("smtp_user");
@@ -138,7 +140,7 @@ function applySmtpEmailConfig(before: Settings, after: Settings, values: EmailVa
       return;
     }
     if (before.smtp_auth_mode === "credentials" || before.smtp_user || before.smtp_pass) {
-      throw new Error("incompleteSmtpAuth");
+      throw new SettingsRefusal("incompleteSmtpAuth");
     }
     after.smtp_auth_mode = "none";
     after.smtp_user = "";
@@ -147,12 +149,12 @@ function applySmtpEmailConfig(before: Settings, after: Settings, values: EmailVa
   }
 
   if (!hasCompleteSmtpCredentials(user, rawPass)) {
-    throw new Error("incompleteSmtpAuth");
+    throw new SettingsRefusal("incompleteSmtpAuth");
   }
 
   if (rawPass !== mask) {
     if (!submittedHost) {
-      throw new Error("reenterSmtpPassword");
+      throw new SettingsRefusal("reenterSmtpPassword");
     }
     after.smtp_host = values.smtp_host;
     after.smtp_auth_mode = "credentials";
@@ -164,7 +166,7 @@ function applySmtpEmailConfig(before: Settings, after: Settings, values: EmailVa
   // Pin the confirmed host with the retained DB credentials so SMTP_HOST cannot move them.
   if (before.smtp_auth_mode !== "none" && before.smtp_pass) {
     if (!sameEffectiveHost || (!beforeHost && !submittedHost)) {
-      throw new Error("reenterSmtpPassword");
+      throw new SettingsRefusal("reenterSmtpPassword");
     }
     after.smtp_host = values.smtp_host || before.smtp_host;
     after.smtp_auth_mode = "credentials";
@@ -175,7 +177,7 @@ function applySmtpEmailConfig(before: Settings, after: Settings, values: EmailVa
 
   if (!before.smtp_auth_mode && Boolean(process.env.SMTP_PASS)) {
     if (!envHostMatches) {
-      throw new Error("reenterSmtpPassword");
+      throw new SettingsRefusal("reenterSmtpPassword");
     }
     delete after.smtp_auth_mode;
     if (!before.smtp_user && user === envUser) preserveKey("smtp_user");
@@ -184,7 +186,7 @@ function applySmtpEmailConfig(before: Settings, after: Settings, values: EmailVa
     return;
   }
 
-  throw new Error("incompleteSmtpAuth");
+  throw new SettingsRefusal("incompleteSmtpAuth");
 }
 
 function applyCloudflareEmailConfig(before: Settings, after: Settings, values: EmailValues) {
@@ -207,12 +209,12 @@ function applyCloudflareEmailConfig(before: Settings, after: Settings, values: E
     if (process.env.CLOUDFLARE_API_TOKEN) {
       if (before.cloudflare_api_token) {
         if (!envAccount || effectiveAfterAccount !== envAccount) {
-          throw new Error("reenterCloudflareApiToken");
+          throw new SettingsRefusal("reenterCloudflareApiToken");
         }
         after.cloudflare_api_token = "";
       } else {
         if (!sameEffectiveAccount) {
-          throw new Error("reenterCloudflareApiToken");
+          throw new SettingsRefusal("reenterCloudflareApiToken");
         }
         if (before.cloudflare_api_token === undefined) delete after.cloudflare_api_token;
         else after.cloudflare_api_token = before.cloudflare_api_token;
@@ -225,7 +227,7 @@ function applyCloudflareEmailConfig(before: Settings, after: Settings, values: E
 
   if (values.cloudflare_api_token !== mask) {
     if (!submittedAccount) {
-      throw new Error("reenterCloudflareApiToken");
+      throw new SettingsRefusal("reenterCloudflareApiToken");
     }
     after.cloudflare_account_id = values.cloudflare_account_id;
     after.cloudflare_api_token = encryptConfig(values.cloudflare_api_token);
@@ -235,7 +237,7 @@ function applyCloudflareEmailConfig(before: Settings, after: Settings, values: E
   const hasSecret =
     Boolean(before.cloudflare_api_token) || Boolean(process.env.CLOUDFLARE_API_TOKEN);
   if (!hasSecret || !sameEffectiveAccount) {
-    throw new Error("reenterCloudflareApiToken");
+    throw new SettingsRefusal("reenterCloudflareApiToken");
   }
   if (before.cloudflare_api_token === undefined) delete after.cloudflare_api_token;
   else after.cloudflare_api_token = before.cloudflare_api_token;
@@ -263,7 +265,7 @@ async function proposed(before: Settings, op: Change) {
       break;
     case "origins": {
       const origins = approvedOrigins(op.value);
-      if (!origins) throw new Error("invalidDestination");
+      if (!origins) throw new SettingsRefusal("invalidOrigins");
       after.apprise_trusted_origins = origins.join(" ");
       break;
     }
@@ -278,7 +280,7 @@ async function proposed(before: Settings, op: Change) {
           op.service === "personal" ? !starts(s) : s === op.service
         )
       )
-        throw new Error("Missing configuration");
+        throw new SettingsRefusal("missingConfiguration");
       break;
     }
     case "save": {
@@ -286,7 +288,8 @@ async function proposed(before: Settings, op: Change) {
       if (!op.url) delete after[key];
       else {
         const api = await resolveAppriseConfig(before);
-        if (api.status !== "configured") throw new Error("Missing configuration");
+        if (api.status !== "configured") throw new SettingsRefusal("missingServer");
+        if (!validateGateway(op.channel, op.url)) throw new SettingsRefusal("invalidGateway");
         after[key] = sealGateway(op.channel, op.url, api.url);
       }
       break;
@@ -295,7 +298,8 @@ async function proposed(before: Settings, op: Change) {
       const fallback = process.env.APPRISE_API_URL?.trim() || "";
       const inherited = validateAppriseApiUrl(fallback);
       const next = validateAppriseApiUrl(op.url || fallback);
-      if (!next.ok && (op.url || (op.auth && op.auth !== mask))) throw new Error("Invalid server");
+      if (!next.ok && (op.url || (op.auth && op.auth !== mask)))
+        throw new SettingsRefusal("invalidServer");
       const previous = validateAppriseApiUrl(before.apprise_api_url?.trim() || fallback);
       // Saving credentials alone must not pin an inherited server. The auth
       // binding still names the exact server that may receive the credential.
@@ -314,7 +318,7 @@ async function proposed(before: Settings, op: Change) {
         delete after.apprise_api_auth;
         delete after.apprise_api_auth_url;
       } else if (op.auth !== mask) {
-        if (!encodeAppriseBasicAuth(op.auth).ok) throw new Error("Invalid credentials");
+        if (!encodeAppriseBasicAuth(op.auth).ok) throw new SettingsRefusal("invalidCredentials");
         after.apprise_api_auth = encryptConfig(op.auth);
         after.apprise_api_auth_url = next.url;
       }
@@ -348,7 +352,12 @@ async function plan(
   const before = await config(tx);
   const after = await proposed(before, op);
   if (observation) {
-    recheckCapabilities(observation.api, await resolveAppriseConfig(before));
+    try {
+      recheckCapabilities(observation.api, await resolveAppriseConfig(before));
+    } catch {
+      // The server was replaced after it was probed, so the probe says nothing about it.
+      throw new SettingsRefusal("settingsChanged");
+    }
     const channel =
       op.type === "enabled"
         ? op.service
@@ -366,7 +375,7 @@ async function plan(
               ? (await effectiveGateway(channel, after))?.raw.split(":")[0]
               : null;
     if (scheme && available(observation.result, scheme) === "unavailable_on_server")
-      throw new Error("providerUnavailable");
+      throw new SettingsRefusal("providerUnavailable");
   }
   return { before, after };
 }
@@ -382,6 +391,21 @@ function signature(admin: Admin, op: Change, revision: string) {
   );
 }
 
+// Refusals carry a reason from a closed list, never the error's own text.
+type Refused = {
+  error: SettingsRefusalReason;
+  blocked?: undefined;
+  affected?: undefined;
+  revision?: undefined;
+  server?: undefined;
+  smsProvider?: undefined;
+};
+function refused(error: unknown): Refused {
+  const reason = refusalReason(error);
+  logger.warn("apprise.gateway_failed", { ...safeErrorFields(error), reason });
+  return { error: reason };
+}
+
 export async function previewDelivery(raw: unknown) {
   const admin = await assertAdmin();
   try {
@@ -390,7 +414,7 @@ export async function previewDelivery(raw: unknown) {
     return await db.$transaction(
       async (tx) => {
         const { before, after } = await plan(tx, admin, op, observation);
-        const { blocked, revision } = await previewAuthChange(tx, before, after);
+        const { blocked, affected, revision } = await previewAuthChange(tx, before, after);
         const priorApi = op.type === "apprise" ? await resolveAppriseConfig(before) : null;
         const api = op.type === "apprise" ? await resolveAppriseConfig(after) : null;
         const server =
@@ -406,7 +430,9 @@ export async function previewDelivery(raw: unknown) {
               }
             : null;
         return {
+          error: undefined,
           blocked,
+          affected,
           revision: revision + "." + signature(admin, op, revision),
           server,
           smsProvider: smsProvider(after),
@@ -415,19 +441,21 @@ export async function previewDelivery(raw: unknown) {
       { timeout: 15000 }
     );
   } catch (error) {
-    logger.warn("apprise.gateway_failed", safeErrorFields(error));
-    return null;
+    return refused(error);
   }
 }
 
-export async function configureGateway(raw: unknown, expected: string) {
+export async function configureGateway(
+  raw: unknown,
+  expected: string | undefined
+): Promise<{ ok: true; error?: undefined } | { ok?: undefined; error: SettingsRefusalReason }> {
   const admin = await assertAdmin();
   try {
     const op = operation.parse(raw);
     if (typeof expected !== "string" || !/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(expected))
-      return false;
+      throw new SettingsRefusal("settingsChanged");
     const [revision, mac] = expected.split(".");
-    if (signature(admin, op, revision) !== mac) return false;
+    if (signature(admin, op, revision) !== mac) throw new SettingsRefusal("settingsChanged");
     const observation = await observe(op);
     await db.$transaction(
       async (tx) => {
@@ -448,11 +476,10 @@ export async function configureGateway(raw: unknown, expected: string) {
     );
     if (op.type === "apprise") invalidateCapabilities();
   } catch (error) {
-    logger.warn("apprise.gateway_failed", safeErrorFields(error));
-    return false;
+    return { error: refused(error).error };
   }
   revalidatePath("/admin");
-  return true;
+  return { ok: true };
 }
 
 export async function testGateway(raw: unknown) {

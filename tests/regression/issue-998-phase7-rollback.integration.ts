@@ -4,6 +4,7 @@
 // legacy tables/columns intact), record a failed migration row, trigger check-v3-readiness
 // Outcome 2, and cause migrate-db.js to exit on P3009 without retrying.
 
+import { createRequire } from "node:module";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -114,6 +115,31 @@ describe("v3 upgrade failing-invariant migration rollback (#998)", () => {
     } finally {
       await writer.query("ROLLBACK");
       await Promise.all([writer.end(), upgrade.end()]);
+    }
+  }, 45000);
+  it("probes the same locks first and leaves a busy database untouched", async () => {
+    const { dbUrl } = await createFloorSchema("lock_probe");
+    const { upgradeLocksFree } = createRequire(import.meta.url)("../../scripts/migrate-db.js");
+    const writer = new Client({ connectionString: dbUrl });
+    await writer.connect();
+    const history = async () =>
+      (await writer.query("SELECT count(*)::int AS n FROM _prisma_migrations")).rows[0].n;
+    try {
+      const before = await history();
+      await writer.query('BEGIN; LOCK TABLE "User" IN ROW EXCLUSIVE MODE');
+      const quick = { attempts: 2, lockTimeoutMs: 100, delayMs: 10 };
+      expect(await upgradeLocksFree(dbUrl, quick)).toBe(false);
+      // Released while the probe is waiting: it goes ahead by itself.
+      const waiting = upgradeLocksFree(dbUrl, { attempts: 50, lockTimeoutMs: 100, delayMs: 50 });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await writer.query("ROLLBACK");
+      expect(await waiting).toBe(true);
+      // Nothing recorded, and the probe holds no locks of its own.
+      expect(await history()).toBe(before);
+      await writer.query("SET lock_timeout = '500ms'");
+      await writer.query('BEGIN; LOCK TABLE "User" IN ACCESS EXCLUSIVE MODE; ROLLBACK');
+    } finally {
+      await writer.end();
     }
   }, 45000);
   it("records an early identity guard failure without applying any v3 schema", async () => {
@@ -266,7 +292,7 @@ describe("v3 upgrade failing-invariant migration rollback (#998)", () => {
     for (const entry of ["prisma", "prisma.config.ts", "package.json", "node_modules", "scripts"]) {
       fs.symlinkSync(path.join(process.cwd(), entry), path.join(backupRoot, entry));
     }
-    // Keep the direct Prisma P3009 probe independent of the host's pg_dump version.
+    // A failing pg_dump proves that none is attempted.
     const dump = path.join(backupRoot, "pg_dump");
     fs.writeFileSync(dump, "#!/bin/sh\nexit 1\n", { mode: 0o700 });
     const probe = () =>
@@ -275,12 +301,10 @@ describe("v3 upgrade failing-invariant migration rollback (#998)", () => {
         encoding: "utf8",
         env: { ...process.env, DATABASE_URL: dbUrl, PATH: `${backupRoot}:${process.env.PATH}` },
       });
-    const blocked = probe();
-    expect(blocked.status).toBe(1);
-    expect(blocked.stderr).toContain("permanently drops");
-    expect(blocked.stdout).not.toContain("Deploying database migrations");
-    fs.writeFileSync(dump, '#!/bin/sh\necho fixture > "$8"\n');
+    // A snapshot now would only push out the one from before the failure.
     const migrateDbRes = probe();
+    expect(migrateDbRes.stderr).toContain("taking no new one");
+    expect(migrateDbRes.stderr).not.toContain("backup failed");
     expect(migrateDbRes.status).not.toBe(0);
     const combined = migrateDbRes.stdout + migrateDbRes.stderr;
     expect(combined).toContain("P3009");

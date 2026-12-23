@@ -9,6 +9,7 @@ import {
 import { appCardStyle } from "@/components/ui/AppPrimitives";
 import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { useSignInImpact } from "./useSignInImpact";
 import { InlineAlert, StatusChip } from "@/components/ui/Feedback";
 import { Field, Input } from "@/components/ui/Field";
 import type {
@@ -46,6 +47,7 @@ export function LegacyTransportMigration({
 }) {
   const tr = useTranslations("Ui.Admin.LegacyCleanup");
   const { confirm, dialog } = useConfirm(T);
+  const impactOf = useSignInImpact();
   const [recipients, setRecipients] = useState<Record<LegacyChannel, string>>({
     email: defaultEmailRecipient,
     sms: "",
@@ -149,10 +151,17 @@ export function LegacyTransportMigration({
     setActiveChannel(channelStatus.channel);
     startTransition(async () => {
       try {
-        const res = await clearLegacyNotificationConfigAction({
+        const request = {
           channel: channelStatus.channel,
           confirmationToken: unlock.confirmationToken,
-        });
+        };
+        let res = await clearLegacyNotificationConfigAction(request);
+        if (!res.ok && res.affected) {
+          const { affected } = res;
+          const question = impactOf({ blocked: 0, affected }).confirmation;
+          if (!question || !(await confirm({ ...question, tone: "destructive" }))) return;
+          res = await clearLegacyNotificationConfigAction({ ...request, affected });
+        }
         if (!res.ok) {
           setChannelFeedback((prev) => ({
             ...prev,

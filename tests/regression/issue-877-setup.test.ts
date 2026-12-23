@@ -27,7 +27,10 @@ vi.mock("next/headers", () => ({
 vi.mock("@/lib/captcha", () => ({ assertCaptcha: m.captcha }));
 vi.mock("@/lib/rateLimit", () => ({ rateLimit: m.rate }));
 vi.mock("@/lib/login-delivery", () => ({ enqueueProof: m.mail }));
-vi.mock("@/lib/email", () => ({ sendMagicLinkEmail: m.mail }));
+vi.mock("@/lib/email", () => ({
+  sendMagicLinkEmail: m.mail,
+  checkEmailService: async () => "ready",
+}));
 vi.mock("@/lib/sms", () => ({ sendMagicLinkSms: vi.fn() }));
 vi.mock("@/lib/auth", async (original) => ({
   ...(await original<typeof import("@/lib/auth")>()),
@@ -124,7 +127,7 @@ describe("#877 setup request", () => {
   });
   it("rejects invalid input, rate limits and CAPTCHA failures", async () => {
     expect(await startAdminSetupAction("bad", "")).toMatchObject({ success: false });
-    m.rate.mockResolvedValue({ success: false });
+    m.rate.mockResolvedValue({ success: false, reset: new Date() });
     expect(await startAdminSetupAction(guest.email, "Owner")).toMatchObject({ success: false });
     m.captcha.mockRejectedValue(new Error("captcha failed"));
     await expect(startAdminSetupAction(guest.email, "Owner")).rejects.toThrow("captcha failed");

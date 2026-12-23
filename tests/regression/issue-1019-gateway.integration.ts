@@ -24,7 +24,7 @@ const removal = (channel: Primary) => ({ type: "save", channel, url: "" });
 async function save(op: object) {
   const preview = await previewDelivery(op);
   expect(preview).toBeTruthy();
-  return configureGateway(op, preview!.revision);
+  return (await configureGateway(op, preview!.revision)).ok === true;
 }
 const remove = (channel: Primary) => save(removal(channel));
 const getSaved = (channel: Primary) =>
@@ -87,7 +87,7 @@ it("keeps the server inherited and binds masked credentials to the effective URL
       hasAuth: true,
       credentialsCleared: false,
     });
-    expect(await configureGateway(op, preview!.revision)).toBe(true);
+    expect(await configureGateway(op, preview!.revision)).toEqual({ ok: true });
     expect(await get("apprise_api_url")).toBeNull();
     expect((await get("apprise_api_auth"))?.value).toBe(encrypted);
   }
@@ -100,7 +100,7 @@ it("keeps the server inherited and binds masked credentials to the effective URL
     hasAuth: false,
     credentialsCleared: true,
   });
-  expect(await configureGateway(change, preview!.revision)).toBe(true);
+  expect(await configureGateway(change, preview!.revision)).toEqual({ ok: true });
   expect((await get("apprise_api_url"))?.value).toBe("https://other.example.test");
   expect(await get("apprise_api_auth")).toBeNull();
   expect(await get("apprise_api_auth_url")).toBeNull();
@@ -112,7 +112,7 @@ it("rejects a stale inherited server and invalid Apprise input before any write"
   const preview = await previewDelivery(inherited);
   expect(preview?.server?.url).toBe("https://first.example.test");
   vi.stubEnv("APPRISE_API_URL", "https://second.example.test");
-  expect(await configureGateway(inherited, preview!.revision)).toBe(false);
+  expect(await configureGateway(inherited, preview!.revision)).toHaveProperty("error");
   vi.stubEnv("APPRISE_API_URL", "");
   for (const [url, auth] of [
     ["http://public.example.test", ""],
@@ -121,7 +121,9 @@ it("rejects a stale inherited server and invalid Apprise input before any write"
     [server, "user:invalid\nheader"],
     ["", "user:fixture"],
   ]) {
-    expect(await previewDelivery({ type: "apprise", url, auth })).toBeNull();
+    expect(await previewDelivery({ type: "apprise", url, auth })).toEqual({
+      error: url === server ? "invalidCredentials" : "invalidServer",
+    });
   }
   expect(revalidatePath).not.toHaveBeenCalled();
   expect(await db.systemConfig.findMany()).toEqual([
@@ -154,6 +156,7 @@ async function fixture(channel: Primary, provider: string | null, backup = false
   await db.user.create({
     data: {
       id: "owner",
+      role: "ADMIN",
       activatedAt: new Date(),
       email: channel === "email" || (backup && channel === "sms") ? email : null,
       phone: channel === "sms" || (backup && channel === "email") ? phone : null,
@@ -176,7 +179,7 @@ it.each([
   async (channel, provider) => {
     const id = await fixture(channel, provider);
     expect((await previewDelivery(removal(channel)))?.blocked).toBe(0);
-    expect(await lockoutCount([channel])).toBe(1);
+    expect(await lockoutCount([channel])).toEqual({ administrators: 1, others: 0 });
     expect(await remove(channel)).toBe(true);
     expect(await getSaved(channel)).toBeNull();
     expect(await pending(id)).toBe(1);
@@ -205,7 +208,7 @@ it("clears both stored authentication keys only after explicit removal or a serv
       hasAuth: false,
       credentialsCleared: true,
     });
-    expect(await configureGateway(change, preview!.revision)).toBe(true);
+    expect(await configureGateway(change, preview!.revision)).toEqual({ ok: true });
     expect(
       await db.systemConfig.count({ where: { key: { startsWith: "apprise_api_auth" } } })
     ).toBe(0);
@@ -217,7 +220,7 @@ it("blocks server removal and replacement for a sole-method account", async () =
     const op = { type: "apprise", url, auth: "" };
     const preview = await previewDelivery(op);
     expect(preview?.blocked).toBe(1);
-    expect(await configureGateway(op, preview!.revision)).toBe(false);
+    expect(await configureGateway(op, preview!.revision)).toHaveProperty("error");
   }
   expect(await pending(id)).toBe(1);
   expect(revalidatePath).not.toHaveBeenCalled();
@@ -243,10 +246,10 @@ it("binds the entire SMTP form to the preview and rolls back blocked changes", a
       { ...op, values: { ...values, smtp_pass: "changed" } },
       preview!.revision
     )
-  ).toBe(false);
+  ).toHaveProperty("error");
   expect(await db.systemConfig.count({ where: { key: { startsWith: "smtp_" } } })).toBe(0);
   expect(await pending(id)).toBe(1);
-  expect(await configureGateway(op, preview!.revision)).toBe(true);
+  expect(await configureGateway(op, preview!.revision)).toEqual({ ok: true });
   expect(await pending(id)).toBe(0);
   const secret = await db.systemConfig.findUniqueOrThrow({ where: { key: "smtp_pass" } });
   expect(decryptConfigStrict(secret.value)).toBe(values.smtp_pass);
@@ -255,7 +258,7 @@ it("binds the entire SMTP form to the preview and rolls back blocked changes", a
       ...op,
       values: { ...values, smtp_pass: "", smtp_host: "updated.example.test" },
     })
-  ).toBeNull();
+  ).toEqual({ error: "incompleteSmtpAuth" });
   expect(
     await save({
       ...op,
@@ -279,7 +282,7 @@ it("preserves SMS proofs on inactive Signal updates and rejects an expired admin
   const preview = await previewDelivery(change);
   expect(preview?.blocked).toBe(0);
   await db.session.delete({ where: { id: "admin-session" } });
-  expect(await configureGateway(change, preview!.revision)).toBe(false);
+  expect(await configureGateway(change, preview!.revision)).toHaveProperty("error");
   expect(await pending(id)).toBe(1);
 });
 it("rechecks the provider after preview and invalidates only affected proofs", async () => {
@@ -296,7 +299,7 @@ it("rechecks the provider after preview and invalidates only affected proofs", a
     update: { value: "apprise" },
   });
   const current = await requestLogin(email);
-  expect(await configureGateway(removal("email"), preview!.revision)).toBe(false);
+  expect(await configureGateway(removal("email"), preview!.revision)).toHaveProperty("error");
   expect(await pending(current.challenge!.record.id)).toBe(1);
   expect(
     await db.systemConfig.update({ where: { key: "email_provider" }, data: { value: "smtp" } })
@@ -317,7 +320,7 @@ it("rejects an outdated zero-impact preview if Apprise email is selected before 
     update: { value: "apprise" },
   });
   const current = await requestLogin(email);
-  expect(await configureGateway(removal("email"), preview!.revision)).toBe(false);
+  expect(await configureGateway(removal("email"), preview!.revision)).toHaveProperty("error");
   expect(await pending(current.challenge!.record.id)).toBe(1);
   expect(await remove("email")).toBe(false);
   expect(await getSaved("email")).toBeTruthy();
@@ -329,7 +332,7 @@ it("waits for a concurrent email provider selection before checking the last rou
   const op = removal("email");
   const preview = await previewDelivery(op);
   expect(preview?.blocked).toBe(0);
-  let result: Promise<boolean> | undefined;
+  let result: ReturnType<typeof configureGateway> | undefined;
   await db.$transaction(async (tx) => {
     await lockLoginConfig(tx);
     await tx.systemConfig.update({ where: { key: "email_provider" }, data: { value: "apprise" } });
@@ -345,7 +348,7 @@ it("waits for a concurrent email provider selection before checking the last rou
       { timeout: 2500 }
     );
   });
-  expect(await result).toBe(false);
+  expect(await result).toEqual({ error: "settingsChanged" });
   expect(await getSaved("email")).toBeTruthy();
   expect(await pending(id)).toBe(1);
 });

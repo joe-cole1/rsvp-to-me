@@ -44,7 +44,7 @@ beforeEach(() => {
     revokedBindings: 3,
   });
   m.testTelegram.mockResolvedValue({ success: true });
-  m.configure.mockResolvedValue(true);
+  m.configure.mockResolvedValue({ ok: true });
 });
 
 vi.mock("@/app/actions/gateways", () => ({
@@ -200,11 +200,13 @@ describe("Admin NotificationsTab", () => {
     const toggle = screen.getByRole("switch", { name: /Telegram notifications/ });
     m.preview.mockResolvedValueOnce({ blocked: 2, revision: "blocked" });
     fireEvent.click(toggle);
-    expect(await screen.findByText(/Accounts with no other sign-in method: 2/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/An administrator would lose their only way to sign in/)
+    ).toBeInTheDocument();
     expect(m.configure).not.toHaveBeenCalled();
     expect(toggle).toHaveAttribute("aria-checked", "true");
     await waitFor(() => expect(toggle).toBeEnabled());
-    m.configure.mockResolvedValueOnce(false);
+    m.configure.mockResolvedValueOnce({ error: "saveFailed" });
     fireEvent.click(toggle);
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: /Remove/ }));

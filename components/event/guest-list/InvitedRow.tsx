@@ -3,7 +3,14 @@
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { ResolvedTheme } from "@/lib/theme";
-import { ArrivedPill, CheckedInTime, GuestCard, GuestNameRow, StatusPill } from "./GuestCard";
+import {
+  ArrivedPill,
+  CheckedInTime,
+  CountryCodePill,
+  GuestCard,
+  GuestNameRow,
+  StatusPill,
+} from "./GuestCard";
 import type { InvitedGuest } from "./types";
 
 /** Host view: someone invited who has not replied, with the contact the invitation went to. */
@@ -38,6 +45,7 @@ export function InvitedRow({
         <StatusPill t={t} style={{ color: t.textMuted, whiteSpace: "nowrap", flexShrink: 0 }}>
           {translate("noReply")}
         </StatusPill>
+        {guest.channel === "SMS" && <CountryCodePill t={t} phone={guest.sentTo} />}
         {guest.checkIn && <ArrivedPill t={t} />}
       </GuestNameRow>
       <div

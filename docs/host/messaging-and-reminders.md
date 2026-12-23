@@ -54,7 +54,8 @@ available on your site determine delivery. See [Notification Preferences](notifi
 - A channel turned off by the guest or your administrator is skipped. A service
   also needs working configuration before a delivery attempt can start.
 
-After posting, the composer shows accepted, skipped, failed, and uncertain counts.
+After posting, the composer shows accepted, skipped, failed, and uncertain counts, and says how
+many texts were skipped because a phone number has no country code.
 This feedback uses your selected interface language, including Dutch (**Nederlands**).
 **Accepted** means the service acknowledged the message for processing; it does
 not confirm inbox or device delivery. A failed primary followed by accepted

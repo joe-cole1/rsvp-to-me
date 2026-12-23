@@ -197,6 +197,8 @@ To also start the optional Apprise notification sidecar (isolated on the `notify
 docker compose -f docker-compose.release.yml --profile apprise up -d
 ```
 
+Without a command line, use the [`COMPOSE_PROFILES` setting](notifications.md#start-the-sidecar-without-a-command-line) instead.
+
 _What this command does:_
 
 - Downloads and starts the PostgreSQL 18 and web server containers.
@@ -415,7 +417,7 @@ The commands in these guides use Docker Compose from the folder that holds `dock
 | Read the app's logs     | `docker compose -f docker-compose.release.yml logs app`                                  | The app container's log view                                       | `docker logs <app-container>`                                                 |
 | Open a shell in the app | `docker compose -f docker-compose.release.yml exec app sh`                               | The app container's terminal, with `sh`                            | `docker exec -it <app-container> sh`                                          |
 | Open the database       | `docker compose -f docker-compose.release.yml exec postgres psql -U postgres -d rsvp_db` | The PostgreSQL container's terminal: `psql -U postgres -d rsvp_db` | `docker exec -it <postgres-container> psql -U postgres -d rsvp_db`            |
-| Back up the database    | [Manual Backups](#manual-backups)                                                        | **Admin → Backups → Back Up Now**                                  | [Manual Backups](#manual-backups)                                             |
+| Back up the database    | [Manual Backups](#manual-backups)                                                        | **Admin → Backups → Create Backup Now**                            | [Manual Backups](#manual-backups)                                             |
 | Stop only the app       | `docker compose -f docker-compose.release.yml stop app`                                  | Stop the app container                                             | `docker stop <app-container>`                                                 |
 | Update the image        | `docker compose -f docker-compose.release.yml pull`, then `up -d`                        | Change or re-pull the image tag and redeploy                       | Pull the new tag and recreate the container with the same settings and mounts |
 

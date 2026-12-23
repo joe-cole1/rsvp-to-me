@@ -4,6 +4,7 @@
 // - SMTP on :2525 accepts AUTH only for the configured test accounts and keeps
 //   each message with the account that authenticated, so a check can prove a
 //   saved credential still decrypts.
+//   :2526 is the same without STARTTLS, for the readiness warning only.
 // - HTTPS on :443 answers Twilio's Messages API under the network alias
 //   api.twilio.com, using a CA generated for this run only. Basic auth must match
 //   the configured test account SID and token.
@@ -100,8 +101,8 @@ const smtpTls = {
   cert: fs.readFileSync("/capture-tls/server.crt"),
 };
 
-net
-  .createServer((socket) => {
+const smtpServer = (offersTls) =>
+  net.createServer((socket) => {
     const session = { user: null, tls: false, from: null, to: [], data: null, login: null };
     let activeSocket = socket;
     let buffer = "";
@@ -153,7 +154,7 @@ net
         switch (verb.toUpperCase()) {
           case "EHLO":
             activeSocket.write(
-              session.tls
+              session.tls || !offersTls
                 ? "250-capture\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n"
                 : "250-capture\r\n250-STARTTLS\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n"
             );
@@ -226,8 +227,9 @@ net
     socket.on("error", () => {});
     socket.on("data", handleData);
     reply("220 capture ESMTP rehearsal");
-  })
-  .listen(2525);
+  });
+smtpServer(true).listen(2525);
+smtpServer(false).listen(2526);
 
 function readBody(request) {
   return new Promise((resolve) => {

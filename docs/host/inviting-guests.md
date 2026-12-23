@@ -54,6 +54,9 @@ Jordan Park, jordan@example.com
 Taylor Kim taylor@example.com; Casey Ng <casey@example.com>; +1 555 123 4567
 ```
 
+Phone numbers need `+` and a country code, such as `+1 555 123 4567`. A row without one stays in
+the list, marked, until you add it. The app never guesses the country.
+
 A list can also put the contact first, as in `alex@example.com, Alex, sam@example.com, Sam`. If a
 name sits between two contacts and could belong to either, it gets a row of its own; add its
 contact there, or remove it.

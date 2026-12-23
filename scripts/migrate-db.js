@@ -35,6 +35,26 @@ function parseDbUrl(rawUrl) {
   }
 }
 
+/** Why a snapshot failed, as fixed text. Tool output can name hosts, users and tables. */
+function backupFailureReason(error) {
+  const code = error?.code;
+  const output = String(error?.stderr ?? "");
+  const says = (pattern) => pattern.test(output);
+  if (code === "ENOSPC" || says(/no space left/i)) return "The backup disk is full.";
+  if (code === "ETIMEDOUT") return "pg_dump did not finish within nine minutes.";
+  if (code === "ENOENT" && String(error?.syscall).startsWith("spawn"))
+    return "pg_dump is not installed.";
+  if (["EACCES", "EPERM", "EROFS"].includes(code) || says(/could not open output file/i))
+    return "The backup folder is not writable.";
+  if (says(/server version mismatch/i)) return "pg_dump is older than the database server.";
+  if (says(/authentication failed|no password supplied/i))
+    return "The database refused the user name or password.";
+  if (says(/permission denied for/i)) return "The database user may not read every table.";
+  if (says(/connection to server|could not connect|could not translate host/i))
+    return "pg_dump could not connect to the database.";
+  return "pg_dump reported an error. Run it by hand to see the details.";
+}
+
 function runPreMigrationBackup(rawUrl, purpose = "schema") {
   if (!["schema", "secrets"].includes(purpose)) throw new Error("Invalid backup purpose");
   const conn = parseDbUrl(rawUrl);
@@ -47,8 +67,11 @@ function runPreMigrationBackup(rawUrl, purpose = "schema") {
   try {
     backupDir = snapshotDirectory(true);
     fs.chmodSync(backupDir, 0o700);
-  } catch {
-    console.warn("[migrate-db] Could not create backup directory — skipping pre-migration backup.");
+  } catch (error) {
+    console.warn(
+      "[migrate-db] Pre-migration backup failed: %s",
+      error.code === "ENOSPC" ? "The backup disk is full." : "The backup folder is not usable."
+    );
     return;
   }
 
@@ -69,7 +92,8 @@ function runPreMigrationBackup(rawUrl, purpose = "schema") {
       "pg_dump",
       ["-h", conn.host, "-p", conn.port, "-U", conn.user, "-f", partialPath, conn.database],
       {
-        env: { ...process.env, PGPASSWORD: conn.password },
+        // Untranslated messages, so a failure can be recognized below.
+        env: { ...process.env, PGPASSWORD: conn.password, LC_ALL: "C" },
         stdio: ["ignore", "ignore", "pipe"],
         timeout: 540_000,
         killSignal: "SIGKILL",
@@ -87,8 +111,8 @@ function runPreMigrationBackup(rawUrl, purpose = "schema") {
     }
     console.log("[migrate-db] Pre-migration backup complete: %s", filename);
     return outputPath;
-  } catch {
-    console.warn("[migrate-db] Pre-migration backup failed; check pg_dump and backup storage.");
+  } catch (error) {
+    console.warn("[migrate-db] Pre-migration backup failed: %s", backupFailureReason(error));
     if (created && fs.existsSync(partialPath)) fs.unlinkSync(partialPath);
   }
 }
@@ -174,49 +198,131 @@ async function runMigrations() {
 }
 
 const { V3_UPGRADE } = require("./v3-migrations.cjs");
-async function upgradePending(connectionString) {
+const MIGRATIONS_DIR = path.join(__dirname, "..", "prisma", "postgres-migrations");
+
+/**
+ * What the next deploy would do to this database:
+ * - "current": nothing, it is new or up to date
+ * - "unresolved": nothing, Prisma refuses until an earlier failure is resolved
+ * - "pending": apply ordinary migrations
+ * - "v3": apply the v3 upgrade, which drops legacy tables and columns
+ */
+async function migrationState(connectionString, migrationsDir = MIGRATIONS_DIR) {
+  const image = fs
+    .readdirSync(migrationsDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
   const { Client } = require("pg");
   const client = new Client({ connectionString, connectionTimeoutMillis: 10000 });
   try {
     await client.connect();
     const table = await client.query("SELECT to_regclass('_prisma_migrations') AS history");
-    if (!table.rows[0].history) return false;
-    const result = await client.query(
-      `
-      SELECT EXISTS (SELECT FROM _prisma_migrations)
-        AND NOT EXISTS (SELECT FROM _prisma_migrations
-          WHERE migration_name = $1
-            AND finished_at IS NOT NULL AND rolled_back_at IS NULL) AS pending`,
-      [V3_UPGRADE]
+    if (!table.rows[0].history) return "current";
+    const { rows } = await client.query(
+      `SELECT migration_name AS name, finished_at IS NOT NULL AS finished,
+         rolled_back_at IS NOT NULL AS rolled_back FROM _prisma_migrations`
     );
-    return result.rows[0].pending;
+    if (!rows.length) return "current";
+    if (rows.some((row) => !row.finished && !row.rolled_back)) return "unresolved";
+    const applied = new Set(
+      rows.filter((row) => row.finished && !row.rolled_back).map((row) => row.name)
+    );
+    if (!applied.has(V3_UPGRADE)) return "v3";
+    return image.every((name) => applied.has(name)) ? "current" : "pending";
   } finally {
     await client.end();
   }
 }
 
-async function main() {
+/**
+ * Takes and releases the v3 upgrade's table locks before Prisma starts. The upgrade
+ * gives up after 15 seconds without them, and Prisma then records a failed migration
+ * that needs repair by hand. A failed probe leaves the database untouched.
+ */
+async function upgradeLocksFree(
+  connectionString,
+  { attempts = 6, lockTimeoutMs = 5000, delayMs = 5000 } = {}
+) {
+  // Read from the migration itself, so the two can't differ.
+  const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, V3_UPGRADE, "migration.sql"), "utf8");
+  const locks = sql.match(/^LOCK TABLE [^;]+;/gm) ?? [];
+  const { Client } = require("pg");
+  const client = new Client({ connectionString, connectionTimeoutMillis: 10000 });
+  try {
+    await client.connect();
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        await client.query("BEGIN");
+        await client.query(`SET LOCAL lock_timeout = ${Number(lockTimeoutMs)}`);
+        for (const lock of locks) await client.query(lock);
+        return true;
+      } catch (error) {
+        // Lock timeout or deadlock. The migration reports any other problem itself.
+        if (!["55P03", "40P01"].includes(error.code)) return true;
+      } finally {
+        await client.query("ROLLBACK");
+      }
+      if (attempt < attempts) {
+        console.warn(
+          "[migrate-db] Tables are in use (%d/%d). Waiting for the other connection...",
+          attempt,
+          attempts
+        );
+        await sleep(delayMs);
+      }
+    }
+    return false;
+  } catch {
+    return true;
+  } finally {
+    await client.end();
+  }
+}
+
+async function main(lockOptions) {
   const rawUrl = process.env.DATABASE_URL || "";
   console.log("[migrate-db] DATABASE_URL: %s", rawUrl ? "set" : "unset");
 
-  let required;
+  let state;
   try {
-    required = await upgradePending(rawUrl);
+    state = await migrationState(rawUrl);
   } catch {
     console.error(
-      "[migrate-db] Cannot verify v3 upgrade migration history. Check database connectivity and credentials before retrying."
+      "[migrate-db] Cannot verify the migration history. Check database connectivity and credentials before retrying."
     );
     process.exitCode = 1;
     return;
   }
-  if (required && !runPreMigrationBackup(rawUrl)) {
+  const locked = async () => {
+    if (state !== "v3" || (await upgradeLocksFree(rawUrl, lockOptions))) return false;
     console.error(
-      "[migrate-db] v3 upgrade permanently drops legacy tables and columns and requires a successful pre-migration backup. Check pg_dump, database credentials, backup directory permissions and disk space."
+      "[migrate-db] Another connection is using tables that the v3 upgrade needs, for example a second app container, a backup or a database tool. Nothing was changed. Stop it, then restart."
     );
     process.exitCode = 1;
-    return;
+    return true;
+  };
+  // Checked before the snapshot too, so restarts don't fill the backup folder.
+  if (await locked()) return;
+  if (state === "unresolved") {
+    // Only seven snapshots are kept. Restarting must not push out the one from
+    // before the failure.
+    console.warn(
+      "[migrate-db] An earlier migration failed and is unresolved. Keeping the existing snapshots and taking no new one."
+    );
+  } else if (state !== "current" && !runPreMigrationBackup(rawUrl)) {
+    if (state === "v3") {
+      console.error(
+        "[migrate-db] v3 upgrade permanently drops legacy tables and columns and requires a successful pre-migration backup. Fix the reason above, then restart."
+      );
+      process.exitCode = 1;
+      return;
+    }
+    console.warn(
+      "[migrate-db] Continuing without a snapshot. Fix the reason above before the next update."
+    );
   }
 
+  if (await locked()) return;
   console.log("[migrate-db] Deploying database migrations...");
   if (await runMigrations()) {
     console.log("[migrate-db] Database migrations deployed successfully.");
@@ -225,5 +331,5 @@ async function main() {
   }
 }
 
-module.exports = { upgradePending, runPreMigrationBackup };
+module.exports = { main, migrationState, runPreMigrationBackup, upgradeLocksFree };
 if (require.main === module) main();

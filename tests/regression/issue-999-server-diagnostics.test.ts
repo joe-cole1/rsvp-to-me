@@ -31,7 +31,8 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({
   db: {
     systemConfig: { findUnique: m.setting, findMany: vi.fn(async () => []) },
-    user: { findUnique: m.user, create: async () => ({ id: "new-user" }) },
+    // Setup is closed: only an open one checks the email service first.
+    user: { findUnique: m.user, create: async () => ({ id: "new-user" }), count: async () => 1 },
     welcomeReference: { create: vi.fn() },
     magicToken: { findFirst: async () => ({}) },
     authFlow: { findUnique: async () => ({ source: "sms", identifierHash: digest("sms", phone) }) },

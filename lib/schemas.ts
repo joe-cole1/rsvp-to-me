@@ -1,4 +1,5 @@
 import { safeUploadPath } from "@/lib/upload-path";
+import { hasCountryCode } from "./phone";
 import { MIN_CARD_OPACITY } from "@/lib/theme";
 import { z } from "zod";
 import { maxCodeUnits } from "@/lib/string-length";
@@ -23,6 +24,8 @@ export const HttpUrlSchema = z
 
 // SEC-37: mirrors the host invite-flow validation (app/actions/event/invites.ts)
 // so RSVP contact info can't pollute the User table with junk identities.
+// It also accepts numbers saved before v3.0.0 without a country code, so those
+// guests can still be found. New numbers must pass `hasCountryCode` as well.
 export const GuestPhoneRegex = /^\+?[0-9\s\-().]{7,}$/;
 
 export const RegisterHostSchema = z.object({
@@ -86,6 +89,7 @@ export const AddRsvpSchema = z.object({
     .trim()
     .regex(GuestPhoneRegex)
     .check(maxCodeUnits(30))
+    .refine(hasCountryCode)
     .optional()
     .or(z.literal("")),
   status: z.enum(["GOING", "MAYBE", "NO"]),

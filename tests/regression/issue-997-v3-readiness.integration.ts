@@ -4,6 +4,9 @@
 // before running migrations so unsupported baselines (v1.5.0 / v2.0.0), failed/future
 // migrations, login-identity conflicts, corrupt secrets, and total admin lockouts
 // fail closed without modifying database state.
+import { createServer, type AddressInfo, type Server } from "node:net";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -19,9 +22,10 @@ const {
   checkV3Readiness,
   evaluateReadinessInTransaction,
   listImageMigrations,
+  smtpOffersTls,
 } = readiness;
 const { RETIRED_V3 } = createRequire(import.meta.url)("../../scripts/v3-migrations.cjs");
-const { upgradePending } = createRequire(import.meta.url)("../../scripts/migrate-db.js");
+const { migrationState } = createRequire(import.meta.url)("../../scripts/migrate-db.js");
 const { encryptConfigValue } = policy;
 
 const baseUrl =
@@ -291,17 +295,28 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
       });
     });
   });
-  it("requires the backup only on existing databases awaiting the upgrade", async () => {
+  it("tells the v3 upgrade, ordinary migrations and finished databases apart", async () => {
+    const ordinary = "20270101000000_ordinary_change";
     await withTempDb(async (client, url) => {
-      expect(await upgradePending(url)).toBe(false);
+      expect(await migrationState(url)).toBe("current");
       await createMigrationsTable(client);
-      expect(await upgradePending(url)).toBe(false);
+      expect(await migrationState(url)).toBe("current");
       await seedMigration(client, V3_REQUIRED_FLOOR_MIGRATION);
-      expect(await upgradePending(url)).toBe(true);
+      expect(await migrationState(url)).toBe("v3");
       await seedMigration(client, V3_MARKER_MIGRATION, { finished: false, rolledBack: true });
-      expect(await upgradePending(url)).toBe(true);
-      await seedMigration(client, V3_MARKER_MIGRATION);
-      expect(await upgradePending(url)).toBe(false);
+      expect(await migrationState(url)).toBe("v3");
+      for (const name of listImageMigrations("prisma/postgres-migrations"))
+        if (name !== V3_REQUIRED_FLOOR_MIGRATION) await seedMigration(client, name);
+      expect(await migrationState(url)).toBe("current");
+      const newer = mkdtempSync(path.join(tmpdir(), "rsvp-migrations-"));
+      mkdirSync(path.join(newer, ordinary));
+      try {
+        expect(await migrationState(url, newer)).toBe("pending");
+      } finally {
+        rmSync(newer, { recursive: true });
+      }
+      await seedMigration(client, ordinary, { finished: false, rolledBack: false });
+      expect(await migrationState(url)).toBe("unresolved");
     });
   });
 
@@ -331,6 +346,98 @@ describe("#997 v3 readiness guard PostgreSQL integration", () => {
       ).toMatchObject({ ok: false, reason: "intermediate_v3" });
     });
   });
+  // v3.0.0 audit F-03 and F-11: v3 requires TLS before an SMTP password and never
+  // sends SMTP_PASS to another host. Neither was explained before the upgrade.
+  it("explains SMTP settings that stop working, without sending credentials", async () => {
+    const received: string[] = [];
+    const servers: Server[] = [];
+    const relay = async (
+      answer: (command: string) => string | null,
+      greeting = "220-hi\r\n220 x\r\n"
+    ) => {
+      const server = createServer((socket) => {
+        socket.on("error", () => {});
+        socket.on("data", (data) => {
+          received.push(String(data));
+          const text = answer(String(data));
+          if (text) socket.write(text);
+        });
+        socket.write(greeting);
+      });
+      servers.push(server);
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      return String((server.address() as AddressInfo).port);
+    };
+    const plain = await relay(() => "250-relay\r\n250-AUTH PLAIN\r\n250 8BITMIME\r\n");
+    const tls = await relay(() => "250-relay\r\n250-STARTTLS\r\n250 8BITMIME\r\n");
+    const refuses = await relay(() => "502 no\r\n");
+    try {
+      await withTempDb(async (client, databaseUrl) => {
+        await createMigrationsTable(client);
+        await seedMigration(client, V2_FIRST_MIGRATION);
+        await seedMigration(client, V3_REQUIRED_FLOOR_MIGRATION);
+        await createFloorSchema(client);
+        await client.query(
+          `INSERT INTO "User" (id,email,name,role) VALUES ('a','admin@example.org','Admin','ADMIN')`
+        );
+        const login = { SMTP_USER: "private-user", SMTP_PASS: "private-pass" };
+        const check = async (env: Record<string, string>) => {
+          const cap = makeLogger();
+          const result = await checkV3Readiness({
+            databaseUrl,
+            env: {
+              NODE_ENV: "production",
+              ENCRYPTION_KEY: testSecret,
+              NEXT_PUBLIC_APP_URL: "https://rsvp.example.com",
+              SMTP_HOST: "127.0.0.1",
+              ...env,
+            },
+            logger: cap.logger,
+          });
+          const text = [...cap.warns, ...cap.errors].join("\n");
+          expect(text).not.toMatch(/private-|127\.0\.0\.1/);
+          return { ok: result.ok, text };
+        };
+        // A warning never blocks the upgrade.
+        const missing = await check({ ...login, SMTP_PORT: plain });
+        expect(missing.ok).toBe(true);
+        expect(missing.text).toContain("does not offer TLS");
+        expect(await check({ ...login, SMTP_PORT: tls })).toEqual({ ok: true, text: "" });
+        for (const port of [refuses, "1"]) {
+          const unknown = await check({ ...login, SMTP_PORT: port });
+          expect(unknown.ok).toBe(true);
+          expect(unknown.text).toContain("Could not ask");
+        }
+        // Implicit TLS and relays without a login keep working, so nothing is asked.
+        const asked = received.length;
+        expect(await check({ ...login, SMTP_PORT: plain, SMTP_SECURE: "true" })).toEqual({
+          ok: true,
+          text: "",
+        });
+        expect(await check({ SMTP_PORT: plain })).toEqual({ ok: true, text: "" });
+        expect(received).toHaveLength(asked);
+        expect(new Set(received)).toEqual(new Set(["EHLO [127.0.0.1]\r\n"]));
+
+        await client.query(
+          `INSERT INTO "SystemConfig" (key,value) VALUES ('email_provider','smtp'),('smtp_host','saved.example.org')`
+        );
+        const mismatch = await check(login);
+        expect(mismatch.ok).toBe(false);
+        expect(mismatch.text).toContain("saved in Admin has no matching password");
+        expect(mismatch.text).not.toMatch(/Worker|Twilio/);
+        // Without another password in the environment the cause is a different one.
+        expect((await check({ SMTP_USER: "private-user" })).text).not.toContain(
+          "no matching password"
+        );
+      });
+      // A server that never answers costs five seconds at most.
+      const silent = await relay(() => null, "");
+      expect(await smtpOffersTls({ host: "127.0.0.1", port: Number(silent) }, 100)).toBe("unknown");
+    } finally {
+      for (const server of servers) server.close();
+    }
+  });
+
   it("validates v2 identities, secret integrity, admin loss topologies, and narrow override scope", async () => {
     await withTempDb(async (client, dbUrl) => {
       await createMigrationsTable(client);

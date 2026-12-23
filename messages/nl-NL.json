@@ -126,7 +126,10 @@
       "unavailable": "Wijzigen is mislukt. Controleer de methode en probeer het opnieuw.",
       "invite": "Een code sturen naar {address}",
       "recoveryCreated": "Er zijn nieuwe herstelcodes voor beheerders gemaakt voor je account. Was jij dit niet? Meld je aan, maak nieuwe codes en controleer je aanmeldmethoden.",
-      "recoveryUsed": "Er is een herstelcode voor beheerders gebruikt op je site. Verwachtte geen enkele beheerder dit? Meld je nu aan, controleer de gebruikers in het beheer en maak nieuwe herstelcodes."
+      "recoveryUsed": "Er is een herstelcode voor beheerders gebruikt op je site. Verwachtte geen enkele beheerder dit? Meld je nu aan, controleer de gebruikers in het beheer en maak nieuwe herstelcodes.",
+      "impactTitle": "Sommige mensen kunnen zich dan niet meer aanmelden",
+      "impactOthers": "{count, plural, one {# persoon die geen beheerder is, heeft} other {# mensen die geen beheerder zijn, hebben}} geen andere manier om aan te melden. Gasten kunnen hun RSVP-links blijven openen.",
+      "impactConfirm": "Doorgaan"
     },
     "Common": {
       "save": "Opslaan",
@@ -138,7 +141,8 @@
       "dismissNotification": "Melding sluiten",
       "siteDescription": "Mooie, persoonlijke evenementpagina’s voor wijnavonden, etentjes en alles daartussenin.",
       "loading": "Laden…",
-      "skipToContent": "Ga naar inhoud"
+      "skipToContent": "Ga naar inhoud",
+      "phoneCountryCode": "Begin het telefoonnummer met + en de landcode, bijvoorbeeld +31 6 12345678."
     },
     "Navigation": {
       "user": "Gebruiker",
@@ -889,7 +893,8 @@
         "processingFailed": "Mededeling geplaatst. De meldingen konden niet worden verwerkt.",
         "acceptedHint": "Geaccepteerd betekent dat de dienst het bericht voor verwerking heeft geaccepteerd; de bezorging is niet bevestigd.",
         "uncertainHint": "Sommige verzendpogingen konden niet worden bevestigd. Opnieuw proberen kan tot dubbele meldingen leiden.",
-        "blastSummary": "Meldingen: {accepted} geaccepteerd, {skipped} overgeslagen, {failed} mislukt, {uncertain} onzeker."
+        "blastSummary": "Meldingen: {accepted} geaccepteerd, {skipped} overgeslagen, {failed} mislukt, {uncertain} onzeker.",
+        "needsCountryCode": "{count, plural, one {# sms is overgeslagen omdat het telefoonnummer geen landcode heeft.} other {# sms'en zijn overgeslagen omdat de telefoonnummers geen landcode hebben.}} In de gastenlijst zijn ze gemarkeerd."
       },
       "ActivityFeed": {
         "activity": "Activiteit",
@@ -1091,7 +1096,8 @@
         "cannotBeUndone": "Dit kan niet ongedaan worden gemaakt.",
         "declineRequestTitle": "Dit verzoek afwijzen?",
         "declineRequestMessage": "We laten het de gast weten en het verzoek wordt verwijderd. Dit kan niet ongedaan worden gemaakt.",
-        "termsAgreed": "Akkoord"
+        "termsAgreed": "Akkoord",
+        "needsCountryCode": "Landcode ontbreekt"
       },
       "EventPage": {
         "failedAddReply": "Antwoord plaatsen is mislukt",
@@ -1868,7 +1874,8 @@
           "accepted": "Geaccepteerd door provider",
           "failed": "Mislukt",
           "uncertain": "Onbevestigd",
-          "partial": "Gemengde resultaten"
+          "partial": "Gemengde resultaten",
+          "skipped": "Overgeslagen"
         },
         "reasons": {
           "rejected": "Geweigerd door provider",
@@ -1879,7 +1886,8 @@
           "authentication": "Authenticatie geweigerd",
           "connection": "Verbinding mislukt",
           "tls": "TLS-onderhandeling mislukt",
-          "timeout": "Time-out"
+          "timeout": "Time-out",
+          "country_code": "Telefoonnummer zonder landcode"
         },
         "handshake": {
           "verified": "De SMTP-server heeft de verbinding via TLS geverifieerd.",
@@ -2078,7 +2086,7 @@
         "sessionRequired": "Een actieve beheerderssessie is vereist.",
         "invalidConfirmation": "Deze bevestiging is verlopen of ongeldig. Voer eerst opnieuw een test uit.",
         "staleConfirmation": "De configuratie is na je test gewijzigd. Voer een nieuwe test uit voordat je opschoont.",
-        "lockoutBlocked": "Opschonen is geblokkeerd omdat hierdoor de laatste beheerder-inlogroute zou verdwijnen."
+        "lockoutBlocked": "Oude inloggegevens kunnen niet worden gewist: een beheerder zou de enige aanmeldmethode verliezen."
       },
       "RecoveryNotice": {
         "title": "Herstel van beheerderstoegang staat aan",
@@ -2375,7 +2383,17 @@
         "loadFailed": "Deze instellingen konden niet worden geladen.",
         "staleClient": "Deze pagina is verouderd. Laad hem opnieuw om verder te gaan.",
         "telegramPrivateChatOnly": "Voer een privéchat-ID van een gebruiker in. Groepen en kanalen zijn niet toegestaan.",
-        "telegramStartRequired": "Open eerst een privéchat met de Telegram-bot en tik op Start voordat je verifieert."
+        "telegramStartRequired": "Open eerst een privéchat met de Telegram-bot en tik op Start voordat je verifieert.",
+        "incompleteSmtpAuth": "Vul zowel een SMTP-gebruikersnaam als een wachtwoord in, of schakel SMTP-authenticatie uit.",
+        "invalidCredentials": "Voer de Apprise-aanmelding in als gebruikersnaam:wachtwoord.",
+        "invalidGateway": "Dit gateway-adres is niet geldig. Controleer het en probeer het opnieuw.",
+        "invalidOrigins": "Voer geldige serveradressen in, één per regel.",
+        "invalidServer": "Voer een geldig adres voor de Apprise-server in.",
+        "missingConfiguration": "Stel deze dienst in voordat je aanmelden ermee inschakelt.",
+        "missingServer": "Sla eerst het adres van de Apprise-server op.",
+        "reenterCloudflareApiToken": "Voer de Cloudflare API-token opnieuw in.",
+        "reenterSmtpPassword": "Voer het SMTP-wachtwoord opnieuw in.",
+        "administratorLockout": "Een beheerder zou de enige manier om aan te melden verliezen. Voeg eerst een andere aanmeldmethode toe aan dat account."
       },
       "telegram": "Telegram",
       "signal": "Signal",

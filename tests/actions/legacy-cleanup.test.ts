@@ -267,9 +267,23 @@ describe("app/actions/legacy-cleanup.ts", () => {
     ).toMatchObject({ ok: false });
     expect(fx.authTx).toHaveLength(1);
 
+    // Other accounts losing sign-in needs the number that applies now, not an older one.
+    fx.previewAuthChange.mockResolvedValue({ blocked: 0, affected: 2, revision: "rev-auth" });
+    for (const affected of [undefined, 1])
+      expect(
+        await clearLegacyNotificationConfigAction({
+          channel: "email",
+          confirmationToken: tested.confirmationToken,
+          affected,
+        })
+      ).toMatchObject({ ok: false, affected: 2 });
+    expect(fx.authTx).toHaveLength(1);
+    expect(fx.applyAuthChange).not.toHaveBeenCalled();
+
     const cleared = await clearLegacyNotificationConfigAction({
       channel: "email",
       confirmationToken: tested.confirmationToken,
+      affected: 2,
     });
     expect(cleared).toMatchObject({
       ok: true,

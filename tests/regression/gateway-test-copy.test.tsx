@@ -14,7 +14,7 @@ const gateway = vi.hoisted(() => ({
     revision: "reviewed",
     smsProvider: "apprise",
   })),
-  configureGateway: vi.fn(async () => true),
+  configureGateway: vi.fn(async () => ({ ok: true })),
   testGateway: vi.fn(async () => true),
 }));
 vi.mock("@/app/actions/gateways", () => gateway);

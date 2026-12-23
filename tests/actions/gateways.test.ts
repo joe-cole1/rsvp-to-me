@@ -88,7 +88,7 @@ afterEach(() => vi.unstubAllEnvs());
 async function save(op: object) {
   const preview = await previewDelivery(op);
   expect(preview?.blocked).toBe(0);
-  expect(await configureGateway(op, preview!.revision)).toBe(true);
+  expect(await configureGateway(op, preview!.revision)).toEqual({ ok: true });
   expect(fixture.revalidate).toHaveBeenCalledWith("/admin");
   return preview!;
 }
@@ -121,7 +121,9 @@ it("enforces explicit 3-state SMTP auth mode under lock and blocks incomplete or
     { ...base, smtp_auth_mode: "credentials", smtp_user: "", smtp_pass: "" },
     { ...base, smtp_auth_mode: "none", smtp_user: "user", smtp_pass: "" },
   ]) {
-    expect(await previewDelivery({ type: "email", values: invalid })).toBeNull();
+    expect(await previewDelivery({ type: "email", values: invalid })).toEqual({
+      error: "incompleteSmtpAuth",
+    });
   }
 
   // Saving explicit credentials switches mode to "credentials".
@@ -140,10 +142,12 @@ it("enforces explicit 3-state SMTP auth mode under lock and blocks incomplete or
         smtp_pass: mask,
       },
     })
-  ).toBeNull();
+  ).toEqual({ error: "reenterSmtpPassword" });
 
   // Clearing both fields without explicit smtp_auth_mode="none" is rejected after "credentials".
-  expect(await previewDelivery({ type: "email", values: base })).toBeNull();
+  expect(await previewDelivery({ type: "email", values: base })).toEqual({
+    error: "incompleteSmtpAuth",
+  });
 
   // Saving a different primary provider with blank SMTP fields preserves authenticated SMTP fallback.
   await save({
@@ -236,7 +240,7 @@ it("preserves legacy unmarked .env SMTP authentication on From-address edits and
         cloudflare_api_token: "",
       },
     })
-  ).toBeNull();
+  ).toEqual({ error: "reenterSmtpPassword" });
   map.smtp_host = "env.example.test";
 
   // Saving a NEW DB password persists smtp_host even when it matches SMTP_HOST.
@@ -278,7 +282,7 @@ it("preserves legacy unmarked .env SMTP authentication on From-address edits and
         cloudflare_api_token: "",
       },
     })
-  ).toBeNull();
+  ).toEqual({ error: "reenterSmtpPassword" });
   expect(map.smtp_host).toBe("env.example.test");
 
   // Blank host save cannot silently rebind a configured relay to SMTP_HOST.
@@ -300,7 +304,7 @@ it("preserves legacy unmarked .env SMTP authentication on From-address edits and
         cloudflare_api_token: "",
       },
     })
-  ).toBeNull();
+  ).toEqual({ error: "reenterSmtpPassword" });
   expect(map.smtp_host).toBe("custom.example.test");
 
   // Confirming the inherited host pins it with the saved DB password.
@@ -343,7 +347,7 @@ it("preserves legacy unmarked .env SMTP authentication on From-address edits and
         cloudflare_api_token: "",
       },
     })
-  ).toBeNull();
+  ).toEqual({ error: "reenterSmtpPassword" });
   vi.stubEnv("SMTP_HOST", "rotated.example.test");
   await save({
     type: "email",
@@ -467,7 +471,7 @@ it("blocks blank Cloudflare token saves that change account when CLOUDFLARE_API_
       type: "email",
       values: { ...base, cloudflare_account_id: "b".repeat(32), cloudflare_api_token: "" },
     })
-  ).toBeNull();
+  ).toEqual({ error: "reenterCloudflareApiToken" });
 
   // Same check applies when clearing a stored DB token while .env token exists.
   map.cloudflare_account_id = "a".repeat(32);
@@ -477,7 +481,7 @@ it("blocks blank Cloudflare token saves that change account when CLOUDFLARE_API_
       type: "email",
       values: { ...base, cloudflare_account_id: "b".repeat(32), cloudflare_api_token: "" },
     })
-  ).toBeNull();
+  ).toEqual({ error: "reenterCloudflareApiToken" });
 });
 
 it("changes the selected SMS provider and retires only its affected proofs", async () => {
@@ -505,17 +509,17 @@ it("enables login only once a private personal channel or the selected gateway i
   const personal = { type: "login", service: "personal", enabled: true };
   await save({ ...personal, enabled: false });
   await save({ type: "allow", provider: "ntfy", enabled: true });
-  expect(await previewDelivery(personal)).toBeNull();
+  expect(await previewDelivery(personal)).toEqual({ error: "missingConfiguration" });
   await save({ type: "allow", provider: "pushover", enabled: true });
   await save(personal);
   expect(map.personal_login).toBe("true");
   const signal = { type: "login", service: "signal", enabled: true };
-  expect(await previewDelivery(signal)).toBeNull();
+  expect(await previewDelivery(signal)).toEqual({ error: "missingConfiguration" });
   await save({ type: "save", channel: "signal", url: "signals://signal.example.test/" + phone });
   await save(signal);
   await save({ type: "enabled", service: "signal", enabled: false });
   expect(map.signal_enabled).toBe("false");
-  expect(await previewDelivery(signal)).toBeNull();
+  expect(await previewDelivery(signal)).toEqual({ error: "missingConfiguration" });
 });
 
 it("binds Basic Auth to its inherited server and clears it on replacement", async () => {
@@ -547,12 +551,13 @@ it("binds Basic Auth to its inherited server and clears it on replacement", asyn
   expect(map).toEqual({});
 });
 
-it("refuses changes when another account would lose its only viable method", async () => {
+it("refuses changes when another administrator would lose its only viable method", async () => {
   map.apprise_api_url = server;
   map.apprise_sms_url = sealGateway("sms", smsUrl, server);
   map.sms_provider = "apprise";
   const owner = {
     id: "owner",
+    role: "ADMIN",
     email: null,
     phone,
     activatedAt: new Date(),
@@ -575,10 +580,12 @@ it("refuses changes when another account would lose its only viable method", asy
   const preview = await previewDelivery(disable);
   expect(preview?.blocked).toBe(0);
   tx.user.findMany.mockResolvedValue([owner]);
-  expect(await configureGateway(disable, preview!.revision)).toBe(false);
+  expect(await configureGateway(disable, preview!.revision)).toEqual({ error: "settingsChanged" });
   const blocked = await previewDelivery(disable);
   expect(blocked?.blocked).toBe(1);
-  expect(await configureGateway(disable, blocked!.revision)).toBe(false);
+  expect(await configureGateway(disable, blocked!.revision)).toEqual({
+    error: "administratorLockout",
+  });
   expect(tx.magicToken.deleteMany).not.toHaveBeenCalled();
   expect(tx.systemConfig.upsert).not.toHaveBeenCalled();
   expect(fixture.revalidate).not.toHaveBeenCalled();
@@ -587,37 +594,44 @@ it("refuses changes when another account would lose its only viable method", asy
 it("rejects a changed operation, configuration, session or stale administrator right", async () => {
   const preview = await previewDelivery(disable);
   const revision = preview!.revision;
-  expect(await configureGateway(disable, "invalid")).toBe(false);
-  expect(await configureGateway({ ...disable, service: "telegram" }, revision)).toBe(false);
+  expect(await configureGateway(disable, "invalid")).toEqual({ error: "settingsChanged" });
+  expect(await configureGateway({ ...disable, service: "telegram" }, revision)).toEqual({
+    error: "settingsChanged",
+  });
   fixture.admin.mockResolvedValueOnce({ ...admin, sessionId: "new-session" });
-  expect(await configureGateway(disable, revision)).toBe(false);
+  expect(await configureGateway(disable, revision)).toEqual({ error: "settingsChanged" });
   expect(fixture.transaction).toHaveBeenCalledOnce();
   map.sms_enabled = "false";
-  expect(await configureGateway(disable, revision)).toBe(false);
+  expect(await configureGateway(disable, revision)).toEqual({ error: "settingsChanged" });
   tx.session.findFirst.mockResolvedValueOnce(null);
-  expect(await configureGateway(disable, revision)).toBe(false);
+  expect(await configureGateway(disable, revision)).toEqual({ error: "saveFailed" });
   fixture.admin.mockResolvedValueOnce({ userId: admin.userId });
-  expect(await previewDelivery(disable)).toBeNull();
+  expect(await previewDelivery(disable)).toEqual({ error: "saveFailed" });
   expect(tx.systemConfig.upsert).not.toHaveBeenCalled();
   expect(fixture.revalidate).not.toHaveBeenCalled();
 });
 
 it("disallows malformed, incomplete and unrelated settings", async () => {
-  for (const invalid of [
-    null,
-    { type: "sms", value: "custom" },
-    { ...disable, passkeys_enabled: true },
-    { type: "enabled", service: "passkeys", enabled: false },
-    { type: "email", values: { email_provider: "console" } },
-    { type: "twilio", values: { twilio_account_sid: "fixture" } },
-    { type: "allow", provider: "unknown", enabled: true },
-    { type: "save", channel: "sms", url: smsUrl },
-    { type: "apprise", url: "http://public.example.test", auth: "" },
-    { type: "apprise", url: "", auth: "user:fixture" },
-    { type: "apprise", url: server, auth: "malformed" },
+  for (const [invalid, error] of [
+    [null, "saveFailed"],
+    [{ type: "sms", value: "custom" }, "saveFailed"],
+    [{ ...disable, passkeys_enabled: true }, "saveFailed"],
+    [{ type: "enabled", service: "passkeys", enabled: false }, "saveFailed"],
+    [{ type: "email", values: { email_provider: "console" } }, "saveFailed"],
+    [{ type: "twilio", values: { twilio_account_sid: "fixture" } }, "saveFailed"],
+    [{ type: "allow", provider: "unknown", enabled: true }, "saveFailed"],
+    [{ type: "save", channel: "sms", url: smsUrl }, "missingServer"],
+    [{ type: "origins", value: "not a server" }, "invalidOrigins"],
+    [{ type: "apprise", url: "http://public.example.test", auth: "" }, "invalidServer"],
+    [{ type: "apprise", url: "", auth: "user:fixture" }, "invalidServer"],
+    [{ type: "apprise", url: server, auth: "malformed" }, "invalidCredentials"],
   ])
-    expect(await previewDelivery(invalid)).toBeNull();
-  expect(await configureGateway({ type: "other" }, "invalid")).toBe(false);
+    expect(await previewDelivery(invalid)).toEqual({ error });
+  map.apprise_api_url = server;
+  expect(await previewDelivery({ type: "save", channel: "sms", url: "http://x.test" })).toEqual({
+    error: "invalidGateway",
+  });
+  expect(await configureGateway({ type: "other" }, "invalid")).toEqual({ error: "saveFailed" });
   expect(tx.systemConfig.upsert).not.toHaveBeenCalled();
   expect(fixture.revalidate).not.toHaveBeenCalled();
 });

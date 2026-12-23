@@ -126,7 +126,10 @@
       "unavailable": "Änderung fehlgeschlagen. Prüfe die Methode und versuche es erneut.",
       "invite": "Code an {address} senden",
       "recoveryCreated": "Für dein Konto wurden neue Wiederherstellungscodes für Administratoren erstellt. Wenn du das nicht warst, melde dich an, erstelle neue Codes und prüfe deine Anmeldemethoden.",
-      "recoveryUsed": "Auf deiner Website wurde ein Wiederherstellungscode für Administratoren verwendet. Wenn das niemand erwartet hat, melde dich jetzt an, prüfe die Benutzer im Adminbereich und erstelle neue Wiederherstellungscodes."
+      "recoveryUsed": "Auf deiner Website wurde ein Wiederherstellungscode für Administratoren verwendet. Wenn das niemand erwartet hat, melde dich jetzt an, prüfe die Benutzer im Adminbereich und erstelle neue Wiederherstellungscodes.",
+      "impactTitle": "Einige Personen können sich dann nicht mehr anmelden",
+      "impactOthers": "{count, plural, one {# Person ohne Administratorrechte hat} other {# Personen ohne Administratorrechte haben}} keine andere Anmeldemöglichkeit. Gäste können ihre RSVP-Links weiterhin öffnen.",
+      "impactConfirm": "Fortfahren"
     },
     "Common": {
       "save": "Speichern",
@@ -138,7 +141,8 @@
       "dismissNotification": "Benachrichtigung schließen",
       "siteDescription": "Schöne, persönliche Veranstaltungsseiten für Weinabende, Dinnerpartys und alles dazwischen.",
       "loading": "Wird geladen …",
-      "skipToContent": "Zum Inhalt springen"
+      "skipToContent": "Zum Inhalt springen",
+      "phoneCountryCode": "Beginne die Telefonnummer mit + und der Ländervorwahl, zum Beispiel +49 151 23456789."
     },
     "Navigation": {
       "user": "Benutzer",
@@ -889,7 +893,8 @@
         "processingFailed": "Update veröffentlicht. Die Benachrichtigungen konnten nicht verarbeitet werden.",
         "acceptedHint": "Angenommen bedeutet, dass der Dienst die Nachricht zur Verarbeitung angenommen hat; die Zustellung ist nicht bestätigt.",
         "uncertainHint": "Einige Übermittlungen konnten nicht bestätigt werden. Ein erneuter Versuch könnte doppelte Benachrichtigungen senden.",
-        "blastSummary": "Benachrichtigungen: {accepted} angenommen, {skipped} übersprungen, {failed} fehlgeschlagen, {uncertain} unklar."
+        "blastSummary": "Benachrichtigungen: {accepted} angenommen, {skipped} übersprungen, {failed} fehlgeschlagen, {uncertain} unklar.",
+        "needsCountryCode": "{count, plural, one {# SMS wurde übersprungen, weil der Telefonnummer die Ländervorwahl fehlt.} other {# SMS wurden übersprungen, weil den Telefonnummern die Ländervorwahl fehlt.}} In der Gästeliste sind sie markiert."
       },
       "ActivityFeed": {
         "activity": "Aktivitäten",
@@ -1091,7 +1096,8 @@
         "cannotBeUndone": "Das lässt sich nicht rückgängig machen.",
         "declineRequestTitle": "Diese Anfrage ablehnen?",
         "declineRequestMessage": "Wir benachrichtigen den Gast und die Anfrage wird entfernt. Das lässt sich nicht rückgängig machen.",
-        "termsAgreed": "Zugestimmt"
+        "termsAgreed": "Zugestimmt",
+        "needsCountryCode": "Ländervorwahl fehlt"
       },
       "EventPage": {
         "failedAddReply": "Antwort konnte nicht hinzugefügt werden",
@@ -1868,7 +1874,8 @@
           "accepted": "Vom Anbieter angenommen",
           "failed": "Fehlgeschlagen",
           "uncertain": "Unbestätigt",
-          "partial": "Gemischte Ergebnisse"
+          "partial": "Gemischte Ergebnisse",
+          "skipped": "Übersprungen"
         },
         "reasons": {
           "rejected": "Vom Anbieter abgelehnt",
@@ -1879,7 +1886,8 @@
           "authentication": "Anmeldung abgelehnt",
           "connection": "Verbindung fehlgeschlagen",
           "tls": "TLS-Aushandlung fehlgeschlagen",
-          "timeout": "Zeitlimit überschritten"
+          "timeout": "Zeitlimit überschritten",
+          "country_code": "Telefonnummer ohne Ländervorwahl"
         },
         "handshake": {
           "verified": "Der SMTP-Server hat die Verbindung über TLS bestätigt.",
@@ -2078,7 +2086,7 @@
         "sessionRequired": "Eine aktive Administratorsitzung ist erforderlich.",
         "invalidConfirmation": "Diese Bestätigung ist abgelaufen oder ungültig. Führe zuerst einen neuen Test durch.",
         "staleConfirmation": "Die Konfiguration wurde nach dem Test geändert. Führe vor dem Löschen einen neuen Test durch.",
-        "lockoutBlocked": "Das Löschen wurde blockiert, da dadurch der letzte Administrator-Anmeldeweg entfernt worden wäre."
+        "lockoutBlocked": "Alte Zugangsdaten können nicht gelöscht werden: Ein Administrator würde seine einzige Anmeldemethode verlieren."
       },
       "RecoveryNotice": {
         "title": "Wiederherstellung des Administratorzugangs ist aktiv",
@@ -2375,7 +2383,17 @@
         "loadFailed": "Diese Einstellungen konnten nicht geladen werden.",
         "staleClient": "Diese Seite ist veraltet. Lade sie neu, um fortzufahren.",
         "telegramPrivateChatOnly": "Gib eine private Benutzer-Chat-ID ein. Gruppen- und Kanalchats sind nicht zulässig.",
-        "telegramStartRequired": "Öffne zuerst einen privaten Chat mit dem Telegram-Bot und tippe auf Start."
+        "telegramStartRequired": "Öffne zuerst einen privaten Chat mit dem Telegram-Bot und tippe auf Start.",
+        "incompleteSmtpAuth": "Gib sowohl einen SMTP-Benutzernamen als auch ein Passwort ein oder deaktiviere die SMTP-Authentifizierung.",
+        "invalidCredentials": "Gib die Apprise-Anmeldung als Benutzername:Passwort ein.",
+        "invalidGateway": "Diese Gateway-Adresse ist ungültig. Prüfe sie und versuche es erneut.",
+        "invalidOrigins": "Gib gültige Serveradressen ein, eine pro Zeile.",
+        "invalidServer": "Gib eine gültige Adresse für den Apprise-Server ein.",
+        "missingConfiguration": "Richte diesen Dienst ein, bevor du die Anmeldung damit aktivierst.",
+        "missingServer": "Speichere zuerst die Adresse des Apprise-Servers.",
+        "reenterCloudflareApiToken": "Gib das Cloudflare-API-Token erneut ein.",
+        "reenterSmtpPassword": "Gib das SMTP-Passwort erneut ein.",
+        "administratorLockout": "Ein Administrator würde seine einzige Anmeldemöglichkeit verlieren. Füge für dieses Konto zuerst eine weitere Anmeldemethode hinzu."
       },
       "telegram": "Telegram",
       "signal": "Signal",

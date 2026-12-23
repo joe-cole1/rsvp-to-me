@@ -37,6 +37,18 @@ This guide explains how to safely pull new versions of **RSVP to Me**, perform d
 3. [Refresh Compose, pin the candidate and run the read-only checks](#performing-the-upgrade). Recreate the stack with `--remove-orphans`.
 4. Everyone signs in again once. Test administrator access, delivery, reminders and uploads before resuming traffic.
 
+Check these before you start:
+
+- [ ] **An SMTP server with a user name must offer TLS.** v2.2.1 sent the password
+      without it. v3 does not, so email stops, including sign-in codes. Use port 587
+      with STARTTLS, or port 465 with `SMTP_SECURE="true"`. If your server accepts mail
+      without a login, remove the user name and password. The read-only checks warn
+      about this. See [SMTP settings](configuration.md#smtp-settings).
+- [ ] **`SMTP_PASS` belongs to `SMTP_HOST`.** If Admin has a different SMTP server saved
+      without its own password, save the password there or correct `SMTP_HOST`.
+- [ ] **New phone numbers need `+` and a country code.** Texts to older numbers without
+      one are skipped. See the [Notifications guide](notifications.md#phone-numbers-without-a-country-code).
+
 ### Custom Apprise service names (#1055)
 
 If your Apprise server URL uses a custom name for the bundled sidecar, configure the
@@ -109,7 +121,8 @@ Keep them private under your retention policy.
 
 Update log filters before cutover. Match the JSON `message` field instead of
 bracketed prefixes, collect stdout and stderr, and remove dependencies on
-`meta.frames` and account-deletion user IDs. After rollout, verify request
+account-deletion user IDs. `meta.frames` now holds only file positions such as
+`lib/db.ts:3:7`, without function names. After rollout, verify request
 correlation, the next backup and sign-in delivery. See the
 [diagnostic guide](configuration.md#troubleshooting-application-events).
 
@@ -170,7 +183,7 @@ guide](https://docs.github.com/en/actions/how-tos/administer/control-workflow-ex
 
 **Direct upgrades to `v3.0.0` require a `v2.2.1` database** (`v1.5.0 → v2.2.1 → v3.0.0` two-step). Both Docker startup and `npm start` (via `scripts/recovery-server.tsx`) run the read-only pre-migration guard automatically before `migrate-db.js` / `prisma migrate deploy` and before creating pre-migration backups or converting secrets. Operators running `prisma migrate deploy` manually outside container startup must run `npm run db:check-v3-readiness` first.
 
-The guard uses a read-only PostgreSQL transaction with bounded transient connection retries (3 attempts, 2s/5s backoff), inspects `_prisma_migrations` history rather than `config_encryption_version`, and makes zero provider requests or database writes:
+The guard uses a read-only PostgreSQL transaction with bounded transient connection retries (3 attempts, 2s/5s backoff), inspects `_prisma_migrations` history rather than `config_encryption_version`, and writes nothing to the database. Its only request to a provider goes to an SMTP server that has a user name and no implicit TLS: it asks whether the server offers TLS, for at most five seconds and without sending the login. The answer can only cause a warning:
 
 | Outcome | Database state                                                                                                                       | Result                                                                                                                                                                                              |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -189,6 +202,7 @@ Outcome 2 recognizes the five finished June 2026 PostgreSQL migrations consolida
 
 - **Keep your existing encryption key:** Keep the same `ENCRYPTION_KEY` (or `SESSION_SECRET` fallback) so existing secrets remain readable until cleanup.
 - **Ensure at least one active administrator retains a surviving route:** Either keep a verified email/contactless method on a surviving provider (`EMAIL_PROVIDER=smtp|cloudflare_api|apprise` or `SMS_PROVIDER=apprise` + Apprise gateway/passkey/Signal/Telegram), or verify an administrator email on `v2.2.1` first. Only zero real administrators permits `/setup`. Pending-deletion administrators still block setup. If only a pending administrator retains access, readiness passes with a warning. Sign in and cancel deletion or appoint another administrator immediately. If nobody retains access, follow the browser recovery procedure below or fix the provider first.
+- **Check a saved SMTP server:** if the server saved in **Admin → Notifications** has no saved password, v3 uses `SMTP_PASS` only when `SMTP_HOST` names the same server. The guard reports a mismatch. Set `SMTP_HOST` to the saved server or save the password in Admin before upgrading.
 - **Headless provider replacement:** Set `EMAIL_PROVIDER=smtp|cloudflare_api|apprise` and/or `SMS_PROVIDER=apprise` alongside the existing provider credentials/gateway variables. Database overrides keep precedence unless overridden or cleaned up.
 - **Narrow recovery override (`RSVP_V3_ACCEPT_NO_ADMIN_ROUTE=1`):** Accepted **only** for Outcome 6 when all administrators lack a surviving route (for offline DR/staging restores); it never bypasses failed migrations, downgrades, unsupported floors, corrupt secrets, or Phase 5 identity conflicts. Remove it immediately after restoring access.
 
@@ -196,7 +210,7 @@ Outcome 2 recognizes the five finished June 2026 PostgreSQL migrations consolida
 
 Stop all writers. Back up PostgreSQL, uploads, configuration and original keys independently. Test restoration on a separate database. Keep that backup even if you use the administrator recovery wizard.
 
-Run the candidate readiness command below before deploying. On an existing v2.2.1 installation, Docker and `npm start` require a successful schema snapshot before applying `20261206120001_v3_0_0_upgrade`. Install the PostgreSQL 18 client for PostgreSQL 18 and make `data/backups/pre-migration/` writable. Fresh installs and ordinary v3 restarts skip the schema dump. Secret conversion still requires its own backup if credentials change. For manual deployments, run the readiness command and then `node scripts/migrate-db.js` before conversion. Direct Prisma deployment bypasses the readiness and backup gates.
+Run the candidate readiness command below before deploying. On an existing v2.2.1 installation, Docker and `npm start` require a successful schema snapshot before applying `20261206120001_v3_0_0_upgrade`. Install the PostgreSQL 18 client for PostgreSQL 18 and make `data/backups/pre-migration/` writable. Fresh installs and restarts without pending migrations skip the schema dump. Secret conversion still requires its own backup if credentials change. For manual deployments, run the readiness command and then `node scripts/migrate-db.js` before conversion. Direct Prisma deployment bypasses the readiness and backup gates.
 
 **Intermediate v3 builds are blocked**, including partial or rolled-back attempts. Keep the matching build and preserve the current database and uploads separately. Restore the verified pre-v3 database, matching uploads, keys and configuration to an isolated installation. Verify v2.2.1 sign-in and events there before upgrading. Restoring discards every change since that backup. If you need newer data or lack a verified backup, stop and arrange a separate recovery. Never edit migration history to force acceptance. Only disposable environments should be rebuilt from scratch.
 
@@ -235,7 +249,7 @@ After `v3.0.0` starts, **Admin → Overview** displays a retirement notice linki
 2. Resolve every blocking record: a malformed contact on an administrator, duplicate normalized contacts and unexpected contactless accounts. Email comparison ignores case and surrounding spaces. Phone comparison removes formatting and preserves country codes. Follow [Correct a sign-in contact](#correct-a-sign-in-contact). Never merge accounts by a shared address or mark live users deleted to bypass the check.
 3. Review the warnings, then proceed once nothing blocks. A malformed contact on a guest or host does not stop the upgrade. The person keeps the account and RSVPs but gets no sign-in method for that contact. The migration marks known Deleted User records, creates unverified methods for valid contacts and checks counts before commit. Rehearse with `bash scripts/upgrade-rehearsal.sh --from v2.2.1`. Verify fresh administrator entry before reopening traffic. Restore the protected pre-upgrade backup if rollback is necessary.
 
-The first successful sign-in activates the imported account. Verify any remaining unverified contacts from Profile before using them to sign in. The separate passkey migration preserves existing sign-in methods and sessions. It does not require users to create a passkey.
+The first successful sign-in activates the imported account. Verify any remaining unverified contacts from Profile before using them to sign in. Nobody has to create a passkey.
 
 Confirm the [canonical application URL](configuration.md#next_public_app_url) before anyone creates a [passkey](admin.md#sign-in-methods). Test a second way into the administrator account before changing domains or disabling a sign-in method. Keep the previous domain available until affected users have another way to sign in.
 
@@ -375,9 +389,11 @@ Check each item before upgrading:
 - [ ] **Event URLs.** Existing URLs are kept. New Unlisted and Private events get
       random six-character URLs, and renaming a URL breaks the old link with no
       redirect. See [Event links](#event-links-880). (#880, #884)
-- [ ] **Phone numbers outside North America need a `+` country code.** Existing
-      North American numbers without one still match their invitations. See the
-      [Notifications guide](notifications.md). (#848, #874)
+- [ ] **Phone numbers need a `+` country code.** Texts are only sent to numbers
+      that have one, and v3 asks for it on every new number, including North
+      American ones. Guests saved with an older number keep their RSVP, but texts
+      to them are skipped and the guest list marks them **Needs country code**.
+      See the [Notifications guide](notifications.md). (#848, #874)
 - [ ] **Redeploy the optional Cloudflare email worker** (or replace the copied
       **Admin → Email** template) to enable its new auto-reply guards. The
       upgrade does not deploy it. See the [email guide](email.md). (#849, #875)
@@ -434,8 +450,8 @@ rolling upgrades across this format change are unsupported.
 
 The container converts secrets before seeding and starting the web server.
 Before changing any credentials it requires a successful automatic pg_dump
-snapshot under `data/backups/pre-migration/`. The earlier schema snapshot remains
-best-effort; secret conversion takes its own mandatory snapshot when needed.
+snapshot under `data/backups/pre-migration/`. The earlier schema snapshot is
+best-effort except before the v3 upgrade; secret conversion takes its own mandatory snapshot when needed.
 Backups may contain old plaintext credentials, so protect them as secrets.
 Startup retains seven schema snapshots separately from seven secret-recovery
 snapshots (conversion, selective rollback and old unclassified dumps). It rotates
@@ -1131,7 +1147,7 @@ If your stack mounts a different host folder at `/app/data/uploads`, copy that f
 
 ### Method 2: Built-in Admin Backup Panel
 
-Navigate to `/admin` → **Backups** and click **Back Up Now** to create a `pg_dump` snapshot via the Admin UI. It works on every setup. The file is written to the host folder mounted at `/app/data/backups`, usually `./data/backups`. It needs the running app, so take it right before you stop the app, with external writers paused. Copy the file off the server.
+Navigate to `/admin` → **Backups** and click **Create Backup Now** to create a `pg_dump` snapshot via the Admin UI. It works on every setup. The file is written to the host folder mounted at `/app/data/backups`, usually `./data/backups`. It needs the running app, so take it right before you stop the app, with external writers paused. Copy the file off the server.
 
 ### Where to Store Backups
 
@@ -1222,7 +1238,7 @@ The diagnostic exits with 1 only when a record stops the upgrade. To correct a r
 
 4. Rerun the diagnostic, then readiness.
 
-You can correct a warned guest or host before or after the upgrade. After it, the same `UPDATE` creates the missing sign-in method, and the first sign-in verifies it. This changes the account only. RSVPs keep their own copy of the contact.
+You can correct a warned guest or host before or after the upgrade. After it, the same `UPDATE` creates the missing sign-in method, still unverified. Someone who has never signed in on v3 can use the corrected contact to sign in, which verifies it. Someone who has already signed in another way must sign in that way again and verify the corrected contact in Profile before using it to sign in. This changes the account only. RSVPs keep their own copy of the contact.
 
 ### Recreate the stack
 
@@ -1236,7 +1252,7 @@ docker compose -f docker-compose.release.yml --profile apprise up -d --remove-or
 
 Compose removes the retired Redis container. The app ignores `REDIS_*` variables. Keep `./redis_data/` until verification is complete.
 
-For an existing v2.2.1 database, startup repeats readiness, then `migrate-db.js` takes a database snapshot with a nine-minute timeout. **On an existing database awaiting the v3 upgrade, a failed snapshot stops deployment before migrations.** Check disk space, backup directory permissions, database credentials and `pg_dump`. Fresh installs and restarts with the v3 upgrade complete skip the schema snapshot. Keep the independently verified backup even when the automatic snapshot succeeds.
+For an existing v2.2.1 database, startup repeats readiness, then `migrate-db.js` takes a database snapshot with a nine-minute timeout. **On an existing database awaiting the v3 upgrade, a failed snapshot stops deployment before migrations.** The log says why, for example that the backup folder is not writable. Fix that and restart. The upgrade also needs every table to itself for a moment. If something else is using the database, such as a second app container, a backup or a database tool, startup waits up to a minute, then stops without changing anything. Close it and restart. Later updates take a snapshot whenever they have a migration to apply, but continue with a warning if it fails. Fresh installs and restarts with nothing to apply skip it. Keep the independently verified backup even when the automatic snapshot succeeds.
 
 After migrations, startup converts configuration secrets, runs the seed and starts the server. [Verify health, administrator access and event data](#verifying-the-upgrade) before reopening traffic. Then [remove retired credentials](#post-upgrade-cleanup-and-external-decommission).
 
@@ -1258,10 +1274,11 @@ vulnerable 0.34.x line.
 The order is the same in Dockhand, Portainer and similar managers. Only the controls differ.
 
 1. Confirm the running release and record its image ([Checking the Current Version](#checking-the-current-version)). Copy the stack's Compose file and environment settings somewhere safe.
-2. Pause external writers. Take a backup with **Admin → Backups → Back Up Now** and copy it, with the uploads folder, off the server. Verify it as in [Prepare the deployment](#prepare-the-deployment). Then stop the app container and keep PostgreSQL running.
-3. Update the stack from the new release's `docker-compose.release.yml`. Keep the stack name, mounts and environment. Set the app image to the new tag, for example `ghcr.io/joe-cole1/rsvp-to-me:3.0.0`.
+2. Pause external writers. Take a backup with **Admin → Backups → Create Backup Now** and copy it, with the uploads folder, off the server. Verify it as in [Prepare the deployment](#prepare-the-deployment). Then stop the app container and keep PostgreSQL running.
+3. Update the stack from the new release's `docker-compose.release.yml`. Keep the stack name, mounts and environment. Set the app image to the new tag, for example `ghcr.io/joe-cole1/rsvp-to-me:3.0.0`. To use Apprise, also [turn on its sidecar](notifications.md#start-the-sidecar-without-a-command-line).
 4. Redeploy. For v3.0.0, startup first runs the same check as [Check the candidate before it can write](#check-the-candidate-before-it-can-write). If it fails, the app stops before changing the database, and its logs show `[v3-readiness]` lines with the reason. Stop the app container while you fix the cause, because the restart policy repeats the check. Nothing was migrated, so you can set the image back to the recorded previous release and redeploy to fix the cause there.
 5. If the only blocker is that no administrator can sign in, startup opens [Administrator recovery](#recover-a-blocked-upgrade-in-the-browser) instead.
+6. v3 has no Redis. If the old `redis` container is still listed after the redeploy, stop and remove that container. Some managers do this for you, or offer an option to remove orphaned or unused services. Remove only `redis`, never the PostgreSQL container or a volume. Keep the `redis_data` folder until you have verified the upgrade, because a rollback to v2.2.1 starts Redis again.
 
 If startup reports login identity conflicts or malformed contacts, run the read-only diagnostic in a one-off container from the new image. It needs only the database address. If your manager can't start a one-off container, run this on the Docker host. Use the stack's network, usually `<stack>_default`; `docker network ls` lists them.
 
@@ -1277,7 +1294,7 @@ Fix blocking records as described in [Correct a sign-in contact](#correct-a-sign
 
 ## Database Migrations
 
-RSVP to Me handles database migrations automatically when the container starts. On boot, the `app` container runs a migration script (`scripts/migrate-db.js`) that first takes an automatic pre-migration database snapshot, then applies any new schema updates with `prisma migrate deploy`. If a migration step errors transiently, the script retries a few times with a short backoff before giving up, and surfaces an actionable hint (e.g. a `prisma migrate resolve` command) in the logs for a stuck migration.
+RSVP to Me handles database migrations automatically when the container starts. On boot, the `app` container runs a migration script (`scripts/migrate-db.js`) that takes an automatic database snapshot if an existing database has updates waiting, then applies them with `prisma migrate deploy`. While an earlier migration is failed and unresolved, it takes no new snapshot, so restarts can't rotate out the one from before the failure. If a migration step errors transiently, the script retries a few times with a short backoff before giving up, and surfaces an actionable hint (e.g. a `prisma migrate resolve` command) in the logs for a stuck migration.
 
 ### Guest RSVP Display Preferences (#667)
 
@@ -1395,22 +1412,14 @@ Rolling back to v2.2.0 needs no database change: see
 
 ### PostgreSQL-only Runtime and Timestamp Migrations (#991)
 
-The `20261206210000_postgresql_only_runtime` migration sets `RateLimit` to `UNLOGGED`,
-adds `CronLock.owner`, and creates `DeliveryDiagnostic` and its index. Its statements
-execute outside an explicit transaction (`BEGIN; ... COMMIT;`), so if a deployment is
-interrupted mid-migration, earlier DDL can persist while `_prisma_migrations` marks
-the migration failed. To recover, either restore the automatic pre-migration snapshot
-from `data/backups/pre-migration/` or inspect which statements completed, finish or
-revert them cleanly, and run `prisma migrate resolve --rolled-back 20261206210000_postgresql_only_runtime`
-(or `--applied 20261206210000_postgresql_only_runtime` if all statements succeeded)
-before restarting the container.
-
-The consolidated `20261206120001_v3_0_0_upgrade` migration runs
-atomically in a single PostgreSQL statement. It truncates ephemeral `UNLOGGED` `RateLimit`
-rows, caps existing `CronLock` expiries at `600` seconds, and converts `RateLimit.expireAt`,
-`CronLock.lockedAt`, and `CronLock.expireAt` from `TIMESTAMP(3)` to `TIMESTAMPTZ(3)`
-(while keeping `RateLimit` `UNLOGGED`) so non-UTC PostgreSQL session `TimeZone`
-settings cannot truncate active rate-limit windows or skew cron leases.
+The consolidated `20261206120001_v3_0_0_upgrade` migration runs atomically in a
+single PostgreSQL statement, so a failure or interruption leaves none of it behind. It
+makes `RateLimit` `UNLOGGED` and empties it, adds `CronLock.owner`, creates
+`DeliveryDiagnostic` and its index, and caps existing `CronLock` expiries at `600`
+seconds. It also converts `RateLimit.expireAt`, `CronLock.lockedAt` and
+`CronLock.expireAt` from `TIMESTAMP(3)` to `TIMESTAMPTZ(3)`, so non-UTC PostgreSQL
+session `TimeZone` settings cannot truncate active rate-limit windows or skew cron
+leases. If it fails, see [If a Migration Fails](#if-a-migration-fails).
 
 ### If a Migration Fails
 
@@ -1440,7 +1449,7 @@ does **not** undo those changes.
   `npx prisma migrate resolve --rolled-back <migration_name>` in a source checkout.
 - **v3 upgrade invariant failure (`20261206120001_v3_0_0_upgrade`)**
   1. On the original failure PostgreSQL rolls back the entire atomic upgrade statement, including all drops. Prisma records an unfinished row in `_prisma_migrations`.
-  2. On restart, readiness Outcome 2 stops the Docker `&&` chain before `migrate-db.js`. Running the migration runner directly bypasses that guard and can reach Prisma `P3009` after the snapshot succeeds.
+  2. On restart, readiness Outcome 2 stops the Docker `&&` chain before `migrate-db.js`. Running the migration runner directly bypasses that guard and reaches Prisma `P3009` without taking another snapshot.
   3. For in-place repair, inspect `_prisma_migrations.logs` privately, confirm rollback, fix the offending data and run `prisma migrate resolve --rolled-back 20261206120001_v3_0_0_upgrade` against that database before restarting.
   4. Alternatively, [restore the complete clean pre-upgrade backup](#rolling-back-v300-to-v221). It has no failed v3 upgrade row. Do not run `migrate resolve` after that restore.
 - **Post-upgrade organizer alerts (`hostAlertsEnabled`):** existing hosts and
@@ -1790,7 +1799,3 @@ RSVP to Me uses PostgreSQL 18. When a new major PostgreSQL version is released a
    ```
 
 8. **Verify** by navigating to your app URL and running a quick sanity check on the dashboard and a public event page.
-
-## Phase 4 contact cutover (#995)
-
-Back up PostgreSQL and preserve the original encryption key separately. Stop application writers and scheduled jobs before applying the release migrations. The first migration widens the invitation enum. The second checks normalized email and SMS mirrors before changing constraints. If it reports mismatches, keep writers stopped, compare the affected RSVP and event contacts in a protected maintenance session, and reconcile only against verified records. Follow the failed-migration recovery procedure before retrying. Never mark a failed migration as applied. Validate the new build and both existing sign-in routes before resuming traffic. For rollback restore the matching backup, key and prior image together. Avoid running old writers against the new schema.

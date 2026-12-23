@@ -126,7 +126,10 @@
       "unavailable": "This change couldn’t be completed. Check the method and try again.",
       "invite": "Send a code to {address}",
       "recoveryCreated": "New administrator recovery codes were created for your account. If this wasn’t you, sign in, create a new set and review your sign-in methods.",
-      "recoveryUsed": "An administrator recovery code was used on your site. If no administrator expected this, sign in now, review Admin → Users and create new recovery codes."
+      "recoveryUsed": "An administrator recovery code was used on your site. If no administrator expected this, sign in now, review Admin → Users and create new recovery codes.",
+      "impactTitle": "Some people will lose sign-in",
+      "impactOthers": "{count, plural, one {# person who isn't an administrator has} other {# people who aren't administrators have}} no other way to sign in. Guests can still open their RSVP links.",
+      "impactConfirm": "Continue"
     },
     "Common": {
       "save": "Save",
@@ -138,7 +141,8 @@
       "dismissNotification": "Dismiss notification",
       "siteDescription": "Beautiful, personal event pages for wine nights, dinner parties, and everything in between.",
       "loading": "Loading…",
-      "skipToContent": "Skip to content"
+      "skipToContent": "Skip to content",
+      "phoneCountryCode": "Start the phone number with + and its country code, for example +1 555 123 4567."
     },
     "Navigation": {
       "user": "User",
@@ -889,7 +893,8 @@
         "processingFailed": "Update posted. Notifications could not be processed.",
         "acceptedHint": "Accepted means the service accepted the message for processing; delivery is not confirmed.",
         "uncertainHint": "Some submissions could not be confirmed. Retrying could send duplicate notifications.",
-        "blastSummary": "Notifications: {accepted} accepted, {skipped} skipped, {failed} failed, {uncertain} uncertain."
+        "blastSummary": "Notifications: {accepted} accepted, {skipped} skipped, {failed} failed, {uncertain} uncertain.",
+        "needsCountryCode": "{count, plural, one {# text was skipped because the phone number has no country code.} other {# texts were skipped because the phone numbers have no country code.}} The guest list marks them."
       },
       "ActivityFeed": {
         "activity": "Activity",
@@ -1091,7 +1096,8 @@
         "cannotBeUndone": "This can't be undone.",
         "declineRequestTitle": "Decline this RSVP request?",
         "declineRequestMessage": "We'll let the guest know, and the request is removed. This can't be undone.",
-        "termsAgreed": "Agreed"
+        "termsAgreed": "Agreed",
+        "needsCountryCode": "Needs country code"
       },
       "EventPage": {
         "failedAddReply": "Failed to add reply",
@@ -1868,7 +1874,8 @@
           "accepted": "Accepted by provider",
           "failed": "Failed",
           "uncertain": "Unconfirmed",
-          "partial": "Mixed results"
+          "partial": "Mixed results",
+          "skipped": "Skipped"
         },
         "reasons": {
           "rejected": "Rejected by provider",
@@ -1879,7 +1886,8 @@
           "authentication": "Authentication rejected",
           "connection": "Connection failed",
           "tls": "TLS negotiation failed",
-          "timeout": "Timed out"
+          "timeout": "Timed out",
+          "country_code": "Phone number without a country code"
         },
         "handshake": {
           "verified": "The SMTP server verified the connection over TLS.",
@@ -2078,7 +2086,7 @@
         "sessionRequired": "An active administrator session is required.",
         "invalidConfirmation": "That cleanup confirmation expired or is no longer valid. Run a fresh test first.",
         "staleConfirmation": "Configuration changed after your test. Run a new test before clearing legacy settings.",
-        "lockoutBlocked": "Clearing these settings was blocked because it would remove the last administrator sign-in route."
+        "lockoutBlocked": "Cannot clear legacy credentials: an administrator would lose their only sign-in method."
       },
       "RecoveryNotice": {
         "title": "Administrator recovery is on",
@@ -2375,7 +2383,17 @@
         "loadFailed": "Could not load these settings.",
         "staleClient": "This page is out of date. Reload to continue.",
         "telegramPrivateChatOnly": "Enter a private user Telegram chat ID. Group and channel chats are not allowed.",
-        "telegramStartRequired": "Open a private chat with the Telegram bot and tap Start before verifying."
+        "telegramStartRequired": "Open a private chat with the Telegram bot and tap Start before verifying.",
+        "incompleteSmtpAuth": "Enter both an SMTP username and password, or turn off SMTP authentication.",
+        "invalidCredentials": "Enter the Apprise sign-in as username:password.",
+        "invalidGateway": "This gateway address is not valid. Check it and try again.",
+        "invalidOrigins": "Enter valid server addresses, one per line.",
+        "invalidServer": "Enter a valid Apprise server address.",
+        "missingConfiguration": "Set up this service before you turn on sign-in with it.",
+        "missingServer": "Save the Apprise server address first.",
+        "reenterCloudflareApiToken": "Re-enter the Cloudflare API token.",
+        "reenterSmtpPassword": "Re-enter the SMTP password.",
+        "administratorLockout": "An administrator would lose their only way to sign in. Add another sign-in method for them first."
       },
       "telegram": "Telegram",
       "signal": "Signal",

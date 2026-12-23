@@ -377,7 +377,11 @@ it("completes anonymous SMTP recovery through an AUTH-advertising relay and reje
       cloudflare_api_token: "",
     },
   };
-  expect(await previewDelivery(partialOp)).toBeNull();
+  await seedAdmin();
+  expect(await previewDelivery(partialOp)).toHaveProperty(
+    "error",
+    expect.stringMatching(/^(incompleteSmtpAuth|reenterSmtpPassword)$/)
+  );
   expect(await readDbMap()).toMatchObject({ smtp_auth_mode: "none", smtp_user: "", smtp_pass: "" });
 
   // Legacy v2.2.1 empty credential rows inherit .env only for its configured host.
@@ -426,7 +430,7 @@ it("persists smtp_auth_mode=none when clearing explicit SMTP credentials instead
   };
   const authPreview = await previewDelivery(authOp);
   expect(authPreview?.blocked).toBe(0);
-  expect(await configureGateway(authOp, authPreview!.revision)).toBe(true);
+  expect(await configureGateway(authOp, authPreview!.revision)).toEqual({ ok: true });
   expect(await readDbMap()).toMatchObject({
     smtp_auth_mode: "credentials",
     smtp_user: "db-user",
@@ -453,7 +457,7 @@ it("persists smtp_auth_mode=none when clearing explicit SMTP credentials instead
         smtp_pass: "••••••••",
       },
     })
-  ).toBeNull();
+  ).toHaveProperty("error", expect.stringMatching(/^(incompleteSmtpAuth|reenterSmtpPassword)$/));
   expect((await readDbMap()).smtp_host).toBe("smtp.example.test");
 
   // Saving Cloudflare with blank SMTP fields preserves existing authenticated SMTP fallback.
@@ -473,7 +477,7 @@ it("persists smtp_auth_mode=none when clearing explicit SMTP credentials instead
   };
   const cfPreview = await previewDelivery(cfOp);
   expect(cfPreview?.blocked).toBe(0);
-  expect(await configureGateway(cfOp, cfPreview!.revision)).toBe(true);
+  expect(await configureGateway(cfOp, cfPreview!.revision)).toEqual({ ok: true });
   const afterCf = await readDbMap();
   expect(afterCf).toMatchObject({
     email_provider: "cloudflare_api",
@@ -485,7 +489,7 @@ it("persists smtp_auth_mode=none when clearing explicit SMTP credentials instead
 
   const clearPreview = await previewDelivery(clearOp);
   expect(clearPreview?.blocked).toBe(0);
-  expect(await configureGateway(clearOp, clearPreview!.revision)).toBe(true);
+  expect(await configureGateway(clearOp, clearPreview!.revision)).toEqual({ ok: true });
 
   const afterClear = await readDbMap();
   expect(afterClear).toMatchObject({
@@ -561,7 +565,7 @@ it("surfaces inherited .env SMTP credentials for legacy empty rows and preserves
   };
   const preview = await previewDelivery(fromEditOp);
   expect(preview?.blocked).toBe(0);
-  expect(await configureGateway(fromEditOp, preview!.revision)).toBe(true);
+  expect(await configureGateway(fromEditOp, preview!.revision)).toEqual({ ok: true });
 
   const afterFromEdit = await readDbMap();
   expect(afterFromEdit.email_from).toBe("updated@example.test");
@@ -616,7 +620,10 @@ it("surfaces inherited .env SMTP credentials for legacy empty rows and preserves
       cloudflare_api_token: "",
     },
   };
-  expect(await previewDelivery(differingHostSaveOp)).toBeNull();
+  expect(await previewDelivery(differingHostSaveOp)).toHaveProperty(
+    "error",
+    expect.stringMatching(/^(incompleteSmtpAuth|reenterSmtpPassword)$/)
+  );
 
   const differingHostTest = await testEmailConfigAction({
     provider: "smtp",
@@ -638,7 +645,9 @@ it("surfaces inherited .env SMTP credentials for legacy empty rows and preserves
   };
   const matchingPreview = await previewDelivery(matchingHostSaveOp);
   expect(matchingPreview?.blocked).toBe(0);
-  expect(await configureGateway(matchingHostSaveOp, matchingPreview!.revision)).toBe(true);
+  expect(await configureGateway(matchingHostSaveOp, matchingPreview!.revision)).toEqual({
+    ok: true,
+  });
   const afterMatchingSave = await readDbMap();
   expect(afterMatchingSave.smtp_auth_mode).toBeUndefined();
   expect(afterMatchingSave.smtp_user).toBe("");
@@ -678,7 +687,7 @@ it("surfaces inherited .env SMTP credentials for legacy empty rows and preserves
   };
   const newPassPreview = await previewDelivery(newPassOp);
   expect(newPassPreview?.blocked).toBe(0);
-  expect(await configureGateway(newPassOp, newPassPreview!.revision)).toBe(true);
+  expect(await configureGateway(newPassOp, newPassPreview!.revision)).toEqual({ ok: true });
   const afterNewPass = await readDbMap();
   expect(afterNewPass.smtp_host).toBe("127.0.0.1");
   expect(decryptConfigStrict(afterNewPass.smtp_pass)).toBe("explicit-db-pass");
@@ -718,7 +727,7 @@ it("does not let a stale Cloudflare form overwrite newer active SMTP fallback cr
   };
   const preview = await previewDelivery(staleCloudflareOp);
   expect(preview?.blocked).toBe(0);
-  expect(await configureGateway(staleCloudflareOp, preview!.revision)).toBe(true);
+  expect(await configureGateway(staleCloudflareOp, preview!.revision)).toEqual({ ok: true });
 
   const after = await readDbMap();
   expect(after.email_provider).toBe("cloudflare_api");
@@ -762,7 +771,10 @@ it("rejects blank smtp_host save that would silently rebind a configured legacy 
       cloudflare_api_token: "",
     },
   };
-  expect(await previewDelivery(blankHostOp)).toBeNull();
+  expect(await previewDelivery(blankHostOp)).toHaveProperty(
+    "error",
+    expect.stringMatching(/^(incompleteSmtpAuth|reenterSmtpPassword)$/)
+  );
   expect((await readDbMap()).smtp_host).toBe("configured-relay.example.test");
 });
 
@@ -816,7 +828,7 @@ it("pins the confirmed host of a legacy DB password and keeps using it when SMTP
   };
   const preview = await previewDelivery(fromOnlyOp);
   expect(preview?.blocked).toBe(0);
-  expect(await configureGateway(fromOnlyOp, preview!.revision)).toBe(true);
+  expect(await configureGateway(fromOnlyOp, preview!.revision)).toEqual({ ok: true });
 
   const after = await readDbMap();
   expect(after.email_from).toBe("new@example.test");
@@ -990,7 +1002,7 @@ it("does not let a stale SMTP form overwrite inactive Cloudflare settings", asyn
   };
   const preview = await previewDelivery(staleSmtpOp);
   expect(preview?.blocked).toBe(0);
-  expect(await configureGateway(staleSmtpOp, preview!.revision)).toBe(true);
+  expect(await configureGateway(staleSmtpOp, preview!.revision)).toEqual({ ok: true });
 
   const after = await readDbMap();
   expect(after.cloudflare_account_id).toBe("a".repeat(32));
@@ -1109,7 +1121,7 @@ it("enforces TLS and advertised AUTH across Test Email, saved mail, and recovery
   };
   const preview = await previewDelivery(op);
   expect(preview?.blocked).toBe(0);
-  expect(await configureGateway(op, preview!.revision)).toBe(true);
+  expect(await configureGateway(op, preview!.revision)).toEqual({ ok: true });
   expect(decryptConfigStrict((await readDbMap()).smtp_pass)).toBe(spacedPass);
 
   const okTest = await testEmailConfigAction({
@@ -1220,7 +1232,7 @@ it("rejects blank Cloudflare token account change under PostgreSQL when CLOUDFLA
       cloudflare_api_token: "",
     },
   };
-  expect(await previewDelivery(reboundOp)).toBeNull();
+  expect(await previewDelivery(reboundOp)).toEqual({ error: "reenterCloudflareApiToken" });
   expect((await readDbMap()).cloudflare_account_id).toBeUndefined();
 });
 

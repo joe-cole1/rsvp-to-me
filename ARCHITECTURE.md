@@ -120,8 +120,9 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   Register stable event names and closed metadata schemas there. Request IDs
   are promoted after validation. Only registered operation contexts reach
   `logSafe`. Use `safeErrorFields` for caught values and `requestErrorFields`
-  for the framework hook's numeric digest. No messages, frames or arbitrary
-  error properties are serialized. The delivery and backup boundaries add
+  for the framework hook's numeric digest. No messages, stack text or
+  arbitrary error properties are serialized. `lib/code-references.ts` adds only
+  positions in app files that exist. The delivery and backup boundaries add
   typed HTTP and subprocess diagnostics. Development credential output and
   framework-owned logs have separate rules (see the admin configuration guide).
 - `lib/csp.ts` is the shared CSP policy source of truth for the request-time
@@ -531,7 +532,7 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
 - `lib/apprise/gateways.ts` validates server-bound Signal, SMS, and email gateway configuration and builds single-recipient requests. `app/actions/gateways.ts` and `GatewaySettings.tsx` expose admin-only configuration and tests on the unified Notifications tab. `lib/notifications/push.ts` owns all-role reviewed personal provider enrollment (including exact HTTPS origins checked by the provider registry under [ADR 0012](docs/engineering/decisions/0012-admin-approved-notification-origins.md)), verification, Profile/RSVP/organizer selection, revocation, post-queue authorization, tier payload projection, and fail-closed `assertSharedPayloadSafe()` enforcement across notification categories. `PersonalPush.tsx` receives only display metadata, tier classification, and opaque IDs. `scripts/check-migration-parity.sh` verifies the migration chain against Prisma in preflight and CI.
 - `lib/sms.ts` owns Apprise SMS delivery (`SMS_PROVIDER=apprise`); direct Twilio
   REST delivery and inbound SMS reply webhooks are retired.
-- `scripts/v3-migrations.cjs` owns the v2.2.1 floor, v3 upgrade name (immutable once v3.0.0 is published) and rejected development histories. Docker and npm use the same migration runner. It requires a schema snapshot for an existing database awaiting this upgrade. Secret conversion retains its own snapshot.
+- `scripts/v3-migrations.cjs` owns the v2.2.1 floor, v3 upgrade name (immutable once v3.0.0 is published) and rejected development histories. Docker and npm use the same migration runner. It takes a schema snapshot whenever an existing database has a pending migration and no unresolved one. The snapshot is mandatory for this upgrade and best-effort afterwards. Before this upgrade it also probes the migration's table locks, so a busy database stops startup before Prisma records a failure. Secret conversion retains its own snapshot.
 - `scripts/check-v3-readiness.cjs` runs before `migrate-db.js`
   in a read-only PostgreSQL transaction to verify migration floor boundaries,
   legacy identity integrity, encrypted secret readability, and surviving
