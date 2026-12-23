@@ -7,6 +7,7 @@ vi.mock("@/lib/login-delivery", () => ({
   }),
 }));
 import { authRateKey } from "@/lib/auth-rate-key";
+import en from "@/messages/en-US.json";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Mock the request-locale boundary; translation rendering remains the real English ICU catalog.
@@ -217,9 +218,35 @@ describe("sendMagicLinkAction", () => {
       "012345"
     );
   });
+
+  it.each([
+    ["5551234567", undefined],
+    ["(555) 123-4567", undefined],
+    ["15551234567", { source: "sms" }],
+  ])("asks for the country code of %s before anything else", async (value, options) => {
+    mocks.mockCreateLoginChallenge.mockResolvedValue({
+      link: "http://localhost:3000/x",
+      code: "1",
+    });
+    expect(await sendMagicLinkAction(value, undefined, null, options)).toEqual({
+      success: false,
+      error: en.Ui.Common.phoneCountryCode,
+    });
+    expect(mocks.mockRateLimit).not.toHaveBeenCalled();
+    expect(mocks.mockCreateLoginChallenge).not.toHaveBeenCalled();
+    expect(mocks.mockSendMagicLinkSms).not.toHaveBeenCalled();
+  });
 });
 
 describe("registerHostAction", () => {
+  it("asks for the country code of a new host's phone number", async () => {
+    expect(await registerHostAction("5551234567", "Joe", "code123", null, "sms")).toEqual({
+      success: false,
+      error: en.Ui.Common.phoneCountryCode,
+    });
+    expect(mocks.mockRegisterHost).not.toHaveBeenCalled();
+  });
+
   it("returns error for invalid email format", async () => {
     const result = await registerHostAction("invalid-email", "Joe", "code123");
     expect(result.success).toBe(false);
