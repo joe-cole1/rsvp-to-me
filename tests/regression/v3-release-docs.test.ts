@@ -70,7 +70,7 @@ describe("labels in the guides", () => {
   ])("%s names “%s” as the screen does", (guide, text, key) => {
     expect(plain(label(key))).toBe(plain(text));
     expect(read(`docs/${guide}`)).toMatch(
-      new RegExp(`\\*\\*[^*\\n]*${text.replace(/[()]/g, "\\$&")}`)
+      new RegExp(`\\*\\*[^*\\n]*${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)
     );
   });
 
