@@ -72,6 +72,21 @@ seen or copied.
 
 ---
 
+## Names Guests See
+
+Guests see the profile names of you, your co-hosts and signed-in commenters. Someone without a profile name appears with the part of their email address before the @. If that is missing too, guests see a general word such as **Host** or **Guest** instead of the phone number. This covers the event page, activity feed, comments, polls and the guest dashboard, including older entries that were saved under a contact.
+
+To show another name, change it in your profile. New comments, poll activity and other feed entries then use it, while saved entries keep the old name. A [display name](co-hosting.md#display-name-overrides) replaces it only in the event header, event updates, dashboards and messages.
+
+What this does not cover:
+
+- **Replies to event emails** go to the host's email address, so guests who reply can see it.
+- **You and your co-hosts** still see guests' email addresses and phone numbers.
+- **Text that people write**, such as a comment, note or event description, is shown as written, even if it contains a contact.
+- **Activity lines from v1.x** that name an invited guest by phone number stay as written.
+
+---
+
 ## Password Protection
 
 For a **Private** event, you can set a password that guests must enter before they can see the page.

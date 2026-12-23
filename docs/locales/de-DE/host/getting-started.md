@@ -25,13 +25,7 @@ Kommt nichts an, prüfe deine Eingabe und den Dienst. Fordere auf der Codeseite 
 
 Deine Sitzung läuft nach sieben Tagen ab. Du kannst dich im Profilmenü abmelden. Richte eine [zweite Anmeldemethode](faq.md#what-if-i-lose-access) ein, falls du den Zugriff auf ein Gerät oder einen Anbieter verlierst.
 
-### Bei einem Anbieter registrieren {#signing-up-with-a-provider}
-
-Wenn du bereits angemeldet bist und dich über einen Anbieter anmeldest, der mit einem anderen Konto verknüpft ist, wechselst du zu diesem Konto. Um einen Anbieter mit deinem aktuellen Konto zu verknüpfen, öffne dein Profil. Beim Abbrechen bleibst du angemeldet. Brichst du im letzten Schritt der Registrierung oder Verknüpfung ab, musst du den Vorgang neu starten.
-
-Du kannst mit einem Anbieter ein Veranstalterkonto anlegen, auch wenn er weder E-Mail-Adresse noch Telefonnummer übermittelt. Gib deinen Namen und bei geschlossener Registrierung einen Einladungscode ein. Falls deine bestätigte E-Mail-Adresse oder dein privater Telegram-Chat zu einem bestehenden Konto gehört, melde dich zuerst bei diesem Konto an und bestätige die Verknüpfung.
-
-Die Anmeldung per Anbieter oder Passkey bestätigt keine Einladungsadresse und aktiviert keine Benachrichtigungen. Für eine Einladung als Mitveranstalter bestätigst du die eingeladene E-Mail-Adresse und nimmst dann die Einladung an. Bei einer noch nicht zugeordneten Gasteinladung kannst du nach Bestätigung des passenden Kontakts im Dashboard eventuell **Passende Einladung übernehmen** wählen.
+Die Anmeldung per Passkey bestätigt keine Einladungsadresse und aktiviert keine Benachrichtigungen. Für eine Einladung als Mitveranstalter bestätigst du die eingeladene E-Mail-Adresse und nimmst dann die Einladung an. Bei einer noch nicht zugeordneten Gasteinladung kannst du nach Bestätigung des passenden Kontakts im Dashboard eventuell **Passende Einladung übernehmen** wählen.
 
 ---
 

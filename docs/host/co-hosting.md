@@ -28,7 +28,6 @@ Co-hosts can do (almost) everything you can on the event:
 - Invite guests and send email/SMS update blasts
 - Manage the potluck list, polls, and questionnaire fields
 - Download the guest list
-- Delete the event
 
 ---
 
@@ -37,6 +36,7 @@ Co-hosts can do (almost) everything you can on the event:
 To keep the event safe, co-hosts **cannot**:
 
 - Add or remove co-hosts
+- Delete the event
 
 Those actions stay with the original host.
 
@@ -44,4 +44,4 @@ Those actions stay with the original host.
 
 ## Display Name Overrides
 
-The main host can set a custom display name override for themselves and for any co-host under the **Hosts** settings page (?section=hosts). This override will prioritize showing the custom name instead of their default name/email on the public event page, the host dashboard, and in email/SMS blasts. A display name saves when you leave the field or press Enter; if the save fails, the field goes back to the saved name and says why.
+The main host can set a custom display name override for themselves and for any co-host under the **Hosts** settings page (?section=hosts). The custom name replaces their profile name in the event header and updates, on dashboards, and in email and SMS updates. Comments and the activity feed use the profile name. Without either name, guests see the part of the email address before the @, or a general word such as **Host**. A display name saves when you leave the field or press Enter; if the save fails, the field goes back to the saved name and says why.

@@ -28,7 +28,6 @@ Los coanfitriones pueden hacer (casi) todo lo que tú puedes hacer en el evento:
 - Invitar a personas y enviar actualizaciones por correo electrónico o SMS a todos los invitados
 - Gestionar la lista de comida para compartir, las encuestas y los campos del cuestionario
 - Descargar la lista de invitados
-- Eliminar el evento
 
 ---
 
@@ -37,6 +36,7 @@ Los coanfitriones pueden hacer (casi) todo lo que tú puedes hacer en el evento:
 Para proteger el evento, los coanfitriones **no pueden**:
 
 - Añadir o quitar coanfitriones
+- Eliminar el evento
 
 Estas acciones quedan en manos del anfitrión original.
 
@@ -44,4 +44,4 @@ Estas acciones quedan en manos del anfitrión original.
 
 ## Nombres para mostrar personalizados {#display-name-overrides}
 
-El anfitrión principal puede establecer un nombre para mostrar personalizado para sí mismo y para cualquier coanfitrión en la página de configuración de **Anfitriones** (?section=hosts). Este nombre personalizado se mostrará en lugar del nombre o correo electrónico predeterminado en la página pública del evento, el panel del anfitrión y los envíos de correo electrónico o SMS a todos los invitados.
+El anfitrión principal puede establecer un nombre para mostrar personalizado para sí mismo y para cualquier coanfitrión en la página de configuración de **Anfitriones** (?section=hosts). Este nombre personalizado se mostrará en lugar del nombre del perfil en la página pública del evento, el panel del anfitrión y los envíos de correo electrónico o SMS a todos los invitados.

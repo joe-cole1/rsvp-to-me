@@ -36,15 +36,7 @@ Si ya existen eventos, el script omite el conjunto de datos de ejemplo. Volver a
 
 El registro de desarrollo requiere que `NODE_ENV` tenga un valor distinto de `production`. **La imagen publicada y el Dockerfile del repositorio se ejecutan en modo de producción**, incluso cuando contienen datos de ejemplo. Esos contenedores requieren un envío de correo funcional; `SEED_TEST_DATA=true` no activa el registro de los enlaces de acceso. Usa una aplicación de desarrollo local para acceder con las cuentas de prueba. Consulta [Configuración del correo electrónico](email.md#what-happens-without-email-configured) para conocer la diferencia.
 
-Para una **aplicación de desarrollo ejecutándose en Docker**, solicita un enlace de acceso para `host@test.com` y consulta los registros del contenedor de la aplicación:
-
-```bash
-docker compose -f docker-compose.yml logs --since 10m app
-```
-
-Busca `[email:dev]` (`host@test.com`) y abre el enlace en el equipo que tenga acceso a la URL de tu aplicación local. Los enlaces caducan a los 15 minutos y solo pueden usarse una vez. El enlace se genera al solicitar el inicio de sesión; no es una credencial fija de los datos de ejemplo.
-
-En el [entorno nativo opcional de WSL](local-development.md), consulta la terminal que ejecuta `npm run dev` en lugar de los registros de Docker.
+En el [entorno de desarrollo nativo](local-development.md), solicita un enlace de acceso para `host@test.com` y consulta la terminal que ejecuta `npm run dev`. Busca `[email:dev]` (`host@test.com`) y abre el enlace en el equipo que tenga acceso a la URL de tu aplicación local. Los enlaces caducan a los 15 minutos y solo pueden usarse una vez. El enlace se genera al solicitar el inicio de sesión; no es una credencial fija de los datos de ejemplo.
 
 ## Lista de capturas de escritorio {#desktop-screenshot-checklist}
 

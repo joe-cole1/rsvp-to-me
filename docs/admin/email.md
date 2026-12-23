@@ -65,10 +65,10 @@ Guest replies follow standard email `Reply-To` headers directly to each event ho
 ### Event-update delivery results (#335)
 
 Posting an activity update with **Notify guests of update** uses the shared
-notification dispatcher. It honors linked guests' email/SMS opt-outs and their
-current Email, SMS, or Both preference. Both prefers email and falls back to
-eligible SMS; a phone-only RSVP can receive SMS using the default Both preference.
-The existing update audience and site-wide channel switches are unchanged.
+notification dispatcher. It follows each guest's
+[notification preferences](../host/notification-preferences.md) and uses only
+the channels they selected and can receive. The update audience and site-wide
+channel switches still apply.
 
 Console-only handling remains available for local development and tests. Production
 without a transport reports failure and never logs private message contents.
@@ -153,13 +153,7 @@ If no email settings are configured in `.env` or the Admin Panel, the applicatio
 
 **In development** (`NODE_ENV` not `production`), the full message — recipient, subject, and body, including magic links — is written to standard output so you can grab a sign-in link locally. Look for `[email:dev]` and read the link or six-digit code in the rendered message. Keep development logs private.
 
-For a container-based test setup, read the **app container logs**. For example, if your test app uses the source-build Compose file:
-
-```bash
-docker compose -f docker-compose.yml logs --since 10m app
-```
-
-Use the same Compose file selection as the running test stack, then look for `Magic link for` and the test account's email address. The [sample-data guide](sample-data.md) describes `host@test.com` and the populated demo events.
+Containers from this repository run in production mode, also when built from source, and never print sign-in messages. They need working email. The [sample-data guide](sample-data.md) describes `host@test.com` and the populated demo events.
 
 If you use the optional [native WSL development workflow](local-development.md), the app runs outside Docker: read the terminal running `npm run dev` instead. PostgreSQL logs do not contain application sign-in links.
 
@@ -334,7 +328,7 @@ If you prefer Cloudflare's HTTPS sending API over SMTP:
    - Go to [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens).
    - Click **Create Token** > select **Send Email** (or create a custom token granting **Account → Email Sending → Edit**).
    - Scope it to your account and copy the generated token.
-4. **Configure credentials:** Set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `EMAIL_FROM` in **Admin → Notifications** or `.env`, and select **Cloudflare REST API** (`EMAIL_PROVIDER="cloudflare_api"` in headless setups).
+4. **Configure credentials:** Set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `EMAIL_FROM` in **Admin → Notifications** or `.env`, and select **Cloudflare Email REST API** (`EMAIL_PROVIDER="cloudflare_api"` in headless setups).
 
 ---
 
@@ -445,10 +439,7 @@ An SPF record lists the mail servers that are allowed to send emails on behalf o
   ```
   v=spf1 include:_spf.google.com ~all
   ```
-- _For Cloudflare Email Routing:_
-  ```
-  v=spf1 include:_spf.mx.cloudflare.net ~all
-  ```
+- _For Cloudflare Email Sending:_ Cloudflare configures the records when you onboard your sending domain.
 
 ### DKIM (DomainKeys Identified Mail)
 

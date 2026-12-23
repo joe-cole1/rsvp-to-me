@@ -338,6 +338,14 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   activity feeds (`/e/[slug]` and `getDashboardActivity`) apply: for guests it
   drops vote/retraction rows whose poll hides voters or cannot be identified and
   clears write-in actors on them, and for everyone it strips `pollId`/`poll` (#980).
+- `lib/public-name.ts` is the one source of the names guests see for accounts:
+  the profile name, else the part of the email address before the @, else a
+  fallback, never a phone number. New rows store that name. Older rows may hold
+  an address or number as the author, so `projectActivityForViewer`,
+  `stripHostOnlyEventData` and `serializeGuestRsvp` mask it on read for guests.
+  Text that people wrote is not changed. Hosts, co-hosts and moderating
+  administrators get the stored names. Dashboard cards carry no email address
+  for anyone.
 - Info-only events (`Event.rsvpEnabled = false`, #843) operate as flyer pages without collecting RSVPs: `/e/[slug]/rsvp`, `/e/[slug]/guests`, `/e/[slug]/guests.csv`, RSVP mutations/contact proofs, RSVP token/account `PRIVATE` access bypasses in `lib/eventAccess.ts`, check-ins/walk-ins, invitations, blasts, reminders, and potluck are disabled/redirected while preserving any pre-existing RSVP rows if toggled off later. Hosts and co-hosts may still erase those dormant RSVPs, singly (`deleteRsvpAsHost`) or all at once from Settings (`deleteDormantRsvps`, #954; their RSVP-linked `PollVote` and `PotluckClaim` rows cascade, #982). `deleteDormantRsvps` locks the event row and re-checks `rsvpEnabled` in the deleting transaction, so turning RSVPs back on either waits for it or makes it refuse (#982). Comments (`Comment.voterTokenHash`) and custom questionnaires (`QuestionnaireSubmission` / `QuestionnaireAnswer` via `submitQuestionnaireResponse` and `/e/[slug]/questionnaire.csv`) open to viewers who pass `resolveEventAccess` (including password-unlocked `PRIVATE` events), Turnstile CAPTCHA, and rate limits; `app/e/[slug]/event-page-data.ts#buildEventPayload` strips `passwordHash` and `voterTokenHash`, and the page ships only the viewer's own questionnaire submission.
 - Questionnaire fields (`RSVPField`, `lib/rsvp-fields.ts`, #786) support `PHONE`, structured international `ADDRESS`, and scrollable/linked `TERMS` alongside `TEXT`/`TEXTAREA`/`SELECT`/`CHECKBOX`, optional helper `description` blurbs, `goingOnly` RSVP filtering, and starter templates. Questionnaire `PHONE` answers stay strictly separate from `RSVP.guestPhone`, contact verification (`RsvpContactChallenge`), `User.phone`, and notification delivery (`lib/notifications/resolve.ts`). `guests.csv` and `questionnaire.csv` expand `ADDRESS` questions into six mail-merge columns with SEC-16 neutralization (`lib/csv.ts`).
 - Shared validation belongs in `lib/schemas.ts`; shared authorization belongs
@@ -537,7 +545,9 @@ See `docs/admin/local-development.md` and `WORKFLOW.md`.
   in a read-only PostgreSQL transaction to verify migration floor boundaries,
   legacy identity integrity, encrypted secret readability, and surviving
   administrator sign-in continuity (`RSVP_V3_ACCEPT_NO_ADMIN_ROUTE=1` overrides
-  only the missing-admin-route gate).
+  only the missing-admin-route gate). When the v3 upgrade is recorded as
+  unfinished, it checks whether the upgrade is still running, complete, absent or
+  unclear, and prints the matching advice. It never repairs anything itself.
 
 ### Files and background work
 

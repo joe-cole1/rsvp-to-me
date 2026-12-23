@@ -8,7 +8,7 @@ order: 20
 
 # Configuration Reference
 
-Set deployment variables in the `.env` file alongside `docker-compose.yml`. Configure passkeys in the [Admin Panel](admin.md#sign-in-methods).
+Set deployment variables in the `.env` file alongside your Compose file, usually `docker-compose.release.yml`. Configure passkeys in the [Admin Panel](admin.md#sign-in-methods).
 
 ---
 
@@ -20,6 +20,7 @@ Set deployment variables in the `.env` file alongside `docker-compose.yml`. Conf
    - [SESSION_SECRET](#session_secret)
    - [ENCRYPTION_KEY](#encryption_key)
    - [NEXT_PUBLIC_APP_URL](#next_public_app_url)
+   - [DISABLE_HSTS](#disable_hsts)
    - [Cloudflare Turnstile](#cloudflare-turnstile)
    - [INITIAL_ADMIN_EMAIL](#initial_admin_email)
    - [ADMIN_RECOVERY](#admin_recovery)
@@ -319,7 +320,7 @@ preferences, reordering, and deletes are not challenged, except that open-poll v
 active RSVP identity require CAPTCHA. Administrators bypass Turnstile; hosts and
 co-hosts do not.
 
-**Open participation:** Open polls (`Require RSVP to respond` off) and anonymous
+**Open participation:** Open polls (**Require RSVP (Going or Maybe) to respond** off) and anonymous
 info-only comments/questionnaires rely on Turnstile and a correctly configured
 `TRUSTED_IP_HEADER` for abuse resistance. Poll voting and write-ins without an
 active RSVP identity share a per-event limit of 30 actions per trusted client IP
@@ -397,10 +398,35 @@ Use HTTPS in production. Passkeys depend on the hostname and require the exact b
 **Examples:**
 
 - Local testing: `http://localhost:3000`
-- LAN-only access without passkeys: `http://192.168.1.50:3000`
+- Private network over plain HTTP: `http://192.168.1.50:3000`. This needs [`DISABLE_HSTS`](#disable_hsts) and has limits.
 - Public HTTPS domain: `https://rsvp.yourdomain.com`
 
 > **Warning:** The `NEXT_PUBLIC_` prefix means this variable is embedded into the frontend JS code and visible in the browser source. Do not put passwords or secrets in this variable.
+
+---
+
+### DISABLE_HSTS
+
+- **Required**: Only for a site opened over plain HTTP at an address other than `localhost`
+- **Default**: _(unset)_
+- **Type**: `"true"` or unset
+
+**What it does:** Lets browsers keep the sign-in and language cookies over plain HTTP.
+
+Normally the app marks these cookies for HTTPS only, and browsers drop them on an address such as `http://192.168.1.50:3000`. Nobody can stay signed in there. Set `DISABLE_HSTS="true"` and recreate the app container to allow it. The source-build `docker-compose.yml` already sets it. The release file does not.
+
+> **Warning:** Use it only on a private network you trust, never on a site that can be reached from the internet. Anyone who can read the network traffic could take over a session.
+
+Some things still need HTTPS or `localhost`:
+
+- **Event passwords.** The page asks for the password again after a correct one, because the browser drops the cookie that unlocks the event.
+- **Open polls and questionnaires on info-only events, for visitors who aren't signed in and have no RSVP.** The browser drops the cookie that recognizes them. Each vote or submission counts as a new visitor and can't be changed or taken back.
+- **Passkeys.**
+- **Copy buttons**, for example for event links and recovery codes. Select and copy the text by hand.
+
+For everything to work, put the app behind an [HTTPS reverse proxy](installation.md#https-and-custom-domains).
+
+Despite its name, the setting does not change the `Strict-Transport-Security` header in the release image. That header is fixed when the image is built, and browsers ignore it over plain HTTP. If you build the app from source, set the variable at build time to leave the header out.
 
 ---
 
@@ -456,6 +482,8 @@ Compose uses `${OPEN_REGISTRATION:-false}`. It honors `.env` and defaults to `"f
 
 - `"false"`: Users need an active invite code created in the Admin Panel. The first-administrator setup has its own configured-email restriction.
 - `"true"`: Open registration is active; no invite code is requested.
+
+**Open Host Registration** under **Admin → Host settings** wins over this setting once an administrator has changed it. The release Compose file of v2.2.1 ignored a value in `.env` and kept registration closed. Since v3.0.0 a leftover `true` takes effect, so check it before you upgrade.
 
 ---
 
@@ -651,7 +679,7 @@ _Format:_ `"Display Name <email@domain.com>"` (e.g. `"Sarah's Birthday <rsvp@sar
 - **Type**: String (regular password or provider App Password; leading and trailing spaces are preserved verbatim)
 
 - Set `SMTP_USER` and `SMTP_PASS` together. Leave both empty only for relays that intentionally accept unauthenticated submission. When the database overrides the SMTP host, the environment credentials apply only if the saved hostname matches `SMTP_HOST`.
-- A password saved in the database requires a saved SMTP host. If an older installation inherited its host while storing the password in the database, confirm the host and save **Admin → Notifications → Email** to bind the password before sending. Enter the password again when changing hosts.
+- A password saved in the database requires a saved SMTP host. If an older installation inherited its host while storing the password in the database, confirm the host and save **Admin → Notifications → Email Setup** to bind the password before sending. Enter the password again when changing hosts.
 
 - **Gmail App Passwords:** Create a 16-character App Password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) if 2-Step Verification is active.
 
@@ -783,7 +811,7 @@ Automated and manual database backups use `pg_dump` to create `.sql` dump files 
 - `"disabled"`: Automated backups are turned off.
 - `"* * * * *"`: Standard 5-field cron pattern. E.g., `0 0 * * *` triggers a daily backup at midnight.
 
-_Note: This setting can also be configured and updated dynamically at runtime via the **Backups** tab in the Admin Panel._
+_Note: This setting can also be configured and updated dynamically at runtime via the **Database backups** tab in the Admin Panel._
 
 ### BACKUP_KEEP_COUNT
 
@@ -798,7 +826,7 @@ startup keeps seven schema snapshots and seven secret-recovery snapshots in
 `data/backups/pre-migration/`, independently of scheduled/manual backup rotation.
 See [Database Backups](admin.md#database-backups) for recovery and visibility.
 
-_Note: This setting can also be configured and updated dynamically at runtime via the **Backups** tab in the Admin Panel._
+_Note: This setting can also be configured and updated dynamically at runtime via the **Database backups** tab in the Admin Panel._
 
 ### Offsite copies
 
@@ -823,6 +851,7 @@ a backup tool you already run. See
 | `HEALTH_CHECK_TOKEN`              | No              | _(none)_                      | Token for the `x-health-token` header that unlocks the detailed `/api/health` body (migration state).                                               |
 | `ENCRYPTION_KEY`                  | No              | _(falls back)_                | Encryption key for database-stored credentials.                                                                                                     |
 | `NEXT_PUBLIC_APP_URL`             | Yes             | _(none)_                      | Base URL for accessing the application.                                                                                                             |
+| `DISABLE_HSTS`                    | No              | _(unset)_                     | If `"true"`, lets browsers keep the sign-in and language cookies over plain HTTP. For private networks only.                                        |
 | `INITIAL_ADMIN_EMAIL`             | No              | _(none)_                      | Email promoted after verified LOGIN link/code use if no other admins exist.                                                                         |
 | `ADMIN_RECOVERY`                  | No              | `"false"`                     | If `"true"`, writes a one-time administrator recovery code to the app's logs at each start.                                                         |
 | `OPEN_REGISTRATION`               | No              | `"false"`                     | If `"true"`, allows host signups without invite codes.                                                                                              |
@@ -842,6 +871,7 @@ a backup tool you already run. See
 | `APPRISE_SMS_URL`                 | No              | _(none)_                      | Single-recipient Apprise SMS gateway (`twilio://...`, `msgbird://...`, `vonage://...` or `telnyx://...`).                                           |
 | `RSVP_V3_ACCEPT_NO_ADMIN_ROUTE`   | No              | _(unset)_                     | Temporary upgrade readiness override (`"1"`) only for offline DR/staging restores with zero admin routes.                                           |
 | `APPRISE_API_URL`                 | No              | _(none)_                      | Apprise sidecar base URL (e.g. `http://apprise:8000`; external hosts require `https://`).                                                           |
+| `APPRISE_EMAIL_URL`               | No              | _(none)_                      | Apprise email gateway for `EMAIL_PROVIDER=apprise` (e.g. `mailtos://...`).                                                                          |
 | `APPRISE_TRUSTED_PLAINTEXT_HOSTS` | No              | _(none)_                      | Comma-separated single-label Compose hostnames permitted to use plaintext `http://`.                                                                |
 | `APPRISE_API_AUTH`                | No              | _(none)_                      | Optional `"username:password"` Basic Auth credential for the Apprise sidecar (paired to env URL).                                                   |
 | `APPRISE_ALLOWED_HOSTS`           | No              | `apprise localhost 127.0.0.1` | Space-separated server names accepted by the sidecar. Include custom service aliases here as well as in `APPRISE_TRUSTED_PLAINTEXT_HOSTS` for HTTP. |

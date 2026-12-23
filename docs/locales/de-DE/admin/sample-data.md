@@ -36,15 +36,7 @@ Falls bereits Veranstaltungen existieren, überspringt das Skript die Beispielda
 
 Die Protokollierung für die Entwicklung setzt voraus, dass `NODE_ENV` einen anderen Wert als `production` hat. **Das veröffentlichte Image und die Dockerfile des Repositorys laufen im Produktionsmodus**, auch mit geladenen Beispieldaten. Diese Container benötigen eine funktionierende E-Mail-Zustellung; `SEED_TEST_DATA=true` aktiviert keine Protokollierung von Anmeldelinks. Nutze für den Ablauf mit vorbereiteten Testkonten eine lokale Entwicklungs-App. Den Unterschied erklärt [E-Mail einrichten](email.md#what-happens-without-email-configured).
 
-Fordere für eine **Entwicklungs-App in Docker** einen Anmeldelink für `host@test.com` an und lies anschließend die Protokolle des App-Containers:
-
-```bash
-docker compose -f docker-compose.yml logs --since 10m app
-```
-
-Suche nach `[email:dev]` (`host@test.com`) und öffne den Link auf einem Rechner, der die URL deiner lokalen App erreichen kann. Links laufen nach 15 Minuten ab und können einmal verwendet werden. Der Link wird beim Anmelden erzeugt; er ist keine feste Zugangsinformation in den Beispieldaten.
-
-Lies beim optionalen [nativen WSL-Ablauf](local-development.md) statt der Docker-Protokolle das Terminal, in dem `npm run dev` läuft.
+Fordere im [nativen Entwicklungsablauf](local-development.md) einen Anmeldelink für `host@test.com` an und lies das Terminal, in dem `npm run dev` läuft. Suche nach `[email:dev]` (`host@test.com`) und öffne den Link auf einem Rechner, der die URL deiner lokalen App erreichen kann. Links laufen nach 15 Minuten ab und können einmal verwendet werden. Der Link wird beim Anmelden erzeugt; er ist keine feste Zugangsinformation in den Beispieldaten.
 
 ## Checkliste für Desktop-Screenshots {#desktop-screenshot-checklist}
 

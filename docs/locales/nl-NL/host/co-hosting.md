@@ -28,7 +28,6 @@ Mede-organisatoren kunnen vrijwel alles doen wat jij op het evenement kunt doen:
 - Gasten uitnodigen en groepsberichten per e-mail of sms versturen
 - De meeneemlijst, peilingen en vragenlijst beheren
 - De gastenlijst downloaden
-- Het evenement verwijderen
 
 ---
 
@@ -37,6 +36,7 @@ Mede-organisatoren kunnen vrijwel alles doen wat jij op het evenement kunt doen:
 Om het evenement veilig te houden, kunnen mede-organisatoren niet:
 
 - Mede-organisatoren toevoegen of verwijderen
+- Het evenement verwijderen
 
 Deze handelingen blijven voorbehouden aan de oorspronkelijke organisator.
 
@@ -44,4 +44,4 @@ Deze handelingen blijven voorbehouden aan de oorspronkelijke organisator.
 
 ## Aangepaste weergavenaam {#display-name-overrides}
 
-De hoofdorganisator kan voor zichzelf en elke mede-organisator een aangepaste weergavenaam instellen via de instellingen voor **Organisatoren en mede-organisatoren** (`?section=hosts`). De aangepaste naam krijgt voorrang op de standaardnaam of het e-mailadres. Hij wordt getoond op de openbare evenementpagina, het dashboard voor organisatoren en in groepsberichten per e-mail en sms.
+De hoofdorganisator kan voor zichzelf en elke mede-organisator een aangepaste weergavenaam instellen via de instellingen voor **Organisatoren en mede-organisatoren** (`?section=hosts`). De aangepaste naam komt in plaats van de profielnaam. Hij wordt getoond op de openbare evenementpagina, het dashboard voor organisatoren en in groepsberichten per e-mail en sms.

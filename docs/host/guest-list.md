@@ -27,9 +27,9 @@ Track responses and arrivals, check in guests, add walk-ins, and export the gues
 Filter the list by status to focus on what matters:
 
 - **All** — everyone associated with the event, including invited guests who have not responded
-- **Going**, **Maybe**, **No**
+- **Going**, **Maybe**, **Can't make it**
 - **Invited** — invited but not yet responded
-- **Awaiting Approval** — pending your approve/decline
+- **Pending Approval** — pending your approve/decline
 
 Hosts and co-hosts can also search by guest name, email, phone, named plus-one, or host-only questionnaire answers (such as collected phone numbers and mailing addresses), and filter the list to **Arrived** or **Not arrived** parties.
 
@@ -114,7 +114,7 @@ regardless of the guest-list setting.
 
 If your event is **Private** or password-protected, the guest list is gated the same way as the event page — a visitor who hasn't been let in can't reach it, regardless of the setting above.
 
-**Guests' personal details stay private.** Even when the list is visible to guests, contact information (email, phone) and the per-guest edit links are shown **only to you and your co-hosts**. Guests see names and RSVP status, never each other's contact details or private questionnaire answers.
+**Guests' personal details stay private.** Even when the list is visible to guests, contact information (email, phone) and the per-guest edit links are shown **only to you and your co-hosts**. Guests see names and RSVP status, never each other's contact details or private questionnaire answers. For what guests see of hosts and commenters, read [Names Guests See](visibility-and-privacy.md#names-guests-see).
 
 ---
 

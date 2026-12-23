@@ -8,7 +8,7 @@ order: 20
 
 # Creating Your Event
 
-From your Dashboard, click **New Event** to get started.
+From your Dashboard, click **New event** to get started.
 
 ---
 
@@ -16,11 +16,11 @@ From your Dashboard, click **New Event** to get started.
 
 Fill in the basics:
 
-- **Event Title** _(required)_
+- **Event name** _(required)_
 - **Description** — freeform details about what's happening.
 - **Start Date & Time** _(required)_
 - **End Date & Time** _(optional)_
-- **Language** — not on this form. New events start in your saved account language (or the site default if you have none); change it later in **Event Settings → Language**. See [Event Language](customizing-your-page.md#event-language).
+- **Language** — not on this form. New events start in your saved account language (or the site default if you have none); change it later in **Event settings → Language**. See [Event Language](customizing-your-page.md#event-language).
 - **Timezone** — defaults to `America/New_York`. Guests always see the event in this timezone, so set it to where the event takes place. Landing-page cards, dashboard cards and event times include a zone label and use this same timezone, even when the viewer is elsewhere.
   - For events in **British Columbia**, **Alberta** or **Manitoba**, choose that province. They stopped changing their clocks in 2026, so the US **Pacific**, **Mountain** and **Central** options are an hour off there in winter. **Alberta** also fits the Northwest Territories. Times in these zones may show a daylight-time label such as `PDT` all year; the time itself is correct.
   - You can't change an event's timezone after creating it. An existing event that used a US option for one of these provinces is an hour off whenever the two disagree, so create it again with the right timezone if its date falls in that period.
@@ -31,7 +31,7 @@ Fill in the basics:
 
 Pick the kind of location that fits your event:
 
-- **Physical** — a street address.
+- **In person** — a street address.
 - **Virtual** — a link to Google Meet, Zoom, or any video service. Only regular web links (`http://` or `https://`) are accepted; if you paste a bare link like `zoom.us/j/123`, `https://` is added for you.
 - **TBD** — shows "Location TBD" until you decide.
 

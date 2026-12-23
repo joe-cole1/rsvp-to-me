@@ -28,7 +28,6 @@ Mitveranstalter können bei der Veranstaltung (fast) alles tun, was du auch kann
 - Gäste einladen und Rundnachrichten per E-Mail oder SMS versenden
 - Mitbringliste, Umfragen und Fragebogenfelder verwalten
 - Die Gästeliste herunterladen
-- Die Veranstaltung löschen
 
 ---
 
@@ -37,6 +36,7 @@ Mitveranstalter können bei der Veranstaltung (fast) alles tun, was du auch kann
 Zum Schutz der Veranstaltung dürfen Mitveranstalter Folgendes **nicht**:
 
 - Mitveranstalter hinzufügen oder entfernen
+- Die Veranstaltung löschen
 
 Diese Aktionen bleiben dem ursprünglichen Veranstalter vorbehalten.
 
@@ -44,4 +44,4 @@ Diese Aktionen bleiben dem ursprünglichen Veranstalter vorbehalten.
 
 ## Angepasste Anzeigenamen {#display-name-overrides}
 
-Der Hauptveranstalter kann auf der Einstellungsseite **Veranstalter** (?section=hosts) für sich selbst und jeden Mitveranstalter einen eigenen Anzeigenamen festlegen. Dieser wird anstelle des Standardnamens oder der E-Mail-Adresse auf der öffentlichen Veranstaltungsseite, im Veranstalter-Dashboard und in Rundnachrichten per E-Mail und SMS angezeigt.
+Der Hauptveranstalter kann auf der Einstellungsseite **Veranstalter** (?section=hosts) für sich selbst und jeden Mitveranstalter einen eigenen Anzeigenamen festlegen. Dieser wird anstelle des Profilnamens auf der öffentlichen Veranstaltungsseite, im Veranstalter-Dashboard und in Rundnachrichten per E-Mail und SMS angezeigt.
