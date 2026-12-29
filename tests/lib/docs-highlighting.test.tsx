@@ -1,9 +1,10 @@
+// @vitest-environment jsdom
 // The guides are highlighted on the server with only the languages they use
 // (components/docs/DocsPanel.tsx). This fails when a guide adds a code fence whose
 // language the full highlighter knows and that list lacks. Translated guides share
 // the English code blocks (docs-localization.test.tsx), so English covers them all.
-// Compare block classes, text, and highlight coverage rather than raw span markup
-// because DocsPanel imports grammars from top-level highlight.js while bare
+// Compare parsed block classes, text, and highlight coverage rather than raw span
+// markup because DocsPanel imports grammars from top-level highlight.js while bare
 // rehypeHighlight uses lowlight's nested copy, which can emit different spans across
 // minor highlight.js releases.
 import React from "react";
@@ -22,10 +23,20 @@ vi.mock("react", async (importOriginal) => {
   return { ...actual, cache: (fn: unknown) => fn };
 });
 
-const codeBlocks = (html: string) => html.match(/<pre>[\s\S]*?<\/pre>/g) ?? [];
-const codeClass = (block: string) => block.match(/<code\b[^>]*\bclass="([^"]*)"/)?.[1] ?? "";
-const blockText = (block: string) => block.replace(/<[^>]+>/g, "");
-const hasHighlightTokens = (block: string) => /<span\b[^>]*\bclass="[^"]*\bhljs-/.test(block);
+function codeBlocks(html: string) {
+  const parsed = new DOMParser().parseFromString(html, "text/html");
+  return Array.from(parsed.querySelectorAll("pre"), (pre) => {
+    const code = pre.querySelector("code");
+    const hasHighlightTokens = Array.from(pre.querySelectorAll("span")).some((span) =>
+      Array.from(span.classList).some((name) => name.startsWith("hljs-"))
+    );
+    return {
+      className: code?.className ?? "",
+      text: pre.textContent ?? "",
+      hasHighlightTokens,
+    };
+  });
+}
 
 function renderPanel(docs: PanelDoc[]) {
   return renderToStaticMarkup(
@@ -53,12 +64,12 @@ describe("documentation highlighting", () => {
       const panelBlocks = codeBlocks(renderPanel([doc]));
       expect(panelBlocks, doc.slug).toHaveLength(fullBlocks.length);
       for (const [index, fullBlock] of fullBlocks.entries()) {
-        const panelBlock = panelBlocks[index] ?? "";
-        const label = `${doc.slug} block #${index + 1} (${codeClass(fullBlock) || "plain"})`;
-        expect(codeClass(panelBlock), label).toBe(codeClass(fullBlock));
-        expect(blockText(panelBlock), label).toBe(blockText(fullBlock));
-        if (hasHighlightTokens(fullBlock)) {
-          expect(hasHighlightTokens(panelBlock), label).toBe(true);
+        const panelBlock = panelBlocks[index];
+        const label = `${doc.slug} block #${index + 1} (${fullBlock.className || "plain"})`;
+        expect(panelBlock?.className, label).toBe(fullBlock.className);
+        expect(panelBlock?.text, label).toBe(fullBlock.text);
+        if (fullBlock.hasHighlightTokens) {
+          expect(panelBlock?.hasHighlightTokens, label).toBe(true);
         }
       }
     }
@@ -93,7 +104,7 @@ describe("documentation highlighting", () => {
         content,
       },
     ]);
-    expect(hasHighlightTokens(codeBlocks(full)[0] ?? "")).toBe(true);
-    expect(hasHighlightTokens(codeBlocks(panel)[0] ?? "")).toBe(false);
+    expect(codeBlocks(full)[0]?.hasHighlightTokens).toBe(true);
+    expect(codeBlocks(panel)[0]?.hasHighlightTokens).toBe(false);
   });
 });
