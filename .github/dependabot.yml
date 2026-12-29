@@ -35,6 +35,10 @@ updates:
       # Upgrade Node's runtime and declaration major together.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # Hold TypeScript 7 until eslint-config-next / typescript-eslint drop their
+      # <6.1.0 peer bound and compiler-API regression tests migrate off the TS 6 API.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       app-routine:
         patterns: ["*"]
