@@ -286,6 +286,13 @@ Workflow regression tests declare `js-yaml` directly as a development dependency
 they no longer rely on ESLint to install it transitively. Its override references
 that direct declaration, so dependency updates have one version source of truth.
 
+Dependabot ignores `typescript` major updates (7.x) while `eslint-config-next`
+and `typescript-eslint` still require `typescript < 6.1.0` and the compiler-API
+regression tests (`generated-test-workspaces.test.ts` and
+`issue-986-logging-boundary.test.ts`) rely on the TypeScript 6 JavaScript API.
+Remove that ignore once the ESLint toolchain ships stable TypeScript 7 support
+and those tests are migrated.
+
 Next.js and `eslint-config-next` share one update group and must resolve to
 the same release. The regression baseline requires Next.js 16.4.1 or
 later, including every locked Next.js runtime, native compiler, and ESLint
