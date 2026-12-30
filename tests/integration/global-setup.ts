@@ -5,6 +5,9 @@ export async function setup() {
   if (!dbUrl) {
     throw new Error("DATABASE_URL must be set for integration tests");
   }
+  if (process.env.SKIP_INTEGRATION_PRISMA_SETUP === "1") {
+    return;
+  }
   execSync("npx prisma generate", {
     stdio: "inherit",
     env: { ...process.env, DATABASE_URL: dbUrl },

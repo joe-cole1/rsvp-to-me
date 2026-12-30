@@ -102,8 +102,15 @@ such as `.env.example.local` or `.env.example.bak`.
 
 ## 4. Verify
 
-Run targeted checks during implementation. Before shipping, select the
-preflight level by risk:
+Use the quiet 3-tier `scripts/agent-check.sh` wrapper during implementation (Prettier via `scripts/check-format.sh` always runs in every tier):
+
+```bash
+scripts/agent-check.sh                             # Tier 1: parallel static gates + git-diff targeted tests
+scripts/agent-check.sh --e2e tests/e2e/rsvp.e2e.ts # Tier 2: targeted E2E iteration (--max-failures=3)
+scripts/agent-check.sh --preflight                 # Tier 3: single blocking pre-ship check (add --full-e2e for high-risk flows)
+```
+
+Before shipping with `scripts/ship.sh`, select the Docker CI-parity preflight level by risk:
 
 ```bash
 scripts/preflight.sh --fast
@@ -187,16 +194,18 @@ printed handoff to create or update the appropriate PR after pushing.
 
 ## 6. CI follow-up
 
-After opening a PR, inspect its checks:
+Do not watch remote GitHub Actions runs unless the user explicitly asks. When
+asked to inspect an open PR's checks (or follow up on automated review), run:
 
 ```bash
-gh pr checks <pr-number> --watch
+gh pr checks <pr-number>
 ```
 
-When using PR handoff, monitor the same checks through the GitHub integration.
-
-If a check fails, reproduce it locally when practical, make a focused fix,
-re-run the relevant preflight, and obtain approval before shipping the update.
+When using PR handoff, inspect the same checks through the GitHub integration.
+See `docs/engineering/agent-checklists.md` for the PR review and CI failure
+checklist. If a check fails, reproduce it locally when practical, make a focused
+fix, re-run the relevant preflight, and obtain fresh `"ship it"` approval before
+shipping the update.
 
 ## 7. Clean up after merge
 

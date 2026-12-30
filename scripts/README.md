@@ -1,5 +1,21 @@
 # Developer Scripts
 
+## Quiet 3-Tier Agent Verification — `agent-check.sh`
+
+`scripts/agent-check.sh` (with zero-dependency `scripts/lib/agent-check-helper.cjs`) provides a fast, quiet, deterministic verification loop for AI coding agents and developers. Full step logs are preserved under `/tmp/rsvp-to-me-check-XXXXXX/`, while stdout prints a ~10–18 line structured summary on pass and concise ANSI-stripped failure diagnostics on failure. Prettier (`scripts/check-format.sh`) runs in every tier.
+
+```bash
+scripts/agent-check.sh                         # Tier 1: parallel static gates + git-diff targeted tests (auto-fallback on 0 matches/shared changes)
+scripts/agent-check.sh --e2e tests/e2e/rsvp.e2e.ts   # Tier 2: static gates + unit + targeted Playwright specs (--max-failures=3)
+scripts/agent-check.sh --integration tests/integration/api/health.test.ts  # Tier 2: targeted Postgres integration (--bail=3)
+scripts/agent-check.sh --preflight             # Tier 3: git diff --check, static gates, coverage, components, build, tsc, DB/E2E
+scripts/agent-check.sh --preflight --full-e2e  # Tier 3 with forced full E2E suite (same as --full)
+```
+
+## Shared Cloud Bootstrap — `setup-cloud-env.sh`
+
+`scripts/setup-cloud-env.sh` bootstraps Codex Cloud, Claude Code Cloud, and Antigravity environments idempotently: it activates/installs the `.nvmrc` Node runtime, detects preinstalled Chromium (`CHROMIUM_PATH`), persists `PATH`/env vars across future shells (`/usr/local/bin`, `/etc/profile.d/rsvp-to-me-env.sh`, `/etc/environment`, and managed blocks in `~/.bashrc`, `~/.profile`, `$CLAUDE_ENV_FILE`), and runs a lockfile-stamped `npm ci`. See `docs/admin/local-development.md#cloud-agent-environments` for Codex Cloud UI configuration.
+
 ## Local CI — `preflight.sh` and `ship.sh`
 
 Run the **entire** GitHub CI pipeline locally (in WSL) before pushing, so failures

@@ -20,12 +20,33 @@ and contribution licensing, see the
 [contributing guide](https://github.com/joe-cole1/rsvp-to-me/blob/main/CONTRIBUTING.md).
 The commands and environment setup below support that workflow.
 
-## Codex instructions
+## Codex & agent instructions
 
-The repository's `AGENTS.md` records project setup, architecture pointers,
-validation commands, and approval and shipping requirements. Delegation uses
-Codex's built-in agents without project-specific model or reasoning restrictions.
-Ask for subagents or parallel agent work when you want to delegate a task.
+The repository's `AGENTS.md` (included by `CLAUDE.md` via `@AGENTS.md`) records project setup, architecture pointers, 3-tier verification commands (`scripts/agent-check.sh`), and approval and shipping requirements. Domain-specific checklists live in `docs/engineering/agent-checklists.md`. Delegation uses built-in agents without project-specific model or reasoning restrictions; keep routine test runs and CI monitoring in the main agent rather than delegating them to subagents.
+
+## Cloud agent environments
+
+For ephemeral cloud sandboxes (Codex Cloud, Claude Code Cloud, and Antigravity), run the shared idempotent bootstrap script:
+
+```bash
+bash scripts/setup-cloud-env.sh
+```
+
+It selects or installs the Node.js version recorded in `.nvmrc`, runs a lockfile-stamped `npm ci` (skipping reinstall when `package-lock.json` and the Node version have not changed), generates the Prisma client when missing or stale, detects any preinstalled Chromium/Playwright binary (`CHROMIUM_PATH`), and persists `PATH` and environment variables across future shells via `/usr/local/bin` symlinks, `/etc/profile.d/rsvp-to-me-env.sh`, `/etc/environment`, and an idempotent `# >>> rsvp-to-me-cloud-env >>>` marker block in `~/.bashrc`, `~/.profile`, and `$CLAUDE_ENV_FILE`.
+
+### Codex Cloud setup
+
+1. Open **Settings → Codex Cloud → Environments** and select the environment for this repository.
+2. Set **Install script** to:
+   ```bash
+   bash scripts/setup-cloud-env.sh
+   ```
+3. Save and **re-publish** the environment so the persisted runtime symlinks, profile entries, and lockfile-stamped `node_modules` are baked into the published container image.
+
+### Claude Code Cloud & Antigravity
+
+- **Claude Code Cloud:** configure a `SessionStart` hook (guarded by `CLAUDE_CODE_REMOTE=true` if local sessions should be excluded) that delegates to `bash scripts/setup-cloud-env.sh`. Repeated runs update the managed marker block in `$CLAUDE_ENV_FILE` in place without appending duplicate lines.
+- **Antigravity:** run `bash scripts/setup-cloud-env.sh` once per fresh VM, then use `scripts/agent-check.sh` for fast quiet iteration (`scripts/agent-check.sh`), targeted E2E/integration (`--e2e` / `--integration`), and pre-ship preflight (`--preflight` / `--full-e2e`).
 
 ## Dependency maintenance
 
