@@ -150,7 +150,7 @@ step "Unit tests and coverage"
 npm run test:coverage
 
 step "Integration tests"
-npm run test:integration
+SKIP_INTEGRATION_PRISMA_SETUP=1 npm run test:integration
 
 step "Component tests"
 npm run test:components
@@ -210,9 +210,6 @@ if ! preflight_process_group_alive "$SERVER_PGID"; then
   tail -n 50 /tmp/preflight-server.log >&2 || true
   exit 1
 fi
-
-step "E2E — ensuring Playwright Chromium is installed"
-net_retry npx playwright install chromium >/dev/null
 
 step "E2E — Playwright tests"
 PLAYWRIGHT_BASE_URL="http://localhost:${E2E_PORT}" npm run test:e2e -- --output "$E2E_OUTPUT_DIR"
